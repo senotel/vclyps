@@ -1130,6 +1130,8 @@
     const cnv = document.createElement("canvas");
     const LONG = 320;
     const ctx = cnv.getContext("2d");
+    const scnv = document.createElement("canvas"); scnv.width = 96; scnv.height = 96;
+    const sctx = scnv.getContext("2d");
     const out = [];
     let times = [], i = 0, lastDraw = 0;
     const done = () => {
@@ -1153,7 +1155,11 @@
         if (cnv.width !== fw) cnv.width = fw;
         if (cnv.height !== fh) cnv.height = fh;
         ctx.drawImage(v, 0, 0, fw, fh);
-        out.push({ t: times[i], url: cnv.toDataURL("image/jpeg", 0.7), w: fw, h: fh });
+        const big = cnv.toDataURL("image/jpeg", 0.7);
+        // the strip shows 56 px tiles: a small square keeps scrolling light (0.103.1; 0.103.0 put the big one there)
+        const sq = Math.min(vw, vh);
+        sctx.drawImage(v, (vw - sq) / 2, (vh - sq) / 2, sq, sq, 0, 0, 96, 96);
+        out.push({ t: times[i], url: scnv.toDataURL("image/jpeg", 0.62), big: big, w: fw, h: fh });
       } catch (e) {}
       i++;
       // show the strip filling in as it goes, without redrawing on every frame
@@ -1337,7 +1343,7 @@
       const place = (cx, cy) => {
         const z = zone && zone.getBoundingClientRect();
         if (!z || cx < z.left || cx > z.right || cy < z.top || cy > z.bottom) return null;
-        const ph = $("playhead"), box = (ph.offsetParent || $("tlScroll")).getBoundingClientRect();
+        const box = $("tlInner").getBoundingClientRect();
         const t = clamp((cx - box.left - padL()) / S.pps, 0, total());
         if (m.type === "audio") return { at: t, x: box.left + padL() + t * S.pps, audio: true };
         /* 0.102.0: near a cut (within 14 px) it goes in between the clips; anywhere else inside a clip,
@@ -3744,6 +3750,7 @@
 
   var stripCache = new Map();   // 0.102.3: clip picture strips kept between redraws
   function renderTimeline() {
+    try { placePlayhead(); } catch (e) {}
     try { window.ethWake(); } catch (e) {}   // 0.102.8: what the timeline shows changed, so the labels and picture follow
     const vt = $("videoTrack"), tt = $("textTrack"), ruler = $("ruler");
     const ot = $("overlayTrack"), at = $("audioTrack"), mt = $("musicTrack"), ut = $("uaudioTrack"), et = $("effectTrack");
@@ -4413,7 +4420,7 @@
     /* 0.99.2: the time follows the finger at once (a re-centre must never pull the timeline back to an older
        time); the heavy part (moving the video, redrawing overlays) runs once per frame. */
     S.time = t;
-    $("playhead").style.left = padL() + S.time * S.pps + "px";
+    if (!phPinned) $("playhead").style.left = padL() + S.time * S.pps + "px";
     updateTransport();
     if (scrubRaf) return;
     scrubRaf = requestAnimationFrame(() => { scrubRaf = 0; resetSfxCursor(); });
@@ -11282,19 +11289,19 @@
   function thumbFor(m, srcT) {
     if (window.__noStand) return null;   // test switch: the old behaviour, for a side-by-side measurement
     const f = m && m.frames;
-    if (!f || !f.length || !f[0].w) return null;
+    if (!f || !f.length || !f[0].big) return null;
     // the first scrub of a clip decodes all its thumbnails at once (about 8 MB for 60), so each is ready the moment it is needed
-    if (!scrubWarm.has(f)) { scrubWarm.add(f); f.forEach((x) => { if (x.w && !scrubImgs.has(x.url)) { const pre = new Image(); pre.decoding = "async"; pre.src = x.url; scrubImgs.set(x.url, pre); } }); }
+    if (!scrubWarm.has(f)) { scrubWarm.add(f); f.forEach((x) => { if (x.big && !scrubImgs.has(x.big)) { const pre = new Image(); pre.decoding = "async"; pre.src = x.big; scrubImgs.set(x.big, pre); } }); }
     let best = f[0];
     for (let i = 1; i < f.length; i++) if (Math.abs(f[i].t - srcT) < Math.abs(best.t - srcT)) best = f[i];
-    let im = scrubImgs.get(best.url);
+    let im = scrubImgs.get(best.big);
     if (!im) {
       if (scrubImgs.size > 600) scrubImgs.clear();
       im = new Image();
       im.decoding = "async";
       im.onload = () => { try { window.ethWake(); } catch (e) {} };
-      im.src = best.url;
-      scrubImgs.set(best.url, im);
+      im.src = best.big;
+      scrubImgs.set(best.big, im);
     }
     return im.complete && im.naturalWidth ? { el: im, w: im.naturalWidth, h: im.naturalHeight, stand: true } : null;
   }
@@ -11361,7 +11368,7 @@
     if (cropEdit) cropEdit.view = { box: box, dpr: dpr };
     if (cropEdit) drawCropEditor(P.getContext("2d"), W, H);
     else if (sized && previewPic.ok && mainVideoBusy()) { if (window.__pvStat) window.__pvStat.held++; /* 0.102.3: seeking: keep the last picture */ }
-    else { renderPicture(P.getContext("2d"), W, H, S.time, previewSrc); previewPic.ok = true; if (window.__pvStat) { window.__pvStat[pvStood ? "stand" : pv.seeking ? "stale" : "exact"] = (window.__pvStat[pvStood ? "stand" : pv.seeking ? "stale" : "exact"] || 0) + 1; window.__pvStat.thumbs = Math.max(window.__pvStat.thumbs || 0, ...S.media.map((m) => (m.frames || []).filter((f) => f.w).length)); } pvStood = false; }
+    else { renderPicture(P.getContext("2d"), W, H, S.time, previewSrc); previewPic.ok = true; if (window.__pvStat) { window.__pvStat[pvStood ? "stand" : pv.seeking ? "stale" : "exact"] = (window.__pvStat[pvStood ? "stand" : pv.seeking ? "stale" : "exact"] || 0) + 1; window.__pvStat.thumbs = Math.max(window.__pvStat.thumbs || 0, ...S.media.map((m) => (m.frames || []).filter((f) => f.big).length)); } pvStood = false; }
     if (!pvTUsed && !pvT.paused) pvT.pause();
     ctx.drawImage(P, Math.round(box.x * dpr), Math.round(box.y * dpr));
     // ccl8: while a mask is being set, its outline and handles over the picture (never in the export)
@@ -11538,6 +11545,28 @@
   });
   let deskShown = -1;          // the time the desktop view last followed
 
+  /* 0.103.1 (admin: the timeline scrolled choppily, CapCut's is smooth): the playhead lived INSIDE the scrolling
+     timeline, so on a phone the timeline glided on the graphics chip carrying the line along, and the script pulled
+     it back to the centre after every step: the line jittered and the whole strip read as a low frame rate. On a
+     phone it is now pinned to the timeline window itself, outside what scrolls, so a swipe moves only the timeline,
+     entirely on the graphics chip. A computer keeps the travelling playhead inside the timeline. */
+  var phPinned = false;   // var: read by code that can run before this line
+  function placePlayhead() {
+    const ph = $("playhead"), sc = $("tlScroll"), zone = sc.parentNode, home = $("tlInner");
+    const pin = !deskTimeline();
+    if (pin) {
+      if (ph.parentNode !== zone) zone.appendChild(ph);
+      ph.classList.add("ph-pinned");
+      ph.style.left = (sc.offsetLeft + padL()) + "px";
+      ph.style.top = sc.offsetTop + "px";
+      ph.style.height = sc.clientHeight + "px";
+    } else if (phPinned || ph.parentNode !== home) {
+      home.appendChild(ph);
+      ph.classList.remove("ph-pinned");
+      ph.style.top = ""; ph.style.height = "";
+    }
+    phPinned = pin;
+  }
   function padL() {
     if (deskTimeline()) return PADX;
     return Math.max(PADX, Math.round((tlW || $("tlScroll").clientWidth) / 2));
@@ -11546,7 +11575,7 @@
   function updatePlayheadUI() {
     const sc = $("tlScroll");
     const curScroll = sc.scrollLeft, curW = tlW || sc.clientWidth;   // 0.102.7: reads first, then writes
-    $("playhead").style.left = padL() + S.time * S.pps + "px";
+    if (!phPinned) $("playhead").style.left = padL() + S.time * S.pps + "px";
     if (deskTimeline()) {
       // follow the playhead only when it moved (an edit's redraw leaves the view where you put it)
       if (S.time === deskShown) return;
@@ -11591,7 +11620,7 @@
      Now a frame does work only when something it shows has changed. */
   const PERF = { key: "", at: 0, cost: 0, ph: "", phAt: 0 };
   let tlW = 0;   // the timeline's width, kept by a ResizeObserver so the frame loop never forces a re-measure
-  if (window.ResizeObserver) new ResizeObserver((en) => { tlW = Math.round(en[0].contentRect.width); }).observe($("tlScroll"));
+  if (window.ResizeObserver) new ResizeObserver((en) => { tlW = Math.round(en[0].contentRect.width); try { placePlayhead(); } catch (e) {} }).observe($("tlScroll"));
   // anything the person does repaints the next frame, so a drag or a slider never shows a stale picture
   ["pointerdown", "pointermove", "pointerup", "wheel", "keydown", "input", "change"].forEach((ev) => document.addEventListener(ev, (e) => { if (e.type !== "pointermove" || e.buttons) PERF.key = ""; }, { capture: true, passive: true }));
   function previewKey() {
