@@ -13875,7 +13875,16 @@
   }
   function renderExportSheet() {
     [["exRes", "res"], ["exFps", "fps"], ["exQ", "q"], ["exLevel", "level"]].forEach(([id, k]) => {
-      document.querySelectorAll("#" + id + " button").forEach((b) => b.classList.toggle("active", String(EXPORT_OPTS[k]) === b.dataset.v));
+      const btns = Array.from(document.querySelectorAll("#" + id + " button"));
+      btns.forEach((b) => b.classList.toggle("active", String(EXPORT_OPTS[k]) === b.dataset.v));
+      /* 0.103.3: one highlight that slides to the chosen option, the way Apple's segmented controls do,
+         instead of vanishing from one and appearing on the other. The options are equal widths, so its place
+         is worked out from the option's number, never measured (it works while the sheet is still closed). */
+      const seg = $(id);
+      let thumb = seg.querySelector(".seg-thumb");
+      if (!thumb) { thumb = mk("span", "seg-thumb"); thumb.setAttribute("aria-hidden", "true"); seg.insertBefore(thumb, seg.firstChild); }
+      seg.style.setProperty("--n", String(btns.length));
+      seg.style.setProperty("--i", String(Math.max(0, btns.findIndex((b) => b.classList.contains("active")))));
     });
     const s = fastSize();
     const br = exportBitrate(s.w, s.h, EXPORT_OPTS.fps);
