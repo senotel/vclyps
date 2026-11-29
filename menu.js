@@ -37,7 +37,7 @@
     var g = [
       { rows: [["New project", newProject, "feat"]] },
       { rows: [["Home", home], $("lpShow") ? ["See it edit", show] : null] },
-      { rows: [["Editor", editor], $("libraryBtn") ? ["Library", click("libraryBtn")] : null] },
+      { rows: [["Editor", editor]] },
       { rows: [acc ? [signed ? "Account" : "Sign in", function () { acc.openAccount(); }] : null,
                acc ? ["Plans", function () { acc.openPlans(); }] : null,
                $("settingsBtn") ? ["Settings", click("settingsBtn")] : null] },

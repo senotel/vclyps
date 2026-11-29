@@ -134,6 +134,24 @@
     el.style.bottom = Math.round(H - top + (top === H ? 24 : 10)) + "px";
   }
 
+  /* 0.103.5: the Settings switches get Export's sliding highlight. Each option is the same width, so the
+     highlight's place comes from the chosen option's number; a tap anywhere in a switch updates it once the
+     app has marked the new choice. */
+  function slideSeg(seg) {
+    const btns = Array.from(seg.querySelectorAll(":scope > button"));
+    if (!btns.length) return;
+    let th = seg.querySelector(":scope > .seg-thumb");
+    if (!th) { th = document.createElement("span"); th.className = "seg-thumb"; th.setAttribute("aria-hidden", "true"); seg.insertBefore(th, seg.firstChild); }
+    seg.style.setProperty("--n", String(btns.length));
+    seg.style.setProperty("--i", String(Math.max(0, btns.findIndex((b) => b.classList.contains("active")))));
+  }
+  function slideAllSegs() { document.querySelectorAll("#screen-settings .ins-seg:not(.seg-switch)").forEach(slideSeg); }
+  // whenever a switch marks a new choice (whenever the app does it), the highlight follows
+  new MutationObserver((ms) => { const done = new Set(); ms.forEach((m) => { const seg = m.target.closest && m.target.closest("#screen-settings .ins-seg:not(.seg-switch)"); if (seg && !done.has(seg)) { done.add(seg); slideSeg(seg); } }); })
+    .observe($("screen-settings"), { subtree: true, attributes: true, attributeFilter: ["class"], childList: true });
+  setTimeout(slideAllSegs, 0);
+  new MutationObserver(() => slideAllSegs()).observe(document.body, { attributes: true, attributeFilter: ["data-screen"] });
+
   /* ═══════════ HELPERS ═══════════ */
 
   const mediaById = (id) => S.media.find((m) => m.id === id) || null;
@@ -641,7 +659,8 @@
   // first and every other source after it.
   function openPicker(ctx) { openAddSheet(ctx); }
 
-  $("libraryBtn").addEventListener("click", () => openSheet("librarySheet"));
+  // 0.103.5: no Library button any more (the sheet still opens for picking an overlay)
+  if ($("libraryBtn")) $("libraryBtn").addEventListener("click", () => openSheet("librarySheet"));
   $("libAddBtn").addEventListener("click", () => openPicker("library"));
   $("stageAddBtn").addEventListener("click", () => openPicker("editor"));
   $("tbAdd").addEventListener("click", () => openPicker("editor"));
@@ -5821,6 +5840,7 @@
   const I = (d, extra) => '<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"' + (extra || "") + ">" + d + "</svg>";
   const ICON = {
     back: I('<polyline points="15 18 9 12 15 6"/>'),
+    ratio: I('<rect x="7" y="3" width="10" height="18" rx="2"/><rect x="3" y="7.5" width="18" height="9" rx="2" opacity=".45"/>'),
     check: I('<polyline points="20 6 9 17 4 12"/>', ' stroke-width="2.2"'),
     close: I('<line x1="6" y1="6" x2="18" y2="18"/><line x1="18" y1="6" x2="6" y2="18"/>'),
     // ccl16 remove background: a person with the space behind them dotted away
@@ -5928,6 +5948,8 @@
       { id: "captions", label: "Captions", icon: ICON.captions, run: () => $("tbCaptions").click() },
       { id: "filters", label: "Filters", icon: ICON.filters, run: () => { if (!S.clips.length) { toast("Add clips to the timeline first"); return; } pendingTool = "filters"; S.sel = { type: "all" }; renderTimeline(); renderInspector(); } },
       { id: "adjust", label: "Adjust", icon: ICON.adjust, run: () => selectClipHere("adjust") },
+      // 0.103.5: the ratio is a tool, as in CapCut (it was a chip crowding the top bar)
+      { id: "ratio", label: "Ratio", icon: ICON.ratio, run: (b) => openRatioMenu(b) },
       { id: "tidy", label: "Tidy", icon: ICON.tidy, run: () => $("tbTidy").click() },
       { id: "post", label: "Post", icon: ICON.post, run: () => $("tbPost").click() },
       { id: "add", label: "Add", icon: ICON.add, run: () => $("tbAdd").click() },
@@ -6482,7 +6504,7 @@
           renderInspector();
           return;
         }
-        if (t.run) t.run();
+        if (t.run) t.run(b);
       });
       strip.appendChild(b);
     });
@@ -13794,9 +13816,9 @@
   function ratioOutside(e) {
     if (ratioMenu && !ratioMenu.contains(e.target) && !$("ratioBtn").contains(e.target)) closeRatioMenu(false);
   }
-  function openRatioMenu() {
+  function openRatioMenu(anchor) {
     if (ratioMenu) { closeRatioMenu(true); return; }
-    const btn = $("ratioBtn");
+    const btn = anchor && anchor.getBoundingClientRect ? anchor : $("ratioBtn");
     const menu = mk("div", "kf-menu");
     menu.id = "ratioMenu";
     menu.setAttribute("role", "menu");
@@ -13830,9 +13852,19 @@
     document.body.appendChild(menu);
     ratioMenu = menu;
     // under the chip, its right edge on the chip's, never off screen
-    const r = btn.getBoundingClientRect(), w = menu.offsetWidth;
-    menu.style.top = Math.round(r.bottom + 6) + "px";
-    menu.style.left = Math.round(clamp(r.right - w, 8, window.innerWidth - w - 8)) + "px";
+    const r = btn.getBoundingClientRect(), w = menu.offsetWidth, hh = menu.offsetHeight;
+    if (r.left < 100 && r.height < window.innerHeight / 2 && window.innerWidth >= 1200) {
+      // the computer's tool rail on the left: open beside the tool
+      menu.style.top = Math.round(clamp(r.top, 8, window.innerHeight - hh - 8)) + "px";
+      menu.style.left = Math.round(r.right + 8) + "px";
+    } else if (r.top > window.innerHeight / 2) {
+      // the phone's tool bar at the bottom: open above the tool
+      menu.style.top = Math.round(Math.max(8, r.top - hh - 8)) + "px";
+      menu.style.left = Math.round(clamp(r.left + r.width / 2 - w / 2, 8, window.innerWidth - w - 8)) + "px";
+    } else {
+      menu.style.top = Math.round(r.bottom + 6) + "px";
+      menu.style.left = Math.round(clamp(r.right - w, 8, window.innerWidth - w - 8)) + "px";
+    }
     btn.setAttribute("aria-expanded", "true");
     document.addEventListener("pointerdown", ratioOutside, true);
     (items.find((x) => x.classList.contains("on")) || items[0]).focus();
@@ -13891,7 +13923,7 @@
     const mb = ((br + 192000) / 8 / 1048576) * total();
     $("exSize").textContent = "About " + (mb < 1 ? "under 1" : Math.round(mb)) + " MB";   // 0.103.2: the file size, up top
     $("exNote").textContent = s.w + " × " + s.h + ", " + Math.round(total()) + " seconds." +
-      (EXPORT_OPTS.res >= 1440 ? " 2K needs a recent phone or computer; if this one can't, it exports at the size it can." : "");
+      (EXPORT_OPTS.res >= 1440 ? " 2K needs a recent phone; if yours can't, it saves at the size it can." : "");
   }
   (function wireExportSheet() {
     [["exRes", "res", Number], ["exFps", "fps", Number], ["exQ", "q", String], ["exLevel", "level", String]].forEach(([id, k, as]) => {

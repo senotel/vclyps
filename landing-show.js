@@ -640,15 +640,25 @@
      visitor nears the field, decoded off the main thread
      (createImageBitmap), and drawn into the tiles' own canvases, so no
      paint ever waits for a decode. The 15 captioned clips are not in it. */
-  var pages = [], pagesReady = 0, atlasAwake = false;
+  var pages = [], pagesReady = 0, atlasAwake = false, atlasGen = 0;
+  /* 0.103.5 (a phone crash on the home page): the three field pictures take about 43 MB once decoded and used to
+     stay in memory for as long as the page was open. Now they are let go whenever the visitor is far from the field
+     (back near the top, well past it, or on another screen) and fetched again when they come back. */
+  function sleepAtlas() {
+    if (!atlasAwake || still.matches) return;
+    atlasAwake = false; atlasGen++;
+    pages.forEach(function (p) { try { if (p && p.close) p.close(); } catch (e) {} });
+    pages = []; pagesReady = 0;
+  }
   function wakeAtlas() {
     if (atlasAwake) return;
     atlasAwake = true;
     for (var i = 0; i < ATLAS.pages; i++) loadPage(i);
   }
   function loadPage(i) {
-    var src = "site/field-" + i + ".webp";
+    var src = "site/field-" + i + ".webp", gen = atlasGen;
     var done = function (img) {
+      if (gen !== atlasGen) { try { if (img.close) img.close(); } catch (e) {} return; }   // let go while it loaded
       pages[i] = img; pagesReady++;
       atlasTiles.forEach(function (el) { if (el._page === i) paintAtlasTile(el); });
       fieldKey = ""; kick();
@@ -1014,6 +1024,7 @@
     var cinema = g.top <= navH && g.bottom > navH;
     if (document.body.classList.contains("lp-cinema") !== cinema) document.body.classList.toggle("lp-cinema", cinema);
     if (!still.matches && g.pr > 0.3 && g.pr < 1.05) wakeAtlas();
+    else if (!still.matches && (g.pr < 0.05 || g.pr > 1.6)) sleepAtlas();
     return g;
   }
   function setScroll(st) {
@@ -1165,6 +1176,7 @@
   });
   // leaving the home screen stops autoplay; coming back starts nothing until the visitor scrolls (F13)
   new MutationObserver(function () {
+    if (!onHome()) sleepAtlas();
     if (onHome()) { auto.reset(performance.now()); keepPlace(); jump = true; L = null; layout(); kick(); }
     else auto.reset(performance.now());
     tendAll();
