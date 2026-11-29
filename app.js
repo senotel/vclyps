@@ -118,6 +118,46 @@
     arm();
   }
 
+  /* 0.103.8 (admin: messages should swipe away): a flick sideways or down sends the message off, like a phone's
+     own notifications; a short drag springs back. The Undo button still takes a plain tap. */
+  (function swipeToast() {
+    const el = $("toast");
+    if (!el) return;
+    let d = null;
+    const put = (x, y, a) => { el.style.translate = x + "px " + y + "px"; el.style.opacity = String(a); };
+    const clear = () => { el.style.translate = ""; el.style.opacity = ""; el.style.transition = ""; };
+    el.addEventListener("pointerdown", (e) => {
+      if (!e.isPrimary || e.target.closest("button")) return;
+      clearTimeout(toastTimer);
+      d = { id: e.pointerId, x: e.clientX, y: e.clientY, dx: 0, dy: 0, t: performance.now() };
+      try { el.setPointerCapture(e.pointerId); } catch (err) {}
+      el.style.transition = "none";
+    });
+    el.addEventListener("pointermove", (e) => {
+      if (!d || d.id !== e.pointerId) return;
+      d.dx = e.clientX - d.x; d.dy = Math.max(0, e.clientY - d.y);
+      put(d.dx, d.dy, Math.max(0.15, 1 - Math.max(Math.abs(d.dx), d.dy) / 220));
+    });
+    const up = (e) => {
+      if (!d || d.id !== e.pointerId) return;
+      const fast = (Math.abs(d.dx) + d.dy) / Math.max(1, performance.now() - d.t) > 0.6;
+      const away = Math.abs(d.dx) > Math.min(90, el.clientWidth * 0.28) || d.dy > 40 || (fast && (Math.abs(d.dx) > 24 || d.dy > 16));
+      const dx = d.dx, dy = d.dy;
+      d = null;
+      el.style.transition = "translate 260ms cubic-bezier(0.32, 0.72, 0, 1), opacity 200ms ease";
+      if (away) {
+        put(Math.abs(dx) >= dy ? Math.sign(dx || 1) * (window.innerWidth) : dx, Math.abs(dx) >= dy ? dy : 160, 0);
+        setTimeout(() => { el.classList.add("hidden"); clear(); }, 240);
+      } else {
+        put(0, 0, 1);
+        setTimeout(clear, 280);
+        toastTimer = setTimeout(() => el.classList.add("hidden"), 2200);
+      }
+    };
+    el.addEventListener("pointerup", up);
+    el.addEventListener("pointercancel", up);
+  })();
+
   /* 0.103.2 (audit item 3): on a phone the message sits just above whatever is at the bottom of the screen (an
      open menu or the tool bar), where the thumb already is, so Undo is in reach. It used to jump to the top over
      the picture whenever a menu was open. A computer keeps its own place (styles.css). */
@@ -248,7 +288,8 @@
     "sticker": "add sticker", "effect": "add effect", "text-template": "add text",
     "track-item": "tracking", "mask-track": "mask tracking", "rename-clip": "rename",
     "smooth-slowmo": "smooth slow motion", "tts": "text to speech", "text-look": "text style",
-    "cut-to-beat": "cut to the beat", "template-use": "use template", "card-clip": "add card"
+    "cut-to-beat": "cut to the beat", "template-use": "use template", "card-clip": "add card",
+    "clip-place": "move or size the video", "text-move": "move text", "overlay-move": "move overlay"
   };
   // the steps that answer with their own Undo toast here, because the
   // function that makes them has no toast of its own (or one without Undo)
@@ -372,6 +413,7 @@
     try { lockTake(); } catch (e) {}
     if (removeMedia.collect) removeMedia.collect();
     saveSession();   // every edit is also a resume point
+    try { historyNote(); } catch (e) {}   // and, a moment later, a version in History
   }
   function restore(json) {
     const o = JSON.parse(json);
@@ -15205,7 +15247,8 @@
   let booting = true;
 
   function writeSession() {
-    if (booting) return;
+    let looking = false; try { looking = !!histPreview; } catch (e) {}
+    if (booting || looking) return;   // a version being looked at in History is not saved over the real one
     try {
       if (!S.media.length) { localStorage.removeItem(SESSION_KEY); return; }
       localStorage.setItem(SESSION_KEY, JSON.stringify({
@@ -15213,7 +15256,7 @@
         // which build wrote this — lets a future version migrate or discard a
         // snapshot it can no longer read, instead of restoring it wrongly
         by: window.SenotelVersion ? window.SenotelVersion.stamp() : null,
-        name: $("projectName").value,
+        name: $("projectName").value, pid: typeof projectId !== "undefined" ? projectId : null,
         format: S.format, mode: S.mode, autoMade: !!S.autoMade, brief: S.brief, tbrief: S.tbrief, vertical: S.vertical, aspect: S.aspect, nextId: nextId,
         media: S.media.map((m) => ({ id: m.id, name: m.name, type: m.type, duration: m.duration, w: m.w, h: m.h,
           fromVideo: !!m.fromVideo, soundSaved: !!m.soundSaved,
@@ -15225,6 +15268,192 @@
       }));
     } catch (e) { /* private mode or full — the editor still works, just won't resume */ }
   }
+
+  /* ═══════════ HISTORY (0.103.8) ═══════════
+     Every edit becomes a version a few seconds after it settles (a burst of edits is one version). The free plan
+     keeps them on this device, in IndexedDB "eth-history", as small as they go:
+     - a version stores only the parts of the project that changed since the version before it (a moved text
+       does not store the clips again); every 20th version stores everything, so a version never needs more than
+       19 others to be rebuilt;
+     - each stored part is compressed (deflate, about a tenth of the text's size); the list keeps only the time,
+       the step's name and a count in plain form, so showing History unpacks nothing;
+     - a version is unpacked only when it is tapped.
+     The footage is not in History (it is already on the device once); a version whose footage has since been
+     deleted comes back without those clips. A new project starts a new history; 300 versions are kept. */
+  const HIST_DB = "eth-history", HIST_MAX = 300, HIST_FULL_EVERY = 20;
+  const newProjectId = () => "p" + Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
+  let projectId = newProjectId();
+  let histPreview = null;          // { back: the real project's JSON } while a version is shown
+  let histLast = null, histSince = 0, histTimer = null, histBusy = Promise.resolve();
+  function hdb() {
+    return new Promise((res, rej) => {
+      const q = indexedDB.open(HIST_DB, 1);
+      q.onupgradeneeded = () => { const st = q.result.createObjectStore("v", { keyPath: "id", autoIncrement: true }); st.createIndex("pid", "pid"); };
+      q.onsuccess = () => res(q.result);
+      q.onerror = () => rej(q.error);
+    });
+  }
+  function hreq(mode, fn) {
+    return hdb().then((db) => new Promise((res, rej) => {
+      const tx = db.transaction("v", mode), out = fn(tx.objectStore("v"));
+      tx.oncomplete = () => res(out && out.result !== undefined ? out.result : undefined);
+      tx.onerror = () => rej(tx.error);
+    }));
+  }
+  const hAll = (pid) => hreq("readonly", (st) => st.index("pid").getAll(pid)).then((l) => (l || []).sort((a, b) => a.id - b.id));
+  async function squeeze(text) {
+    for (const enc of ["deflate-raw", "gzip"]) {
+      try {
+        const out = new Blob([text]).stream().pipeThrough(new CompressionStream(enc));
+        return { enc: enc, blob: await new Response(out).blob() };
+      } catch (e) {}
+    }
+    return { enc: "", blob: new Blob([text]) };
+  }
+  async function unsqueeze(rec) {
+    if (!rec.enc) return rec.blob.text();
+    return new Response(rec.blob.stream().pipeThrough(new DecompressionStream(rec.enc))).text();
+  }
+  function historyNote() {
+    if (booting || histPreview || !S.media.length) return;
+    clearTimeout(histTimer);
+    histTimer = setTimeout(() => { histBusy = histBusy.then(historyWrite).catch(() => {}); }, 2500);
+  }
+  async function historyWrite() {
+    if (histPreview || !hist[histIdx] || !window.indexedDB) return;
+    const o = JSON.parse(hist[histIdx]), parts = {}, now = {};
+    Object.keys(o).forEach((k) => { now[k] = JSON.stringify(o[k] === undefined ? null : o[k]); });
+    const full = !histLast || histSince >= HIST_FULL_EVERY - 1;
+    let changed = 0;
+    Object.keys(now).forEach((k) => { if (full || histLast[k] !== now[k]) { parts[k] = o[k] === undefined ? null : o[k]; changed++; } });
+    if (!full && !changed) return;   // nothing new since the last version
+    const text = JSON.stringify(parts);
+    const z = await squeeze(text);
+    const rec = { pid: projectId, t: Date.now(), name: histNames[histIdx] || "", full: full, enc: z.enc, blob: z.blob, bytes: z.blob.size, raw: text.length,
+      n: { c: (o.c || []).length, t: (o.t || []).length, a: (o.a || []).length } };
+    await hreq("readwrite", (st) => st.add(rec));
+    histLast = now; histSince = full ? 0 : histSince + 1;
+    historyPrune(projectId).catch(() => {});
+    if (!$("historySheet").classList.contains("hidden")) renderHistory();
+  }
+  // over the limit: drop the oldest whole runs (a full version and the changes after it), so every kept version can be rebuilt
+  async function historyPrune(pid) {
+    const l = await hAll(pid);
+    if (l.length <= HIST_MAX) return;
+    const fulls = l.filter((x) => x.full).map((x) => x.id);
+    let cut = null;
+    for (const f of fulls) { if (l.filter((x) => x.id >= f).length >= HIST_MAX * 0.8) cut = f; }
+    if (cut == null) return;
+    await hreq("readwrite", (st) => { l.forEach((x) => { if (x.id < cut) st.delete(x.id); }); });
+  }
+  function historyForget(pid) {
+    histLast = null; histSince = 0;
+    if (!window.indexedDB) return;
+    hAll(pid).then((l) => hreq("readwrite", (st) => l.forEach((x) => st.delete(x.id)))).catch(() => {});
+  }
+  // rebuild one version: the full version at or before it, then each change after it in order
+  async function historyBuild(id) {
+    const l = (await hAll(projectId)).filter((x) => x.id <= id);
+    let i = l.length - 1;
+    while (i > 0 && !l[i].full) i--;
+    const o = {};
+    for (let k = i; k < l.length; k++) Object.assign(o, JSON.parse(await unsqueeze(l[k])));
+    return o;
+  }
+  const kb = (n) => (n < 1024 ? n + " bytes" : n < 1048576 ? Math.max(1, Math.round(n / 1024)) + " KB" : (n / 1048576).toFixed(1) + " MB");
+  const hTime = (t) => new Date(t).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
+  function hDay(t) {
+    const d = new Date(t), today = new Date(); today.setHours(0, 0, 0, 0);
+    const diff = Math.round((today - new Date(d.getFullYear(), d.getMonth(), d.getDate())) / 86400000);
+    return diff === 0 ? "Today" : diff === 1 ? "Yesterday" : d.toLocaleDateString([], { weekday: "long", day: "numeric", month: "long" });
+  }
+  async function renderHistory() {
+    const list = $("histList");
+    let l = [];
+    try { l = await hAll(projectId); } catch (e) {}
+    const bytes = l.reduce((a, x) => a + (x.bytes || 0), 0), raw = l.reduce((a, x) => a + (x.raw || 0), 0);
+    $("histSize").textContent = l.length ? l.length + (l.length === 1 ? " version, " : " versions, ") + kb(bytes) : "";
+    $("histSize").title = raw ? "Unpacked these would take " + kb(raw) : "";
+    list.innerHTML = "";
+    if (!l.length) {
+      const p = document.createElement("p");
+      p.className = "hist-empty";
+      p.textContent = S.media.length ? "Versions appear here as you edit." : "Add footage and start editing. Every change is kept here.";
+      list.appendChild(p);
+    }
+    let day = "";
+    l.slice().reverse().forEach((x, i) => {
+      const dd = hDay(x.t);
+      if (dd !== day) { day = dd; const g = document.createElement("p"); g.className = "hist-day"; g.textContent = dd; list.appendChild(g); }
+      const b = document.createElement("button");
+      b.type = "button"; b.className = "hist-row" + (i === 0 ? " is-now" : ""); b.setAttribute("role", "listitem");
+      const what = x.name ? x.name.charAt(0).toUpperCase() + x.name.slice(1) : "Edit";
+      const count = x.n ? [x.n.c + (x.n.c === 1 ? " clip" : " clips"), x.n.t ? x.n.t + (x.n.t === 1 ? " text" : " texts") : "", x.n.a ? x.n.a + " sound" + (x.n.a === 1 ? "" : "s") : ""].filter(Boolean).join(", ") : "";
+      b.innerHTML = '<span class="hist-dot" aria-hidden="true"></span><span class="hist-tx"><b></b><span></span></span><span class="hist-time"></span>';
+      b.querySelector("b").textContent = i === 0 ? "Now" : what;
+      b.querySelector(".hist-tx span").textContent = i === 0 ? what + (count ? ", " + count : "") : count;
+      b.querySelector(".hist-time").textContent = hTime(x.t);
+      if (i === 0) b.disabled = true;
+      else b.addEventListener("click", () => historyShow(x));
+      list.appendChild(b);
+    });
+    renderHistoryCloud();
+  }
+  // the cloud: on the public site it is coming soon; the developer site shows the plans (payments not connected yet)
+  function renderHistoryCloud() {
+    const box = $("histCloud");
+    if (box.dataset.done) return;
+    box.dataset.done = "1";
+    if (PUBLIC) {
+      box.innerHTML = '<p class="hist-soon-label">Coming soon</p><div class="hist-soon"><b>Cloud saves</b><span>Open your projects on any device, keep every version for good, and back up your footage.</span></div>';
+      return;
+    }
+    const plans = [
+      ["Plus", "$4.99 a month", "Every project and its whole history in the cloud, on any device. 50 GB for footage."],
+      ["Pro", "$9.99 a month", "Everything in Plus, with 250 GB for footage."],
+      ["Storage", "$2.99 a month", "100 GB to back up footage. Projects and History stay on this device."]
+    ];
+    box.innerHTML = '<p class="hist-soon-label">Cloud plans (developer preview)</p>' + plans.map((p, i) =>
+      '<button type="button" class="hist-plan' + (i === 0 ? " is-pick" : "") + '" data-plan="' + p[0] + '"><span class="hist-plan-top"><b>' + p[0] + '</b><span>' + p[1] + '</span></span><span class="hist-plan-say">' + p[2] + '</span></button>').join("") +
+      '<p class="hist-fine">Yearly: Plus $39.99, Pro $79.99, Storage $24.99. Payments are not connected yet.</p>';
+    box.querySelectorAll(".hist-plan").forEach((b) => b.addEventListener("click", () => {
+      box.querySelectorAll(".hist-plan").forEach((x) => x.classList.toggle("is-pick", x === b));
+      toast(b.dataset.plan + ": payments are not connected yet");
+    }));
+  }
+  // a tap shows that version on the picture and timeline; Restore keeps it (as a new step, so Undo still works)
+  async function historyShow(x) {
+    let o;
+    try { o = await historyBuild(x.id); } catch (e) { toast("That version could not be opened"); return; }
+    if (!histPreview) histPreview = { back: hist[histIdx] };
+    const have = new Set(S.media.map((m) => m.id));
+    const lost = (o.c || []).filter((c) => !have.has(c.mediaId)).length;
+    ["c", "b", "a"].forEach((k) => { if (Array.isArray(o[k])) o[k] = o[k].filter((c) => have.has(c.mediaId)); });
+    o.media = S.media.map((m) => m.id);
+    pause();
+    restore(JSON.stringify(o));
+    closeSheets();
+    histPreview.at = x.t;
+    $("histBarTx").textContent = hDay(x.t) + ", " + hTime(x.t) + (lost ? " (" + lost + " clip" + (lost === 1 ? "" : "s") + " no longer on this device)" : "");
+    $("histBar").classList.remove("hidden");
+    document.body.classList.add("hist-on");   // Restore is the one red action while a version is shown
+  }
+  function historyLeave(keep) {
+    if (!histPreview) return;
+    const p = histPreview;
+    $("histBar").classList.add("hidden");
+    histPreview = null;
+    document.body.classList.remove("hist-on");
+    if (keep) { commit("Went back to " + hTime(p.at)); toast("Restored the version from " + hTime(p.at)); }
+    else { restore(p.back); }
+  }
+  $("historyBtn").addEventListener("click", () => {
+    if (histPreview) historyLeave(false);
+    const go = () => { openSheet("historySheet"); renderHistory(); };
+    if (window.ethPress) window.ethPress($("historyBtn"), go); else go();
+  });
+  $("histRestore").addEventListener("click", () => historyLeave(true));
+  $("histCancel").addEventListener("click", () => historyLeave(false));
 
   let sessionTimer = null;
   function saveSession() {
@@ -15244,6 +15473,7 @@
 
   async function restoreSession() {
     const snap = bootSnapshot;
+    if (snap && snap.pid) projectId = snap.pid;
     if (!snap || !snap.media || !snap.media.length) return false;
 
     const missing = [];
@@ -15335,6 +15565,7 @@
 
   function resetProject() {
     if (generating) { toast("Let your edit finish before starting a new project."); return false; }
+    if (!EXP.active && !EXP.starting) { historyForget(projectId); projectId = newProjectId(); }   // a new project starts a new history
     /* Refuse mid-export rather than pulling the footage out from under a
        running MediaRecorder — that would leave a half-written file and no
        explanation for it. */
