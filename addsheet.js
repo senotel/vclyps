@@ -112,11 +112,13 @@
       if (k === "gallery") { close(); picker(w.gallery); }
       else if (k === "camera") { close(); picker(w.camera, true); }
       else if (k === "files" || k === "computer") { close(); picker(w.files); }
+      else if (opts.onSource && opts.onSource(k)) close();
       else runSource(k, b.textContent.trim());
     };
     root.classList.add("open");
     requestAnimationFrame(() => root.classList.add("in"));
-    const first = root.querySelector(".ea-tile"); if (first) first.focus({ preventScroll: true });
+    // keyboard users start on the first tile; on a phone no ring is drawn round Gallery (0.103.6)
+    const first = root.querySelector(".ea-tile"); if (first && !touch()) first.focus({ preventScroll: true });
   }
   async function runSource(k, label) {
     const S = window.SenotelSources;

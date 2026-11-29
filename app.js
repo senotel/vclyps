@@ -851,6 +851,26 @@
     $("addSheet").classList.add("add-dressed");
   }
   function openAddSheet(ctx) {
+    /* 0.103.6 (admin: "Add your footage" opened the old, crappy add page): every add in the editor opens the
+       one shared sheet (the home page's): Gallery, Camera, Files, then the connected services. The old sheet
+       only shows a running download and the Zoom or Vimeo recordings list. */
+    if (window.EthAdd && !importing) {
+      const c = ctx || "editor", w = ADD_WAYS[c] || ADD_WAYS.editor;
+      addCtx = c;
+      EthAdd.open({
+        title: ADD_TITLE[c] || "Add media",
+        ways: { gallery: w.gallery, files: w.files, camera: w.camera },
+        sources: c === "editor" || c === "library" ? ["gphotos", "drive", "dropbox", "zoom", "vimeo"] : c === "extract" ? [] : ["gphotos", "drive", "dropbox"],
+        onFiles: (f) => { if (c === "extract") primeAudioForClick(); addFiles(f, c); },
+        onSource: (k) => {
+          if (k !== "zoom" && k !== "vimeo") return false;
+          openCloudList(c, k);
+          return true;
+        }
+      });
+      return;
+    }
+    $("addSheet").classList.remove("add-browse");
     dressAddSheet();
     if (!importing) {
       addCtx = ctx || "editor";
@@ -875,6 +895,18 @@
     refreshAddSources();
     // the pop-up sources load now, so a press can open them straight away
     if (window.SenotelSources) SenotelSources.warm();
+  }
+
+  // Zoom and Vimeo: their recordings as a list, in the sheet with nothing else on it
+  function openCloudList(ctx, src) {
+    dressAddSheet();
+    addCtx = ctx;
+    $("addSheet").classList.add("add-browse");
+    $("addTitle").textContent = src === "zoom" ? "Zoom recordings" : "Vimeo videos";
+    $("addStatus").textContent = "";
+    $("addList").innerHTML = "";
+    openSheet("addSheet");
+    browseCloud(src);
   }
 
   function refreshAddSources() {
@@ -1451,7 +1483,7 @@
   function addTile(ctx, big) {
     const b = document.createElement("button");
     b.className = "ms-add";
-    b.innerHTML = "<span style='font-size:" + (big ? 18 : 15) + "px;line-height:1'>+</span><span>Add</span>";
+    b.innerHTML = '<svg class="plus-ic" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>' + "<span>Add</span>";
     b.addEventListener("click", () => openPicker(ctx));
     return b;
   }
@@ -3917,7 +3949,10 @@
     /* The + at the end of the main track. CapCut puts one here and it is the
        only "add" control that tells you WHERE the thing will land, which is
        why the toolbar button alone was never quite enough. */
-    const plus = mk("button", "clip-add", "+");
+    // 0.103.6: every + in the app is the same drawn plus on the same soft square (it was a typed "+")
+    const plus = mk("button", "clip-add", "");
+    plus.innerHTML = '<svg class="plus-ic" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>';
+    plus.setAttribute("aria-label", "Add a video or photo to the end");
     plus.title = "Add a video or photo to the end";
     plus.style.left = x + "px";
     plus.addEventListener("click", (ev) => { ev.stopPropagation(); openPicker("editor"); });
@@ -7074,6 +7109,21 @@
        overlay that isn't full frame. Each says where it sits, how big it is
        and how it turns, so one gesture moves, sizes and turns any of them. */
     function holdable(key) {
+      /* 0.103.6 (admin: pinching the video to zoom it threw the editor into full screen): the clip under the
+         playhead is held like a text, as in CapCut: one finger moves it, two fingers size and turn it. Its place
+         (tx, ty, zoom, turn) is the same one the Position tool and keyframes use. */
+      if (key === "clip") {
+        const info = clipAt(Math.min(S.time, Math.max(total() - 0.001, 0)));
+        if (!info) return null;
+        const c = info.clip;
+        return {
+          key: "clip", item: c, kind: "clip",
+          x: () => 0.5 + (c.tx || 0), y: () => 0.5 + (c.ty || 0),
+          setXY: (x, y) => { c.tx = Math.round((x - 0.5) * 1000) / 1000; c.ty = Math.round((y - 0.5) * 1000) / 1000; },
+          size: () => (c.zoom == null ? 1 : c.zoom) * 100, setSize: (v) => { c.zoom = clamp(v / 100, 0.2, 5); },
+          rot: () => c.turn || 0, setRot: (v) => { c.turn = v; }
+        };
+      }
       if (typeof key === "string" && key[0] === "b") {
         const b = brollById(+key.slice(1));
         if (!b || b.mode === "cover") return null;
@@ -7132,7 +7182,12 @@
       }
       const p = local(e);
       if (!g) {
-        const it = holdable(hitAt(p));
+        let it = holdable(hitAt(p));
+        // nothing on top there: the touch is on the video itself (inside the picture)
+        if (!it && S.clips.length && !maskEditTarget()) {
+          const bx = pictureBox();
+          if (p.x >= bx.x && p.x <= bx.x + bx.w && p.y >= bx.y && p.y <= bx.y + bx.h) it = holdable("clip");
+        }
         if (!it) return;
         e.preventDefault();
         e.stopPropagation();
@@ -7166,14 +7221,15 @@
         if (Math.abs(rot) < 4) rot = 0;   // level is easy to land on
         if (rot === 0 && it.rot() !== 0) buzz("light");
         it.setRot(Math.round(rot));
-        it.setXY(clamp(g.x0 + (tf.cx - g.c0.cx) / box.w, 0, 1), clamp(g.y0 + (tf.cy - g.c0.cy) / box.h, 0, 1));
+        const lo = it.kind === "clip" ? -0.5 : 0, hi = it.kind === "clip" ? 1.5 : 1;
+        it.setXY(clamp(g.x0 + (tf.cx - g.c0.cx) / box.w, lo, hi), clamp(g.y0 + (tf.cy - g.c0.cy) / box.h, lo, hi));
       } else {
         const p = pts.get(e.pointerId), p0 = g.p0.get(e.pointerId);
         if (!p0) return;
-        const al = alignText(it.key, g.x0 + (p.x - p0.x) / box.w, g.y0 + (p.y - p0.y) / box.h, box);
-        it.setXY(clamp(al.x, 0, 1), clamp(al.y, 0, 1));
+        if (it.kind === "clip") it.setXY(clamp(g.x0 + (p.x - p0.x) / box.w, -0.5, 1.5), clamp(g.y0 + (p.y - p0.y) / box.h, -0.5, 1.5));
+        else { const al = alignText(it.key, g.x0 + (p.x - p0.x) / box.w, g.y0 + (p.y - p0.y) / box.h, box); it.setXY(clamp(al.x, 0, 1), clamp(al.y, 0, 1)); }
         // the bin: shown while dragging, "over" when the finger reaches it
-        if (BIN.on) {
+        if (BIN.on && it.kind !== "clip") {
           binShow(true, box);
           const over = binOver(p, box);
           if (over && binHover !== it.key) buzz("light");
@@ -7203,7 +7259,7 @@
       }
       if (g.moved) {
         commit();
-        recordEdit(g.it.kind === "text" ? "text-move" : "overlay-move", {});
+        recordEdit(g.it.kind === "text" ? "text-move" : g.it.kind === "clip" ? "clip-place" : "overlay-move", {});
         renderInspector();
       }
       g = null;
@@ -7223,7 +7279,7 @@
     if (maskEditTarget()) return;
     if (!S.clips.length) return;
     if (inFs()) { primeAudio(); if (S.playing) pause(); else play(); }
-    else enterFs();
+    // 0.103.6: outside full screen a tap selects the video (the gesture code above); only the full screen button enters it
   });
 
   let seekDragging = false;
@@ -9608,6 +9664,8 @@
      them; #pv is still what you HEAR. */
   function syncMedia() {
     $("stageEmpty").classList.toggle("hidden", S.clips.length > 0);
+    // 0.103.6 one main action at a time: with nothing on the timeline, adding footage is it (Export steps back)
+    try { document.body.classList.toggle("ed-empty", !S.clips.length); } catch (e) {}
     const info = clipAt(Math.min(S.time, Math.max(total() - 0.001, 0)));
     if (!info) { pv.pause(); return; }
     const { clip, offset } = info;

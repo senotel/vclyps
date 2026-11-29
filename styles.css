@@ -3956,3 +3956,33 @@ body.dark .lane-add:hover { background: rgba(255, 255, 255, 0.12); }
 #screen-settings .ins-seg:not(.seg-switch) > button { position: relative; z-index: 1; }
 #screen-settings .ins-seg:not(.seg-switch) > button.active { background: none; box-shadow: none; }
 @media (prefers-reduced-motion: reduce) { #screen-settings .ins-seg > .seg-thumb { transition: none; } }
+
+/* 0.103.6: two fingers on the picture size the video, so the browser must not take the pinch for itself */
+#screen-editor .stage { touch-action: none; }
+
+/* 0.103.6: the old add sheet now only lists Zoom or Vimeo recordings (everything else is the shared sheet) */
+#addSheet.add-browse #addDevice, #addSheet.add-browse #addWays, #addSheet.add-browse #addSources, #addSheet.add-browse .add-note { display: none !important; }
+
+/* 0.103.6 design pass (admin: "buttons shouldn't have different shapes"; "only one action should stand out").
+   1) One shape for every add button: a soft square whose corners are about 28% of its side (home + 22px on 76,
+      editor + 18px on 64, timeline and media + 12px on 40-44), the same drawn plus, the same press (shrinks while held, springs back).
+   2) One red thing at a time. On an empty editor the big add button is the action and Export steps back;
+      once there is footage, Export is the action and the + buttons turn quiet (ink on a light tile), as in
+      CapCut, where the + beside the clips is white, not the brand colour. */
+.stage-add, .clip-add, .ms-add { border-radius: 12px !important; transition: transform 380ms cubic-bezier(0.34, 1.5, 0.64, 1), background-color 160ms ease, color 160ms ease !important; }
+.stage-add:active, .clip-add:active, .ms-add:active { transform: scale(0.92) !important; transition-duration: 90ms !important; }
+.stage-add { width: 64px; height: 64px; border-radius: 18px !important; }  /* the same curve as the home + (22px on 76) and the add sheet tiles (16px on 56): about 28% of the side */
+.stage-add:hover { transform: none; }
+.clip-add, .ms-add, #screen-editor .ms-add { background: rgba(127, 120, 110, 0.14) !important; color: var(--text, #111210) !important; box-shadow: none; }  /* the same tonal fill as the + Add text and + Add audio bars */
+#screen-editor .ms-add span, .ms-add span { color: inherit !important; }
+.clip-add:hover, .ms-add:hover, #screen-editor .ms-add:hover { background: rgba(127, 120, 110, 0.22) !important; color: var(--text, #111210) !important; }
+.clip-add { display: grid; place-items: center; }
+.ms-add { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; }
+.plus-ic { display: block; flex: none; }
+body.ed-empty #exportBtn { background: transparent !important; color: var(--t2, #8d8a80) !important; box-shadow: inset 0 0 0 1px var(--line-2, rgba(0,0,0,.12)) !important; }
+@media (prefers-reduced-motion: reduce) { .stage-add, .clip-add, .ms-add { transition: none !important; } }
+/* 0.103.6: the empty editor's title was near-white on the light stage (unreadable); Lock on is a setting, so its
+   switch is ink when on, which leaves the brand red for the one main action on the screen */
+.stage-empty-title { color: var(--text) !important; }
+.stage-empty-sub { color: var(--t2) !important; }
+.lock-sw { background: var(--text, #111210); }
