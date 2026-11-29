@@ -3895,3 +3895,46 @@ body.dark .lane-add:hover { background: rgba(255, 255, 255, 0.12); }
 /* 0.103.1 the phone playhead pinned to the timeline window (app.js placePlayhead): only the timeline scrolls */
 #screen-editor .tl-zone { position: relative; }
 .playhead.ph-pinned { position: absolute; bottom: auto; z-index: 7; will-change: auto; }
+
+/* 0.103.2 stage 3: the editor audit's last four */
+/* 5. Edit text: what kind of text, one bar; colours as round dots */
+.ins-seg.tx-kind button { flex: 1 1 0; }
+.sw-row { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.sw-dot, .sw-pick { position: relative; width: 30px; height: 30px; padding: 0; border-radius: 50%; border: 1px solid var(--line-2, rgba(127,120,110,.4)); cursor: pointer; transition: scale 220ms cubic-bezier(0.34, 1.56, 0.64, 1); }
+.sw-dot::before, .sw-pick::before { content: ""; position: absolute; inset: -7px; }
+.sw-dot:active, .sw-pick:active { scale: 0.9; }
+.sw-dot.on, .sw-pick.on { box-shadow: 0 0 0 2px var(--bg1), 0 0 0 4px var(--text); }
+.sw-dot:focus-visible, .sw-pick:focus-visible { outline: 2px solid var(--acc); outline-offset: 3px; }
+.sw-pick { -webkit-appearance: none; appearance: none; background: none; overflow: hidden; }
+.sw-pick::-webkit-color-swatch-wrapper { padding: 0; }
+.sw-pick::-webkit-color-swatch { border: 0; border-radius: 50%; }
+.sw-pick::-moz-color-swatch { border: 0; border-radius: 50%; }
+/* 6. Export: the same buttons as Settings, the file size up top */
+#exportSheet .ins-seg { display: flex; flex-wrap: nowrap; width: 100%; gap: 2px; padding: 3px; border: 0; border-radius: 12px; background: var(--bg3); }
+#exportSheet .ins-seg button { flex: 1 1 0; min-width: 0; min-height: 40px; padding: 0 6px; border: 0; border-radius: 9px; background: none; color: var(--t1); font-size: 14px; font-weight: 600; white-space: nowrap; transition: background-color 200ms ease, color 200ms ease, box-shadow 200ms ease, scale 220ms cubic-bezier(0.34, 1.56, 0.64, 1); }
+#exportSheet .ins-seg button:active { scale: 0.96; }
+#exportSheet .ins-seg button.active { background: var(--bg0); color: var(--text); box-shadow: 0 1px 3px rgba(0, 0, 0, 0.16); }
+#exportSheet #exSize { font-size: 15px; font-weight: 600; color: var(--text); }
+#exportSheet .primary-btn { min-height: 52px; border-radius: 14px; font-size: 16px; }
+/* 8. the phone play row: More holds the animation tools and sound */
+.tr-more { display: none; }
+@media (max-width: 600px) {
+  .tr-more { display: inline-flex; }
+  .tr-right #kfEaseBtn, .tr-right #kfBtn, .tr-right #muteBtn { display: none !important; }
+}
+.tr-menu { position: fixed; z-index: 400; min-width: 220px; padding: 6px; border-radius: 14px; background: var(--bg0); border: 1px solid var(--line); box-shadow: 0 12px 32px rgba(0, 0, 0, 0.22); animation: trMenuIn 220ms cubic-bezier(0.34, 1.56, 0.64, 1); transform-origin: bottom right; }
+.tr-item { display: flex; align-items: center; width: 100%; min-height: 44px; padding: 0 12px; border: 0; border-radius: 10px; background: none; color: var(--text); font: inherit; font-size: 15px; font-weight: 500; text-align: left; cursor: pointer; transition: background-color 140ms ease, scale 220ms cubic-bezier(0.34, 1.56, 0.64, 1); }
+.tr-item:hover:not([disabled]) { background: var(--bg2); }
+.tr-item:active:not([disabled]) { scale: 0.97; }
+.tr-item[disabled] { color: var(--t2); cursor: default; }
+.tr-item:focus-visible { outline: 2px solid var(--acc); outline-offset: -2px; }
+.tr-note { margin: 4px 12px 6px; font-size: 12px; color: var(--t2); }
+@keyframes trMenuIn { from { opacity: 0; scale: 0.94; } to { opacity: 1; scale: 1; } }
+/* 0.103.2: the tool panel slides up solid on phones (it faded in from see-through: audit item 1 for this panel) */
+@keyframes panelSlide { from { transform: translateY(100%); } to { transform: none; } }
+@media (max-width: 760px) { #inspector.inspector { animation: panelSlide 280ms cubic-bezier(0.32, 0.72, 0, 1); } }
+/* the custom colour dot beats the older panel colour-input rule */
+.ins-group .sw-row input.sw-pick { width: 30px; height: 30px; min-width: 30px; padding: 0; border-radius: 50% !important; }
+.sw-row label.sw-pick { display: grid; place-items: center; border: 1.5px dashed var(--t2); color: var(--t1); background: transparent; }
+.sw-row label.sw-pick.on { border-style: solid; border-color: var(--line-2, rgba(127,120,110,.4)); }
+.sw-row .sw-input { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; cursor: pointer; border: 0; padding: 0; }

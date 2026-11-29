@@ -112,9 +112,26 @@
       el.appendChild(b);
     }
     el.classList.remove("hidden");
+    placeToast(el);
     el.onpointerenter = el.onfocusin = () => clearTimeout(toastTimer);
     el.onpointerleave = el.onfocusout = arm;
     arm();
+  }
+
+  /* 0.103.2 (audit item 3): on a phone the message sits just above whatever is at the bottom of the screen (an
+     open menu or the tool bar), where the thumb already is, so Undo is in reach. It used to jump to the top over
+     the picture whenever a menu was open. A computer keeps its own place (styles.css). */
+  function placeToast(el) {
+    if (window.innerWidth >= 1200) { el.style.top = ""; el.style.bottom = ""; return; }
+    const H = window.innerHeight;
+    let top = H;
+    document.querySelectorAll("#inspector, .sheet:not(.hidden), #actionBar, .ea-veil.open .ea-sheet").forEach((n) => {
+      if (!n.getClientRects().length) return;
+      const b = n.getBoundingClientRect();
+      if (b.bottom >= H - 4 && b.width > window.innerWidth * 0.6 && b.top > 60) top = Math.min(top, b.top);
+    });
+    el.style.top = "auto";
+    el.style.bottom = Math.round(H - top + (top === H ? 24 : 10)) + "px";
   }
 
   /* ═══════════ HELPERS ═══════════ */
@@ -5957,6 +5974,37 @@
     });
     return row;
   }
+  /* 0.103.2: colours as round dots: four ready ones and one that opens the full picker */
+  const SWATCHES = [["#ffffff", "White"], ["#111210", "Black"], ["#dc143c", "Red"], ["#ffd400", "Yellow"]];
+  function swatches(val, set) {
+    const row = mk("div", "sw-row");
+    const cur = String(val || "").toLowerCase();
+    SWATCHES.forEach(([c, name]) => {
+      const b = mk("button", "sw-dot" + (cur === c ? " on" : ""));
+      b.type = "button";
+      b.style.background = c;
+      b.setAttribute("aria-label", name);
+      b.setAttribute("aria-pressed", cur === c ? "true" : "false");
+      b.addEventListener("click", () => { set(c); redrawPanel(); });
+      row.appendChild(b);
+    });
+    // any other colour: a + on a dashed ring, or the chosen colour once one is picked (a label, so a tap opens the picker)
+    const custom = !SWATCHES.some(([c]) => c === cur) && /^#[0-9a-f]{6}$/i.test(val || "");
+    const wrap = mk("label", "sw-pick" + (custom ? " on" : ""));
+    wrap.title = "Any colour";
+    if (custom) wrap.style.background = val;
+    else wrap.innerHTML = '<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><line x1="12" y1="5" x2="12" y2="19"></line><line x1="5" y1="12" x2="19" y2="12"></line></svg>';
+    const pick = document.createElement("input");
+    pick.type = "color";
+    pick.className = "sw-input";
+    pick.value = /^#[0-9a-f]{6}$/i.test(val || "") ? val : "#ffffff";
+    pick.setAttribute("aria-label", "Any colour");
+    pick.addEventListener("input", () => { set(pick.value); wrap.style.background = pick.value; syncOverlays(); });
+    pick.addEventListener("change", () => redrawPanel());
+    wrap.appendChild(pick);
+    row.appendChild(wrap);
+    return row;
+  }
   function colorPick(val, set) {
     const c = document.createElement("input");
     c.type = "color";
@@ -6578,12 +6626,26 @@
       ti.addEventListener("change", save);
       ins.appendChild(group(style === "lower" ? "Name" : "Text", ti));
       if (t.text === "Your text") setTimeout(() => { ti.focus(); ti.select(); }, 60);
-      ins.appendChild(group("Kind", chips([["heading", "Heading"], ["lower", "Lower third"], ["card", "Title card"]], style, (kk) => {
-        if (kk === "heading") delete t.style; else t.style = kk;
-        if (kk === "card" && !t.bg) t.bg = BRAND.main;
-        if (kk === "lower" && !t.accent) t.accent = BRAND.accent;
-        if (kk !== "heading" && (!t.color || t.color.toLowerCase() === "#ffffff")) t.color = BRAND.text;
-      })));
+      /* 0.103.2 (audit item 5): what kind of text, as one bar to tap: a heading over the video, a name tag at the
+         bottom (it was called "Lower third"), or a title card that fills the screen */
+      const kinds = mk("div", "ins-seg tx-parts tx-kind");
+      kinds.setAttribute("role", "radiogroup");
+      kinds.setAttribute("aria-label", "Kind of text");
+      [["heading", "Heading"], ["lower", "Name tag"], ["card", "Title card"]].forEach(([kk, label]) => {
+        const b = mk("button", style === kk ? "active" : "", label);
+        b.type = "button";
+        b.setAttribute("role", "radio");
+        b.setAttribute("aria-checked", style === kk ? "true" : "false");
+        b.addEventListener("click", () => {
+          if (kk === "heading") delete t.style; else t.style = kk;
+          if (kk === "card" && !t.bg) t.bg = BRAND.main;
+          if (kk === "lower" && !t.accent) t.accent = BRAND.accent;
+          if (kk !== "heading" && (!t.color || t.color.toLowerCase() === "#ffffff")) t.color = BRAND.text;
+          redo();
+        });
+        kinds.appendChild(b);
+      });
+      ins.appendChild(kinds);
       if (!heading) {
         const si = document.createElement("input");
         si.type = "text"; si.value = t.sub || ""; si.maxLength = 80; si.className = "panel-input";
@@ -6592,8 +6654,14 @@
         si.addEventListener("change", save);
         ins.appendChild(group("Second line", si));
       }
+      // size, how long it shows and its colours together in one card, like Settings
+      const card = mk("div", "tx-part");
+      card.appendChild(group("Size", slider(10, 160, 1, t.size, (v) => { t.size = v; live(); }, save, (v) => v + "")));
+      card.appendChild(group("Shows for", slider(0.5, 20, 0.5, t.dur, (v) => { t.dur = v; renderTimeline(); }, save, (v) => v.toFixed(1) + "s")));
+      card.appendChild(group("Colour", swatches(t.color, (v) => { t.color = v; })));
+      if (style === "card") card.appendChild(group("Background", swatches(t.bg || "#111210", (v) => { t.bg = v; })));
+      ins.appendChild(card);
       if (style === "card") {
-        ins.appendChild(group("Background", colorIn(t.bg || "#111210", (v) => { t.bg = v; })));
         const own = mk("div", "filter-chips");
         const before = mk("button", "fchip", "Put before the video");
         const after = mk("button", "fchip", "Put after the video");
@@ -6602,9 +6670,6 @@
         own.appendChild(before); own.appendChild(after);
         ins.appendChild(group("As its own clip", own));
       }
-      ins.appendChild(group("Size", slider(10, 160, 1, t.size, (v) => { t.size = v; live(); }, save, (v) => v + "")));
-      ins.appendChild(group("Colour", colorIn(t.color, (v) => { t.color = v; })));
-      ins.appendChild(group("Shows for", slider(0.5, 20, 0.5, t.dur, (v) => { t.dur = v; renderTimeline(); }, save, (v) => v.toFixed(1) + "s")));
     }
 
     if (textTab === "font") {
@@ -9362,7 +9427,7 @@
     syncOverlays();
     recordEdit("keyframe", { on: at == null, type: tg.type });
   }
-  function kfEaseMenu() {
+  function kfEaseMenu(anchor) {
     const K = KF(), tg = kfTarget();
     if (!K || !tg) return;
     const at = K.keyAt(tg.item, tg.t);
@@ -9389,7 +9454,7 @@
       menu.appendChild(b);
     });
     document.body.appendChild(menu);
-    const r = $("kfEaseBtn").getBoundingClientRect();
+    const r = (anchor && anchor.getBoundingClientRect ? anchor : $("kfEaseBtn")).getBoundingClientRect();
     menu.style.left = Math.max(8, Math.min(window.innerWidth - menu.offsetWidth - 8, r.left + r.width / 2 - menu.offsetWidth / 2)) + "px";
     menu.style.top = Math.max(8, r.top - menu.offsetHeight - 8) + "px";
     setTimeout(() => document.addEventListener("pointerdown", function off(ev) {
@@ -9421,7 +9486,40 @@
   }
   if ($("kfBtn")) {
     $("kfBtn").addEventListener("click", kfToggle);
-    $("kfEaseBtn").addEventListener("click", kfEaseMenu);
+    $("kfEaseBtn").addEventListener("click", () => kfEaseMenu());
+    /* 0.103.2 (audit item 8): on a phone the play row keeps Play, Undo, Redo and Full screen; the animation tools
+       (keyframe, smoothing) and Sound sit behind one More button, so Play always has room */
+    $("trMoreBtn").addEventListener("click", (e) => {
+      e.stopPropagation();
+      const old = document.querySelector(".tr-menu");
+      if (old) { old.remove(); $("trMoreBtn").setAttribute("aria-expanded", "false"); return; }
+      const more = $("trMoreBtn"), kb = $("kfBtn"), eb = $("kfEaseBtn");
+      const muted = $("mOn").classList.contains("hidden");
+      const menu = mk("div", "tr-menu");
+      menu.setAttribute("role", "menu");
+      const item = (label, off, run) => {
+        const b = mk("button", "tr-item", label);
+        b.type = "button";
+        b.setAttribute("role", "menuitem");
+        if (off) { b.disabled = true; b.setAttribute("aria-disabled", "true"); }
+        b.addEventListener("click", () => { menu.remove(); more.setAttribute("aria-expanded", "false"); run(); });
+        menu.appendChild(b);
+      };
+      item(kb.getAttribute("aria-label") || "Add keyframe", kb.getAttribute("aria-disabled") === "true", () => kb.click());
+      item("Smooth the motion", eb.getAttribute("aria-disabled") === "true", () => kfEaseMenu(more));
+      item(muted ? "Sound on" : "Sound off", false, () => $("muteBtn").click());
+      if (kb.getAttribute("aria-disabled") === "true") menu.appendChild(mk("p", "tr-note", "Select a clip or a text to animate it"));
+      document.body.appendChild(menu);
+      more.setAttribute("aria-expanded", "true");
+      const b = more.getBoundingClientRect();
+      menu.style.left = Math.max(8, Math.min(window.innerWidth - menu.offsetWidth - 8, b.right - menu.offsetWidth)) + "px";
+      menu.style.top = Math.max(8, b.top - menu.offsetHeight - 8) + "px";
+      const off = (ev) => { if (!menu.contains(ev.target) && ev.target !== more) { menu.remove(); more.setAttribute("aria-expanded", "false"); document.removeEventListener("pointerdown", off, true); } };
+      setTimeout(() => document.addEventListener("pointerdown", off, true), 0);
+      menu.addEventListener("keydown", (ev) => { if (ev.key === "Escape") { menu.remove(); more.setAttribute("aria-expanded", "false"); more.focus(); } });
+      const first = menu.querySelector(".tr-item:not([disabled])");
+      if (first) first.focus();
+    });
   }
 
   function pictureFilter(c, blurPx) {
@@ -13782,8 +13880,8 @@
     const s = fastSize();
     const br = exportBitrate(s.w, s.h, EXPORT_OPTS.fps);
     const mb = ((br + 192000) / 8 / 1048576) * total();
-    $("exSize").textContent = s.w + " × " + s.h;
-    $("exNote").textContent = "About " + (mb < 1 ? "under 1" : Math.round(mb)) + " MB for this " + Math.round(total()) + "-second video." +
+    $("exSize").textContent = "About " + (mb < 1 ? "under 1" : Math.round(mb)) + " MB";   // 0.103.2: the file size, up top
+    $("exNote").textContent = s.w + " × " + s.h + ", " + Math.round(total()) + " seconds." +
       (EXPORT_OPTS.res >= 1440 ? " 2K needs a recent phone or computer; if this one can't, it exports at the size it can." : "");
   }
   (function wireExportSheet() {
