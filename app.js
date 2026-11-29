@@ -14330,7 +14330,7 @@
 
   /* The finished mix brought to -14 LUFS, the level TikTok, Reels and
      YouTube play everything at, under a -1.5 dBFS ceiling (loudness.js), in
-     place, before encoding. "As mixed" on the export sheet leaves it alone. */
+     place, before encoding. "Keep as is" on the export sheet leaves it alone. */
   function levelExportSound(audio) {
     const L = window.SenotelLoudness;
     if (!L || !audio || EXPORT_OPTS.level === "off") return;
