@@ -128,9 +128,7 @@
             <div><p class="flow-auto-text">Auto clip</p></div>
             <button class="flow-btn" type="button" id="flowAuto">Start</button>
           </div>
-          <label class="flow-search">${I.search}<input id="flowSearch" type="search" placeholder="Search templates" autocomplete="off" aria-label="Search templates"></label>
-          <div class="flow-cats" id="flowCats" role="tablist" aria-label="Template categories"></div>
-          <div class="flow-grid" id="flowGrid"></div>
+          <div class="flow-grid tpl-grid" id="flowGrid"></div>
         </div>
       </section>
 
@@ -194,7 +192,6 @@
     document.querySelectorAll("#flowRoot [data-status]").forEach((b) => b.addEventListener("click", () => window.vcAccount && vcAccount.openStatus()));
     document.querySelectorAll("#flowRoot [data-theme-flow]").forEach((b) => b.addEventListener("click", () => { const t = document.querySelector("[data-theme-toggle]"); if (t) t.click(); }));
     $("flowFine").addEventListener("click", () => { leave(); window.vcFlow.openEditor(); });
-    $("flowSearch").addEventListener("input", (e) => { F.q = e.target.value.trim().toLowerCase(); renderGrid(); });
     $("flowAdd").addEventListener("click", openAdd);
     $("flowFiles").addEventListener("change", (e) => { const files = Array.from(e.target.files || []); e.target.value = ""; addFootage(files); });
     $("flowEffort").addEventListener("click", toggleMenu);
@@ -234,28 +231,79 @@
   window.vcFlowAdd = (files) => addFootage(files);   // tests and the landing drop
 
   /* ── library ── */
-  function renderCats() {
-    $("flowCats").innerHTML = CATS.map((c) => `<button type="button" role="tab" class="flow-cat${F.cat === c.id ? " active" : ""}" aria-selected="${F.cat === c.id}" data-cat="${c.id}">${esc(c.name)}</button>`).join("");
-    $("flowCats").querySelectorAll("[data-cat]").forEach((b) => b.addEventListener("click", () => { F.cat = b.dataset.cat; renderCats(); renderGrid(); }));
+  function renderCats() {}
+  /* 0.103.9 (admin): the library holds real templates only, made by hand to TEMPLATE-FORMULA.md
+     (NO UPLOAD/research/templates). next/templates/index.json lists them; each recipe is a .json.gz,
+     unpacked when it is opened. */
+  const LIB = "next/templates/";
+  let libList = null;
+  function library() {
+    if (!libList) libList = fetch(LIB + "index.json", { cache: "no-cache" }).then((r) => r.json()).catch(() => []);
+    return libList;
   }
-  function renderGrid() {
-    const all = templates();
-    const list = all.filter((t) => (F.cat === "all" || t.cat === F.cat) && (!F.q || (t.name + " " + t.when + " " + t.catName + " " + t.beats.join(" ")).toLowerCase().includes(F.q)));
+  async function renderGrid() {
     const grid = $("flowGrid");
-    grid.innerHTML = list.length ? list.slice(0, 120).map((t) => `
-      <button type="button" class="flow-card" data-id="${esc(t.id)}">
-        <span class="flow-card-pic"><img src="site/wall/${t.pic}.webp" alt="" loading="lazy" decoding="async"></span>
+    const list = await library();
+    grid.innerHTML = list.length ? list.map((t) => `
+      <button type="button" class="flow-card tpl-card-lib" data-id="${esc(t.id)}" aria-label="${esc(t.name)}: ${esc(t.about)}">
+        <span class="flow-card-pic"><video src="${LIB + t.preview}" poster="${LIB + t.poster}" muted loop playsinline preload="none" aria-hidden="true"></video></span>
         <span class="flow-card-name">${esc(t.name)}</span>
-      </button>`).join("") : `<p class="flow-empty">No template matches "${esc(F.q)}". Try Auto clip: it picks one from your footage.</p>`;
-    grid.querySelectorAll(".flow-card").forEach((b) => {
+        <span class="tpl-card-meta">${t.media.min} to ${t.media.max} photos or videos, ${Math.round(t.length)} s</span>
+      </button>`).join("") : `<p class="flow-empty">No templates yet.</p>`;
+    grid.querySelectorAll(".tpl-card-lib").forEach((b) => {
       const t = list.find((x) => x.id === b.dataset.id);
-      b.addEventListener("click", () => openAgent(t));
-      // the picture plays its loop while the pointer is on it (CapCut's template wall)
-      b.addEventListener("pointerenter", () => { const pic = b.querySelector(".flow-card-pic"); if (pic.querySelector("video") || matchMedia("(prefers-reduced-motion: reduce)").matches) return; const v = document.createElement("video"); v.src = "site/wall/" + t.pic + ".mp4"; v.muted = true; v.loop = true; v.playsInline = true; v.autoplay = true; v.setAttribute("aria-hidden", "true"); pic.appendChild(v); });
-      b.addEventListener("pointerleave", () => { const v = b.querySelector("video"); if (v) v.remove(); });
+      const v = b.querySelector("video");
+      // the card plays itself while it is on screen (muted), like CapCut's template wall
+      if ("IntersectionObserver" in window && !matchMedia("(prefers-reduced-motion: reduce)").matches) {
+        new IntersectionObserver((es) => es.forEach((e) => { if (e.isIntersecting && !document.hidden) v.play().catch(() => {}); else v.pause(); }), { threshold: 0.4 }).observe(v);
+      }
+      b.addEventListener("click", () => openTemplatePage(t));
     });
   }
-
+  // the template's page: it plays with sound, says what it needs, one red button
+  function openTemplatePage(t) {
+    let pg = $("tplPage");
+    if (pg) pg.remove();
+    pg = document.createElement("div");
+    pg.id = "tplPage";
+    pg.className = "tpl-page";
+    pg.setAttribute("role", "dialog");
+    pg.setAttribute("aria-label", t.name);
+    pg.innerHTML = `
+      <div class="tpl-page-sheet">
+        <button class="flow-icon tpl-page-x" type="button" aria-label="Close">${I.x}</button>
+        <div class="tpl-page-vid"><video src="${LIB + t.preview}" poster="${LIB + t.poster}" playsinline loop></video>
+          <button class="tpl-page-sound" type="button" aria-pressed="false">Sound on</button></div>
+        <div class="tpl-page-tx">
+          <h2>${esc(t.name)}</h2>
+          <p>${t.media.min} to ${t.media.max} photos or videos, ${Math.round(t.length)} seconds, with its own music.</p>
+          <p class="tpl-page-tip">Pick your best one first: it lands on the drop.</p>
+          <button class="flow-btn tpl-page-use" type="button">Use template</button>
+        </div>
+      </div>`;
+    document.body.appendChild(pg);
+    const v = pg.querySelector("video");
+    v.muted = true;
+    v.play().catch(() => {});
+    const snd = pg.querySelector(".tpl-page-sound");
+    snd.addEventListener("click", () => { v.muted = !v.muted; snd.setAttribute("aria-pressed", String(!v.muted)); snd.textContent = v.muted ? "Sound on" : "Sound off"; if (!v.muted) v.play().catch(() => {}); });
+    const close = () => { v.pause(); pg.remove(); };
+    pg.querySelector(".tpl-page-x").addEventListener("click", close);
+    pg.addEventListener("click", (e) => { if (e.target === pg) close(); });
+    requestAnimationFrame(() => pg.classList.add("in"));
+    pg.querySelector(".tpl-page-use").addEventListener("click", async () => {
+      let recipe;
+      try { recipe = await window.SenotelTemplates.load(LIB + t.file); }
+      catch (e) { say("<p>That template could not be opened. Check the connection and try again.</p>"); return; }
+      const go = (files) => {
+        if (!files || !files.length) return;
+        close(); leave();
+        window.vcFlow.useTemplate(recipe, files.slice(0, t.media.max));
+      };
+      const ways = { gallery: "image/*,video/*", files: "video/*,image/*,.mov,.heic", camera: null };
+      if (window.EthAdd) window.EthAdd.open({ title: "Add " + t.media.min + " to " + t.media.max + " photos or videos", ways: ways, sources: ["gphotos", "drive", "dropbox"], onFiles: go });
+    });
+  }
   /* ── the agent workspace ── */
   function openAgent(t) {
     F.template = t;

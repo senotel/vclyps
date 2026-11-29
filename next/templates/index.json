@@ -1,0 +1,18 @@
+[
+ {
+  "id": "golden-hour",
+  "name": "Golden hour",
+  "about": "Your best photo lands on the drop",
+  "file": "golden-hour.json.gz",
+  "preview": "golden-hour.mp4",
+  "poster": "golden-hour.webp",
+  "length": 8.6,
+  "media": {
+   "min": 4,
+   "best": 8,
+   "max": 8,
+   "kinds": "photos or videos"
+  },
+  "category": "beat-photo-reveal"
+ }
+]

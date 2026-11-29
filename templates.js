@@ -56,19 +56,46 @@
   }
 
   // nextId: a function handing out ids, as the editor does
+  /* Which footage goes in which slot (0.103.9). A slot with role "drop" (the payoff on the music's drop) takes the
+     FIRST thing the person picked, so "pick your best one first" puts it there; the other slots take the rest in
+     timeline order, and round again if there are fewer than slots (never the same one twice in a row when there
+     are three or more). */
+  function assign(t, n) {
+    const order = t.slots.map((s, i) => i).sort((a, b) => (t.slots[b].role === "drop") - (t.slots[a].role === "drop"));
+    const out = new Array(t.slots.length);
+    const rest = n > 1 ? n - 1 : 1;
+    let k = 0;
+    order.forEach((i) => {
+      if (t.slots[i].role === "drop") { out[i] = 0; return; }
+      out[i] = n > 1 ? 1 + (k++ % rest) : 0;
+    });
+    return out;
+  }
   function build(t, media, nextId) {
     if (!valid(t)) throw new Error("not a Ethlenos template");
     if (!media.length) throw new Error("no footage");
+    const pickFor = t.slots.some((s) => s.role === "drop") ? assign(t, media.length) : t.slots.map((s, i) => i % media.length);
     const clips = t.slots.map((s, i) => {
-      const m = media[i % media.length];
+      const m = media[pickFor[i]];
       const look = clone(s.look);
       const sp = look.curve ? 1 : look.speed || 1;
       // the slot's length on the timeline, as much as the footage has (a photo holds as long as it is asked)
       let footage = s.len * sp;
       if (look.curve) footage = s.len;   // a curve keeps the clip's length (its presets do), so footage = length
-      const out = m.type === "video" && m.duration ? Math.min(m.duration, footage) : footage;
+      let inAt = 0, out = footage;
+      if (m.type === "video" && m.duration) {
+        if (m.duration < footage) {
+          // too short for its slot: slowed down to fill it, so every later cut still lands on its beat
+          if (!look.curve) look.speed = Math.max(0.25, +(m.duration / s.len).toFixed(3));
+          out = m.duration;
+        } else {
+          // the opening second of a phone video is usually the camera settling: start a third of the way into the spare part
+          inAt = +((m.duration - footage) * 0.35).toFixed(3);
+          out = inAt + footage;
+        }
+      }
       return Object.assign({ speed: 1, volume: 1, muted: false, filter: "none", fadeIn: 0, fadeOut: 0 }, look,
-        { id: nextId(), mediaId: m.id, in: 0, out: Math.max(0.2, out) });
+        { id: nextId(), mediaId: m.id, in: inAt, out: Math.max(inAt + 0.2, out) });
     });
     const ids = (list) => (list || []).map((x) => Object.assign(clone(x), { id: nextId() }));
     return {
@@ -77,5 +104,19 @@
     };
   }
 
-  global.SenotelTemplates = { VERSION: VERSION, LOOK: LOOK, make: make, build: build, valid: valid };
+  /* The library's templates are stored compressed (gzip, a 3 KB recipe is about 1 KB) and unpacked only when one
+     is opened (0.103.9). */
+  async function load(url) {
+    const res = await fetch(url, { cache: "no-cache" });
+    if (!res.ok) throw new Error("template not found");
+    let text;
+    if (/\.gz$/.test(url) && typeof DecompressionStream !== "undefined") {
+      text = await new Response(res.body.pipeThrough(new DecompressionStream("gzip"))).text();
+    } else text = await res.text();
+    const t = JSON.parse(text);
+    if (!valid(t)) throw new Error("not a Ethlenos template");
+    return t;
+  }
+
+  global.SenotelTemplates = { VERSION: VERSION, LOOK: LOOK, make: make, build: build, valid: valid, load: load };
 })(typeof window !== "undefined" ? window : globalThis);

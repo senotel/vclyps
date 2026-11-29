@@ -595,6 +595,8 @@
     openEditor: () => { setFocus(null); enterEditor(); },
     openFocus: (k, files) => openFocus(k, files),
     openTemplates: () => openVideoTemplates(),
+    // 0.103.9: a library template (next/templates), filled with the chosen photos and videos
+    useTemplate: (t, files) => startFromTemplate(t, files),
     templateCount: () => savedTemplates().length,
     home: () => showScreen("home"),
     exportNow: () => { enterEditor(); const b = $("exportBtn"); if (b) b.click(); }
@@ -8227,6 +8229,7 @@
       if (b.aspect) S.aspect = b.aspect;
       if (b.music) { S.music = b.music; loadMusicElement(); }
       S.mode = b.mode;
+      if (typeof primeSfx === "function") primeSfx();   // the template's own sounds start loading now
       $("projectName").value = t.name;
       commit();
       go(() => { applyModeUI(); enterEditor(); renderAll(); });
