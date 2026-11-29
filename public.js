@@ -23,11 +23,9 @@
       '<span class="pub-new-brand">' + (MARK ? MARK.outerHTML : "") + '<span>Ethlenos</span></span></header>' +
     '<div class="pub-new-body">' +
       '<h1 class="pub-new-title" id="pubNewTitle">New project</h1>' +
-      // admin 2026-11-25: the automatic editor leads, plainly not open yet; manual editing waits at the bottom, open now
+      // 0.103.7 (admin): Manual edit leads (it is what works today); on the public site Auto clip and Templates follow it, plainly not open yet
       (PUB
-        ? '<div class="pub-opt pub-opt-auto is-soon" aria-disabled="true"><span class="pub-tag pub-tag-soon">Coming soon</span><span class="pub-opt-ic">' + I.auto + '</span><span class="pub-opt-tx"><b>Auto clip</b><span>Drop in your footage. Ethlenos edits it for you.</span></span></div>' +
-          '<div class="pub-opt pub-opt-tpl is-soon" aria-disabled="true"><span class="pub-opt-ic">' + I.tpl + '</span><span class="pub-opt-tx"><b>Templates</b><span>Pick a style, add your footage</span></span><span class="pub-tag pub-tag-soon">Coming soon</span></div>' +
-          '<p class="pub-now">Open now</p>'
+        ? ''
         // the developer site: every mode is live (Auto clip and Templates open the AI chat and the template library)
         : '<button class="pub-opt pub-opt-auto pub-live" type="button" data-live="auto"><span class="pub-opt-ic">' + I.auto + '</span><span class="pub-opt-tx"><b>Auto clip</b><span>Drop in your footage. Ethlenos edits it for you.</span></span>' + I.chev + '</button>' +
           '<button class="pub-opt pub-opt-tpl pub-live" type="button" data-live="templates"><span class="pub-opt-ic">' + I.tpl + '</span><span class="pub-opt-tx"><b>Templates</b><span>Pick a style, add your footage</span></span>' + I.chev + '</button>') +
@@ -37,6 +35,9 @@
       // 0.99.1 (admin + design-skills01): More reveals more tool cards right here (progressive disclosure), no other page
       '<div class="pub-extra" id="pubExtra" hidden></div>' +
       '<button class="pub-more" type="button" data-more-new aria-expanded="false" aria-controls="pubExtra"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" aria-hidden="true"><circle cx="6" cy="12" r="1.4"/><circle cx="12" cy="12" r="1.4"/><circle cx="18" cy="12" r="1.4"/></svg><span class="pub-more-tx">More</span></button>' +
+      (PUB ? '<p class="pub-now">Coming soon</p>' +
+          '<div class="pub-opt pub-opt-auto is-soon" aria-disabled="true"><span class="pub-opt-ic">' + I.auto + '</span><span class="pub-opt-tx"><b>Auto clip</b><span>Drop in your footage. Ethlenos edits it for you.</span></span></div>' +
+          '<div class="pub-opt pub-opt-tpl is-soon" aria-disabled="true"><span class="pub-opt-ic">' + I.tpl + '</span><span class="pub-opt-tx"><b>Templates</b><span>Pick a style, add your footage</span></span></div>' : '') +
     "</div>";
   document.body.appendChild(el);
 

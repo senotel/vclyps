@@ -252,3 +252,11 @@ body.dark .pub-opts { --n-card: #1c1b19; --n-ink: #f2efe8; --n-sub: #9a958b; --n
 .pub-auto-live:hover { background: #26241f; transform: translateY(-2px); }
 .pub-auto-live:focus-visible { outline: 2px solid #dc143c; outline-offset: 3px; }
 @media (max-width: 600px) { .lp-acct { padding: 0 10px; font-size: 13px; } }
+/* 0.103.7 (admin): Start a project / Manual edit lead and are the only red; Auto clip and Templates follow under one
+   quiet "Coming soon" label as dashed cards (the same look on the home page and on New project) */
+.pub-now-home { margin: 30px 0 10px; font-size: 12px; font-weight: 600; letter-spacing: 0.08em; text-transform: uppercase; color: var(--lp-on1, var(--n-sub)); }
+.pub-hero .pub-now-home + .pub-auto { margin-top: 0; }
+.pub-new .pub-now { margin: 26px 0 2px; }
+.pub-new .pub-opt.is-soon { background: transparent; border: 1.5px dashed var(--n-line, rgba(127, 120, 110, 0.45)); box-shadow: none; }
+.pub-opt-auto.is-soon, .pub-opt-tpl.is-soon { min-height: 0 !important; padding: 16px !important; }
+.pub-opt-auto.is-soon .pub-opt-tx b { font-size: 19px !important; }
