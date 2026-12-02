@@ -452,10 +452,14 @@
       all = JSON.parse(text);
     } catch (e) { all = null; }
     const h = new Date().getHours();   // the phone's own clock, so the person's own time zone
-    const key = all && Object.keys(all).find((k) => h >= all[k].from && h < all[k].to);
-    const set = key ? all[key] : { open: [h < 12 ? "Good morning" : h < 18 ? "Good afternoon" : "Good evening"], nudge: ["What are we making?"] };
+    /* 0.105.1 (admin): a greeting for the time of day only when location is on; otherwise one of the lines that
+       fit any time. Only reads the setting: the app never asks for location just to say hello. */
+    let located = false;
+    try { located = !!(navigator.permissions && (await navigator.permissions.query({ name: "geolocation" })).state === "granted"); } catch (e) { located = false; }
+    const key = !all ? null : located ? Object.keys(all).find((k) => k !== "any" && h >= all[k].from && h < all[k].to) : (all.any ? "any" : null);
+    const set = key ? all[key] : { open: ["Welcome back"], nudge: ["What are we making?"] };
     const pick = (l) => l[Math.floor(Math.random() * l.length)];
-    greet = { h, open: pick(set.open), nudge: pick(set.nudge) };
+    greet = { h, located, open: pick(set.open), nudge: pick(set.nudge) };
     return greet;
   }
   function renderWork() {
