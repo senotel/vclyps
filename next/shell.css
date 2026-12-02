@@ -218,3 +218,6 @@ html.sh-work-on .sh-new { background: var(--s-ink); color: var(--s-bg); }
   .sh-prof { inset: 0; }
 }
 @media (prefers-reduced-motion: reduce) { .sh-ic, .fl-act, .fl-use, .fl-sheet-box, .sh-prof, .pf-ink, .wk-tpl, .wk-plus { transition: none; } .fl-act.pop svg, .wk-ghost { animation: none; } }
+/* 0.105.5: with no name set, the profile asks for one (never a stand-in word) */
+.pf-addname { min-height: 44px; padding: 0 16px; border: 0; border-radius: 12px; background: var(--s-bg2); color: var(--s-ink); font: inherit; font-size: 18px; font-weight: 650; cursor: pointer; transition: scale 260ms var(--spring); }
+.pf-addname:active { scale: 0.96; }

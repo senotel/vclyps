@@ -139,16 +139,16 @@
       p.dataset.built = "1";
       p.innerHTML = `<div class="fl-top"><button type="button" class="fl-back" data-fl-back aria-label="Back to your edit">${IC.back}<span class="fl-live"></span></button><span class="fl-title">Flicks</span></div>
         <div class="fl-feed" role="feed" aria-label="Flicks">${FLICKS.map((f, i) => `
-          <article class="fl-item" data-i="${i}" data-id="${f.id}" aria-label="${esc(f.title)} by @${f.by.handle}">
+          <article class="fl-item" data-i="${i}" data-id="${f.id}" aria-label="${esc(f.title)} by ${esc(f.by.name)}">
             <video data-src="${f.src}" muted loop playsinline preload="none"></video>
             <div class="fl-info">
-              <button type="button" class="fl-by" data-fl-prof><b>@${esc(f.by.handle)}</b>${f.by.official ? IC.check : ""}</button>
+              <button type="button" class="fl-by" data-fl-prof><b>${esc(f.by.name)}</b>${f.by.official ? IC.check : ""}</button>
               <span class="fl-t">${esc(f.title)}</span>
               <span class="fl-how">Made with Ethlenos · ${esc(f.how)}</span>
               ${f.tpl ? `<button type="button" class="fl-use" data-fl-tpl="${f.tpl}">${IC.tpls}<span>Use this template</span></button>` : ""}
             </div>
             <div class="fl-side">
-              <button type="button" class="fl-face" data-fl-prof aria-label="@${esc(f.by.handle)}'s profile">${avatar(f.by, "sh-av-sm")}</button>
+              <button type="button" class="fl-face" data-fl-prof aria-label="${esc(f.by.name)}'s profile">${avatar(f.by, "sh-av-sm")}</button>
               <button type="button" class="fl-act" data-fl-like aria-pressed="false" aria-label="Like">${IC.heart}<span data-n="likes">0</span></button>
               <button type="button" class="fl-act" data-fl-com aria-label="Comments">${IC.comment}<span data-n="comments">0</span></button>
               <button type="button" class="fl-act" data-fl-save aria-pressed="false" aria-label="Save">${IC.save}<span>Save</span></button>
@@ -265,7 +265,7 @@
     const list = sh.querySelector(".fl-coms");
     const ago = (t) => { const s = (Date.now() - t) / 1000; return s < 60 ? "now" : s < 3600 ? Math.floor(s / 60) + "m" : s < 86400 ? Math.floor(s / 3600) + "h" : Math.floor(s / 86400) + "d"; };
     const paint = (rows) => {
-      list.innerHTML = rows.length ? rows.map((r) => `<li class="fl-com">${avatar({ name: r.name, handle: r.handle }, "sh-av-xs")}<span><b>${r.handle ? "@" + esc(r.handle) : "Ethlenos member"}</b> <i>${ago(r.at)}</i><span>${esc(r.body)}</span></span></li>`).join("")
+      list.innerHTML = rows.length ? rows.map((r) => `<li class="fl-com">${avatar({ name: r.name, handle: r.handle }, "sh-av-xs")}<span><b>${esc(r.name || (r.handle ? "@" + r.handle : ""))}</b> <i>${ago(r.at)}</i><span>${esc(r.body)}</span></span></li>`).join("")
         : `<li class="fl-com-empty">No comments yet. Say something nice.</li>`;
     };
     const D = DATA();
@@ -276,6 +276,7 @@
       const inp = sh.querySelector("input"), body = inp.value.trim();
       if (!body) return;
       if (!(await needSignIn())) return;
+      if (!(accState().profile || {}).name) { toast("Add your name first, so people know who said it"); editProfile(); return; }
       try {
         await D.flickComment(f.id, body);
         inp.value = "";
@@ -315,8 +316,8 @@
       ? [[tokensText(a), "Tokens"], [String(edits), "Edits"], [a.since ? new Date(a.since).toLocaleDateString([], { month: "short", year: "numeric" }) : "Today", "Joined"]]
       : [[String(vids.length), "Videos"], ['<span data-tcount>0</span>', "Templates"], [count(likes), "Likes"]];
     return `<div class="pf-top">${avatar(who, "sh-av-lg")}
-        <h2 class="pf-name">${esc(who.name || "No name yet")}${who.official ? IC.check : ""}</h2>
-        <p class="pf-handle">${who.handle ? "@" + esc(who.handle) : "No username yet"}</p>
+        ${who.name ? `<h2 class="pf-name">${esc(who.name)}${who.official ? IC.check : ""}</h2>` : `<button type="button" class="pf-name pf-addname" data-pf-edit-name>Add your name</button>`}
+        ${who.handle ? `<p class="pf-handle">@${esc(who.handle)}</p>` : ""}
         <dl class="pf-nums">${nums.map(([v, k]) => `<div><dt>${k}</dt><dd>${v}</dd></div>`).join("")}</dl>
         ${who.bio ? `<p class="pf-bio">${esc(who.bio)}</p>` : own ? `<p class="pf-bio pf-dim">Add a bio so people know what you make.</p>` : ""}
         ${own ? `<div class="pf-acts"><button type="button" class="sh-btn" data-pf-edit>Edit profile</button>${a.unlimited ? "" : `<button type="button" class="sh-btn sh-btn-soft" data-pf-up>Upgrade</button>`}</div>` : ""}
@@ -348,6 +349,7 @@
     });
     const q = (s, f) => { const b = root.querySelector(s); if (b) b.addEventListener("click", f); };
     q("[data-pf-edit]", editProfile);
+    q("[data-pf-edit-name]", editProfile);
     q("[data-pf-up]", () => window.vcAccount && vcAccount.openPlans());
   }
   function jumpTo(id) {
@@ -359,7 +361,7 @@
     pauseFlicks();
     const p = page("profile");
     p.classList.add("sh-prof");
-    p.innerHTML = `<header class="sh-bar3"><button type="button" class="sh-ic" data-pf-back aria-label="Back">${IC.back}</button><b>@${esc(who.handle)}</b><span class="sh-ic-gap"></span></header><div class="sh-body pf">${profileHTML(who, false)}</div>`;
+    p.innerHTML = `<header class="sh-bar3"><button type="button" class="sh-ic" data-pf-back aria-label="Back">${IC.back}</button><b>${esc(who.name)}</b><span class="sh-ic-gap"></span></header><div class="sh-body pf">${profileHTML(who, false)}</div>`;
     p.hidden = false;
     requestAnimationFrame(() => p.classList.add("in"));
     p.querySelector("[data-pf-back]").addEventListener("click", () => closeProfile());
@@ -441,7 +443,7 @@
   /* ── Work: a greeting for the time of day, what you are making, templates to try, one big Create ── */
   let greet = null;
   async function greeting() {
-    if (greet && greet.h === new Date().getHours()) return greet;
+    if (greet && greet.h === new Date().getHours() && greet.nm === ((accState().profile || {}).name || "").trim().split(/s+/)[0]) return greet;
     let all = null;
     try {
       const r = await fetch("next/greetings.json.gz");
@@ -459,7 +461,10 @@
     const key = !all ? null : located ? Object.keys(all).find((k) => k !== "any" && h >= all[k].from && h < all[k].to) : (all.any ? "any" : null);
     const set = key ? all[key] : { open: ["Welcome back"], nudge: ["What are we making?"] };
     const pick = (l) => l[Math.floor(Math.random() * l.length)];
-    greet = { h, located, open: pick(set.open), nudge: pick(set.nudge) };
+    // 0.105.5 (admin): the name they set, never "creator"; with no name, ", {name}" goes
+    const nm = ((accState().profile || {}).name || "").trim().split(/s+/)[0];
+    const withName = (t) => (nm ? t.replace("{name}", nm) : t.replace(/,? ?{name}/, ""));
+    greet = { h, located, nm, open: withName(pick(set.open)), nudge: withName(pick(set.nudge)) };
     return greet;
   }
   function renderWork() {
@@ -513,8 +518,8 @@
       p.querySelector("[data-me-in]").addEventListener("click", () => window.vcAccount && vcAccount.openSignIn("account"));
     } else {
       const pr = a.profile || {};
-      const who = { id: a.id, handle: pr.handle, name: pr.name || (a.email ? a.email.split("@")[0] : ""), bio: pr.bio };
-      p.innerHTML = `<header class="sh-bar3"><span class="sh-ic-gap"></span><b>${who.handle ? "@" + esc(who.handle) : "Me"}</b><button type="button" class="sh-ic" data-me-gear aria-label="Settings and account">${IC.gear}</button></header>
+      const who = { id: a.id, handle: pr.handle, name: pr.name || "", bio: pr.bio };   // 0.105.5 (admin): only the name they set
+      p.innerHTML = `<header class="sh-bar3"><span class="sh-ic-gap"></span><b>${esc(who.name || "Me")}</b><button type="button" class="sh-ic" data-me-gear aria-label="Settings and account">${IC.gear}</button></header>
         <div class="sh-body pf">${profileHTML(who, true)}</div>`;
       wireProfile(p, who, true);
     }
