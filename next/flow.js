@@ -241,6 +241,8 @@
     if (!libList) libList = fetch(LIB + "index.json", { cache: "no-cache" }).then((r) => r.json()).catch(() => []);
     return libList;
   }
+  // what a template asks for, in words: "1 video of a person" or "4 to 8 photos or videos"
+  const wants = (t) => t.media.max === 1 ? "1 " + (t.media.kinds || "video") : t.media.min + " to " + t.media.max + " photos or videos";
   async function renderGrid() {
     const grid = $("flowGrid");
     const list = await library();
@@ -248,7 +250,7 @@
       <button type="button" class="flow-card tpl-card-lib" data-id="${esc(t.id)}" aria-label="${esc(t.name)}: ${esc(t.about)}">
         <span class="flow-card-pic"><video src="${LIB + t.preview}" poster="${LIB + t.poster}" muted loop playsinline preload="none" aria-hidden="true"></video></span>
         <span class="flow-card-name">${esc(t.name)}</span>
-        <span class="tpl-card-meta">${t.media.min} to ${t.media.max} photos or videos, ${Math.round(t.length)} s</span>
+        <span class="tpl-card-meta">${esc(wants(t))}, ${Math.round(t.length)} s</span>
       </button>`).join("") : `<p class="flow-empty">No templates yet.</p>`;
     grid.querySelectorAll(".tpl-card-lib").forEach((b) => {
       const t = list.find((x) => x.id === b.dataset.id);
@@ -276,8 +278,8 @@
           <button class="tpl-page-sound" type="button" aria-pressed="false">Sound on</button></div>
         <div class="tpl-page-tx">
           <h2>${esc(t.name)}</h2>
-          <p>${t.media.min} to ${t.media.max} photos or videos, ${Math.round(t.length)} seconds, with its own music.</p>
-          <p class="tpl-page-tip">Pick your best one first: it lands on the drop.</p>
+          <p>${esc(wants(t))}, ${Math.round(t.length)} seconds, with its own music.</p>
+          ${t.media.max > 1 ? '<p class="tpl-page-tip">Pick your best one first: it lands on the drop.</p>' : '<p class="tpl-page-tip">Best with one person, standing or facing the camera.</p>'}
           <button class="flow-btn tpl-page-use" type="button">Use template</button>
         </div>
       </div>`;
@@ -301,7 +303,7 @@
         window.vcFlow.useTemplate(recipe, files.slice(0, t.media.max));
       };
       const ways = { gallery: "image/*,video/*", files: "video/*,image/*,.mov,.heic", camera: null };
-      if (window.EthAdd) window.EthAdd.open({ title: "Add " + t.media.min + " to " + t.media.max + " photos or videos", ways: ways, sources: ["gphotos", "drive", "dropbox"], onFiles: go });
+      if (window.EthAdd) window.EthAdd.open({ title: "Add " + wants(t), ways: ways, sources: ["gphotos", "drive", "dropbox"], onFiles: go });
     });
   }
   /* ── the agent workspace ── */

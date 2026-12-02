@@ -1,5 +1,21 @@
 [
  {
+  "id": "name-of-love",
+  "name": "Name of love",
+  "about": "One video of you. The words go behind you, the colour arrives on the drop",
+  "file": "name-of-love.json.gz",
+  "preview": "name-of-love.mp4",
+  "poster": "name-of-love.webp",
+  "length": 21,
+  "media": {
+   "min": 1,
+   "best": 1,
+   "max": 1,
+   "kinds": "video of a person"
+  },
+  "category": "lyric-behind-person"
+ },
+ {
   "id": "golden-hour",
   "name": "Golden hour",
   "about": "Your best photo lands on the drop",

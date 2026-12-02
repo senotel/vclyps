@@ -1,0 +1,5 @@
+# This directory is a Syncthing folder marker.
+# Do not delete.
+
+folderID: ethlenos
+created: 2026-11-30T20:59:49+07:00
