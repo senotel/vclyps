@@ -563,7 +563,7 @@
     // 0.104.0: the moves the best CapCut templates use (NO UPLOAD/research/templates, CAPCUT-TEMPLATES.md)
     ["Cinematic", [["focus-in", "Focus in"], ["rack-focus", "Focus pull"], ["light-rays", "Light burst"], ["stack-3", "Stacked"], ["panels-3", "Panels"], ["blackout", "Black"], ["hit", "Hit"]]],
     // ccl19 (0.49.0): CapCut's Body effects, drawn around the person the cutout finds
-    ["Body", [["body-outline", "Outline"], ["body-neon", "Neon edge"], ["body-clones", "Clones"], ["body-shadow", "Shadow"], ["body-glow", "Glow"]]]
+    ["Body", [["body-outline", "Outline"], ["body-neon", "Neon edge"], ["body-clones", "Clones"], ["body-shadow", "Shadow"], ["body-glow", "Glow"], ["body-pop", "Colour pop"], ["body-depth", "Depth pop"], ["body-rays", "Backlight"]]]
   ];
 
   /* ─── Cinematic (0.104.0) ───
@@ -732,6 +732,66 @@
     c.globalAlpha = 0.6 * a; c.globalCompositeOperation = "screen";
     c.filter = "blur(" + (W * 0.02).toFixed(1) + "px) brightness(1.4)"; c.drawImage(p, 0, 0);
     c.filter = "none";
+  };
+
+  /* 0.105.7, made for the "best template" brief (the app had no way to treat the person and the world apart
+     beyond an outline or a glow):
+     body-pop    Colour pop: the world behind loses its colour and some light, the person keeps theirs.
+     body-depth  Depth pop (the "3D zoom" look): the person comes toward the camera (14% at full strength, in a
+                 fifth of a second, then holds) while the world behind is pushed back less, softened and dimmed,
+                 with a soft shadow between the two, so the picture reads as two layers. */
+  // is there a person big enough to work with? (a far-away figure gives a faint mask: better to leave the frame alone)
+  function personSeen(m) {
+    var s = scratch("body-seen", 8, 8), x = s.getContext("2d", { willReadFrequently: true });
+    x.clearRect(0, 0, 8, 8); x.drawImage(m, 0, 0, 8, 8);
+    var d = x.getImageData(0, 0, 8, 8).data, sum = 0;
+    for (var i = 3; i < d.length; i += 4) sum += d[i];
+    return sum / (64 * 255) > 0.05;
+  }
+  E["body-pop"] = function (c, W, H, t, a) {
+    var m = personMask(c, W, H, t); if (!m || !personSeen(m)) return;
+    var p = personLayer(c, m, W, H);
+    var keep = bodyCanvas("keep", W, H); keep.getContext("2d").drawImage(p, 0, 0);
+    c.globalAlpha = a; c.globalCompositeOperation = "saturation"; c.fillStyle = "#808080"; c.fillRect(0, 0, W, H);
+    c.globalCompositeOperation = "source-over"; c.globalAlpha = 0.3 * a; c.fillStyle = "#000"; c.fillRect(0, 0, W, H);
+    c.globalAlpha = 1; c.drawImage(keep, 0, 0);
+  };
+  /* body-rays  Backlight: a burst of light from BEHIND the person (the Light burst, then the person drawn back in
+                front of it, with a thin bright rim), so they stand in front of the light instead of under it. */
+  E["body-rays"] = function (c, W, H, t, a) {
+    var m = personMask(c, W, H, t); if (!m || !personSeen(m)) return;
+    var p = personLayer(c, m, W, H);
+    var keep = bodyCanvas("keep", W, H); keep.getContext("2d").drawImage(p, 0, 0);
+    // the rays on a layer of their own, softened, so they read as light and not as white wedges
+    var r = bodyCanvas("rays", W, H), rx = r.getContext("2d");
+    rx.save(); E["light-rays"](rx, W, H, t, a); rx.restore();
+    c.save(); c.globalCompositeOperation = "screen";
+    if (canFilter) c.filter = "blur(" + (W * 0.014).toFixed(1) + "px)";
+    c.drawImage(r, 0, 0); c.globalAlpha = 0.6; c.drawImage(r, 0, 0); c.restore();   // twice: a soft burst is a weak one
+    c.filter = "none";
+    c.globalAlpha = 0.5 * a; c.globalCompositeOperation = "screen";
+    c.drawImage(edgeBand(m, W, H, Math.max(2, W * 0.008), "#ffffff"), 0, 0);
+    c.globalCompositeOperation = "source-over"; c.globalAlpha = 1;
+    c.drawImage(keep, 0, 0);
+  };
+  E["body-depth"] = function (c, W, H, t, a) {
+    var m = personMask(c, W, H, t); if (!m || !personSeen(m)) return;
+    var p = personLayer(c, m, W, H);
+    var keep = bodyCanvas("keep", W, H); keep.getContext("2d").drawImage(p, 0, 0);
+    var e = a * (1 - Math.exp(-t * 6));
+    var S = copyOf(c, W, H), kb = 1 + 0.05 * e, kp = 1 + 0.14 * e;
+    if (canFilter) c.filter = "blur(" + (W * 0.012 * e).toFixed(1) + "px)";
+    c.drawImage(S, W / 2 - W * kb / 2, H / 2 - H * kb / 2, W * kb, H * kb);
+    c.filter = "none";
+    c.globalAlpha = 0.25 * e; c.fillStyle = "#000"; c.fillRect(0, 0, W, H);
+    // the shadow the person throws on the world behind
+    var s = bodyCanvas("shadow", W, H), x = s.getContext("2d");
+    x.drawImage(m, 0, 0, W, H); x.globalCompositeOperation = "source-in"; x.fillStyle = "#000"; x.fillRect(0, 0, W, H);
+    c.globalAlpha = 0.55 * e;
+    if (canFilter) c.filter = "blur(" + (W * 0.02).toFixed(1) + "px)";
+    c.drawImage(s, W / 2 - W * kp / 2, H / 2 - H * kp / 2 + H * 0.012, W * kp, H * kp);
+    c.filter = "none"; c.globalAlpha = 1;
+    c.drawImage(keep, W / 2 - W * kp / 2, H / 2 - H * kp / 2, W * kp, H * kp);
   };
 
   // Families share primitives, never past frames. Scrubbing and export therefore
