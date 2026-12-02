@@ -632,20 +632,24 @@
       <div class="ac-body">
         <p class="ac-kicker">Your footage</p>
         <div class="ac-clips" id="acClips"></div>
-        <p class="ac-kicker ac-mt">How hard it works</p>
-        <div class="ac-slider" id="acSlider">
-          <div class="ac-wedge" aria-hidden="true"><div class="ac-fill"></div><span class="ac-rec-mark"></span><span class="ac-thumb"></span></div>
-          <input type="range" class="ac-range" id="acRange" min="0" max="5" step="1" aria-label="How hard it works">
-          <div class="ac-names" aria-hidden="true"></div>
-        </div>
-        <div class="ac-card" id="acCard" aria-live="polite"></div>
-        <button type="button" class="ac-fast" id="acFast" aria-pressed="false">
-          <span class="ac-charge" aria-hidden="true"></span>
-          <span class="ac-bolt" aria-hidden="true"><svg viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linejoin="round"><path d="M13 2.5 4.5 13.5h6.5l-1 8 8.5-11h-6.5z"/></svg></span>
-          <span class="ac-fast-tx"><b>Fast</b><span>About twice as quick, costs a little more</span></span>
-          <span class="ac-fast-state">Off</span></button>
       </div>
-      <div class="ac-foot"><button class="ac-go" type="button" id="acGo">Make my edit</button></div>`;
+      <div class="ac-foot">
+        <div class="ac-eff" id="acEff">
+          <div class="ac-eff-top" aria-live="polite"><span class="ac-eff-name" id="acName"></span><span class="ac-eff-rec" id="acRec">Recommended</span><span class="ac-eff-tok" id="acTok"></span></div>
+          <div class="ac-slider" id="acSlider">
+            <input type="range" class="ac-range" id="acRange" min="0" max="5" step="0.01" aria-label="How hard it works">
+            <div class="ac-track" aria-hidden="true">${LEVELS.map((l, k) => `<span class="ac-notch${l.rec ? " rec" : ""}" style="left:${k * 20}%"></span>`).join("")}<div class="ac-fill"><span class="ac-thumb"></span></div></div>
+          </div>
+          <div class="ac-ends" aria-hidden="true"><span>${esc(LEVELS[0].name)}</span><span>${esc(LEVELS[LEVELS.length - 1].name)}</span></div>
+        </div>
+        <div class="ac-row">
+          <button type="button" class="ac-fast" id="acFast" aria-pressed="false" aria-label="Fast, twice as quick">
+            <span class="ac-charge" aria-hidden="true"></span>
+            <span class="ac-bolt" aria-hidden="true"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="M13.5 2.5 5 13.5h6.5l-1 8 8.5-11h-6.5z"/></svg></span>
+            <span class="ac-fast-tx">Fast</span></button>
+          <button class="ac-go" type="button" id="acGo">Make my edit</button>
+        </div>
+      </div>`;
     document.body.appendChild(el);
     el.querySelector("[data-ac-back]").addEventListener("click", closeAutocut);
     el.querySelector("[data-ac-bal]").addEventListener("click", () => window.vcAccount && vcAccount.openPlans());
@@ -656,7 +660,23 @@
       if (F.fast) { b.classList.remove("on"); b.classList.add("charging"); setTimeout(() => { b.classList.remove("charging"); b.classList.add("on", "pop"); setTimeout(() => b.classList.remove("pop"), 420); renderAutocut(); }, 520); }
       else renderAutocut();
     });
-    $("acRange").addEventListener("input", (e) => { const l = LEVELS[+e.target.value]; if (l && l.id !== F.level) { F.level = l.id; store.set("level", F.level); renderAutocut(true); } });
+    // the slider follows the finger exactly (fine steps, nothing animating), and snaps to a level on release
+    const rg = $("acRange"), sl = $("acSlider");
+    const place = (v) => { sl.style.setProperty("--p", (v / (LEVELS.length - 1)).toFixed(4)); };
+    rg.addEventListener("pointerdown", () => { sl.classList.remove("snap"); sl.classList.add("drag"); });
+    rg.addEventListener("input", () => {
+      const v = +rg.value;
+      if (!sl.classList.contains("drag")) sl.classList.add("snap");   // keyboard: step and glide
+      place(v);
+      const l = LEVELS[Math.round(v)];
+      if (l && l.id !== F.level) { F.level = l.id; store.set("level", F.level); paintEffort(); }
+    });
+    const settle = () => { sl.classList.remove("drag"); sl.classList.add("snap"); rg.value = String(Math.round(+rg.value)); place(+rg.value); };
+    rg.addEventListener("change", settle);
+    rg.addEventListener("pointerup", settle);
+    rg.addEventListener("pointercancel", settle);
+    // the gradient is laid out across the whole track, so the fill shows its own part of it, never squeezed
+    if ("ResizeObserver" in window) new ResizeObserver(() => sl.style.setProperty("--tw", sl.clientWidth + "px")).observe(sl);
     $("acGo").addEventListener("click", () => { const go = () => runAutocut(); if (window.ethPress) window.ethPress($("acGo"), go); else go(); });
     AC.el = el;
     return el;
@@ -679,6 +699,16 @@
   }
   window.addEventListener("popstate", () => { if (AC.el && !AC.el.hidden && !(history.state && history.state.ac)) closeAutocut(true); });
   const acState = () => (window.vcAccount && vcAccount.state ? vcAccount.state() : {});
+  // one line over the slider: the level, Recommended on Standard, and what it costs. No explanations.
+  function paintEffort() {
+    const lv = LEVELS.find((l) => l.id === F.level) || LEVELS[2];
+    const [lo, hi] = need();
+    $("acEff").dataset.level = lv.id;
+    $("acName").textContent = lv.name;
+    $("acRec").hidden = !lv.rec;
+    $("acTok").textContent = (acState().unlimited ? "Unlimited" : lo + "-" + hi + " Tokens") + (F.fast ? ", Fast" : "");
+    $("acRange").setAttribute("aria-valuetext", lv.name);
+  }
   function renderAutocut() {
     if (!AC.el) return;
     const m = window.vcFlow.media().filter((x) => x.type !== "audio");
@@ -686,28 +716,13 @@
       `<button type="button" class="ac-add${m.length ? "" : " is-empty"}" data-ac-add><span class="ac-add-sq">${I.plus}</span><span>${m.length ? "Add" : "Add videos"}</span></button>`;
     $("acClips").querySelectorAll("[data-rm]").forEach((b) => b.addEventListener("click", () => { window.vcFlow.removeMedia(+b.dataset.rm); renderAutocut(); }));
     $("acClips").querySelector("[data-ac-add]").addEventListener("click", () => { if (window.EthAdd) EthAdd.open({ title: "Add videos", onFiles: (f) => { window.vcFlow.addFiles(f); renderAutocut(); setTimeout(renderAutocut, 900); } }); });
-    const lv = LEVELS.find((l) => l.id === F.level) || LEVELS[2];
-    const i = LEVELS.indexOf(lv), recI = LEVELS.findIndex((l) => l.rec);
-    const sl = $("acSlider");
-    sl.style.setProperty("--i", i); sl.style.setProperty("--rec", recI);
-    sl.dataset.level = lv.id;
-    $("acRange").value = String(i);
-    $("acRange").setAttribute("aria-valuetext", lv.name);
-    sl.querySelector(".ac-names").innerHTML = LEVELS.map((l, k) => `<span class="${k === i ? "on" : ""}${l.rec ? " rec" : ""}${l.id === "max" ? " ultra" : ""}">${esc(l.name)}</span>`).join("");
-    const [lo, hi] = need();
-    // Standard is the one to pick (it says why); Ultraframe is the god mode and looks it
-    const TEXT = {
-      standard: ["Recommended", "The best edit for the Tokens. What most people choose."],
-      max: ["God mode", "Every tool, every check, three versions to pick from. It does not hold back."]
-    }[lv.id];
-    const card = $("acCard");
-    card.className = "ac-card" + (lv.rec ? " is-rec" : "") + (lv.id === "max" ? " is-ultra" : "");
-    card.innerHTML = `<span class="ac-card-tag">${TEXT ? esc(TEXT[0]) : ""}</span><b>${esc(lv.name)}</b><p>${esc(TEXT ? TEXT[1] : lv.about + ".")}</p><span class="ac-card-tok">${acState().unlimited ? "Unlimited for you" : lo + "-" + hi + " Tokens"}${F.fast ? ", Fast" : ""}</span>`;
-    if (arguments[0] === true && lv.id === "max") { card.classList.add("arrive"); setTimeout(() => card.classList.remove("arrive"), 500); }
+    // the slider sits where the level is (not while a finger is on it)
+    const sl = $("acSlider"), i = LEVELS.findIndex((l) => l.id === F.level);
+    if (!sl.classList.contains("drag")) { $("acRange").value = String(i < 0 ? 2 : i); sl.style.setProperty("--p", ((i < 0 ? 2 : i) / (LEVELS.length - 1)).toFixed(4)); }
+    paintEffort();
     const fb = $("acFast");
     fb.setAttribute("aria-pressed", String(!!F.fast));
     if (!fb.classList.contains("charging")) fb.classList.toggle("on", !!F.fast);
-    fb.querySelector(".ac-fast-state").textContent = F.fast ? "On" : "Off";
     const acc = window.vcAccount && vcAccount.state();
     AC.el.querySelector("[data-ac-bal]").textContent = acc && acc.signedIn ? (acc.unlimited ? "∞ Tokens" : acc.tokens.toLocaleString() + " Tokens") : "Tokens";
     $("acGo").disabled = !m.length || AC.busy;
