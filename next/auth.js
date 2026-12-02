@@ -304,7 +304,7 @@
     const tok = window.vcAccount ? vcAccount.state().tokens : 60;
     const goal = { daily: "a video a day", week3: "three videos a week", weekly: "one video a week", now: "your next video" }[a.often] || "your next video";
     step(`<div class="auth-done" aria-hidden="true"><svg viewBox="0 0 52 52" width="72" height="72"><circle cx="26" cy="26" r="24" fill="none"/><path d="M15 27l7 7 15-16" fill="none"/></svg></div>
-      <h1 id="authTitle">You're set</h1><p class="auth-lead">${tok ? tok + " free Tokens are in your account." : "This device already had its free Tokens, so this account starts at 0; plans and top-ups are one tap away."} Your goal: ${esc(goal)}. ${s.way === "manual" ? "The timeline is one tap away; the AI is there when you want it." : "Start with " + (s.level === "light" ? "Light" : "Standard") + " effort; change it any time."}</p>
+      <h1 id="authTitle">You're set</h1><p class="auth-lead">${tok ? tok + " Frame tokens are in your account." : ""} Your goal: ${esc(goal)}. ${s.way === "manual" ? "The timeline is one tap away; the AI is there when you want it." : "Start with " + (s.level === "light" ? "Light" : "Standard") + " effort; change it any time."}</p>
       <button type="button" class="auth-primary" data-label="${S.reason === "edit" ? "Start my edit" : "Start editing"}">${S.reason === "edit" ? "Start my edit" : "Start editing"}</button>`,
       { progress: 1, wire(el) { el.querySelector(".auth-primary").addEventListener("click", () => done(true)); } });
   }

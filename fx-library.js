@@ -560,9 +560,82 @@
     ["Split", [["split-2", "Split 2"], ["split-3", "Split 3"], ["split-4", "Split 4"], ["split-9", "Split 9"], ["mirror", "Mirror"]]],
     ["Frame", [["letterbox", "Cinema bars"], ["vignette-pulse", "Vignette pulse"]]],
     ["Particles", [["snow", "Snow"], ["rain", "Rain"], ["confetti", "Confetti"], ["sparkle", "Sparkle"], ["bokeh", "Bokeh"]]],
+    // 0.104.0: the moves the best CapCut templates use (NO UPLOAD/research/templates, CAPCUT-TEMPLATES.md)
+    ["Cinematic", [["focus-in", "Focus in"], ["rack-focus", "Focus pull"], ["light-rays", "Light burst"], ["stack-3", "Stacked"], ["panels-3", "Panels"], ["blackout", "Black"]]],
     // ccl19 (0.49.0): CapCut's Body effects, drawn around the person the cutout finds
     ["Body", [["body-outline", "Outline"], ["body-neon", "Neon edge"], ["body-clones", "Clones"], ["body-shadow", "Shadow"], ["body-glow", "Glow"]]]
   ];
+
+  /* ─── Cinematic (0.104.0) ───
+     The accents of CapCut's most used templates, each drawn from the frame itself:
+     (a radial zoom-blur burst already exists: Motion > Zoom blur)
+     rack-focus  the lens defocuses into bokeh circles and comes back (0.8 s): blur plus discs on the bright spots
+     light-rays  a white burst of rays from the centre that peaks at 0.25 s and fades (an ending, a reveal)
+     stack-3     the frame as three stacked bands that scroll upward (a velocity accent)
+     panels-3    the frame arrives as three vertical strips sliding up one after the other
+     blackout    black (title cards: texts are drawn above effects) */
+  var easeOut = function (p) { return 1 - Math.pow(1 - p, 3); };
+  // focus-in: an opening that starts out of focus and sharpens over 0.9 s (repeating if longer)
+  E["focus-in"] = function (c, W, H, t, a) {
+    var s = a * Math.max(0.04, 1 - easeOut(Math.min(1, (t % 1.8) / 0.9)));
+    if (canFilter) redraw(c, W, H, function (S) { c.filter = "blur(" + (H * 0.03 * s).toFixed(1) + "px) brightness(" + (1 + 0.25 * s).toFixed(2) + ")"; c.drawImage(S, 0, 0); });
+    else { c.fillStyle = "rgba(255,255,255," + (0.35 * s) + ")"; c.fillRect(0, 0, W, H); }
+  };
+  E["rack-focus"] = function (c, W, H, t, a) {
+    var p = Math.min(1, (t % 1.2) / 0.8), s = a * Math.max(0.06, Math.sin(Math.PI * p));   // out and back in, repeating
+    // where the light is: a tiny copy, read once per frame (a separate small canvas, never the picture itself)
+    var sm = scratch("rf-small", 8, 8), sx = sm.getContext("2d", { willReadFrequently: true });
+    sx.drawImage(c.canvas, 0, 0, 8, 8);
+    var px = sx.getImageData(0, 0, 8, 8).data;   // 64 pixels: the library's cap on reading pixels back
+    if (canFilter) redraw(c, W, H, function (S) { c.filter = "blur(" + (H * 0.022 * s).toFixed(1) + "px) brightness(" + (1 + 0.12 * s).toFixed(2) + ")"; c.drawImage(S, 0, 0); });
+    c.save(); c.globalCompositeOperation = "screen";
+    for (var y = 0; y < 8; y++) for (var x = 0; x < 8; x++) {
+      var i = (y * 8 + x) * 4, L = 0.3 * px[i] + 0.59 * px[i + 1] + 0.11 * px[i + 2];
+      if (L < 150) continue;
+      var r = W * (0.03 + 0.05 * rnd(x, y)) * s;
+      var g = c.createRadialGradient(0, 0, 0, 0, 0, r);
+      var col = "rgba(" + px[i] + "," + px[i + 1] + "," + px[i + 2] + ",";
+      g.addColorStop(0, col + (0.35 * s) + ")"); g.addColorStop(0.75, col + (0.28 * s) + ")"); g.addColorStop(1, col + "0)");
+      c.save(); c.translate((x + 0.3 + 0.4 * rnd(x, y + 9)) * W / 8, (y + 0.3 + 0.4 * rnd(x + 9, y)) * H / 8); c.fillStyle = g;
+      c.beginPath(); c.arc(0, 0, r, 0, Math.PI * 2); c.fill(); c.restore();
+    }
+    c.restore();
+  };
+  E["light-rays"] = function (c, W, H, t, a) {
+    var u = t % 1.6, s = a * Math.max(0.05, u < 0.25 ? u / 0.25 : Math.max(0, 1 - (u - 0.25) / 0.7));   // a burst, repeating
+    var R = Math.hypot(W, H), n = 16;
+    c.save(); c.translate(W / 2, H / 2); c.rotate(t * 0.35); c.globalCompositeOperation = "screen";
+    for (var i = 0; i < n; i++) {
+      var w = (0.05 + 0.08 * rnd(i, 3)) * Math.PI / 2, ang = i * Math.PI * 2 / n + rnd(i, 4) * 0.3;
+      var g = c.createRadialGradient(0, 0, 0, 0, 0, R * 0.6);
+      g.addColorStop(0, "rgba(255,255,255," + (0.95 * s) + ")"); g.addColorStop(1, "rgba(255,255,255,0)");
+      c.fillStyle = g; c.beginPath(); c.moveTo(0, 0); c.arc(0, 0, R, ang - w / 2, ang + w / 2); c.closePath(); c.fill();
+    }
+    var core = c.createRadialGradient(0, 0, 0, 0, 0, W * 0.5);
+    core.addColorStop(0, "rgba(255,255,255," + s + ")"); core.addColorStop(1, "rgba(255,255,255,0)");
+    c.fillStyle = core; c.fillRect(-W, -H, W * 2, H * 2);
+    c.restore();
+  };
+  E["stack-3"] = function (c, W, H, t, a) {
+    var S = copyOf(c, W, H), band = H / 3, off = (t * H * 0.6 * a) % band;
+    c.save(); c.fillStyle = "#000"; c.fillRect(0, 0, W, H);
+    for (var k = -1; k < 4; k++) {
+      var y = k * band - off;
+      c.drawImage(S, 0, H * 0.25, W, H * 0.5, 0, y, W, band);
+      c.fillStyle = "rgba(0,0,0,0.35)"; c.fillRect(0, y + band - 2, W, 2);
+    }
+    c.restore();
+  };
+  E["panels-3"] = function (c, W, H, t, a) {
+    var S = copyOf(c, W, H);
+    c.save(); c.fillStyle = "#000"; c.fillRect(0, 0, W, H);
+    for (var i = 0; i < 3; i++) {
+      var p = easeOut(clamp((t - i * 0.07) / 0.3, 0, 1)), x = i * W / 3, y = (1 - p) * H * a;
+      c.drawImage(S, x, 0, W / 3, H, x, y, W / 3 - (i < 2 ? 2 : 0), H);
+    }
+    c.restore();
+  };
+  E.blackout = function (c, W, H, t, a) { c.fillStyle = "rgba(0,0,0," + a + ")"; c.fillRect(0, 0, W, H); };
 
   /* ─── Body effects (ccl19) ───
      The person is found in the frame by the cutout model (cutout.js); while

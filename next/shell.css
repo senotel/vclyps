@@ -1,0 +1,91 @@
+/* next/shell.css: the app around the editor (0.104.0). Bottom bar on phones, a rail on the left on computers.
+   Soft squares, 44 px targets, springs, presses that shrink; crimson only for Create and the one main button. */
+.sh-tabs, .sh-page, .ac-page, .ac-live {
+  --s-bg: #ffffff; --s-bg2: #f4f2ed; --s-ink: #111210; --s-t2: #77746b; --s-line: #e4e1da; --s-acc: #dc143c;
+  font-family: "Switzer", -apple-system, "Segoe UI", Roboto, sans-serif; -webkit-font-smoothing: antialiased; letter-spacing: -0.006em;
+}
+body.dark .sh-tabs, body.dark .sh-page, body.dark .ac-page, body.dark .ac-live { --s-bg: #0e0d0c; --s-bg2: #1b1a17; --s-ink: #f2efe8; --s-t2: #8d897f; --s-line: #2b2925; }
+
+/* ── the bar ── */
+.sh-tabs { position: fixed; left: 0; right: 0; bottom: 0; z-index: 1200; display: grid; grid-template-columns: repeat(5, 1fr); align-items: center;
+  height: calc(60px + env(safe-area-inset-bottom)); padding: 0 8px env(safe-area-inset-bottom); background: var(--s-bg); border-top: 1px solid var(--s-line); }
+.sh-tabs[hidden] { display: none; }
+.sh-tab { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px; min-height: 52px; border: 0; border-radius: 12px; background: none; color: var(--s-t2);
+  font: inherit; font-size: 11px; font-weight: 500; cursor: pointer; transition: color 160ms ease, scale 260ms cubic-bezier(0.34, 1.56, 0.64, 1); -webkit-tap-highlight-color: transparent; }
+.sh-tab:active { scale: 0.9; }
+.sh-tab.on { color: var(--s-ink); }
+.sh-tab.on span { font-weight: 650; }
+.sh-tab svg { width: 25px; height: 25px; }
+.sh-tab.on svg { stroke-width: 2.15; }
+.sh-new { justify-self: center; width: 52px; height: 40px; min-height: 40px; border-radius: 12px; background: var(--s-acc); color: #fff; }
+.sh-new::before { content: ""; position: absolute; }
+.sh-new svg { width: 24px; height: 24px; stroke-width: 2.4; }
+html.sh-bar-on #screen-home { padding-bottom: calc(60px + env(safe-area-inset-bottom)); }
+html.sh-bar-on .pub-dock { display: none !important; }   /* the bar's + replaces the floating Start button */
+
+/* ── pages ── */
+.sh-page { position: fixed; inset: 0 0 calc(60px + env(safe-area-inset-bottom)) 0; z-index: 1100; overflow-y: auto; overscroll-behavior: contain; background: var(--s-bg); color: var(--s-ink); }
+.sh-page[hidden] { display: none; }
+html.sh-page-on #screen-home { visibility: hidden; }
+.sh-head { position: sticky; top: 0; z-index: 2; padding: calc(14px + env(safe-area-inset-top)) 20px 10px; background: var(--s-bg); }
+.sh-head h1 { margin: 0; font-size: 30px; font-weight: 650; letter-spacing: -0.03em; }
+.sh-body { max-width: 640px; padding: 6px 16px 32px; }
+.sh-kicker { margin: 18px 4px 10px; font-size: 12px; font-weight: 600; letter-spacing: 0.08em; text-transform: uppercase; color: var(--s-t2); }
+.sh-mt { margin-top: 30px; }
+.sh-card { display: flex; align-items: center; gap: 14px; width: 100%; min-height: 72px; padding: 12px 14px; border: 0; border-radius: 16px; background: var(--s-bg2); color: var(--s-ink); font: inherit; text-align: left; cursor: pointer; transition: scale 260ms cubic-bezier(0.34, 1.56, 0.64, 1); }
+.sh-card:active, .sh-row:active, .sh-btn:active { scale: 0.98; }
+.sh-card-ic { display: grid; place-items: center; width: 48px; height: 48px; flex: none; border-radius: 12px; background: var(--s-bg); }
+.sh-card-tx { flex: 1; display: flex; flex-direction: column; gap: 3px; }
+.sh-card-tx b { font-size: 16px; font-weight: 600; }
+.sh-card-tx span, .sh-note, .sh-when, .sh-val { font-size: 14px; color: var(--s-t2); }
+.sh-group { margin-top: 14px; border-radius: 16px; background: var(--s-bg2); overflow: hidden; }
+.sh-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; width: 100%; min-height: 52px; padding: 0 16px; border: 0; border-top: 1px solid var(--s-line); background: none; color: var(--s-ink); font: inherit; font-size: 16px; text-align: left; cursor: pointer; transition: scale 260ms cubic-bezier(0.34, 1.56, 0.64, 1); }
+.sh-group > .sh-row:first-child { border-top: 0; }
+.sh-body > .sh-row { margin-top: 8px; border: 0; border-radius: 14px; background: var(--s-bg2); }
+.sh-static { cursor: default; }
+.sh-row svg { color: var(--s-t2); flex: none; }
+.sh-list { margin: 0; padding: 0; list-style: none; border-radius: 16px; background: var(--s-bg2); overflow: hidden; }
+.sh-li { display: flex; justify-content: space-between; gap: 12px; min-height: 52px; align-items: center; padding: 0 16px; border-top: 1px solid var(--s-line); font-size: 15px; }
+.sh-li:first-child { border-top: 0; }
+.sh-empty { padding: 22px 18px; border-radius: 16px; background: var(--s-bg2); }
+.sh-empty p { margin: 0 0 12px; color: var(--s-t2); }
+.sh-btn { min-height: 48px; padding: 0 20px; border: 0; border-radius: 14px; background: var(--s-ink); color: var(--s-bg); font: inherit; font-size: 16px; font-weight: 600; cursor: pointer; transition: scale 260ms cubic-bezier(0.34, 1.56, 0.64, 1); }
+.sh-wide { width: 100%; margin-top: 12px; }
+.sh-me-card { display: flex; align-items: center; gap: 14px; padding: 6px 4px; }
+.sh-me-card > span:last-child { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
+.sh-me-card b { font-size: 18px; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.sh-me-card b + span { font-size: 14px; color: var(--s-t2); }
+.sh-avatar { display: grid; place-items: center; width: 60px; height: 60px; flex: none; border-radius: 18px; background: var(--s-bg2); }
+
+/* ── Flicks ── */
+.sh-flicks { background: #000; color: #fff; overflow: hidden; }
+.sh-flicks.is-waiting { inset: 0; z-index: 2600; }
+.fl-top { position: absolute; top: 0; left: 0; right: 0; z-index: 3; display: flex; align-items: center; gap: 8px; padding: calc(10px + env(safe-area-inset-top)) 12px 8px; pointer-events: none; }
+.fl-top > * { pointer-events: auto; }
+.fl-title { font-size: 18px; font-weight: 650; text-shadow: 0 1px 3px rgba(0, 0, 0, 0.5); }
+.fl-back { display: inline-flex; align-items: center; gap: 6px; min-height: 40px; max-width: 70vw; padding: 0 12px 0 6px; border: 0; border-radius: 12px; background: rgba(0, 0, 0, 0.55); color: #fff; font: inherit; font-size: 13px; font-weight: 600; cursor: pointer; }
+.fl-back[hidden] { display: none; }
+.fl-live { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.fl-feed { height: 100%; overflow-y: auto; scroll-snap-type: y mandatory; overscroll-behavior: contain; scrollbar-width: none; }
+.fl-feed::-webkit-scrollbar { display: none; }
+.fl-item { position: relative; height: 100%; scroll-snap-align: start; scroll-snap-stop: always; display: grid; place-items: center; background: #000; }
+.fl-item video { width: 100%; height: 100%; object-fit: cover; }
+@media (min-width: 761px) { .fl-item video { width: auto; max-width: 100%; aspect-ratio: 9 / 16; object-fit: cover; border-radius: 12px; } }
+.fl-info { position: absolute; left: 16px; right: 84px; bottom: 22px; display: flex; flex-direction: column; gap: 4px; text-shadow: 0 1px 4px rgba(0, 0, 0, 0.6); }
+.fl-info b { font-size: 16px; font-weight: 650; }
+.fl-info span { font-size: 13px; opacity: 0.85; }
+.fl-side { position: absolute; right: 10px; bottom: 22px; display: flex; flex-direction: column; gap: 12px; }
+.fl-btn { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; width: 52px; min-height: 52px; border: 0; border-radius: 14px; background: rgba(0, 0, 0, 0.42); color: #fff; font: inherit; font-size: 11px; font-weight: 600; cursor: pointer; transition: scale 260ms cubic-bezier(0.34, 1.56, 0.64, 1); }
+.fl-btn:active, .fl-back:active { scale: 0.92; }
+.fl-make { background: rgba(0, 0, 0, 0.42); }   /* the bar's Create is the one red */
+
+/* ── a computer: the bar is a rail on the left ── */
+@media (min-width: 1100px) {
+  .sh-tabs { top: 0; right: auto; width: 88px; height: auto; grid-template-columns: 1fr; grid-auto-rows: 72px; align-content: center; gap: 4px; padding: 0 8px; border-top: 0; border-right: 1px solid var(--s-line); }
+  html.sh-bar-on #screen-home { padding-bottom: 0; padding-left: 88px; }
+  .sh-page { inset: 0 0 0 88px; }
+  .sh-flicks.is-waiting { inset: 0; }
+}
+@media (prefers-reduced-motion: reduce) { .sh-tab, .sh-card, .sh-row, .sh-btn, .fl-btn { transition: none; } }
+/* one red action a screen: with the bar's Create, the home page's own + buttons step aside */
+html.sh-bar-on .pub-hero .pub-plus, html.sh-bar-on .pub-hero .pub-more, html.sh-bar-on .pub-end .pub-plus, html.sh-bar-on .pub-end .pub-more { display: none !important; }

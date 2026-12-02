@@ -89,8 +89,10 @@
           if (!look.curve) look.speed = Math.max(0.25, +(m.duration / s.len).toFixed(3));
           out = m.duration;
         } else {
-          // the opening second of a phone video is usually the camera settling: start a third of the way into the spare part
-          inAt = +((m.duration - footage) * 0.35).toFixed(3);
+          // 0.104.0: a slot may name where in the footage it reads from (from: 0 = the start, 1 = the end), so one video
+          // can fill several moments of a one-clip template; otherwise the opening second (the camera settling) is skipped
+          const from = s.from != null ? s.from : 0.35;
+          inAt = +((m.duration - footage) * Math.max(0, Math.min(1, from))).toFixed(3);
           out = inAt + footage;
         }
       }

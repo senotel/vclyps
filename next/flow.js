@@ -4,14 +4,14 @@
    Start  ->  New edit (+)  ->  Templates (or Auto clip)  ->  the agent
    workspace: a Claude-style thread that only edits video. A drop box for
    footage, the effort menu (Low ... Max, Standard recommended, a Fast
-   switch), a Token estimate before Edit, live steps while it works, the
+   switch), a Frame token estimate before Edit, live steps while it works, the
    result as a playable card, follow-up instructions. "Fine-tune" opens the
    CapCut timeline on the same project; "Manual edit" on the start screen is
    the free way in without an account.
 
    It drives the existing app through window.vcFlow (app.js), so the
    Director, the editor and the export are the same ones the live site uses.
-   Accounts, plans and Tokens: next/account.js (window.vcAccount).
+   Accounts, plans and Frame tokens: next/account.js (window.vcAccount).
    ═══════════════════════════════════════════════════════════ */
 (function () {
   "use strict";
@@ -25,7 +25,7 @@
     { id: "standard", name: "Standard", about: "Best for most videos", tokens: [40, 70], rec: true },
     { id: "thorough", name: "Thorough", about: "Tries two versions", tokens: [100, 180] },
     { id: "deep", name: "Deep", about: "Extra checks", tokens: [250, 450] },
-    { id: "max", name: "Max", about: "Everything it has", tokens: [600, 1200] }
+    { id: "max", name: "Ultraframe", about: "Everything it has", tokens: [600, 1200] }   // 0.104.0 (admin): Ultraframe replaces Max
   ];
   const FAST_X = 1.6;
   const WALL = ["bike", "cook", "cupcake", "dance", "fest", "guitar", "hike", "hoop", "latte", "laugh", "paint", "picnic", "puppy", "skate", "surf"];
@@ -184,7 +184,7 @@
       if (window.EthAdd) window.EthAdd.open({ title: "Add videos", onFiles: go }); else { leave(); window.vcFlow.openEditor(); }
     });
     $("flowResume").addEventListener("click", () => { leave(); window.vcFlow.openEditor(); });
-    $("flowAuto").addEventListener("click", () => openAgent(null));
+    $("flowAuto").addEventListener("click", () => openAutocut());
     document.querySelectorAll("#flowRoot [data-to]").forEach((b) => b.addEventListener("click", () => show(b.dataset.to)));
     document.querySelectorAll("#flowRoot [data-plans]").forEach((b) => b.addEventListener("click", () => window.vcAccount && vcAccount.openPlans()));
     document.querySelectorAll("#flowRoot [data-account]").forEach((b) => b.addEventListener("click", () => window.vcAccount && vcAccount.openAccount()));
@@ -226,7 +226,7 @@
   function leave() {
     if (window.vcFlow && window.vcFlow.returnPreview) window.vcFlow.returnPreview(); F.screen = null; delete document.body.dataset.flow; document.querySelectorAll(".flow-screen").forEach((s) => s.classList.remove("active")); }
   window.vcFlowShow = show;
-  window.vcFlowAuto = () => openAgent(null);
+  window.vcFlowAuto = () => openAutocut();
   window.vcFlowLeave = () => leave();
   window.vcFlowAdd = (files) => addFootage(files);   // tests and the landing drop
 
@@ -468,7 +468,7 @@
     $("flowEffort").innerHTML = `${F.fast ? I.bolt : ""}<span>${esc(lv.name)}</span>${I.chev}`;
     $("flowMenu").innerHTML = LEVELS.map((l) => `
       <button type="button" role="option" class="flow-opt${l.id === F.level ? " active" : ""}" aria-selected="${l.id === F.level}" data-level="${l.id}">
-        <span class="flow-opt-top"><b>${esc(l.name)}</b>${l.rec ? '<span class="flow-rec">Recommended</span>' : ""}<span class="flow-opt-tok">${l.tokens[0]}-${l.tokens[1]} Tokens</span>${l.id === F.level ? `<span class="flow-opt-check">${I.check}</span>` : ""}</span>
+        <span class="flow-opt-top"><b>${esc(l.name)}</b>${l.rec ? '<span class="flow-rec">Recommended</span>' : ""}<span class="flow-opt-tok">${l.tokens[0]}-${l.tokens[1]} Frame tokens</span>${l.id === F.level ? `<span class="flow-opt-check">${I.check}</span>` : ""}</span>
       </button>`).join("") + `
       <label class="flow-fast"><span><b>Fast</b></span>
         <input type="checkbox" id="flowFast" ${F.fast ? "checked" : ""}><span class="flow-switch" aria-hidden="true"></span></label>`;
@@ -490,14 +490,14 @@
     const acc = window.vcAccount && vcAccount.state();
     const bal = acc && acc.signedIn ? acc.tokens : null;
     const el = $("flowEst");
-    el.textContent = `${lo}-${hi} Tokens`;
+    el.textContent = `${lo}-${hi} Frame tokens`;
     el.title = bal != null ? `You have ${bal}` : "";
     el.classList.toggle("short", bal != null && bal < hi);
   }
   function paintTokens() {
     const acc = window.vcAccount && vcAccount.state();
     // low balance (research: warn before it runs out): under one Standard edit the label turns red; at 0 it says Top up
-    document.querySelectorAll("#flowRoot [data-plans]").forEach((b) => { const on = acc && acc.signedIn; b.textContent = on ? (acc.tokens > 0 ? acc.tokens.toLocaleString() + " Tokens" : "Top up") : "Plans"; b.classList.toggle("low", !!on && acc.tokens < 55); });
+    document.querySelectorAll("#flowRoot [data-plans]").forEach((b) => { const on = acc && acc.signedIn; b.textContent = on ? (acc.tokens > 0 ? acc.tokens.toLocaleString() + " Frame tokens" : "Top up") : "Plans"; b.classList.toggle("low", !!on && acc.tokens < 55); });
     document.querySelectorAll("#flowRoot [data-account]").forEach((b) => { const t = acc && acc.signedIn ? "Account" : "Sign in"; b.setAttribute("aria-label", t); b.innerHTML = (acc && acc.signedIn ? '<svg class="nav-ic" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="8.5" r="3.8"/><path d="M4.8 19.5c1.3-3.3 4-5 7.2-5s5.9 1.7 7.2 5"/></svg>' : "") + '<span class="nav-tx' + (acc && acc.signedIn ? "" : " nav-keep") + '">' + t + "</span>"; });
     if (F.screen === "agent") estimate();
   }
@@ -600,9 +600,9 @@
     result(st, spent);
   }
   function result(st, spent) {
-    record("agent", `Edit ready: ${fmt(st.seconds)}, ${st.clips} clip${st.clips === 1 ? "" : "s"}${spent ? ", " + spent + " Tokens" : ""}`);
+    record("agent", `Edit ready: ${fmt(st.seconds)}, ${st.clips} clip${st.clips === 1 ? "" : "s"}${spent ? ", " + spent + " Frame tokens" : ""}`);
     const r = say(`<div class="flow-result"><div class="flow-player" id="flowPlayer${Date.now()}"></div>
-      <div class="flow-result-bar"><span>${fmt(st.seconds)} · ${st.clips} clips${spent ? ` · ${spent} Tokens` : ""}</span></div><div class="flow-next"><button type="button" class="flow-btn" data-export>Download</button><button type="button" class="flow-btn flow-btn-ghost" data-fine>Edit by hand</button><button type="button" class="flow-btn flow-btn-ghost" data-again>New version</button></div></div>`, "agent");
+      <div class="flow-result-bar"><span>${fmt(st.seconds)} · ${st.clips} clips${spent ? ` · ${spent} Frame tokens` : ""}</span></div><div class="flow-next"><button type="button" class="flow-btn" data-export>Download</button><button type="button" class="flow-btn flow-btn-ghost" data-fine>Edit by hand</button><button type="button" class="flow-btn flow-btn-ghost" data-again>New version</button></div></div>`, "agent");
     const player = r.querySelector(".flow-player");
     try { window.vcFlow.mountPreview(player); } catch (e) {}
     r.querySelector("[data-fine]").addEventListener("click", () => { leave(); window.vcFlow.openEditor(); });
@@ -610,12 +610,162 @@
     r.querySelector("[data-again]").addEventListener("click", () => edit(F.lastPrompt || ""));
   }
 
+  /* ═══ 0.104.0 Auto clip, redesigned like CapCut's AutoCut (admin) ═══
+     No text box. One screen: your footage, how hard it works (the website's effort list: big words, the chosen
+     one in ink, Ultraframe at the top), Fast, and one red Make my edit. Then the editor opens and the person
+     watches the AI work: a live bar says each step, and when the plan lands every move is replayed onto the
+     timeline (vcFlow.reveal). While waiting they can watch Flicks (next/shell.js) and come back. */
+  const AC = { el: null, ctrl: null, busy: false };
+  function autocutPage() {
+    if (AC.el) return AC.el;
+    const el = document.createElement("section");
+    el.id = "autocut"; el.className = "ac-page"; el.hidden = true;
+    el.setAttribute("aria-labelledby", "acTitle");
+    el.innerHTML = `
+      <header class="ac-head"><button class="ac-icon" type="button" data-ac-back aria-label="Back">${I.back}</button>
+        <h1 id="acTitle">Auto clip</h1><button class="ac-bal" type="button" data-ac-bal></button></header>
+      <div class="ac-body">
+        <p class="ac-kicker">Your footage</p>
+        <div class="ac-clips" id="acClips"></div>
+        <p class="ac-kicker ac-mt">How hard it works</p>
+        <ol class="ac-levels" id="acLevels" role="radiogroup" aria-label="How hard it works"></ol>
+        <p class="ac-about" id="acAbout"></p>
+        <label class="ac-fast"><span><b>Fast</b><span>About twice as quick, costs a little more</span></span>
+          <input type="checkbox" id="acFast"><span class="ac-switch" aria-hidden="true"></span></label>
+      </div>
+      <div class="ac-foot"><button class="ac-go" type="button" id="acGo">Make my edit</button></div>`;
+    document.body.appendChild(el);
+    el.querySelector("[data-ac-back]").addEventListener("click", closeAutocut);
+    el.querySelector("[data-ac-bal]").addEventListener("click", () => window.vcAccount && vcAccount.openPlans());
+    $("acFast").addEventListener("change", (e) => { F.fast = e.target.checked; store.set("fast", F.fast); renderAutocut(); });
+    $("acGo").addEventListener("click", () => { const go = () => runAutocut(); if (window.ethPress) window.ethPress($("acGo"), go); else go(); });
+    AC.el = el;
+    return el;
+  }
+  function openAutocut(files) {
+    const el = autocutPage();
+    leave();
+    el.hidden = false;
+    document.documentElement.classList.add("ac-on");
+    if (!history.state || !history.state.ac) history.pushState({ ac: 1 }, "");
+    if (files && files.length) window.vcFlow.addFiles(files);
+    renderAutocut();
+    setTimeout(renderAutocut, 900);   // thumbnails and lengths arrive a moment after the files
+  }
+  function closeAutocut(fromPop) {
+    if (!AC.el || AC.el.hidden) return;
+    AC.el.hidden = true;
+    document.documentElement.classList.remove("ac-on");
+    if (fromPop !== true && history.state && history.state.ac) history.back();
+  }
+  window.addEventListener("popstate", () => { if (AC.el && !AC.el.hidden && !(history.state && history.state.ac)) closeAutocut(true); });
+  function renderAutocut() {
+    if (!AC.el) return;
+    const m = window.vcFlow.media().filter((x) => x.type !== "audio");
+    $("acClips").innerHTML = m.map((x) => `<span class="ac-clip">${x.thumb ? `<img src="${x.thumb}" alt="">` : I.film}<span class="ac-dur">${x.duration ? fmt(x.duration) : ""}</span><button type="button" class="ac-x" data-rm="${x.id}" aria-label="Remove ${esc(x.name)}">${I.x}</button></span>`).join("") +
+      `<button type="button" class="ac-add${m.length ? "" : " is-empty"}" data-ac-add><span class="ac-add-sq">${I.plus}</span><span>${m.length ? "Add" : "Add videos"}</span></button>`;
+    $("acClips").querySelectorAll("[data-rm]").forEach((b) => b.addEventListener("click", () => { window.vcFlow.removeMedia(+b.dataset.rm); renderAutocut(); }));
+    $("acClips").querySelector("[data-ac-add]").addEventListener("click", () => { if (window.EthAdd) EthAdd.open({ title: "Add videos", onFiles: (f) => { window.vcFlow.addFiles(f); renderAutocut(); setTimeout(renderAutocut, 900); } }); });
+    const lv = LEVELS.find((l) => l.id === F.level) || LEVELS[2];
+    $("acLevels").innerHTML = LEVELS.map((l) => `<li><button type="button" role="radio" aria-checked="${l.id === F.level}" class="ac-level${l.id === F.level ? " on" : ""}" data-level="${l.id}">${esc(l.name)}${l.rec ? "<span>Recommended</span>" : ""}</button></li>`).join("");
+    $("acLevels").querySelectorAll("[data-level]").forEach((b) => b.addEventListener("click", () => { F.level = b.dataset.level; store.set("level", F.level); renderAutocut(); }));
+    const [lo, hi] = need();
+    $("acAbout").textContent = lv.about + ". " + lo + "-" + hi + " Frame tokens" + (F.fast ? ", Fast" : "");
+    $("acFast").checked = !!F.fast;
+    const acc = window.vcAccount && vcAccount.state();
+    AC.el.querySelector("[data-ac-bal]").textContent = acc && acc.signedIn ? acc.tokens.toLocaleString() + " Frame tokens" : "Frame tokens";
+    $("acGo").disabled = !m.length || AC.busy;
+  }
+
+  // the live bar over the editor while the AI works
+  function liveBar() {
+    let b = $("acLive");
+    if (b) return b;
+    b = document.createElement("div");
+    b.id = "acLive"; b.className = "ac-live"; b.setAttribute("role", "status"); b.setAttribute("aria-live", "polite");
+    b.innerHTML = `<span class="ac-live-dot" aria-hidden="true"></span><span class="ac-live-tx"><b id="acLiveStep">Getting started</b><span id="acLiveSub"></span></span>
+      <button type="button" class="ac-live-btn" data-ac-flicks>Flicks</button><button type="button" class="ac-live-btn" data-ac-stop>Stop</button>`;
+    document.body.appendChild(b);
+    b.querySelector("[data-ac-flicks]").addEventListener("click", () => { if (window.ethShell) ethShell.openFlicks({ waiting: true }); });
+    b.querySelector("[data-ac-stop]").addEventListener("click", () => { if (AC.ctrl) AC.ctrl.abort(); });
+    return b;
+  }
+  function liveSay(step, sub) {
+    const b = liveBar();
+    $("acLiveStep").textContent = step;
+    $("acLiveSub").textContent = sub || "";
+    window.ethLiveStep = step;   // the Flicks pill shows it too
+    document.dispatchEvent(new CustomEvent("eth-live", { detail: { step: step, sub: sub || "" } }));
+    b.hidden = false;
+  }
+  function liveDone(ok, text) {
+    const b = liveBar();
+    b.classList.toggle("is-done", true);
+    $("acLiveStep").textContent = text;
+    $("acLiveSub").textContent = "";
+    b.querySelector("[data-ac-stop]").textContent = "Close";
+    b.querySelector("[data-ac-flicks]").hidden = true;
+    if (ok) {
+      const ex = document.createElement("button");
+      ex.type = "button"; ex.className = "ac-live-btn ac-live-go"; ex.textContent = "Export";
+      ex.addEventListener("click", () => { b.remove(); window.vcFlow.exportNow(); });
+      b.insertBefore(ex, b.querySelector("[data-ac-stop]"));
+    }
+    window.ethLiveStep = null;
+    document.dispatchEvent(new CustomEvent("eth-live", { detail: { step: text, done: true } }));
+    b.querySelector("[data-ac-stop]").onclick = () => b.remove();
+  }
+  async function runAutocut() {
+    if (AC.busy) return;
+    const media = window.vcFlow.media();
+    if (!media.some((x) => x.type !== "audio")) return;
+    let [lo, hi] = need();
+    if (window.vcAccount) {
+      const lighter = (bal) => { const fit = LEVELS.slice(0, LEVELS.findIndex((l) => l.id === F.level)).reverse().find((l) => need(l.id)[1] <= bal); return fit && { name: fit.name, low: need(fit.id)[0], need: need(fit.id)[1], apply: () => { F.level = fit.id; store.set("level", F.level); renderAutocut(); } }; };
+      const ok = await vcAccount.ready({ reason: "edit", need: hi, low: lo, lighter });
+      if (!ok) return;
+    }
+    [lo, hi] = need();
+    const lv = LEVELS.find((l) => l.id === F.level) || LEVELS[2];
+    AC.busy = true; AC.ctrl = new AbortController();
+    const signal = AC.ctrl.signal;
+    F.chat = { id: Date.now(), title: "Auto clip, " + lv.name, tpl: null, at: Date.now(), items: [] };
+    record("you", "Auto clip: " + media.length + " file" + (media.length > 1 ? "s" : "") + ", " + lv.name + (F.fast ? ", Fast" : ""));
+    closeAutocut();
+    window.vcFlow.openEditor();
+    const old = $("acLive"); if (old) old.remove();
+    liveSay("Getting started", lv.name);
+    let failed = null;
+    const t0 = Date.now();
+    const tick = setInterval(() => { const sub = $("acLiveSub"); if (sub && !signal.aborted) sub.textContent = lv.name + " · " + Math.round((Date.now() - t0) / 1000) + " s"; }, 1000);
+    try {
+      await window.vcFlow.runEdit({ prompt: "", level: F.level, fast: F.fast, signal, onProgress: (st) => liveSay(st, lv.name), onFail: (m) => { failed = m; } });
+    } catch (e) { failed = (e && e.message) || "Stopped."; }
+    clearInterval(tick);
+    const st = window.vcFlow.state();
+    if (signal.aborted || failed || !st.clips) {
+      AC.busy = false;
+      record("agent", signal.aborted ? "Stopped. Nothing was charged." : "No edit this time. Nothing was charged.");
+      liveDone(false, signal.aborted ? "Stopped. Nothing was charged" : "No edit this time. Nothing was charged");
+      return;
+    }
+    // every move, onto the timeline
+    await window.vcFlow.reveal((say, n, all) => liveSay(say, n + " of " + all), { seconds: 10, signal });
+    const spent = window.vcAccount ? vcAccount.charge(Math.round((lo + hi) / 2), { level: F.level, fast: F.fast }) : null;
+    record("agent", "Edit ready: " + fmt(st.seconds) + ", " + st.clips + " clips" + (spent ? ", " + spent + " Frame tokens" : ""));
+    AC.busy = false;
+    liveDone(true, "Your edit is ready");
+    window.vcFlow.play();
+  }
+  window.vcAutocut = (files) => openAutocut(files);
+
   /* ── entry: the landing's Start buttons open the flow ── */
   function start() {
     if (!window.vcFlow) return setTimeout(start, 50);
     build();
     window.vcBegin = () => show("start");
-    window.vcStartWith = (files) => { show("library"); openAgent(null); addFootage(files); };
+    // 0.104.0: Auto clip has its own entry; window.vcStartWith stays the editor's (it opened Auto clip from Manual edit)
+    window.vcStartAuto = (files) => openAutocut(files);
     // the app's own back button leads home through the flow
     const back = $("backBtn");
     if (back) back.addEventListener("click", (e) => { if (document.body.dataset.screen === "editor" || document.body.dataset.screen === "modes") { e.stopImmediatePropagation(); show("start"); } }, true);

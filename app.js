@@ -593,6 +593,40 @@
     state: () => ({ clips: S.clips.length, seconds: total(), mode: S.mode }),
     play: () => play(), pause: () => pause(),
     openEditor: () => { setFocus(null); enterEditor(); },
+    /* 0.104.0 (admin: "the user can watch its every move on the timeline"): once an AI edit has landed, it is
+       played back onto the timeline move by move (each cut, the music, each text, overlay, effect and sound,
+       then the captions), the playhead following each one, with a line saying what it just did. The result is
+       exactly the committed edit; nothing is changed or re-saved. onMove(text, done, total). */
+    reveal: async (onMove, opts) => {
+      const o = opts || {};
+      const fin = { c: S.clips.slice(), t: S.texts.slice(), b: S.broll.slice(), s: S.sfx.slice(), a: S.audio.slice(), e: S.effects.slice(), cap: S.captions.slice(), m: S.music };
+      const moves = [];
+      fin.c.forEach((c, i) => moves.push(() => { S.clips.push(c); return { t: Math.max(0, total() - dispDur(c)), say: "Cut " + (i + 1) + " of " + fin.c.length }; }));
+      if (fin.m) moves.push(() => { S.music = fin.m; loadMusicElement(); return { t: 0, say: "Music: " + (fin.m.title || "a track") }; });
+      fin.b.forEach((b) => moves.push(() => { S.broll.push(b); return { t: b.start || 0, say: "Cutaway" + (b.name ? ": " + b.name : "") }; }));
+      fin.e.forEach((e) => moves.push(() => { S.effects.push(e); return { t: e.start || 0, say: "Effect: " + (window.SenotelFX && SenotelFX.nameOf ? SenotelFX.nameOf(e.type) : e.type) }; }));
+      fin.t.forEach((t) => moves.push(() => { S.texts.push(t); return { t: t.start || 0, say: 'Text: "' + String(t.text || "").replace(/s+/g, " ").slice(0, 40) + '"' }; }));
+      fin.s.forEach((x) => moves.push(() => { S.sfx.push(x); const inf = window.SenotelSFX && SenotelSFX.info ? SenotelSFX.info(x.name) : null; return { t: x.start || 0, say: "Sound: " + ((inf && inf.label) || x.name) }; }));
+      fin.a.forEach((x) => moves.push(() => { S.audio.push(x); return { t: x.start || 0, say: "Audio: " + (x.name || "a sound") }; }));
+      if (fin.cap.length) moves.push(() => { S.captions = fin.cap; return { t: 0, say: "Captions: " + fin.cap.length + " lines" }; });
+      S.clips = []; S.texts = []; S.broll = []; S.sfx = []; S.audio = []; S.effects = []; S.captions = []; S.music = null;
+      loadMusicElement(); pause();
+      renderTimeline(); syncOverlays();
+      const gap = clamp((o.seconds || 10) * 1000 / Math.max(1, moves.length), 160, 700);
+      for (let i = 0; i < moves.length; i++) {
+        const r = moves[i]();
+        S.time = clamp(r.t, 0, Math.max(0, total() - 0.01));
+        renderTimeline(); syncNow();
+        if (onMove) onMove(r.say, i + 1, moves.length);
+        if (o.signal && o.signal.aborted) break;
+        await new Promise((res) => setTimeout(res, gap));
+      }
+      // whatever happened above, the timeline ends exactly as the AI made it
+      S.clips = fin.c; S.texts = fin.t; S.broll = fin.b; S.sfx = fin.s; S.audio = fin.a; S.effects = fin.e; S.captions = fin.cap; S.music = fin.m;
+      loadMusicElement();
+      S.time = 0;
+      renderTimeline(); syncNow();
+    },
     openFocus: (k, files) => openFocus(k, files),
     openTemplates: () => openVideoTemplates(),
     // 0.103.9: a library template (next/templates), filled with the chosen photos and videos
@@ -6716,6 +6750,8 @@
       }
       ins.appendChild(group("Opacity", slider(0, 1, 0.05, k.opacity, (v) => { t.opacity = v; live(); }, save, pct)));
       ins.appendChild(group("Shadow", onOff(k.shadow, (v) => { t.shadow = v; if (v && t.shOpacity == null) { t.shOpacity = 0.6; t.shBlur = 0.3; t.shDist = 0.05; t.shAngle = 90; } })));
+      // 0.104.0: the text goes behind the person in the picture (the cutout draws them back on top)
+      ins.appendChild(group("Behind the person", onOff(t.behind, (v) => { if (v) t.behind = true; else delete t.behind; if (v && window.SenotelCutout && SenotelCutout.load) SenotelCutout.load().catch(() => {}); })));
       ins.appendChild(group("Shows for", slider(0.5, 20, 0.5, t.dur, (v) => { t.dur = v; renderTimeline(); }, save, (v) => v.toFixed(1) + "s")));
     }
 
@@ -10028,11 +10064,58 @@
 
   /* Every text showing at `time`, in layer order: lower thirds and cards,
      then headings. The preview and the export both call this. */
+  /* 0.104.0 (the CapCut study): a text can sit BEHIND the person in the picture (t.behind: the picture is kept
+     before any text, the text drawn, then the person cut out of the kept picture is drawn back on top), and a
+     lyric can flicker through styles while it is sung (t.flicker = { every: seconds, looks: [{font, weight,
+     italic, color}] }). Both run in drawTexts, so the preview and the export match. */
+  const behindCv = { snap: null, person: null };
+  function flickerView(t, local) {
+    const fl = t.flicker;
+    if (!fl || !Array.isArray(fl.looks) || !fl.looks.length) return t;
+    const look = fl.looks[Math.floor(Math.max(0, local) / Math.max(0.04, fl.every || 0.2)) % fl.looks.length];
+    if (window.SenotelFonts && look.font) SenotelFonts.load(look.font, look.weight || 400, look.italic);
+    return Object.assign({}, t, look);
+  }
+  function pictureSnap(ctx, f) {
+    if (!window.SenotelCutout || !ctx.getTransform) return null;
+    const m = ctx.getTransform();
+    const sx = f.x * m.a + m.e, sy = f.y * m.d + m.f, sw = f.w * m.a, sh = f.h * m.d;
+    const w = Math.max(2, Math.round(Math.min(sw, 720))), h = Math.max(2, Math.round(sh * w / sw));
+    const cv = behindCv.snap || (behindCv.snap = document.createElement("canvas"));
+    if (cv.width !== w) cv.width = w;
+    if (cv.height !== h) cv.height = h;
+    cv.getContext("2d").drawImage(ctx.canvas, sx, sy, sw, sh, 0, 0, w, h);
+    return cv;
+  }
+  function personOver(ctx, f, snap, time) {
+    const m = window.SenotelCutout.mask(snap, snap.width, snap.height, null, { stream: "text-behind", index: Math.round(time * 30) });
+    if (!m) return;
+    const p = behindCv.person || (behindCv.person = document.createElement("canvas"));
+    if (p.width !== snap.width) p.width = snap.width;
+    if (p.height !== snap.height) p.height = snap.height;
+    const x = p.getContext("2d");
+    x.globalCompositeOperation = "source-over";
+    x.clearRect(0, 0, p.width, p.height);
+    x.drawImage(snap, 0, 0);
+    x.globalCompositeOperation = "destination-in";
+    x.drawImage(m, 0, 0, p.width, p.height);
+    x.globalCompositeOperation = "source-over";
+    ctx.drawImage(p, f.x, f.y, f.w, f.h);
+  }
   function drawTexts(ctx, f, time, hits) {
-    const karaoke = S.captions && S.captions.length > 0;
-    const on = S.texts.filter((t) => time >= t.start && time <= t.start + t.dur).map((t) => itemView(t, time - t.start));
-    on.forEach((t) => { if (textStyleOf(t) !== "heading") drawStyledText(ctx, t, f, time); });
+    const all = S.texts.filter((t) => time >= t.start && time <= t.start + t.dur).map((t) => flickerView(itemView(t, time - t.start), time - t.start));
     if (hits) hits.clear();
+    const back = all.filter((t) => t.behind && !t.cap);
+    if (back.length) {
+      const snap = pictureSnap(ctx, f);
+      drawTextList(ctx, f, time, hits, back);
+      if (snap) personOver(ctx, f, snap, time);
+    }
+    drawTextList(ctx, f, time, hits, back.length ? all.filter((t) => !(t.behind && !t.cap)) : all);
+  }
+  function drawTextList(ctx, f, time, hits, on) {
+    const karaoke = S.captions && S.captions.length > 0;
+    on.forEach((t) => { if (textStyleOf(t) !== "heading") drawStyledText(ctx, t, f, time); });
     on.forEach((t) => {
       if (textStyleOf(t) !== "heading") return;
       if (karaoke && t.cap) return;   // word-timed captions own the caption layer: no doubling

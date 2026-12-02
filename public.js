@@ -97,7 +97,8 @@
   });
   // the developer site: Auto clip asks for footage, then opens the AI chat with it; Templates opens the library
   function startAuto(b) {
-    pickThen(b, function (files) { closeNew(true); intoEditor(); if (window.vcFlowAuto) window.vcFlowAuto(); if (window.vcFlowAdd) window.vcFlowAdd(files); }, "Add videos");
+    // 0.104.0: footage first, then the AutoCut-style screen (next/flow.js vcAutocut)
+    pickThen(b, function (files) { closeNew(true); if (window.vcAutocut) window.vcAutocut(files); else { intoEditor(); if (window.vcFlowAuto) window.vcFlowAuto(); if (window.vcFlowAdd) window.vcFlowAdd(files); } }, "Add videos");
   }
   function startTemplates() { closeNew(true); intoEditor(); if (window.vcFlowShow) window.vcFlowShow("library"); }
   el.querySelectorAll("[data-live]").forEach(function (b) {
@@ -119,7 +120,7 @@
   // audit 2: on a phone the main action waits at the bottom once the page's own + has scrolled away
   var dock = document.createElement("div");
   dock.className = "pub-dock"; dock.hidden = true;
-  dock.innerHTML = '<button class="pub-plus" type="button" data-new><span class="pub-plus-sq" aria-hidden="true"><svg viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="currentColor" stroke-width="2.25" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg></span><span class="pub-plus-tx"><b>Start a project</b><span>' + (PUB ? "Manual editing is open now" : "Auto clip, a template or by hand") + '</span></span></button>';
+  dock.innerHTML = '<button class="pub-plus" type="button" data-new><span class="pub-plus-sq" aria-hidden="true"><svg viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="currentColor" stroke-width="2.25" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg></span><span class="pub-plus-tx"><b>Create a video</b><span>' + (PUB ? "Manual editing is open now" : "Auto clip, a template or by hand") + '</span></span></button>';
   var home = document.getElementById("screen-home");
   if (home) home.appendChild(dock);
   var seen = new Set();
