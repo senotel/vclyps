@@ -490,19 +490,6 @@ button.flow-start-wall:hover img:nth-child(2) { transform: translateY(-28px) sca
 .ac-eff-rec[hidden] { display: none; }
 .ac-eff-tok { margin-left: auto; font-size: 14px; font-weight: 600; color: var(--s-t2); font-variant-numeric: tabular-nums; }
 .ac-eff[data-level="max"] .ac-eff-name, .ac-eff[data-level="max"] .ac-eff-tok { color: #b3102f; }
-.ac-slider { --p: 0.4; --tw: 300px; position: relative; height: 44px; margin: 0 14px; touch-action: none; }
-.ac-track { position: absolute; left: 0; right: 0; top: 50%; height: 6px; margin-top: -3px; border-radius: 3px; background: rgba(127, 120, 110, 0.22); }
-.ac-notch { position: absolute; top: 50%; width: 4px; height: 4px; margin: -2px 0 0 -2px; border-radius: 1.5px; background: rgba(127, 120, 110, 0.55); }
-.ac-notch.rec { width: 6px; height: 6px; margin: -3px 0 0 -3px; border-radius: 2px; background: #dc143c; }
-.ac-fill { position: absolute; left: 0; top: 0; bottom: 0; width: calc(var(--p) * 100%); border-radius: 3px;
-  background: linear-gradient(90deg, #efc3cc 0%, #e66a85 30%, #dc143c 62%, #8e0b24 86%, #3a0410 100%) left / var(--tw) 100% no-repeat; }
-.ac-thumb { position: absolute; right: 0; top: 50%; width: 28px; height: 28px; margin: -14px -14px 0 0; border-radius: 10px; background: #fff;
-  box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.08), 0 2px 8px rgba(0, 0, 0, 0.22); transition: background-color 200ms ease, scale 260ms cubic-bezier(0.34, 1.56, 0.64, 1); }
-.ac-slider.drag .ac-thumb { scale: 1.12; }
-.ac-slider.snap .ac-fill { transition: width 320ms cubic-bezier(0.34, 1.4, 0.64, 1); }
-.ac-eff[data-level="max"] .ac-thumb { background: #8e0b24; box-shadow: 0 0 0 2px #fff, 0 2px 10px rgba(80, 0, 20, 0.45); }
-.ac-range { position: absolute; inset: 0 -14px; width: calc(100% + 28px); height: 100%; margin: 0; opacity: 0; cursor: pointer; }
-.ac-range:focus-visible ~ .ac-track { outline: 2px solid var(--s-ink); outline-offset: 10px; }
 .ac-ends { display: flex; justify-content: space-between; margin: -4px 0 0; font-size: 12px; font-weight: 600; color: var(--s-t2); }
 /* Fast and Make my edit side by side, both under the thumb */
 .ac-row { display: flex; gap: 10px; }
@@ -522,4 +509,39 @@ button.flow-start-wall:hover img:nth-child(2) { transform: translateY(-28px) sca
 .ac-fast.on .ac-bolt path { fill: currentColor; }
 .ac-fast.pop { animation: acPop 420ms cubic-bezier(0.34, 1.56, 0.64, 1); }
 @keyframes acPop { 40% { scale: 1.08; } }
-@media (prefers-reduced-motion: reduce) { .ac-thumb, .ac-fast, .ac-slider.snap .ac-fill { transition: none; } .ac-fast.pop, .ac-fast.charging .ac-charge { animation: none; } }
+
+/* 0.105.6 effort (admin: "slide-able", "NOT this thin"): a thick bar like iOS Control Center's sliders, six
+   segments, one a level. The colour fill is the handle: it grows from the left to the finger, a white grip on
+   its edge. Dragging: it follows the finger with no animation; letting go: it springs onto the level. */
+.ac-slider { --p: 0.5; --tw: 320px; position: relative; height: 52px; border-radius: 16px; background: var(--s-bg2); overflow: hidden; cursor: grab; touch-action: none; user-select: none; -webkit-user-select: none; -webkit-tap-highlight-color: transparent;
+  transition: scale 280ms cubic-bezier(0.34, 1.56, 0.64, 1); }
+.ac-slider.drag { cursor: grabbing; scale: 1.02; }
+.ac-slider:focus-visible { outline: 2px solid var(--s-ink); outline-offset: 3px; }
+.ac-fill { position: absolute; left: 0; top: 0; bottom: 0; width: calc(var(--p) * 100%); border-radius: 16px 12px 12px 16px;
+  background: linear-gradient(90deg, #f2c9d2 0%, #ea7d95 26%, #dc143c 58%, #9a0c28 82%, #3d0511 100%) left / var(--tw) 100% no-repeat; }
+.ac-slider.snap .ac-fill { transition: width 380ms cubic-bezier(0.34, 1.4, 0.64, 1); }
+.ac-grip { position: absolute; right: 8px; top: 50%; width: 4px; height: 22px; margin-top: -11px; border-radius: 2px; background: #fff; box-shadow: 0 1px 3px rgba(0, 0, 0, 0.25); }
+.ac-seg { position: absolute; top: 16px; bottom: 16px; width: 2px; margin-left: -1px; border-radius: 1px; background: rgba(127, 120, 110, 0.28); pointer-events: none; }
+.ac-eff-top { margin-bottom: 10px; }
+.ac-ends { margin-top: 8px; }
+@media (prefers-reduced-motion: reduce) { .ac-slider, .ac-slider.snap .ac-fill, .ac-fast { transition: none; } }
+
+/* 0.105.6 the live bar can be swiped away: it follows the finger, then shrinks to a chip in the top-right corner */
+.ac-live { --dx: 0px; --dy: 0px; translate: calc(-50% + var(--dx)) var(--dy); touch-action: none;
+  transition: translate 340ms cubic-bezier(0.34, 1.4, 0.64, 1), width 340ms cubic-bezier(0.34, 1.2, 0.64, 1), left 340ms cubic-bezier(0.34, 1.2, 0.64, 1), opacity 200ms ease, padding 340ms ease; }
+.ac-live.dragging { transition: none; }
+.ac-live.mini { left: calc(100% - 34px); width: 48px; padding: 0; justify-content: center; height: 48px; cursor: pointer; }
+.ac-live.mini > :not(.ac-live-dot) { display: none; }
+.ac-live.gone { opacity: 0; translate: -50% -40px; }
+/* the AI's cursor on the timeline while it replays the edit */
+.ai-cursor { position: fixed; left: 0; top: 0; z-index: 2450; pointer-events: none; translate: 50vw 40vh; transition: translate 340ms cubic-bezier(0.25, 0.8, 0.25, 1), opacity 240ms ease; filter: drop-shadow(0 2px 4px rgba(0, 0, 0, 0.35)); }
+.ai-cursor svg { display: block; transition: scale 120ms ease; transform-origin: 5px 3px; }
+.ai-cursor.press svg { scale: 0.82; }
+.ai-cursor-tag { position: absolute; left: 18px; top: 18px; padding: 3px 7px; border-radius: 6px; background: #dc143c; color: #fff; font: 600 11px/1.2 "Switzer", -apple-system, "Segoe UI", sans-serif; white-space: nowrap; }
+.ai-cursor-ring { position: absolute; left: -9px; top: -10px; width: 28px; height: 28px; border-radius: 9px; border: 2px solid #dc143c; opacity: 0; scale: 0.4; }
+.ai-cursor.press .ai-cursor-ring { animation: aiRing 420ms ease-out; }
+@keyframes aiRing { 0% { opacity: 0.9; scale: 0.4; } 100% { opacity: 0; scale: 1.4; } }
+.ai-cursor.away { opacity: 0; }
+.ai-new { animation: aiNew 700ms ease-out; }
+@keyframes aiNew { 0% { box-shadow: 0 0 0 2px #dc143c; } 100% { box-shadow: 0 0 0 2px rgba(220, 20, 60, 0); } }
+@media (prefers-reduced-motion: reduce) { .ac-live, .ai-cursor { transition: none; } .ai-cursor.press .ai-cursor-ring, .ai-new { animation: none; } }

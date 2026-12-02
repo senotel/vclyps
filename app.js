@@ -598,29 +598,69 @@
        then the captions), the playhead following each one, with a line saying what it just did. The result is
        exactly the committed edit; nothing is changed or re-saved. onMove(text, done, total). */
     reveal: async (onMove, opts) => {
-      const o = opts || {};
+      /* 0.105.6 (admin: "see it work on the timeline, its mouses and everything"): a cursor with the Ethlenos tag
+         glides to where each piece goes, clicks, and the piece lands there with a flash. Stop ends it at once. */
+      const o = opts || {}, sig = o.signal;
       const fin = { c: S.clips.slice(), t: S.texts.slice(), b: S.broll.slice(), s: S.sfx.slice(), a: S.audio.slice(), e: S.effects.slice(), cap: S.captions.slice(), m: S.music };
       const moves = [];
-      fin.c.forEach((c, i) => moves.push(() => { S.clips.push(c); return { t: Math.max(0, total() - dispDur(c)), say: "Cut " + (i + 1) + " of " + fin.c.length }; }));
-      if (fin.m) moves.push(() => { S.music = fin.m; loadMusicElement(); return { t: 0, say: "Music: " + (fin.m.title || "a track") }; });
-      fin.b.forEach((b) => moves.push(() => { S.broll.push(b); return { t: b.start || 0, say: "Cutaway" + (b.name ? ": " + b.name : "") }; }));
-      fin.e.forEach((e) => moves.push(() => { S.effects.push(e); return { t: e.start || 0, say: "Effect: " + (window.SenotelFX && SenotelFX.nameOf ? SenotelFX.nameOf(e.type) : e.type) }; }));
-      fin.t.forEach((t) => moves.push(() => { S.texts.push(t); return { t: t.start || 0, say: 'Text: "' + String(t.text || "").replace(/s+/g, " ").slice(0, 40) + '"' }; }));
-      fin.s.forEach((x) => moves.push(() => { S.sfx.push(x); const inf = window.SenotelSFX && SenotelSFX.info ? SenotelSFX.info(x.name) : null; return { t: x.start || 0, say: "Sound: " + ((inf && inf.label) || x.name) }; }));
-      fin.a.forEach((x) => moves.push(() => { S.audio.push(x); return { t: x.start || 0, say: "Audio: " + (x.name || "a sound") }; }));
-      if (fin.cap.length) moves.push(() => { S.captions = fin.cap; return { t: 0, say: "Captions: " + fin.cap.length + " lines" }; });
+      fin.c.forEach((c, i) => moves.push({ tr: "videoTrack", at: () => total(), go: () => { S.clips.push(c); }, say: "Cut " + (i + 1) + " of " + fin.c.length }));
+      if (fin.m) moves.push({ tr: "musicTrack", at: () => 0, go: () => { S.music = fin.m; loadMusicElement(); }, say: "Music: " + (fin.m.title || "a track") });
+      fin.b.forEach((x) => moves.push({ tr: "overlayTrack", at: () => x.start || 0, go: () => { S.broll.push(x); }, say: "Cutaway" + (x.name ? ": " + x.name : "") }));
+      fin.e.forEach((x) => moves.push({ tr: "effectTrack", at: () => x.start || 0, go: () => { S.effects.push(x); }, say: "Effect: " + (window.SenotelFX && SenotelFX.nameOf ? SenotelFX.nameOf(x.type) : x.type) }));
+      fin.t.forEach((x) => moves.push({ tr: "textTrack", at: () => x.start || 0, go: () => { S.texts.push(x); }, say: 'Text: "' + String(x.text || "").replace(/s+/g, " ").slice(0, 40) + '"' }));
+      fin.s.forEach((x) => { const inf = window.SenotelSFX && SenotelSFX.info ? SenotelSFX.info(x.name) : null; moves.push({ tr: "audioTrack", at: () => x.start || 0, go: () => { S.sfx.push(x); }, say: "Sound: " + ((inf && inf.label) || x.name) }); });
+      fin.a.forEach((x) => moves.push({ tr: "uaudioTrack", at: () => x.start || 0, go: () => { S.audio.push(x); }, say: "Audio: " + (x.name || "a sound") }));
+      if (fin.cap.length) moves.push({ tr: "textTrack", at: () => 0, go: () => { S.captions = fin.cap; }, say: "Captions: " + fin.cap.length + " lines" });
       S.clips = []; S.texts = []; S.broll = []; S.sfx = []; S.audio = []; S.effects = []; S.captions = []; S.music = null;
       loadMusicElement(); pause();
       renderTimeline(); syncOverlays();
-      const gap = clamp((o.seconds || 10) * 1000 / Math.max(1, moves.length), 160, 700);
-      for (let i = 0; i < moves.length; i++) {
-        const r = moves[i]();
-        S.time = clamp(r.t, 0, Math.max(0, total() - 0.01));
-        renderTimeline(); syncNow();
-        if (onMove) onMove(r.say, i + 1, moves.length);
-        if (o.signal && o.signal.aborted) break;
-        await new Promise((res) => setTimeout(res, gap));
+      // a wait that ends the moment Stop is pressed
+      const wait = (ms) => new Promise((res) => { if (sig && sig.aborted) return res(); const t = setTimeout(res, ms); if (sig) sig.addEventListener("abort", () => { clearTimeout(t); res(); }, { once: true }); });
+      const still = !matchMedia("(prefers-reduced-motion: reduce)").matches;
+      let cur = null;
+      if (o.cursor !== false) {
+        cur = document.createElement("div");
+        cur.className = "ai-cursor"; cur.setAttribute("aria-hidden", "true");
+        cur.innerHTML = '<svg viewBox="0 0 24 24" width="24" height="24"><path d="M5 3.5v15.2l4.2-4 2.7 6.1 2.6-1.1-2.7-6h5.9z" fill="#fff" stroke="#111210" stroke-width="1.5" stroke-linejoin="round"/></svg><span class="ai-cursor-tag">Ethlenos</span><span class="ai-cursor-ring"></span>';
+        document.body.appendChild(cur);
+        const sc = $("tlScroll").getBoundingClientRect();
+        cur.style.translate = Math.round(sc.left + sc.width / 2) + "px " + Math.round(sc.top - 30) + "px";
+        if (sig) sig.addEventListener("abort", () => { cur.remove(); }, { once: true });
       }
+      const gap = clamp((o.seconds || 10) * 1000 / Math.max(1, moves.length), 420, 900);
+      for (let i = 0; i < moves.length; i++) {
+        if (sig && sig.aborted) break;
+        const mv = moves[i];
+        // the playhead goes to where the piece will land (on a phone the timeline scrolls there)
+        S.time = clamp(mv.at(), 0, Math.max(0, total() - 0.01));
+        renderTimeline(); syncNow();
+        const tr = $(mv.tr);
+        let x = 0, y = 0;
+        if (cur && tr) {
+          const r = tr.getBoundingClientRect(), sc = $("tlScroll").getBoundingClientRect();
+          x = clamp(r.left + mv.at() * S.pps + 14, sc.left + 8, sc.right - 30);
+          y = r.top + r.height / 2;
+          cur.classList.remove("press");
+          cur.style.translate = Math.round(x) + "px " + Math.round(y) + "px";   // the glide (CSS)
+          await wait(still ? Math.min(360, gap * 0.5) : 0);
+          if (sig && sig.aborted) break;
+          cur.classList.add("press");   // the click
+          await wait(still ? 110 : 0);
+        }
+        if (sig && sig.aborted) break;
+        mv.go();
+        renderTimeline(); syncNow();
+        if (onMove) onMove(mv.say, i + 1, moves.length);
+        // the piece that just landed flashes, so the eye catches it
+        if (cur && tr) {
+          let n = document.elementFromPoint(x + 2, y);
+          while (n && n.parentElement && n.parentElement !== tr) n = n.parentElement;
+          if (n && n.parentElement === tr) { n.classList.add("ai-new"); setTimeout(() => n.classList.remove("ai-new"), 700); }
+          cur.classList.remove("press");
+        }
+        await wait(cur ? Math.max(60, gap - 470) : gap);
+      }
+      if (cur) { cur.classList.add("away"); setTimeout(() => cur.remove(), 300); }
       // whatever happened above, the timeline ends exactly as the AI made it
       S.clips = fin.c; S.texts = fin.t; S.broll = fin.b; S.sfx = fin.s; S.audio = fin.a; S.effects = fin.e; S.captions = fin.cap; S.music = fin.m;
       loadMusicElement();
@@ -12782,8 +12822,11 @@
       let extrasFailed = false;
       let entrances = [];
       const ownBroll = new Set(S.broll.map((b) => b.id)), ownCaptions = S.captions.length > 0;
+      // 0.105.6 (admin: Stop stops IMMEDIATELY): after every step, a Stop ends it and the catch puts the project back
       try { entrances = await addBroll(g.broll, progress); } catch (_) { extrasFailed = true; }
+      if (opts.signal && opts.signal.aborted) throw new Error("Stopped."); 
       try { await autoCaption(); } catch (_) { extrasFailed = true; }
+      if (opts.signal && opts.signal.aborted) throw new Error("Stopped."); 
       /* What this edit added is the Director's (handMade): its cutaways, and
          its captions unless the creator's own were kept and re-timed. */
       S.broll.forEach((b) => { if (!ownBroll.has(b.id)) b.by = "director"; });
@@ -12792,8 +12835,10 @@
          included, and a cutaway that was never found takes its sound with it. */
       try { placeDirectorSounds(g.sfx, entrances); } catch (_) { extrasFailed = true; }
       try { if (!(await addDirectorMusic(g.music, progress))) extrasFailed = true; } catch (_) { extrasFailed = true; }
+      if (opts.signal && opts.signal.aborted) throw new Error("Stopped."); 
       // ccl5: the cuts onto the music's beat (a failure leaves the edit as it is)
       try { progress("Putting the cuts on the beat…"); await beatsAfterEdit(); } catch (_) {}
+      if (opts.signal && opts.signal.aborted) throw new Error("Stopped."); 
       routeDirectorAudio();
       if (opts.onDone) opts.onDone();
       writeSession();

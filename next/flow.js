@@ -636,9 +636,9 @@
       <div class="ac-foot">
         <div class="ac-eff" id="acEff">
           <div class="ac-eff-top" aria-live="polite"><span class="ac-eff-name" id="acName"></span><span class="ac-eff-rec" id="acRec">Recommended</span><span class="ac-eff-tok" id="acTok"></span></div>
-          <div class="ac-slider" id="acSlider">
-            <input type="range" class="ac-range" id="acRange" min="0" max="5" step="0.01" aria-label="How hard it works">
-            <div class="ac-track" aria-hidden="true">${LEVELS.map((l, k) => `<span class="ac-notch${l.rec ? " rec" : ""}" style="left:${k * 20}%"></span>`).join("")}<div class="ac-fill"><span class="ac-thumb"></span></div></div>
+          <div class="ac-slider" id="acSlider" role="slider" tabindex="0" aria-label="How hard it works" aria-valuemin="0" aria-valuemax="${LEVELS.length - 1}">
+            <div class="ac-fill" aria-hidden="true"><span class="ac-grip"></span></div>
+            ${LEVELS.slice(1).map((l, k) => `<span class="ac-seg" style="left:${((k + 1) / LEVELS.length) * 100}%" aria-hidden="true"></span>`).join("")}
           </div>
           <div class="ac-ends" aria-hidden="true"><span>${esc(LEVELS[0].name)}</span><span>${esc(LEVELS[LEVELS.length - 1].name)}</span></div>
         </div>
@@ -660,22 +660,30 @@
       if (F.fast) { b.classList.remove("on"); b.classList.add("charging"); setTimeout(() => { b.classList.remove("charging"); b.classList.add("on", "pop"); setTimeout(() => b.classList.remove("pop"), 420); renderAutocut(); }, 520); }
       else renderAutocut();
     });
-    // the slider follows the finger exactly (fine steps, nothing animating), and snaps to a level on release
-    const rg = $("acRange"), sl = $("acSlider");
-    const place = (v) => { sl.style.setProperty("--p", (v / (LEVELS.length - 1)).toFixed(4)); };
-    rg.addEventListener("pointerdown", () => { sl.classList.remove("snap"); sl.classList.add("drag"); });
-    rg.addEventListener("input", () => {
-      const v = +rg.value;
-      if (!sl.classList.contains("drag")) sl.classList.add("snap");   // keyboard: step and glide
-      place(v);
-      const l = LEVELS[Math.round(v)];
-      if (l && l.id !== F.level) { F.level = l.id; store.set("level", F.level); paintEffort(); }
+    /* 0.105.6 (admin: "should be slide-able, not a tap thing", "they are NOT this thin"): a thick bar like iOS
+       Control Center, one segment a level. Put a finger anywhere on it and slide: the colour follows the finger
+       exactly (the pointer is captured, so it keeps following off the bar); let go and it springs onto the level
+       under the finger. Arrow keys step it. */
+    const sl = $("acSlider"), N = LEVELS.length;
+    const setP = (p) => sl.style.setProperty("--p", Math.max(0.04, Math.min(1, p)).toFixed(4));
+    const levelAt = (p) => Math.max(0, Math.min(N - 1, Math.ceil(p * N) - 1));
+    const choose = (k) => { const l = LEVELS[k]; if (l && l.id !== F.level) { F.level = l.id; store.set("level", F.level); paintEffort(); if (navigator.vibrate) try { navigator.vibrate(6); } catch (e) {} } };
+    const fromX = (x) => { const b = sl.getBoundingClientRect(); return (x - b.left) / b.width; };
+    let dragging = false;
+    sl.addEventListener("pointerdown", (e) => {
+      dragging = true; sl.setPointerCapture(e.pointerId);
+      sl.classList.remove("snap"); sl.classList.add("drag");
+      const p = fromX(e.clientX); setP(p); choose(levelAt(p));
     });
-    const settle = () => { sl.classList.remove("drag"); sl.classList.add("snap"); rg.value = String(Math.round(+rg.value)); place(+rg.value); };
-    rg.addEventListener("change", settle);
-    rg.addEventListener("pointerup", settle);
-    rg.addEventListener("pointercancel", settle);
-    // the gradient is laid out across the whole track, so the fill shows its own part of it, never squeezed
+    sl.addEventListener("pointermove", (e) => { if (!dragging) return; const p = fromX(e.clientX); setP(p); choose(levelAt(p)); });
+    const drop = () => { if (!dragging) return; dragging = false; sl.classList.remove("drag"); sl.classList.add("snap"); placeLevel(); };
+    sl.addEventListener("pointerup", drop);
+    sl.addEventListener("pointercancel", drop);
+    sl.addEventListener("keydown", (e) => {
+      const i = LEVELS.findIndex((l) => l.id === F.level), d = e.key === "ArrowRight" || e.key === "ArrowUp" ? 1 : e.key === "ArrowLeft" || e.key === "ArrowDown" ? -1 : 0;
+      if (!d) return; e.preventDefault(); sl.classList.add("snap"); choose(Math.max(0, Math.min(N - 1, i + d))); placeLevel();
+    });
+    // the gradient is laid out across the whole bar, so the fill shows its own part of it, never squeezed
     if ("ResizeObserver" in window) new ResizeObserver(() => sl.style.setProperty("--tw", sl.clientWidth + "px")).observe(sl);
     $("acGo").addEventListener("click", () => { const go = () => runAutocut(); if (window.ethPress) window.ethPress($("acGo"), go); else go(); });
     AC.el = el;
@@ -700,6 +708,10 @@
   window.addEventListener("popstate", () => { if (AC.el && !AC.el.hidden && !(history.state && history.state.ac)) closeAutocut(true); });
   const acState = () => (window.vcAccount && vcAccount.state ? vcAccount.state() : {});
   // one line over the slider: the level, Recommended on Standard, and what it costs. No explanations.
+  function placeLevel() {
+    const i = Math.max(0, LEVELS.findIndex((l) => l.id === F.level));
+    $("acSlider").style.setProperty("--p", ((i + 1) / LEVELS.length).toFixed(4));
+  }
   function paintEffort() {
     const lv = LEVELS.find((l) => l.id === F.level) || LEVELS[2];
     const [lo, hi] = need();
@@ -707,7 +719,8 @@
     $("acName").textContent = lv.name;
     $("acRec").hidden = !lv.rec;
     $("acTok").textContent = (acState().unlimited ? "Unlimited" : lo + "-" + hi + " Tokens") + (F.fast ? ", Fast" : "");
-    $("acRange").setAttribute("aria-valuetext", lv.name);
+    $("acSlider").setAttribute("aria-valuenow", String(LEVELS.indexOf(lv)));
+    $("acSlider").setAttribute("aria-valuetext", lv.name);
   }
   function renderAutocut() {
     if (!AC.el) return;
@@ -718,7 +731,7 @@
     $("acClips").querySelector("[data-ac-add]").addEventListener("click", () => { if (window.EthAdd) EthAdd.open({ title: "Add videos", onFiles: (f) => { window.vcFlow.addFiles(f); renderAutocut(); setTimeout(renderAutocut, 900); } }); });
     // the slider sits where the level is (not while a finger is on it)
     const sl = $("acSlider"), i = LEVELS.findIndex((l) => l.id === F.level);
-    if (!sl.classList.contains("drag")) { $("acRange").value = String(i < 0 ? 2 : i); sl.style.setProperty("--p", ((i < 0 ? 2 : i) / (LEVELS.length - 1)).toFixed(4)); }
+    if (!sl.classList.contains("drag")) placeLevel();
     paintEffort();
     const fb = $("acFast");
     fb.setAttribute("aria-pressed", String(!!F.fast));
@@ -739,7 +752,43 @@
     document.body.appendChild(b);
     b.querySelector("[data-ac-flicks]").addEventListener("click", () => { if (window.ethShell) ethShell.openFlicks({ waiting: true }); });
     b.querySelector("[data-ac-stop]").addEventListener("click", () => { if (AC.ctrl) AC.ctrl.abort(); });
+    swipeAway(b);
     return b;
+  }
+  /* 0.105.6 (admin: "you should be able to swipe away the bar"): the bar follows the finger; flung up or to the
+     side it shrinks into a small chip in the corner (the edit keeps going), and a tap on the chip opens it again.
+     Once the edit is finished, swiping it away closes it. */
+  function swipeAway(b) {
+    let x0 = 0, y0 = 0, dx = 0, dy = 0, on = false, id = null;
+    b.addEventListener("pointerdown", (e) => {
+      if (b.classList.contains("mini")) return;
+      x0 = e.clientX; y0 = e.clientY; dx = dy = 0; on = false; id = e.pointerId;
+    });
+    b.addEventListener("pointermove", (e) => {
+      if (id !== e.pointerId || b.classList.contains("mini")) return;
+      dx = e.clientX - x0; dy = Math.min(0, e.clientY - y0);
+      if (!on && Math.hypot(dx, dy) > 8) { on = true; b.setPointerCapture(e.pointerId); b.classList.add("dragging"); }
+      if (on) { b.style.setProperty("--dx", dx + "px"); b.style.setProperty("--dy", dy + "px"); b.style.opacity = String(Math.max(0.35, 1 - Math.hypot(dx, dy) / 260)); }
+    });
+    const end = (e) => {
+      if (id !== e.pointerId) return;
+      id = null;
+      if (!on) return;
+      b._swipedAt = Date.now();   // the click that ends a swipe must not open the chip again
+      b.classList.remove("dragging"); b.style.opacity = "";
+      b.style.setProperty("--dx", "0px"); b.style.setProperty("--dy", "0px");
+      if (Math.abs(dx) > 70 || dy < -36) {
+        if (b.classList.contains("is-done")) { b.classList.add("gone"); setTimeout(() => b.remove(), 260); }
+        else b.classList.add("mini");
+      }
+      // a swipe is not a tap on the buttons under the finger
+      const stopClick = (ev) => { ev.stopPropagation(); ev.preventDefault(); };
+      b.addEventListener("click", stopClick, { capture: true, once: true });
+      setTimeout(() => b.removeEventListener("click", stopClick, { capture: true }), 50);
+    };
+    b.addEventListener("pointerup", end);
+    b.addEventListener("pointercancel", end);
+    b.addEventListener("click", (e) => { if (Date.now() - (b._swipedAt || 0) < 400) { e.stopPropagation(); e.preventDefault(); return; } if (b.classList.contains("mini")) { e.stopPropagation(); b.classList.remove("mini"); } }, true);
   }
   function liveSay(step, sub) {
     const b = liveBar();
@@ -768,6 +817,7 @@
   }
   async function runAutocut() {
     if (AC.busy) return;
+    if (AC.pending) { try { await AC.pending; } catch (e) {} AC.pending = null; }
     const media = window.vcFlow.media();
     if (!media.some((x) => x.type !== "audio")) return;
     let [lo, hi] = need();
@@ -789,9 +839,13 @@
     let failed = null;
     const t0 = Date.now();
     const tick = setInterval(() => { const sub = $("acLiveSub"); if (sub && !signal.aborted) sub.textContent = lv.name + " · " + Math.round((Date.now() - t0) / 1000) + " s"; }, 1000);
-    try {
-      await window.vcFlow.runEdit({ prompt: "", level: F.level, fast: F.fast, signal, onProgress: (st) => liveSay(st, lv.name), onFail: (m) => { failed = m; } });
-    } catch (e) { failed = (e && e.message) || "Stopped."; }
+    /* 0.105.6 (admin: "the stop button should stop the ai IMMEDIATELY"): Stop answers at once. The work in the
+       background ends at its next step and puts the project back as it was (app.js runEdit), and nothing is
+       charged. A new edit waits for that, quietly. */
+    const stopped = new Promise((res) => signal.addEventListener("abort", () => res(), { once: true }));
+    const job = window.vcFlow.runEdit({ prompt: "", level: F.level, fast: F.fast, signal, onProgress: (st) => { if (!signal.aborted) liveSay(st, lv.name); }, onFail: (m) => { failed = m; } }).catch((e) => { failed = (e && e.message) || "Stopped."; });
+    AC.pending = job;
+    await Promise.race([job, stopped]);
     clearInterval(tick);
     const st = window.vcFlow.state();
     if (signal.aborted || failed || !st.clips) {
@@ -800,8 +854,10 @@
       liveDone(false, signal.aborted ? "Stopped. Nothing was charged" : "No edit this time. Nothing was charged");
       return;
     }
-    // every move, onto the timeline
-    await window.vcFlow.reveal((say, n, all) => liveSay(say, n + " of " + all), { seconds: 10, signal });
+    // every move, onto the timeline, by the AI's cursor. The AI is done by now, so Stop becomes Skip: it jumps to the finished edit
+    AC.ctrl = new AbortController();
+    const sk = $("acLive") && $("acLive").querySelector("[data-ac-stop]"); if (sk) sk.textContent = "Skip";
+    await window.vcFlow.reveal((say, n, all) => { if (!AC.ctrl.signal.aborted) liveSay(say, n + " of " + all); }, { seconds: 12, signal: AC.ctrl.signal });
     const spent = window.vcAccount ? vcAccount.charge(Math.round((lo + hi) / 2), { level: F.level, fast: F.fast }) : null;
     record("agent", "Edit ready: " + fmt(st.seconds) + ", " + st.clips + " clips" + (spent ? ", " + spent + " Tokens" : ""));
     AC.busy = false;
@@ -809,6 +865,7 @@
     window.vcFlow.play();
   }
   window.vcAutocut = (files) => openAutocut(files);
+  window.vcLiveBar = { say: liveSay, done: liveDone };   // 0.105.6: lets a test show the bar without an AI run (developer site only)
 
   /* ── entry: the landing's Start buttons open the flow ── */
   function start() {
