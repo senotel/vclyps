@@ -92,9 +92,12 @@
       const c = await sb();
       const { data: s } = await c.auth.getSession();
       if (!s || !s.session) return null;
-      const { data: row } = await c.from("accounts").select("tokens, plan").single();
-      const { data: led } = await c.from("ledger").select("delta, reason, at").order("at", { ascending: false }).limit(20);
-      return { email: s.session.user.email, tokens: row ? row.tokens : 0, plan: row ? row.plan : "free", ledger: (led || []).map((l) => ({ at: Date.parse(l.at), d: l.delta, why: l.reason })) };
+      const { data: row } = await c.from("accounts").select("tokens, plan, unlimited, created_at").single();
+      const { data: led } = await c.from("ledger").select("delta, reason, at").order("at", { ascending: false }).limit(50);
+      const { data: prof } = await c.from("profiles").select("handle, name, bio").eq("user_id", s.session.user.id).maybeSingle();
+      return { id: s.session.user.id, email: s.session.user.email, tokens: row ? row.tokens : 0, plan: row ? row.plan : "free", unlimited: !!(row && row.unlimited),
+        since: row && row.created_at ? Date.parse(row.created_at) : Date.parse(s.session.user.created_at || "") || null, profile: prof || null,
+        ledger: (led || []).map((l) => ({ at: Date.parse(l.at), d: l.delta, why: l.reason })) };
     },
     async claimWelcome(signals) {
       const c = await sb();
@@ -111,6 +114,52 @@
       const { data: r, error } = await c.functions.invoke("polar-checkout", { body: Object.assign({}, body, { returnUrl: location.origin + location.pathname }) });
       if (error || !r || !r.url) throw new Error("Checkout isn't available right now.");
       location.href = r.url;   // Polar's own secure page; it comes back here when done
+    },
+    /* 0.105.0 profiles and Flicks: everyone reads likes, comments and profiles; you write only your own (RLS) */
+    async saveProfile(p) {
+      const c = await sb();
+      const { data: s } = await c.auth.getSession();
+      if (!s || !s.session) throw new Error("Sign in first.");
+      const { error } = await c.from("profiles").upsert({ user_id: s.session.user.id, handle: p.handle || null, name: p.name || null, bio: p.bio || null });
+      if (error) throw new Error(/duplicate|unique/i.test(error.message) ? "That username is taken." : /check/i.test(error.message) ? "Usernames are 3 to 24 letters, numbers, dots or underscores." : "Couldn't save. Try again.");
+    },
+    async flickStats(ids) {
+      const c = await sb();
+      const { data: s } = await c.auth.getSession();
+      const me = s && s.session ? s.session.user.id : null;
+      const [{ data: likes }, { data: coms }, saves] = await Promise.all([
+        c.from("flick_likes").select("flick_id, user_id").in("flick_id", ids),
+        c.from("flick_comments").select("flick_id").in("flick_id", ids),
+        me ? c.from("flick_saves").select("flick_id").in("flick_id", ids) : Promise.resolve({ data: [] })
+      ]);
+      const out = {};
+      ids.forEach((id) => { out[id] = { likes: 0, comments: 0, liked: false, saved: false }; });
+      (likes || []).forEach((l) => { if (out[l.flick_id]) { out[l.flick_id].likes++; if (l.user_id === me) out[l.flick_id].liked = true; } });
+      (coms || []).forEach((x) => { if (out[x.flick_id]) out[x.flick_id].comments++; });
+      ((saves && saves.data) || []).forEach((x) => { if (out[x.flick_id]) out[x.flick_id].saved = true; });
+      return out;
+    },
+    async flickToggle(kind, id, on) {
+      const c = await sb();
+      const t = kind === "save" ? "flick_saves" : "flick_likes";
+      const { data: s } = await c.auth.getSession();
+      if (!s || !s.session) throw new Error("Sign in first.");
+      const q = on ? c.from(t).insert({ flick_id: id }) : c.from(t).delete().eq("flick_id", id).eq("user_id", s.session.user.id);
+      const { error } = await q;
+      if (error && !/duplicate/i.test(error.message)) throw new Error("Couldn't save that. Try again.");
+    },
+    async flickComments(id) {
+      const c = await sb();
+      const { data: rows } = await c.from("flick_comments").select("id, body, at, user_id").eq("flick_id", id).order("at", { ascending: false }).limit(60);
+      const uids = [...new Set((rows || []).map((r) => r.user_id))];
+      const { data: profs } = uids.length ? await c.from("profiles").select("user_id, handle, name").in("user_id", uids) : { data: [] };
+      const by = {}; (profs || []).forEach((p) => { by[p.user_id] = p; });
+      return (rows || []).map((r) => ({ id: r.id, body: r.body, at: Date.parse(r.at), handle: by[r.user_id] && by[r.user_id].handle, name: by[r.user_id] && by[r.user_id].name }));
+    },
+    async flickComment(id, body) {
+      const c = await sb();
+      const { error } = await c.from("flick_comments").insert({ flick_id: id, body: String(body).slice(0, 300) });
+      if (error) throw new Error("Couldn't post that. Sign in and try again.");
     },
     async onSignedIn(fn) { const c = await sb(); c.auth.onAuthStateChange((ev) => { if (ev === "SIGNED_IN") fn(); }); }
   };

@@ -4,14 +4,14 @@
    Start  ->  New edit (+)  ->  Templates (or Auto clip)  ->  the agent
    workspace: a Claude-style thread that only edits video. A drop box for
    footage, the effort menu (Low ... Max, Standard recommended, a Fast
-   switch), a Frame token estimate before Edit, live steps while it works, the
+   switch), a Token estimate before Edit, live steps while it works, the
    result as a playable card, follow-up instructions. "Fine-tune" opens the
    CapCut timeline on the same project; "Manual edit" on the start screen is
    the free way in without an account.
 
    It drives the existing app through window.vcFlow (app.js), so the
    Director, the editor and the export are the same ones the live site uses.
-   Accounts, plans and Frame tokens: next/account.js (window.vcAccount).
+   Accounts, plans and Tokens: next/account.js (window.vcAccount).
    ═══════════════════════════════════════════════════════════ */
 (function () {
   "use strict";
@@ -262,6 +262,9 @@
       b.addEventListener("click", () => openTemplatePage(t));
     });
   }
+  // 0.105.0: the Work page and profiles open a template by its id
+  window.vcOpenTemplate = (id) => library().then((list) => { const t = list.find((x) => x.id === id); if (t) openTemplatePage(t); });
+  window.vcTemplateList = () => library();
   // the template's page: it plays with sound, says what it needs, one red button
   function openTemplatePage(t) {
     let pg = $("tplPage");
@@ -470,7 +473,7 @@
     $("flowEffort").innerHTML = `${F.fast ? I.bolt : ""}<span>${esc(lv.name)}</span>${I.chev}`;
     $("flowMenu").innerHTML = LEVELS.map((l) => `
       <button type="button" role="option" class="flow-opt${l.id === F.level ? " active" : ""}" aria-selected="${l.id === F.level}" data-level="${l.id}">
-        <span class="flow-opt-top"><b>${esc(l.name)}</b>${l.rec ? '<span class="flow-rec">Recommended</span>' : ""}<span class="flow-opt-tok">${l.tokens[0]}-${l.tokens[1]} Frame tokens</span>${l.id === F.level ? `<span class="flow-opt-check">${I.check}</span>` : ""}</span>
+        <span class="flow-opt-top"><b>${esc(l.name)}</b>${l.rec ? '<span class="flow-rec">Recommended</span>' : ""}<span class="flow-opt-tok">${l.tokens[0]}-${l.tokens[1]} Tokens</span>${l.id === F.level ? `<span class="flow-opt-check">${I.check}</span>` : ""}</span>
       </button>`).join("") + `
       <label class="flow-fast"><span><b>Fast</b></span>
         <input type="checkbox" id="flowFast" ${F.fast ? "checked" : ""}><span class="flow-switch" aria-hidden="true"></span></label>`;
@@ -490,16 +493,16 @@
   function estimate() {
     const [lo, hi] = need();
     const acc = window.vcAccount && vcAccount.state();
-    const bal = acc && acc.signedIn ? acc.tokens : null;
+    const bal = acc && acc.signedIn && !acc.unlimited ? acc.tokens : null;   // unlimited: never short
     const el = $("flowEst");
-    el.textContent = `${lo}-${hi} Frame tokens`;
+    el.textContent = `${lo}-${hi} Tokens`;
     el.title = bal != null ? `You have ${bal}` : "";
     el.classList.toggle("short", bal != null && bal < hi);
   }
   function paintTokens() {
     const acc = window.vcAccount && vcAccount.state();
     // low balance (research: warn before it runs out): under one Standard edit the label turns red; at 0 it says Top up
-    document.querySelectorAll("#flowRoot [data-plans]").forEach((b) => { const on = acc && acc.signedIn; b.textContent = on ? (acc.tokens > 0 ? acc.tokens.toLocaleString() + " Frame tokens" : "Top up") : "Plans"; b.classList.toggle("low", !!on && acc.tokens < 55); });
+    document.querySelectorAll("#flowRoot [data-plans]").forEach((b) => { const on = acc && acc.signedIn; b.textContent = on ? (acc.unlimited ? "∞ Tokens" : acc.tokens > 0 ? acc.tokens.toLocaleString() + " Tokens" : "Top up") : "Plans"; b.classList.toggle("low", !!on && !acc.unlimited && acc.tokens < 55); });
     document.querySelectorAll("#flowRoot [data-account]").forEach((b) => { const t = acc && acc.signedIn ? "Account" : "Sign in"; b.setAttribute("aria-label", t); b.innerHTML = (acc && acc.signedIn ? '<svg class="nav-ic" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="8.5" r="3.8"/><path d="M4.8 19.5c1.3-3.3 4-5 7.2-5s5.9 1.7 7.2 5"/></svg>' : "") + '<span class="nav-tx' + (acc && acc.signedIn ? "" : " nav-keep") + '">' + t + "</span>"; });
     if (F.screen === "agent") estimate();
   }
@@ -602,9 +605,9 @@
     result(st, spent);
   }
   function result(st, spent) {
-    record("agent", `Edit ready: ${fmt(st.seconds)}, ${st.clips} clip${st.clips === 1 ? "" : "s"}${spent ? ", " + spent + " Frame tokens" : ""}`);
+    record("agent", `Edit ready: ${fmt(st.seconds)}, ${st.clips} clip${st.clips === 1 ? "" : "s"}${spent ? ", " + spent + " Tokens" : ""}`);
     const r = say(`<div class="flow-result"><div class="flow-player" id="flowPlayer${Date.now()}"></div>
-      <div class="flow-result-bar"><span>${fmt(st.seconds)} · ${st.clips} clips${spent ? ` · ${spent} Frame tokens` : ""}</span></div><div class="flow-next"><button type="button" class="flow-btn" data-export>Download</button><button type="button" class="flow-btn flow-btn-ghost" data-fine>Edit by hand</button><button type="button" class="flow-btn flow-btn-ghost" data-again>New version</button></div></div>`, "agent");
+      <div class="flow-result-bar"><span>${fmt(st.seconds)} · ${st.clips} clips${spent ? ` · ${spent} Tokens` : ""}</span></div><div class="flow-next"><button type="button" class="flow-btn" data-export>Download</button><button type="button" class="flow-btn flow-btn-ghost" data-fine>Edit by hand</button><button type="button" class="flow-btn flow-btn-ghost" data-again>New version</button></div></div>`, "agent");
     const player = r.querySelector(".flow-player");
     try { window.vcFlow.mountPreview(player); } catch (e) {}
     r.querySelector("[data-fine]").addEventListener("click", () => { leave(); window.vcFlow.openEditor(); });
@@ -630,16 +633,30 @@
         <p class="ac-kicker">Your footage</p>
         <div class="ac-clips" id="acClips"></div>
         <p class="ac-kicker ac-mt">How hard it works</p>
-        <ol class="ac-levels" id="acLevels" role="radiogroup" aria-label="How hard it works"></ol>
-        <p class="ac-about" id="acAbout"></p>
-        <label class="ac-fast"><span><b>Fast</b><span>About twice as quick, costs a little more</span></span>
-          <input type="checkbox" id="acFast"><span class="ac-switch" aria-hidden="true"></span></label>
+        <div class="ac-slider" id="acSlider">
+          <div class="ac-wedge" aria-hidden="true"><div class="ac-fill"></div><span class="ac-rec-mark"></span><span class="ac-thumb"></span></div>
+          <input type="range" class="ac-range" id="acRange" min="0" max="5" step="1" aria-label="How hard it works">
+          <div class="ac-names" aria-hidden="true"></div>
+        </div>
+        <div class="ac-card" id="acCard" aria-live="polite"></div>
+        <button type="button" class="ac-fast" id="acFast" aria-pressed="false">
+          <span class="ac-charge" aria-hidden="true"></span>
+          <span class="ac-bolt" aria-hidden="true"><svg viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linejoin="round"><path d="M13 2.5 4.5 13.5h6.5l-1 8 8.5-11h-6.5z"/></svg></span>
+          <span class="ac-fast-tx"><b>Fast</b><span>About twice as quick, costs a little more</span></span>
+          <span class="ac-fast-state">Off</span></button>
       </div>
       <div class="ac-foot"><button class="ac-go" type="button" id="acGo">Make my edit</button></div>`;
     document.body.appendChild(el);
     el.querySelector("[data-ac-back]").addEventListener("click", closeAutocut);
     el.querySelector("[data-ac-bal]").addEventListener("click", () => window.vcAccount && vcAccount.openPlans());
-    $("acFast").addEventListener("change", (e) => { F.fast = e.target.checked; store.set("fast", F.fast); renderAutocut(); });
+    // Fast is a big button that charges up, not a plain switch
+    $("acFast").addEventListener("click", () => {
+      const b = $("acFast");
+      F.fast = !F.fast; store.set("fast", F.fast);
+      if (F.fast) { b.classList.remove("on"); b.classList.add("charging"); setTimeout(() => { b.classList.remove("charging"); b.classList.add("on", "pop"); setTimeout(() => b.classList.remove("pop"), 420); renderAutocut(); }, 520); }
+      else renderAutocut();
+    });
+    $("acRange").addEventListener("input", (e) => { const l = LEVELS[+e.target.value]; if (l && l.id !== F.level) { F.level = l.id; store.set("level", F.level); renderAutocut(true); } });
     $("acGo").addEventListener("click", () => { const go = () => runAutocut(); if (window.ethPress) window.ethPress($("acGo"), go); else go(); });
     AC.el = el;
     return el;
@@ -661,6 +678,7 @@
     if (fromPop !== true && history.state && history.state.ac) history.back();
   }
   window.addEventListener("popstate", () => { if (AC.el && !AC.el.hidden && !(history.state && history.state.ac)) closeAutocut(true); });
+  const acState = () => (window.vcAccount && vcAccount.state ? vcAccount.state() : {});
   function renderAutocut() {
     if (!AC.el) return;
     const m = window.vcFlow.media().filter((x) => x.type !== "audio");
@@ -669,13 +687,29 @@
     $("acClips").querySelectorAll("[data-rm]").forEach((b) => b.addEventListener("click", () => { window.vcFlow.removeMedia(+b.dataset.rm); renderAutocut(); }));
     $("acClips").querySelector("[data-ac-add]").addEventListener("click", () => { if (window.EthAdd) EthAdd.open({ title: "Add videos", onFiles: (f) => { window.vcFlow.addFiles(f); renderAutocut(); setTimeout(renderAutocut, 900); } }); });
     const lv = LEVELS.find((l) => l.id === F.level) || LEVELS[2];
-    $("acLevels").innerHTML = LEVELS.map((l) => `<li><button type="button" role="radio" aria-checked="${l.id === F.level}" class="ac-level${l.id === F.level ? " on" : ""}" data-level="${l.id}">${esc(l.name)}${l.rec ? "<span>Recommended</span>" : ""}</button></li>`).join("");
-    $("acLevels").querySelectorAll("[data-level]").forEach((b) => b.addEventListener("click", () => { F.level = b.dataset.level; store.set("level", F.level); renderAutocut(); }));
+    const i = LEVELS.indexOf(lv), recI = LEVELS.findIndex((l) => l.rec);
+    const sl = $("acSlider");
+    sl.style.setProperty("--i", i); sl.style.setProperty("--rec", recI);
+    sl.dataset.level = lv.id;
+    $("acRange").value = String(i);
+    $("acRange").setAttribute("aria-valuetext", lv.name);
+    sl.querySelector(".ac-names").innerHTML = LEVELS.map((l, k) => `<span class="${k === i ? "on" : ""}${l.rec ? " rec" : ""}${l.id === "max" ? " ultra" : ""}">${esc(l.name)}</span>`).join("");
     const [lo, hi] = need();
-    $("acAbout").textContent = lv.about + ". " + lo + "-" + hi + " Frame tokens" + (F.fast ? ", Fast" : "");
-    $("acFast").checked = !!F.fast;
+    // Standard is the one to pick (it says why); Ultraframe is the god mode and looks it
+    const TEXT = {
+      standard: ["Recommended", "The best edit for the Tokens. What most people choose."],
+      max: ["God mode", "Every tool, every check, three versions to pick from. It does not hold back."]
+    }[lv.id];
+    const card = $("acCard");
+    card.className = "ac-card" + (lv.rec ? " is-rec" : "") + (lv.id === "max" ? " is-ultra" : "");
+    card.innerHTML = `<span class="ac-card-tag">${TEXT ? esc(TEXT[0]) : ""}</span><b>${esc(lv.name)}</b><p>${esc(TEXT ? TEXT[1] : lv.about + ".")}</p><span class="ac-card-tok">${acState().unlimited ? "Unlimited for you" : lo + "-" + hi + " Tokens"}${F.fast ? ", Fast" : ""}</span>`;
+    if (arguments[0] === true && lv.id === "max") { card.classList.add("arrive"); setTimeout(() => card.classList.remove("arrive"), 500); }
+    const fb = $("acFast");
+    fb.setAttribute("aria-pressed", String(!!F.fast));
+    if (!fb.classList.contains("charging")) fb.classList.toggle("on", !!F.fast);
+    fb.querySelector(".ac-fast-state").textContent = F.fast ? "On" : "Off";
     const acc = window.vcAccount && vcAccount.state();
-    AC.el.querySelector("[data-ac-bal]").textContent = acc && acc.signedIn ? acc.tokens.toLocaleString() + " Frame tokens" : "Frame tokens";
+    AC.el.querySelector("[data-ac-bal]").textContent = acc && acc.signedIn ? (acc.unlimited ? "∞ Tokens" : acc.tokens.toLocaleString() + " Tokens") : "Tokens";
     $("acGo").disabled = !m.length || AC.busy;
   }
 
@@ -754,7 +788,7 @@
     // every move, onto the timeline
     await window.vcFlow.reveal((say, n, all) => liveSay(say, n + " of " + all), { seconds: 10, signal });
     const spent = window.vcAccount ? vcAccount.charge(Math.round((lo + hi) / 2), { level: F.level, fast: F.fast }) : null;
-    record("agent", "Edit ready: " + fmt(st.seconds) + ", " + st.clips + " clips" + (spent ? ", " + spent + " Frame tokens" : ""));
+    record("agent", "Edit ready: " + fmt(st.seconds) + ", " + st.clips + " clips" + (spent ? ", " + spent + " Tokens" : ""));
     AC.busy = false;
     liveDone(true, "Your edit is ready");
     window.vcFlow.play();

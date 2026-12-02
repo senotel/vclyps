@@ -15494,18 +15494,12 @@
       box.innerHTML = '<p class="hist-soon-label">Coming soon</p><div class="hist-soon"><b>Cloud saves</b><span>Open your projects on any device, keep every version for good, and back up your footage.</span></div>';
       return;
     }
-    const plans = [
-      ["Plus", "$4.99 a month", "Every project and its whole history in the cloud, on any device. 50 GB for footage."],
-      ["Pro", "$9.99 a month", "Everything in Plus, with 250 GB for footage."],
-      ["Storage", "$2.99 a month", "100 GB to back up footage. Projects and History stay on this device."]
-    ];
-    box.innerHTML = '<p class="hist-soon-label">Cloud plans (developer preview)</p>' + plans.map((p, i) =>
-      '<button type="button" class="hist-plan' + (i === 0 ? " is-pick" : "") + '" data-plan="' + p[0] + '"><span class="hist-plan-top"><b>' + p[0] + '</b><span>' + p[1] + '</span></span><span class="hist-plan-say">' + p[2] + '</span></button>').join("") +
-      '<p class="hist-fine">Yearly: Plus $39.99, Pro $79.99, Storage $24.99. Payments are not connected yet.</p>';
-    box.querySelectorAll(".hist-plan").forEach((b) => b.addEventListener("click", () => {
-      box.querySelectorAll(".hist-plan").forEach((x) => x.classList.toggle("is-pick", x === b));
-      toast(b.dataset.plan + ": payments are not connected yet");
-    }));
+    /* 0.105.0 (admin: "too much to see, state one clear action: upgrade"): one line and one button; the plans
+       themselves are the account's Upgrade page (next/account.js) */
+    const st = window.vcAccount && vcAccount.state ? vcAccount.state() : null;
+    if (st && st.paid) { box.innerHTML = ""; return; }
+    box.innerHTML = '<div class="hist-up"><span>Keep every version, on every device.</span><button type="button" class="hist-up-btn">Upgrade</button></div>';
+    box.querySelector(".hist-up-btn").addEventListener("click", () => { closeSheets(); if (window.vcAccount) vcAccount.openPlans(); });
   }
   // a tap shows that version on the picture and timeline; Restore keeps it (as a new step, so Undo still works)
   async function historyShow(x) {

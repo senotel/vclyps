@@ -1,10 +1,10 @@
 /* ═══════════════════════════════════════════════════════════
-   next/account.js: plans, Frame tokens, top-ups, checkout, account (0.85.0)
+   next/account.js: plans, Tokens, top-ups, checkout, account (0.85.0)
 
    Research: NO UPLOAD/research/accounts-pricing-abuse-2026-11.md
-   - Prices in edits, not only Frame tokens; the estimate before every AI edit; a
+   - Prices in edits, not only Tokens; the estimate before every AI edit; a
      top-up calculator; a gate that offers a top-up or a lighter level BEFORE
-     an edit starts, so running out mid-edit is rare. Frame tokens never expire.
+     an edit starts, so running out mid-edit is rare. Tokens never expire.
    - Sign-in itself is next/auth.js (vcAuth).
    - Pages, not pop-ups: plans, checkout, account and "What works" are full
      screens in the home page's style; only the quick top-up before an edit
@@ -20,15 +20,15 @@
 
   // One place for names and prices (owner decides; see ai-first-plan.md section 5).
   const PLANS = [
-    { id: "free", name: "Free", month: 0, tokens: 60, for: "Try the AI editor", lines: ["60 Frame tokens once", "Free manual editing"] },
-    { id: "creator", name: "Creator", month: 9.99, tokens: 1000, for: "Posting every week", lines: ["1,000 Frame tokens a month", "About 18 edits"] },
-    { id: "pro", name: "Pro", month: 24.99, tokens: 2800, rec: true, for: "Posting most days", lines: ["2,800 Frame tokens a month", "About 50 edits"] },
-    { id: "studio", name: "Studio", month: 59.99, tokens: 7500, for: "Teams and agencies", lines: ["7,500 Frame tokens a month", "About 130 edits"] }
+    { id: "free", name: "Free", month: 0, tokens: 60, for: "Try the AI editor", lines: ["60 Tokens once", "Free manual editing"] },
+    { id: "creator", name: "Creator", month: 9.99, tokens: 1000, for: "Posting every week", lines: ["1,000 Tokens a month", "About 18 edits"] },
+    { id: "pro", name: "Pro", month: 24.99, tokens: 2800, rec: true, for: "Posting most days", lines: ["2,800 Tokens a month", "About 50 edits"] },
+    { id: "studio", name: "Studio", month: 59.99, tokens: 7500, for: "Teams and agencies", lines: ["7,500 Tokens a month", "About 130 edits"] }
   ];
   // pay per edit: no bundle, a card on file, each edit billed at its Token price monthly
   const FLEX = { id: "flex", name: "Flex", perToken: 0.012, lines: ["No monthly bundle", "Pay only for the edits you make", "Billed once a month, cancel any time"] };
   const TOKEN_PRICE = 0.01, MIN_TOPUP = 10;   // a $10 minimum: payment fees have a fixed part
-  const STANDARD = 55, LOW = 5;               // Frame tokens for a typical edit, for "about N edits"
+  const STANDARD = 55, LOW = 5;               // Tokens for a typical edit, for "about N edits"
 
   const CFG = Object.assign({ auth: null, pay: null }, window.OUTCLIP_ACCOUNTS || window.VCLYPS_ACCOUNTS || {});
   const LIVE = !!(CFG.auth && CFG.pay);          // payments switched on
@@ -75,7 +75,7 @@
   }
   // the preview keeps one balance per email and gives the welcome Tokens once (vcTrust)
   async function adopt(email, opts) {
-    if (DATA) {   // real account: the server decides the welcome Frame tokens and keeps the balance
+    if (DATA) {   // real account: the server decides the welcome Tokens and keeps the balance
       if (opts && opts.isNew) { const sig = window.vcTrust ? await vcTrust.signals() : {}; await DATA.claimWelcome(sig); }
       const me = await DATA.me();
       acc = Object.assign({ signedIn: !!me, preview: false, ledger: [] }, me || {});
@@ -84,38 +84,43 @@
     }
     if (acc && acc.preview && acc.email === email) { acc.signedIn = true; changed(); return; }
     const t = window.vcTrust ? await vcTrust.check() : { grant: 60 };
-    acc = { preview: !LIVE, signedIn: true, email, tokens: t.grant, plan: "free", ledger: t.grant ? [{ at: Date.now(), d: t.grant, why: "Free Frame tokens" }] : [] };   // 0.104.0 (admin): free tokens are just tokens; nothing is said when this device already had them
+    acc = { preview: !LIVE, signedIn: true, email, tokens: t.grant, plan: "free", ledger: t.grant ? [{ at: Date.now(), d: t.grant, why: "Free Tokens" }] : [] };   // 0.104.0 (admin): free tokens are just tokens; nothing is said when this device already had them
     changed();
   }
 
   /* ── plans: a page, columns on hairlines like the home page's spec grid ── */
+  /* 0.105.0 (admin): upgrading means one of the subscriptions, nothing else to weigh up. Three cards, all on one
+     phone screen: the recommended plan first and already chosen, the other two side by side under it; a tap picks
+     a card; one red button says exactly what happens. Monthly or yearly above. */
   function openPlans() {
-    let yearly = false;
-    const col = (p) => {
+    let yearly = false, pick = (PLANS.find((p) => p.rec) || PLANS[1]).id;
+    const subs = PLANS.filter((p) => p.month > 0).sort((x, y) => (y.rec ? 1 : 0) - (x.rec ? 1 : 0));
+    const card = (p) => {
       const price = yearly ? p.month * 10 : p.month, current = acc && acc.signedIn && acc.plan === p.id;
-      return `<div class="acc-plan${p.rec ? " rec" : ""}">
-        <p class="acc-eyebrow">${p.rec ? "Recommended" : esc(p.for)}</p>
-        <h3>${esc(p.name)}</h3>
-        <p class="acc-price">${p.month ? money(price) : "$0"}<span>${p.month ? (yearly ? " a year" : " a month") : ""}</span></p>
-        <ul>${p.lines.map((l) => `<li>${esc(l)}</li>`).join("")}</ul>
-        <button type="button" class="acc-btn ${p.rec ? "" : "acc-ghost"}" data-plan="${p.id}" ${current ? "disabled" : ""}>${current ? "Your plan" : p.month ? "Choose " + esc(p.name) : "Start free"}</button></div>`;
+      return `<button type="button" class="pl-card${p.rec ? " pl-rec" : ""}${p.id === pick ? " on" : ""}" data-pick="${p.id}" aria-pressed="${p.id === pick}" ${current ? "disabled" : ""}>
+        ${p.rec ? '<span class="pl-badge">Recommended</span>' : ""}
+        <b class="pl-name">${esc(p.name)}</b>
+        <span class="pl-price">${money(price)}<span>${yearly ? " a year" : " a month"}</span></span>
+        <span class="pl-tok">${p.tokens.toLocaleString()} Tokens a month</span>
+        <span class="pl-for">${current ? "Your plan" : esc(p.lines[1] || p.for)}</span></button>`;
     };
     const paint = (box) => {
-      box.querySelector(".acc-plans").innerHTML = PLANS.map(col).join("");
-      box.querySelectorAll("[data-plan]").forEach((b) => b.addEventListener("click", () => choose(b.dataset.plan, yearly)));
+      const [first, ...rest] = subs;
+      box.querySelector(".pl-cards").innerHTML = card(first) + '<div class="pl-pair">' + rest.map(card).join("") + "</div>";
+      box.querySelectorAll("[data-pick]").forEach((b) => b.addEventListener("click", () => { pick = b.dataset.pick; paint(box); }));
+      const p = PLANS.find((x) => x.id === pick);
+      box.querySelector("[data-upgrade]").textContent = "Upgrade to " + p.name + ", " + money(yearly ? p.month * 10 : p.month) + (yearly ? " a year" : " a month");
     };
     return open(`
-      <p class="acc-eyebrow">Plans</p>
-      <h2 id="accTitle" class="acc-h1">Pay for what you make.</h2>
-      <div class="acc-toggle" role="group" aria-label="Billing"><button type="button" class="active" data-bill="m" aria-pressed="true">Monthly</button><button type="button" data-bill="y" aria-pressed="false">Yearly, 2 months free</button></div>
-      <div class="acc-plans"></div>
-      <div class="acc-row-line"><div><p class="acc-eyebrow">Pay per edit</p><h3>${FLEX.name}</h3><p>About ${money(FLEX.perToken * STANDARD)} an edit</p></div><button type="button" class="acc-btn acc-ghost" data-plan="flex">Choose ${FLEX.name}</button></div>
-      <div class="acc-row-line acc-calc-block"><div><p class="acc-eyebrow">Top up</p><h3>Any amount</h3>${calcHtml()}</div></div>`,
+      <h2 id="accTitle" class="acc-h1 pl-title">Upgrade</h2>
+      <div class="acc-toggle pl-bill" role="group" aria-label="Billing"><button type="button" class="active" data-bill="m" aria-pressed="true">Monthly</button><button type="button" data-bill="y" aria-pressed="false">Yearly, 2 months free</button></div>
+      <div class="pl-cards"></div>
+      <button type="button" class="acc-btn acc-wide pl-go" data-upgrade>Upgrade</button>
+      <p class="acc-fine pl-fine">Cancel any time. Tokens never expire.</p>`,
       (box) => {
         paint(box);
         box.querySelectorAll("[data-bill]").forEach((b) => b.addEventListener("click", () => { yearly = b.dataset.bill === "y"; box.querySelectorAll("[data-bill]").forEach((x) => { x.classList.toggle("active", x === b); x.setAttribute("aria-pressed", String(x === b)); }); paint(box); }));
-        box.querySelector('[data-plan="flex"]').addEventListener("click", () => choose("flex", false));
-        calcWire(box, 1000);
+        box.querySelector("[data-upgrade]").addEventListener("click", () => choose(pick, yearly));
       }, true);
   }
   async function choose(id, yearly) {
@@ -133,15 +138,15 @@
   function checkout(o) {
     const isPlan = o.kind === "plan", flex = isPlan && o.plan.id === "flex";
     const amount = isPlan ? (flex ? 0 : (o.yearly ? o.plan.month * 10 : o.plan.month)) : Math.max(MIN_TOPUP, o.tokens * TOKEN_PRICE);
-    const what = isPlan ? (flex ? "Flex, pay per edit" : `${o.plan.name}, ${o.yearly ? "yearly" : "monthly"}`) : `${o.tokens.toLocaleString()} Frame tokens`;
-    const gets = isPlan ? (flex ? "Edits billed at $0.012 a Frame token, once a month" : `${(o.plan.tokens || 0).toLocaleString()} Frame tokens ${o.yearly ? "every month for a year" : "every month"}`) : `About ${Math.floor(o.tokens / STANDARD)} Standard edits; never expire`;
+    const what = isPlan ? (flex ? "Flex, pay per edit" : `${o.plan.name}, ${o.yearly ? "yearly" : "monthly"}`) : `${o.tokens.toLocaleString()} Tokens`;
+    const gets = isPlan ? (flex ? "Edits billed at $0.012 a Token, once a month" : `${(o.plan.tokens || 0).toLocaleString()} Tokens ${o.yearly ? "every month for a year" : "every month"}`) : `About ${Math.floor(o.tokens / STANDARD)} Standard edits; never expire`;
     return open(`
       <p class="acc-eyebrow">Checkout</p>
       <h2 id="accTitle" class="acc-h1">Review and pay</h2>
       <dl class="acc-order"><div><dt>Item</dt><dd>${esc(what)}</dd></div><div><dt>You get</dt><dd>${esc(gets)}</dd></div>
         <div><dt>${flex ? "Today" : "Total"}</dt><dd><b>${money(amount)}</b>${isPlan && !flex ? (o.yearly ? " a year" : " a month") : ""}</dd></div></dl>
       <button type="button" class="acc-btn acc-wide" data-pay>Continue to secure checkout</button>
-      ${LIVE ? "" : DATA ? `<p class="acc-preview-note">Payments open soon. Nothing is charged.</p>` : `<p class="acc-preview-note">Preview: the live site opens the provider's checkout here. This one charges nothing and adds ${isPlan ? "the plan" : "the Frame tokens"} to your preview balance.</p>`}`,
+      ${LIVE ? "" : DATA ? `<p class="acc-preview-note">Payments open soon. Nothing is charged.</p>` : `<p class="acc-preview-note">Preview: the live site opens the provider's checkout here. This one charges nothing and adds ${isPlan ? "the plan" : "the Tokens"} to your preview balance.</p>`}`,
       (box) => box.querySelector("[data-pay]").addEventListener("click", () => {
         if (LIVE) return CFG.pay.checkout(o);
         // real accounts, payments not connected yet: no pretend Tokens on a real balance
@@ -155,16 +160,16 @@
   function paid(o, what) {
     const r = resolveIt; resolveIt = null;
     open(`<div class="acc-done" aria-hidden="true"><svg viewBox="0 0 52 52" width="64" height="64"><circle cx="26" cy="26" r="24" fill="none"/><path d="M15 27l7 7 15-16" fill="none"/></svg></div>
-      <h2 id="accTitle" class="acc-h1">${o.kind === "plan" ? "You're on " + esc(o.plan.name) : "Frame tokens added"}</h2>
-      <p class="acc-lead">${esc(what)}. Your balance is ${acc.tokens.toLocaleString()} Frame tokens.${LIVE ? "" : " Preview: nothing was charged."}</p>
+      <h2 id="accTitle" class="acc-h1">${o.kind === "plan" ? "You're on " + esc(o.plan.name) : "Tokens added"}</h2>
+      <p class="acc-lead">${esc(what)}. Your balance is ${acc.tokens.toLocaleString()} Tokens.${LIVE ? "" : " Preview: nothing was charged."}</p>
       <button type="button" class="acc-btn acc-wide" data-back>Back to editing</button>`,
       (box) => box.querySelector("[data-back]").addEventListener("click", () => close(true)), true).then((v) => { if (r) r(v); });
   }
 
   /* ── the top-up calculator (any amount) ── */
   function calcHtml(min) {
-    return `<div class="acc-calc"><label for="accTokN">Frame tokens</label>
-      <div class="acc-calc-row"><input id="accTok" type="range" min="${min || 1000}" max="20000" step="100" aria-label="Frame tokens"><input id="accTokN" type="number" inputmode="numeric" min="${min || 1000}" max="100000" step="100"></div>
+    return `<div class="acc-calc"><label for="accTokN">Tokens</label>
+      <div class="acc-calc-row"><input id="accTok" type="range" min="${min || 1000}" max="20000" step="100" aria-label="Tokens"><input id="accTokN" type="number" inputmode="numeric" min="${min || 1000}" max="100000" step="100"></div>
       <p class="acc-calc-out"><b id="accPrice"></b> <span id="accEdits"></span></p>
       <button type="button" class="acc-btn" id="accBuy">Top up</button></div>`;
   }
@@ -186,7 +191,7 @@
   /* ── the gate before an AI edit: enough Tokens for the UPPER estimate ── */
   async function ready({ reason, need, low, lighter }) {
     if (!acc || !acc.signedIn) { const ok = await openSignIn(reason); if (!ok) return false; }
-    if (acc.tokens >= need) return true;
+    if (acc.unlimited || acc.tokens >= need) return true;   // 0.105.0: the owner's accounts are unlimited
     if (typeof lighter === "function") lighter = lighter(acc.tokens);
     const start = Math.max(1000, Math.ceil((need - acc.tokens) / 100) * 100);
     // its own promise: a checkout opened from here replaces the sheet, and its result decides
@@ -195,9 +200,9 @@
       const fin = (v) => { if (!settled) { settled = true; res(v); } };
       open(`
       <h2 id="accTitle" class="acc-h2">Top up first</h2>
-      <p class="acc-lead">Needs ${low}-${need} Frame tokens. You have ${acc.tokens.toLocaleString()}.</p>
+      <p class="acc-lead">Needs ${low}-${need} Tokens. You have ${acc.tokens.toLocaleString()}.</p>
       ${calcHtml(Math.max(100, Math.ceil((need - acc.tokens) / 100) * 100))}
-      ${lighter ? `<button type="button" class="acc-btn acc-ghost acc-wide" data-lighter>Use ${esc(lighter.name)} instead (${lighter.low}-${lighter.need})</button>` : `<p class="acc-fine">Or choose a lighter effort level: Low edits use about ${LOW} Frame tokens.</p>`}`,
+      ${lighter ? `<button type="button" class="acc-btn acc-ghost acc-wide" data-lighter>Use ${esc(lighter.name)} instead (${lighter.low}-${lighter.need})</button>` : `<p class="acc-fine">Or choose a lighter effort level: Low edits use about ${LOW} Tokens.</p>`}`,
         (box) => {
           calcWire(box, start, (v) => fin(!!v && acc.tokens >= need));
           const l = box.querySelector("[data-lighter]");
@@ -207,11 +212,17 @@
   }
   // if a long edit still runs out (backend era), this lets it carry on
   function continueSheet(more) {
-    return open(`<p class="acc-eyebrow">Almost done</p><h2 id="accTitle" class="acc-h2">Keep going?</h2><p class="acc-lead">The edit needs about ${more} more Frame tokens to finish. Top up and it carries on from where it stopped; nothing done so far is lost.</p>${calcHtml(Math.max(100, Math.ceil(more / 100) * 100))}`,
+    return open(`<p class="acc-eyebrow">Almost done</p><h2 id="accTitle" class="acc-h2">Keep going?</h2><p class="acc-lead">The edit needs about ${more} more Tokens to finish. Top up and it carries on from where it stopped; nothing done so far is lost.</p>${calcHtml(Math.max(100, Math.ceil(more / 100) * 100))}`,
       (box) => calcWire(box, Math.max(1000, Math.ceil(more / 100) * 100), () => {}));
   }
   function charge(n, meta) {
     if (!acc) return null;
+    if (acc.unlimited) {   // logged on the server as a 0 (unlimited); the balance never moves
+      const w = meta && meta.level ? meta.level[0].toUpperCase() + meta.level.slice(1) + (meta.fast ? " + Fast" : "") + " edit" : "Edit";
+      (acc.ledger = acc.ledger || []).push({ at: Date.now(), d: 0, why: w + " (unlimited)" }); changed();
+      if (DATA) DATA.spend(n, w).catch(() => {});
+      return 0;
+    }
     n = Math.min(n, acc.tokens);
     const why = meta && meta.level ? meta.level[0].toUpperCase() + meta.level.slice(1) + (meta.fast ? " + Fast" : "") + " edit" : "Edit";
     // instant on screen; the server confirms the real balance a moment later
@@ -226,11 +237,11 @@
     if (!acc || !acc.signedIn) return openSignIn("account");
     const plan = acc.plan === "flex" ? "Flex" : (PLANS.find((p) => p.id === acc.plan) || PLANS[0]).name;
     return open(`<p class="acc-eyebrow">Account</p><h2 id="accTitle" class="acc-h1">${esc(acc.email || "Your account")}</h2>
-      <dl class="acc-order"><div><dt>Plan</dt><dd>${esc(plan)}</dd></div><div><dt>Frame tokens</dt><dd><b>${acc.tokens.toLocaleString()}</b></dd></div></dl>
-      <div class="acc-actions"><button type="button" class="acc-btn" data-plans>Plans and top-ups</button><button type="button" class="acc-btn acc-ghost" data-out>Sign out</button></div>
-      <p class="acc-eyebrow acc-mt">History</p><ul class="acc-ledger">${acc.ledger.filter((l) => !(l.d === 0 && /welcome/i.test(l.why || ""))).map((l) => (/welcome/i.test(l.why || "") ? Object.assign({}, l, { why: "Free Frame tokens" }) : l)).slice(-20).reverse().map((l) => `<li><span>${esc(l.why)}</span><b>${l.d > 0 ? "+" : ""}${l.d}</b></li>`).join("")}</ul>`,
+      <dl class="acc-order"><div><dt>Plan</dt><dd>${esc(plan)}</dd></div><div><dt>Tokens</dt><dd><b>${acc.unlimited ? "∞" : acc.tokens.toLocaleString()}</b></dd></div><div><dt>Member since</dt><dd>${acc.since ? new Date(acc.since).toLocaleDateString([], { day: "numeric", month: "long", year: "numeric" }) : "Today"}</dd></div><div><dt>Edits made</dt><dd>${(acc.ledger || []).filter((l) => /edit/i.test(l.why || "")).length}</dd></div></dl>
+      <div class="acc-actions">${acc.unlimited ? "" : '<button type="button" class="acc-btn" data-plans>Upgrade</button>'}<button type="button" class="acc-btn acc-ghost" data-out>Sign out</button></div>
+      <p class="acc-eyebrow acc-mt">History</p><ul class="acc-ledger">${acc.ledger.filter((l) => !(l.d === 0 && /welcome/i.test(l.why || ""))).map((l) => (/welcome/i.test(l.why || "") ? Object.assign({}, l, { why: "Free Tokens" }) : l)).slice(-20).reverse().map((l) => `<li><span>${esc(l.why)}</span><b>${l.d > 0 ? "+" : ""}${l.d}</b></li>`).join("")}</ul>`,
       (box) => {
-        box.querySelector("[data-plans]").addEventListener("click", () => { close(false); openPlans(); });
+        const pl = box.querySelector("[data-plans]"); if (pl) pl.addEventListener("click", () => { close(false); openPlans(); });
         box.querySelector("[data-out]").addEventListener("click", () => { acc = Object.assign({}, acc, { signedIn: false }); changed(); close(false); if (CFG.auth && CFG.auth.signOut) CFG.auth.signOut(); });
       }, true);
   }
@@ -243,7 +254,7 @@
     ["Estimate", "Effort levels and Token estimates", "The menu, estimates and the top-up check work; the numbers become exact once real edits are measured."],
     DATA ? ["Works", "Sign up, sign in, reset password", "Real accounts on Ethlenos's server. Codes arrive by email."] : ["Preview", "Sign up, sign in, reset password", "Every screen works on this device. The code shows as an in-app notice instead of an email."],
     ["Preview", "Plans, top-ups and checkout", "Every step works and adds to a preview balance; nothing is charged until payments are connected."],
-    DATA ? ["Works", "Frame tokens balance", "Kept on the server with your account."] : ["Preview", "Frame tokens balance", "Kept on this device only."],
+    DATA ? ["Works", "Tokens balance", "Kept on the server with your account."] : ["Preview", "Tokens balance", "Kept on this device only."],
     ["Partial", "Free-plan protection", "The device check runs now; the server rules (email, network, bot check) are written and wait to be deployed."],
     ["Not yet", "Apple and Google sign-in", "Needs the sign-in service and Apple and Google developer accounts (owner)."]
   ];
@@ -262,9 +273,13 @@
 
   window.vcAccount = {
     state: () => ({ signedIn: !!(acc && acc.signedIn), tokens: acc ? acc.tokens : 0, plan: acc && acc.plan, preview: !DATA,
+      // 0.105.0: who they are (Me and the profile page), and the owner's unlimited tokens
+      email: acc && acc.email, unlimited: !!(acc && acc.unlimited), since: acc && acc.since, profile: acc && acc.profile, id: acc && acc.id, ledger: (acc && acc.ledger) || [],
       // 0.94.0: paid = a paid plan or Tokens bought; everyone else exports with the Ethlenos mark
-      paid: !!(acc && acc.signedIn && ((acc.plan && acc.plan !== "free") || (acc.ledger || []).some((l) => /top-up|plan|purchase/i.test(l.why || "")))) }),
+      paid: !!(acc && acc.signedIn && (acc.unlimited || (acc.plan && acc.plan !== "free") || (acc.ledger || []).some((l) => /top-up|plan|purchase/i.test(l.why || "")))) }),
     onChange: (f) => subs.push(f),
+    // 0.105.0: read the account again (after the profile is saved)
+    reload: () => (DATA ? DATA.me().then((me) => { if (me) { acc = Object.assign({ signedIn: true, preview: false }, me); changed(); } }) : Promise.resolve()),
     ready, charge, continueSheet, openPlans, openAccount, openSignIn, openStatus, adopt, PLANS, FLEX
   };
 })();

@@ -1,15 +1,17 @@
 /* ═══════════════════════════════════════════════════════════
-   next/shell.js: the app around the editor (0.104.0, admin 2026-12-02)
+   next/shell.js: the app around the editor (0.104.0, 0.105.0; admin 2026-12-02)
 
-   "Make the editing part and the app part completely different": the app has
-   a bottom bar like Instagram and TikTok, with words under clean icons:
+   The app has a bottom bar like Instagram and TikTok (a rail on the left on a computer):
      Home   the home page
-     Flicks a full-screen feed of shorts made with Ethlenos (swipe up)
+     Flicks shorts made with Ethlenos, one per screen. Each one shows the account that made
+            it (ours sit under the official @ethlenos account) with like, comment, save and
+            share. Swipe left on a flick for the creator's profile.
      +      Create: the New project chooser (public.js ethNew)
-     Work   your project, your Auto clip edits, and the project's History
-     Me     account, Frame tokens, plans, settings
-   The editor and the creation screens are full screen with no bar. On a
-   computer the bar becomes a rail on the left (Instagram's web layout).
+     Work   a greeting for the time of day, your project, templates to try, your Auto clip
+            edits, and one big Create button
+     Me     your profile: picture, name, @username, bio, Tokens, and your Videos and
+            Templates (two icons). The gear in the corner holds account and settings.
+   Back goes to where you were: leaving Me for Settings or the editor comes back to Me.
    Developer site only (next/ is never built into the public site).
    ═══════════════════════════════════════════════════════════ */
 (function () {
@@ -20,18 +22,31 @@
   // clean line icons, one stroke weight, soft corners
   const IC = {
     home: svg('<path d="M4 10.4 12 4l8 6.4V19a1.6 1.6 0 0 1-1.6 1.6H14.6v-5.4H9.4v5.4H5.6A1.6 1.6 0 0 1 4 19z"/>'),
-    // Flicks: a phone-shaped frame with a play mark and a second frame behind it (a feed you flick through)
     flicks: svg('<rect x="6.5" y="3" width="11" height="18" rx="3"/><path d="M10.6 9.4v5.2l4.2-2.6z" fill="currentColor" stroke="none"/><path d="M3.5 6.5v11M20.5 6.5v11"/>'),
-    // Work: the timeline (the app's own editing mark)
     work: svg('<rect x="3.5" y="4.5" width="17" height="4" rx="1.3"/><rect x="3.5" y="10.5" width="10" height="4" rx="1.3"/><rect x="3.5" y="16.5" width="14" height="3" rx="1.2"/>'),
     me: svg('<circle cx="12" cy="8.6" r="3.9"/><path d="M4.6 20.2c1.2-3.6 4-5.4 7.4-5.4s6.2 1.8 7.4 5.4"/>'),
     plus: svg('<path d="M12 5.5v13M5.5 12h13"/>', 24),
     sound: svg('<path d="M4 9.5h3.5L12 5.5v13l-4.5-4H4z"/><path d="M15.5 9a4.2 4.2 0 0 1 0 6M18 6.5a7.6 7.6 0 0 1 0 11"/>', 22),
     mute: svg('<path d="M4 9.5h3.5L12 5.5v13l-4.5-4H4z"/><path d="M16 9.5l5 5M21 9.5l-5 5"/>', 22),
     back: svg('<polyline points="15 18 9 12 15 6"/>', 22),
-    chev: svg('<polyline points="9 6 15 12 9 18"/>', 18)
+    chev: svg('<polyline points="9 6 15 12 9 18"/>', 18),
+    gear: svg('<circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.6 1.6 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.6 1.6 0 0 0-1.8-.3 1.6 1.6 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.6 1.6 0 0 0-1-1.5 1.6 1.6 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.6 1.6 0 0 0 .3-1.8 1.6 1.6 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.6 1.6 0 0 0 1.5-1 1.6 1.6 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.6 1.6 0 0 0 1.8.3H9a1.6 1.6 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.6 1.6 0 0 0 1 1.5 1.6 1.6 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.6 1.6 0 0 0-.3 1.8V9a1.6 1.6 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.6 1.6 0 0 0-1.5 1z"/>', 24),
+    heart: svg('<path d="M12 20.3s-7.6-4.6-7.6-10.2A4.3 4.3 0 0 1 12 7.4a4.3 4.3 0 0 1 7.6 2.7c0 5.6-7.6 10.2-7.6 10.2z"/>', 28),
+    comment: svg('<path d="M20 11.6c0 4.2-3.6 7.4-8 7.4-1.2 0-2.3-.2-3.3-.6L4 20l1.4-3.8A7 7 0 0 1 4 11.6C4 7.4 7.6 4.2 12 4.2s8 3.2 8 7.4z"/>', 28),
+    save: svg('<path d="M6.5 4h11a1 1 0 0 1 1 1v15.2l-6.5-4.4-6.5 4.4V5a1 1 0 0 1 1-1z"/>', 28),
+    share: svg('<path d="M14 5l6.5 6.2L14 17.4v-3.8c-4.6 0-7.6 1.4-10 4.8.8-5 3.6-9 10-9.8z"/>', 28),
+    // the two profile tabs: a play frame (Videos) and stacked frames (Templates)
+    vids: svg('<rect x="3.5" y="4.5" width="17" height="15" rx="3"/><path d="M10.4 9.3v5.4l4.4-2.7z" fill="currentColor" stroke="none"/>', 24),
+    tpls: svg('<rect x="3.5" y="7.5" width="13" height="13" rx="2.6"/><path d="M7.5 4.5h10a3 3 0 0 1 3 3v10"/>', 24),
+    check: '<svg viewBox="0 0 16 16" width="15" height="15" aria-hidden="true"><path d="M8 .9l1.8 1.3 2.2-.1.7 2.1 1.8 1.3-.7 2.1.7 2.1-1.8 1.3-.7 2.1-2.2-.1L8 15.1l-1.8-1.3-2.2.1-.7-2.1L1.5 10.5l.7-2.1-.7-2.1 1.8-1.3.7-2.1 2.2.1z" fill="#dc143c"/><path d="M5.3 8.1l1.8 1.8 3.6-3.7" fill="none" stroke="#fff" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>',
+    send: svg('<path d="M4 12h15M13 6l6 6-6 6"/>', 22),
+    x: svg('<path d="M6 6l12 12M18 6 6 18"/>', 22)
   };
   const TABS = [["home", "Home"], ["flicks", "Flicks"], ["new", "Create"], ["work", "Work"], ["me", "Me"]];
+  const DATA = () => (window.OUTCLIP_ACCOUNTS && window.OUTCLIP_ACCOUNTS.data) || null;
+  const accState = () => (window.vcAccount && vcAccount.state ? vcAccount.state() : { signedIn: false });
+  const tokensText = (a) => (a.unlimited ? "∞" : (a.tokens || 0).toLocaleString());
+  const count = (n) => (n >= 1e6 ? (n / 1e6).toFixed(1).replace(/\.0$/, "") + "M" : n >= 1e3 ? (n / 1e3).toFixed(1).replace(/\.0$/, "") + "K" : String(n || 0));
   let tab = "home";
 
   /* ── the bar ── */
@@ -60,45 +75,62 @@
     return p;
   }
   function openTab(id) {
-    tab = id;
-    Object.keys(pages).forEach((k) => { pages[k].hidden = k !== id; });
+    tab = id; resume = null;   // a tab the person picks wins over the one remembered
+    closeProfile(true);
+    Object.keys(pages).forEach((k) => { if (k !== "profile") pages[k].hidden = k !== id; });
     document.documentElement.classList.toggle("sh-page-on", id !== "home");
+    document.documentElement.classList.toggle("sh-work-on", id === "work");
     if (id === "flicks") renderFlicks(); else pauseFlicks();
     if (id === "work") renderWork();
     if (id === "me") renderMe();
-    if (id === "home") { const h = $("screen-home"); if (h) h.scrollTop = h.scrollTop; }
     paintBar();
   }
   function paintBar() {
     bar.querySelectorAll("[data-tab]").forEach((b) => { const on = b.dataset.tab === tab; b.classList.toggle("on", on); if (b.dataset.tab !== "new") b.setAttribute("aria-current", on ? "page" : "false"); });
   }
-  // the bar shows on the app's pages, never in the editor or while creating
+  /* The bar shows on the app's pages, never in the editor or while creating. 0.105.0 (admin: "when clicking out
+     of anything it should go to the page before they entered the page not the home page"): when something opens
+     over a tab (Settings, the editor, Create, a template), the tab is remembered and comes back when it closes. */
+  let resume = null;
   function visible() {
     const d = document.body.dataset, h = document.documentElement.classList;
     const app = (d.screen === "home" || !d.screen) && !d.flow && !h.contains("pub-new-on") && !h.contains("ac-on") && !$("tplPage");
     const waiting = pages.flicks && !pages.flicks.hidden && pages.flicks.classList.contains("is-waiting");
     bar.hidden = !app || waiting;
-    document.documentElement.classList.toggle("sh-bar-on", !bar.hidden);
-    if (!app && tab !== "home" && !waiting) { Object.keys(pages).forEach((k) => { if (k !== "flicks" || !pages.flicks.classList.contains("is-waiting")) pages[k].hidden = true; }); tab = "home"; document.documentElement.classList.remove("sh-page-on"); pauseFlicks(); paintBar(); }
+    h.toggle("sh-bar-on", !bar.hidden);
+    if (!app && !waiting && tab !== "home") {
+      if (!resume) resume = tab;
+      Object.keys(pages).forEach((k) => { pages[k].hidden = true; });
+      h.toggle("sh-page-on", false); h.toggle("sh-work-on", false); pauseFlicks();   // toggle, not remove: remove always touches the class and would wake the observer again (a loop)
+    } else if (app && resume) {
+      const back = resume; resume = null;
+      openTab(back);
+    }
   }
   new MutationObserver(visible).observe(document.body, { attributes: true, attributeFilter: ["data-screen", "data-flow"], childList: true });
   new MutationObserver(visible).observe(document.documentElement, { attributes: true, attributeFilter: ["class"] });
   visible(); paintBar();
 
+  /* ── accounts: ours is the official @ethlenos; the signed-in person's comes from their profile ── */
+  const OFFICIAL = { id: "ethlenos", handle: "ethlenos", name: "Ethlenos", bio: "The official account. Every video here was made in Ethlenos, and every template is yours to use.", official: true };
+
   /* ── Flicks: shorts made with Ethlenos, one per screen, swipe up ── */
   const FLICKS = [
-    ["next/templates/golden-hour.mp4", "Golden hour", "Template"],
-    ["site/story/short.mp4", "The story was always there", "Auto clip"],
-    ["site/wall/surf.mp4", "First wave of the summer", "Auto clip"], ["site/wall/dance.mp4", "Rooftop practice", "Template"],
-    ["site/wall/skate.mp4", "He finally landed it", "Auto clip"], ["site/wall/cook.mp4", "Dinner in 10 minutes", "Auto clip"],
-    ["site/wall/hike.mp4", "Above the clouds", "Template"], ["site/wall/puppy.mp4", "Day one with Mochi", "Auto clip"],
-    ["site/wall/guitar.mp4", "Wrote this last night", "Manual edit"], ["site/wall/latte.mp4", "My first latte art", "Auto clip"],
-    ["site/wall/bike.mp4", "City loop", "Template"], ["site/wall/fest.mp4", "Festival weekend", "Auto clip"],
-    ["site/wall/paint.mp4", "Painting the wall", "Manual edit"], ["site/wall/picnic.mp4", "Sunday picnic", "Template"],
-    ["site/wall/hoop.mp4", "Game winner", "Auto clip"], ["site/wall/laugh.mp4", "Could not stop laughing", "Auto clip"],
-    ["site/wall/cupcake.mp4", "First time baking these", "Template"]
-  ];
+    ["name-of-love", "next/templates/name-of-love.mp4", "Name of love", "Template", "name-of-love"],
+    ["golden-hour", "next/templates/golden-hour.mp4", "Golden hour", "Template", "golden-hour"],
+    ["story-short", "site/story/short.mp4", "The story was always there", "Auto clip"],
+    ["surf", "site/wall/surf.mp4", "First wave of the summer", "Auto clip"], ["dance", "site/wall/dance.mp4", "Rooftop practice", "Template"],
+    ["skate", "site/wall/skate.mp4", "He finally landed it", "Auto clip"], ["cook", "site/wall/cook.mp4", "Dinner in 10 minutes", "Auto clip"],
+    ["hike", "site/wall/hike.mp4", "Above the clouds", "Template"], ["puppy", "site/wall/puppy.mp4", "Day one with Mochi", "Auto clip"],
+    ["guitar", "site/wall/guitar.mp4", "Wrote this last night", "Manual edit"], ["latte", "site/wall/latte.mp4", "My first latte art", "Auto clip"],
+    ["bike", "site/wall/bike.mp4", "City loop", "Template"], ["fest", "site/wall/fest.mp4", "Festival weekend", "Auto clip"],
+    ["paint", "site/wall/paint.mp4", "Painting the wall", "Manual edit"], ["picnic", "site/wall/picnic.mp4", "Sunday picnic", "Template"],
+    ["hoop", "site/wall/hoop.mp4", "Game winner", "Auto clip"], ["laugh", "site/wall/laugh.mp4", "Could not stop laughing", "Auto clip"],
+    ["cupcake", "site/wall/cupcake.mp4", "First time baking these", "Template"]
+  ].map(([id, src, title, how, tpl]) => ({ id, src, title, how, tpl: tpl || null, by: OFFICIAL }));
+  const stats = {};   // flick id -> { likes, comments, liked, saved } from the server
   let muted = true, flickIO = null;
+  const avatar = (who, cls) => `<span class="sh-av ${cls || ""}${who.official ? " is-official" : ""}" aria-hidden="true">${who.official ? '<img src="brand/favicon.svg" alt="" onerror="this.remove()">' : esc(((who.name || who.handle || "?")[0] || "?").toUpperCase())}</span>`;
   function renderFlicks(opts) {
     const p = page("flicks");
     p.hidden = false;
@@ -106,17 +138,47 @@
     if (!p.dataset.built) {
       p.dataset.built = "1";
       p.innerHTML = `<div class="fl-top"><button type="button" class="fl-back" data-fl-back aria-label="Back to your edit">${IC.back}<span class="fl-live"></span></button><span class="fl-title">Flicks</span></div>
-        <div class="fl-feed" role="feed" aria-label="Flicks">${FLICKS.map(([src, title, how], i) => `
-          <article class="fl-item" data-i="${i}" aria-label="${esc(title)}">
-            <video data-src="${src}" muted loop playsinline preload="none"></video>
-            <div class="fl-info"><b>${esc(title)}</b><span>Made with Ethlenos · ${esc(how)}</span></div>
-            <div class="fl-side"><button type="button" class="fl-btn" data-fl-sound aria-label="Sound">${IC.mute}</button>
-              <button type="button" class="fl-btn fl-make" data-fl-make aria-label="Make one like this">${IC.plus}<span>Make</span></button></div>
-          </article>`).join("")}</div>`;
+        <div class="fl-feed" role="feed" aria-label="Flicks">${FLICKS.map((f, i) => `
+          <article class="fl-item" data-i="${i}" data-id="${f.id}" aria-label="${esc(f.title)} by @${f.by.handle}">
+            <video data-src="${f.src}" muted loop playsinline preload="none"></video>
+            <div class="fl-info">
+              <button type="button" class="fl-by" data-fl-prof><b>@${esc(f.by.handle)}</b>${f.by.official ? IC.check : ""}</button>
+              <span class="fl-t">${esc(f.title)}</span>
+              <span class="fl-how">Made with Ethlenos · ${esc(f.how)}</span>
+              ${f.tpl ? `<button type="button" class="fl-use" data-fl-tpl="${f.tpl}">${IC.tpls}<span>Use this template</span></button>` : ""}
+            </div>
+            <div class="fl-side">
+              <button type="button" class="fl-face" data-fl-prof aria-label="@${esc(f.by.handle)}'s profile">${avatar(f.by, "sh-av-sm")}</button>
+              <button type="button" class="fl-act" data-fl-like aria-pressed="false" aria-label="Like">${IC.heart}<span data-n="likes">0</span></button>
+              <button type="button" class="fl-act" data-fl-com aria-label="Comments">${IC.comment}<span data-n="comments">0</span></button>
+              <button type="button" class="fl-act" data-fl-save aria-pressed="false" aria-label="Save">${IC.save}<span>Save</span></button>
+              <button type="button" class="fl-act" data-fl-share aria-label="Share">${IC.share}<span>Share</span></button>
+              <button type="button" class="fl-act fl-snd" data-fl-sound aria-label="Sound">${IC.mute}</button>
+            </div>
+          </article>`).join("")}</div>
+        <div class="fl-toast" role="status" aria-live="polite"></div>`;
       p.querySelector("[data-fl-back]").addEventListener("click", closeWaiting);
-      p.querySelectorAll("[data-fl-sound]").forEach((b) => b.addEventListener("click", (e) => { e.stopPropagation(); muted = !muted; p.querySelectorAll("video").forEach((v) => { v.muted = muted; }); p.querySelectorAll("[data-fl-sound]").forEach((x) => { x.innerHTML = muted ? IC.mute : IC.sound; }); }));
-      p.querySelectorAll("[data-fl-make]").forEach((b) => b.addEventListener("click", (e) => { e.stopPropagation(); if (p.classList.contains("is-waiting")) closeWaiting(); else create(); }));
-      p.querySelectorAll(".fl-item").forEach((it) => it.addEventListener("click", () => { const v = it.querySelector("video"); if (v.paused) v.play().catch(() => {}); else v.pause(); }));
+      const feed = p.querySelector(".fl-feed");
+      feed.addEventListener("click", (e) => {
+        const it = e.target.closest(".fl-item");
+        if (!it) return;
+        const f = FLICKS[+it.dataset.i], b = e.target.closest("button");
+        if (!b) { const v = it.querySelector("video"); if (v.paused) v.play().catch(() => {}); else v.pause(); return; }
+        if (b.matches("[data-fl-sound]")) { muted = !muted; p.querySelectorAll("video").forEach((v) => { v.muted = muted; }); p.querySelectorAll("[data-fl-sound]").forEach((x) => { x.innerHTML = muted ? IC.mute : IC.sound; }); }
+        else if (b.matches("[data-fl-prof]")) openProfile(f.by);
+        else if (b.matches("[data-fl-tpl]")) { if (window.vcOpenTemplate) window.vcOpenTemplate(b.dataset.flTpl); }
+        else if (b.matches("[data-fl-like]")) toggle("like", f, it, b);
+        else if (b.matches("[data-fl-save]")) toggle("save", f, it, b);
+        else if (b.matches("[data-fl-com]")) openComments(f, it);
+        else if (b.matches("[data-fl-share]")) share(f);
+      });
+      // swipe left on a flick: the creator's profile (TikTok)
+      let sx = 0, sy = 0, st = 0;
+      feed.addEventListener("touchstart", (e) => { const t = e.touches[0]; sx = t.clientX; sy = t.clientY; st = Date.now(); }, { passive: true });
+      feed.addEventListener("touchend", (e) => {
+        const t = e.changedTouches[0], dx = t.clientX - sx, dy = t.clientY - sy;
+        if (dx < -60 && Math.abs(dy) < Math.abs(dx) * 0.6 && Date.now() - st < 700) { const it = e.target.closest(".fl-item"); if (it) openProfile(FLICKS[+it.dataset.i].by); }
+      }, { passive: true });
       // only the flick on screen plays; the ones next to it are ready; the rest hold no video at all (phone memory)
       flickIO = new IntersectionObserver((es) => es.forEach((e) => {
         const it = e.target, i = +it.dataset.i, v = it.querySelector("video");
@@ -126,12 +188,103 @@
         } else v.pause();
       }), { threshold: [0, 0.6, 1] });
       p.querySelectorAll(".fl-item").forEach((it) => flickIO.observe(it));
+      loadStats();
     } else {
       const cur = [...p.querySelectorAll(".fl-item")].find((it) => { const r = it.getBoundingClientRect(); return r.top > -r.height / 2 && r.top < r.height / 2; });
       if (cur) cur.querySelector("video").play().catch(() => {});
     }
     paintWaiting();
   }
+  // real counts from the server: likes and comments for everyone, your own likes and saves
+  async function loadStats() {
+    const D = DATA();
+    if (!D || !D.flickStats) return;
+    try { Object.assign(stats, await D.flickStats(FLICKS.map((f) => f.id))); } catch (e) { return; }
+    paintStats();
+  }
+  function paintStats() {
+    if (!pages.flicks) return;
+    pages.flicks.querySelectorAll(".fl-item").forEach((it) => {
+      const s = stats[it.dataset.id] || { likes: 0, comments: 0 };
+      it.querySelector('[data-n="likes"]').textContent = count(s.likes);
+      it.querySelector('[data-n="comments"]').textContent = count(s.comments);
+      it.querySelector("[data-fl-like]").setAttribute("aria-pressed", String(!!s.liked));
+      it.querySelector("[data-fl-save]").setAttribute("aria-pressed", String(!!s.saved));
+    });
+  }
+  async function needSignIn() {
+    if (accState().signedIn) return true;
+    if (!window.vcAccount) return false;
+    pauseFlicks();
+    return !!(await vcAccount.openSignIn("flicks"));
+  }
+  async function toggle(kind, f, it, b) {
+    if (!(await needSignIn())) return;
+    const D = DATA();
+    const s = stats[f.id] || (stats[f.id] = { likes: 0, comments: 0, liked: false, saved: false });
+    const key = kind === "like" ? "liked" : "saved", on = !s[key];
+    s[key] = on;
+    if (kind === "like") s.likes += on ? 1 : -1;
+    paintStats();
+    b.classList.remove("pop"); void b.offsetWidth; if (on) b.classList.add("pop");
+    if (kind === "save") toast(on ? "Saved to your profile" : "Removed from saved");
+    try { if (D && D.flickToggle) await D.flickToggle(kind, f.id, on); }
+    catch (e) { s[key] = !on; if (kind === "like") s.likes += on ? -1 : 1; paintStats(); toast(e.message || "Couldn't save that. Try again."); }
+  }
+  async function share(f) {
+    const url = location.origin + location.pathname + "#flick=" + f.id;
+    try {
+      if (navigator.share) { await navigator.share({ title: f.title + " on Ethlenos", url }); return; }
+      await navigator.clipboard.writeText(url);
+      toast("Link copied");
+    } catch (e) { if (e && e.name !== "AbortError") toast("Couldn't share. Try again."); }
+  }
+  let toastT = 0;
+  function toast(text) {
+    const t = pages.flicks && pages.flicks.querySelector(".fl-toast");
+    if (!t) return;
+    t.textContent = text; t.classList.add("on");
+    clearTimeout(toastT); toastT = setTimeout(() => t.classList.remove("on"), 1800);
+  }
+
+  /* comments: a sheet from the bottom with the newest first and a box to write in */
+  function openComments(f, it) {
+    const p = pages.flicks;
+    let sh = document.querySelector(".fl-sheet");
+    if (sh) sh.remove();
+    sh = document.createElement("div");
+    sh.className = "fl-sheet"; sh.setAttribute("role", "dialog"); sh.setAttribute("aria-label", "Comments");
+    sh.innerHTML = `<div class="fl-sheet-box"><header class="fl-sheet-head"><b>Comments</b><button type="button" class="fl-sheet-x" aria-label="Close">${IC.x}</button></header>
+      <ul class="fl-coms"><li class="fl-com-empty">Loading</li></ul>
+      <form class="fl-com-form"><input type="text" maxlength="300" placeholder="Add a comment" aria-label="Add a comment" autocomplete="off"><button type="submit" aria-label="Post">${IC.send}</button></form></div>`;
+    document.body.appendChild(sh);   // above the tab bar, so the box to write in is never covered
+    requestAnimationFrame(() => sh.classList.add("in"));
+    const close = () => { sh.classList.remove("in"); setTimeout(() => sh.remove(), 260); };
+    sh.querySelector(".fl-sheet-x").addEventListener("click", close);
+    sh.addEventListener("click", (e) => { if (e.target === sh) close(); });
+    const list = sh.querySelector(".fl-coms");
+    const ago = (t) => { const s = (Date.now() - t) / 1000; return s < 60 ? "now" : s < 3600 ? Math.floor(s / 60) + "m" : s < 86400 ? Math.floor(s / 3600) + "h" : Math.floor(s / 86400) + "d"; };
+    const paint = (rows) => {
+      list.innerHTML = rows.length ? rows.map((r) => `<li class="fl-com">${avatar({ name: r.name, handle: r.handle }, "sh-av-xs")}<span><b>${r.handle ? "@" + esc(r.handle) : "Ethlenos member"}</b> <i>${ago(r.at)}</i><span>${esc(r.body)}</span></span></li>`).join("")
+        : `<li class="fl-com-empty">No comments yet. Say something nice.</li>`;
+    };
+    const D = DATA();
+    if (D && D.flickComments) D.flickComments(f.id).then(paint).catch(() => { list.innerHTML = `<li class="fl-com-empty">Couldn't load comments.</li>`; });
+    else paint([]);
+    sh.querySelector(".fl-com-form").addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const inp = sh.querySelector("input"), body = inp.value.trim();
+      if (!body) return;
+      if (!(await needSignIn())) return;
+      try {
+        await D.flickComment(f.id, body);
+        inp.value = "";
+        const s = stats[f.id] || (stats[f.id] = { likes: 0, comments: 0 }); s.comments++; paintStats();
+        paint(await D.flickComments(f.id));
+      } catch (err) { toast(err.message || "Couldn't post that."); }
+    });
+  }
+
   function pauseFlicks() { if (pages.flicks) pages.flicks.querySelectorAll("video").forEach((v) => v.pause()); }
   // while an Auto clip edit runs, Flicks shows its progress at the top; Back returns to the edit
   function paintWaiting() {
@@ -147,67 +300,229 @@
     if (!p) return;
     pauseFlicks();
     p.hidden = true; p.classList.remove("is-waiting");
-    tab = "home"; document.documentElement.classList.remove("sh-page-on"); paintBar(); visible();
+    tab = "home"; document.documentElement.classList.toggle("sh-page-on", false); paintBar(); visible();
   }
 
-  /* ── Work: what you are making ── */
+  /* ── a profile: picture, name, @username, bio, numbers, then Videos and Templates as two icons ── */
+  let tplList = null;
+  const templates = () => tplList || (tplList = (window.vcTemplateList ? window.vcTemplateList() : fetch("next/templates/index.json").then((r) => r.json())).catch(() => []));
+  function profileHTML(who, own) {
+    const a = accState();
+    const vids = own ? [] : FLICKS.filter((f) => f.by.id === who.id && !f.tpl);
+    const likes = own ? 0 : FLICKS.filter((f) => f.by.id === who.id).reduce((n, f) => n + ((stats[f.id] && stats[f.id].likes) || 0), 0);
+    const edits = (a.ledger || []).filter((l) => /edit/i.test(l.why || "")).length;
+    const nums = own
+      ? [[tokensText(a), "Tokens"], [String(edits), "Edits"], [a.since ? new Date(a.since).toLocaleDateString([], { month: "short", year: "numeric" }) : "Today", "Joined"]]
+      : [[String(vids.length), "Videos"], ['<span data-tcount>0</span>', "Templates"], [count(likes), "Likes"]];
+    return `<div class="pf-top">${avatar(who, "sh-av-lg")}
+        <h2 class="pf-name">${esc(who.name || "No name yet")}${who.official ? IC.check : ""}</h2>
+        <p class="pf-handle">${who.handle ? "@" + esc(who.handle) : "No username yet"}</p>
+        <dl class="pf-nums">${nums.map(([v, k]) => `<div><dt>${k}</dt><dd>${v}</dd></div>`).join("")}</dl>
+        ${who.bio ? `<p class="pf-bio">${esc(who.bio)}</p>` : own ? `<p class="pf-bio pf-dim">Add a bio so people know what you make.</p>` : ""}
+        ${own ? `<div class="pf-acts"><button type="button" class="sh-btn" data-pf-edit>Edit profile</button>${a.unlimited ? "" : `<button type="button" class="sh-btn sh-btn-soft" data-pf-up>Upgrade</button>`}</div>` : ""}
+      </div>
+      <div class="pf-tabs" role="tablist" aria-label="${own ? "Your" : esc(who.name) + "'s"} work">
+        <button type="button" role="tab" class="pf-tab on" aria-selected="true" data-pf-tab="v" aria-label="Videos">${IC.vids}</button>
+        <button type="button" role="tab" class="pf-tab" aria-selected="false" data-pf-tab="t" aria-label="Templates">${IC.tpls}</button>
+        <span class="pf-ink" aria-hidden="true"></span>
+      </div>
+      <div class="pf-grid" data-pf-v>${vids.length ? vids.map((f) => `<button type="button" class="pf-cell" data-pf-flick="${f.id}" aria-label="${esc(f.title)}"><video src="${f.src}#t=0.5" muted playsinline preload="metadata"></video><span>${esc(f.title)}</span></button>`).join("")
+        : `<p class="pf-empty">${own ? "Videos you share to Flicks will show here." : "No videos yet."}</p>`}</div>
+      <div class="pf-grid" data-pf-t hidden><p class="pf-empty">${own ? "Templates you publish will show here." : "Loading"}</p></div>`;
+  }
+  function wireProfile(root, who, own) {
+    const tabs = root.querySelectorAll("[data-pf-tab]");
+    tabs.forEach((b) => b.addEventListener("click", () => {
+      const t = b.dataset.pfTab;
+      tabs.forEach((x) => { const on = x === b; x.classList.toggle("on", on); x.setAttribute("aria-selected", String(on)); });
+      root.querySelector(".pf-tabs").classList.toggle("is-t", t === "t");
+      root.querySelector("[data-pf-v]").hidden = t !== "v";
+      root.querySelector("[data-pf-t]").hidden = t !== "t";
+    }));
+    root.querySelectorAll("[data-pf-flick]").forEach((b) => b.addEventListener("click", () => { closeProfile(); openTab("flicks"); jumpTo(b.dataset.pfFlick); }));
+    if (!own) templates().then((list) => {
+      const box = root.querySelector("[data-pf-t]"), n = root.querySelector("[data-tcount]");
+      if (n) n.textContent = list.length;
+      box.innerHTML = list.length ? list.map((t) => `<button type="button" class="pf-cell" data-pf-tpl="${esc(t.id)}" aria-label="${esc(t.name)}"><img src="next/templates/${esc(t.poster)}" alt="" loading="lazy"><span>${esc(t.name)}</span></button>`).join("") : `<p class="pf-empty">No templates yet.</p>`;
+      box.querySelectorAll("[data-pf-tpl]").forEach((b) => b.addEventListener("click", () => window.vcOpenTemplate && window.vcOpenTemplate(b.dataset.pfTpl)));
+    });
+    const q = (s, f) => { const b = root.querySelector(s); if (b) b.addEventListener("click", f); };
+    q("[data-pf-edit]", editProfile);
+    q("[data-pf-up]", () => window.vcAccount && vcAccount.openPlans());
+  }
+  function jumpTo(id) {
+    const it = pages.flicks && pages.flicks.querySelector(`.fl-item[data-id="${id}"]`);
+    if (it) it.scrollIntoView({ block: "start" });
+  }
+  // someone else's profile slides in over Flicks; swipe right or Back closes it
+  function openProfile(who) {
+    pauseFlicks();
+    const p = page("profile");
+    p.classList.add("sh-prof");
+    p.innerHTML = `<header class="sh-bar3"><button type="button" class="sh-ic" data-pf-back aria-label="Back">${IC.back}</button><b>@${esc(who.handle)}</b><span class="sh-ic-gap"></span></header><div class="sh-body pf">${profileHTML(who, false)}</div>`;
+    p.hidden = false;
+    requestAnimationFrame(() => p.classList.add("in"));
+    p.querySelector("[data-pf-back]").addEventListener("click", () => closeProfile());
+    let sx = 0;
+    p.ontouchstart = (e) => { sx = e.touches[0].clientX; };
+    p.ontouchend = (e) => { if (e.changedTouches[0].clientX - sx > 80) closeProfile(); };
+    wireProfile(p, who, false);
+  }
+  function closeProfile(now) {
+    const p = pages.profile;
+    if (!p || p.hidden) return;
+    p.classList.remove("in");
+    const done = () => { p.hidden = true; p.innerHTML = ""; };
+    if (now) done(); else setTimeout(done, 240);
+    if (!now && tab === "flicks") renderFlicks();
+  }
+
+  /* Edit profile: name, username, bio, saved to the server */
+  function editProfile() {
+    const a = accState(), pr = a.profile || {};
+    const D = DATA();
+    const sh = document.createElement("div");
+    sh.className = "fl-sheet sh-edit"; sh.setAttribute("role", "dialog"); sh.setAttribute("aria-label", "Edit profile");
+    sh.innerHTML = `<form class="fl-sheet-box pf-form"><header class="fl-sheet-head"><b>Edit profile</b><button type="button" class="fl-sheet-x" aria-label="Close">${IC.x}</button></header>
+      <label>Name<input name="name" maxlength="40" value="${esc(pr.name || "")}" autocomplete="name"></label>
+      <label>Username<span class="pf-at"><i>@</i><input name="handle" maxlength="24" value="${esc(pr.handle || "")}" autocapitalize="none" autocomplete="username" spellcheck="false"></span></label>
+      <label>Bio<textarea name="bio" maxlength="160" rows="3">${esc(pr.bio || "")}</textarea></label>
+      <p class="pf-err" role="alert"></p>
+      <button type="submit" class="sh-btn sh-wide">Save</button></form>`;
+    document.body.appendChild(sh);
+    requestAnimationFrame(() => sh.classList.add("in"));
+    const close = () => { sh.classList.remove("in"); setTimeout(() => sh.remove(), 260); };
+    sh.querySelector(".fl-sheet-x").addEventListener("click", close);
+    sh.addEventListener("click", (e) => { if (e.target === sh) close(); });
+    sh.querySelector("form").addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const f = e.target, err = sh.querySelector(".pf-err");
+      const handle = f.handle.value.trim().toLowerCase().replace(/^@/, "");
+      if (handle && !/^[a-z0-9_.]{3,24}$/.test(handle)) { err.textContent = "Usernames are 3 to 24 letters, numbers, dots or underscores."; return; }
+      if (!D || !D.saveProfile) { err.textContent = "Profiles need the live site."; return; }
+      try {
+        await D.saveProfile({ handle, name: f.name.value.trim(), bio: f.bio.value.trim() });
+        if (window.vcAccount && vcAccount.reload) await vcAccount.reload();
+        close(); renderMe();
+      } catch (x) { err.textContent = x.message || "Couldn't save. Try again."; }
+    });
+  }
+
+  /* the gear in the corner: everything about the account, one list */
+  function openGear() {
+    const a = accState();
+    const sh = document.createElement("div");
+    sh.className = "fl-sheet sh-gear"; sh.setAttribute("role", "dialog"); sh.setAttribute("aria-label", "Settings and account");
+    sh.innerHTML = `<div class="fl-sheet-box"><header class="fl-sheet-head"><b>Settings and account</b><button type="button" class="fl-sheet-x" aria-label="Close">${IC.x}</button></header>
+      <div class="sh-group">
+        ${a.signedIn ? `<button type="button" class="sh-row" data-g="acc"><span>Account and Token history</span><span class="sh-val">${esc(a.email || "")}</span></button>` : `<button type="button" class="sh-row" data-g="in"><span>Sign in</span>${IC.chev}</button>`}
+        ${a.unlimited ? `<div class="sh-row sh-static"><span>Tokens</span><b>∞</b></div>` : `<button type="button" class="sh-row" data-g="plans"><span>Upgrade</span>${IC.chev}</button>`}
+      </div>
+      <div class="sh-group">
+        <button type="button" class="sh-row" data-g="settings"><span>Settings</span>${IC.chev}</button>
+        <button type="button" class="sh-row" data-g="theme"><span>Dark mode</span><span class="sh-val">${document.body.classList.contains("dark") ? "On" : "Off"}</span></button>
+      </div></div>`;
+    document.body.appendChild(sh);
+    requestAnimationFrame(() => sh.classList.add("in"));
+    const close = (then) => { sh.classList.remove("in"); setTimeout(() => { sh.remove(); if (then) then(); }, 200); };
+    sh.querySelector(".fl-sheet-x").addEventListener("click", () => close());
+    sh.addEventListener("click", (e) => { if (e.target === sh) close(); });
+    sh.querySelectorAll("[data-g]").forEach((b) => b.addEventListener("click", () => {
+      const g = b.dataset.g;
+      if (g === "theme") { const t = document.querySelector("[data-theme-toggle]"); if (t) t.click(); b.querySelector(".sh-val").textContent = document.body.classList.contains("dark") ? "On" : "Off"; return; }
+      close(() => {
+        if (g === "acc" || g === "in") { if (window.vcAccount) vcAccount.openAccount(); }
+        else if (g === "plans") { if (window.vcAccount) vcAccount.openPlans(); }
+        else if (g === "settings") { const s = $("settingsBtn"); if (s) s.click(); }
+      });
+    }));
+  }
+
+  /* ── Work: a greeting for the time of day, what you are making, templates to try, one big Create ── */
+  let greet = null;
+  async function greeting() {
+    if (greet && greet.h === new Date().getHours()) return greet;
+    let all = null;
+    try {
+      const r = await fetch("next/greetings.json.gz");
+      const buf = await r.arrayBuffer();
+      const u = new Uint8Array(buf);
+      // the server may already have unpacked it; a gzip file starts with 1f 8b
+      const text = u[0] === 0x1f && u[1] === 0x8b ? await new Response(new Blob([u]).stream().pipeThrough(new DecompressionStream("gzip"))).text() : new TextDecoder().decode(u);
+      all = JSON.parse(text);
+    } catch (e) { all = null; }
+    const h = new Date().getHours();   // the phone's own clock, so the person's own time zone
+    const key = all && Object.keys(all).find((k) => h >= all[k].from && h < all[k].to);
+    const set = key ? all[key] : { open: [h < 12 ? "Good morning" : h < 18 ? "Good afternoon" : "Good evening"], nudge: ["What are we making?"] };
+    const pick = (l) => l[Math.floor(Math.random() * l.length)];
+    greet = { h, open: pick(set.open), nudge: pick(set.nudge) };
+    return greet;
+  }
   function renderWork() {
     const p = page("work");
     p.hidden = false;
+    const a = accState();
     const st = window.vcFlow ? window.vcFlow.state() : { clips: 0, seconds: 0 };
     const name = ($("projectName") && $("projectName").value) || "Untitled";
     let chats = [];
     try { chats = JSON.parse(localStorage.getItem("vc-flow-chats")) || []; } catch (e) {}
     const when = (t) => { const d = new Date(t), now = new Date(); return d.toDateString() === now.toDateString() ? d.toLocaleTimeString([], { hour: "numeric", minute: "2-digit" }) : d.toLocaleDateString([], { month: "short", day: "numeric" }); };
     const secs = (s) => (s >= 60 ? Math.floor(s / 60) + ":" + String(Math.round(s % 60)).padStart(2, "0") : Math.round(s) + " s");
-    p.innerHTML = `<header class="sh-head"><h1>Work</h1></header>
-      <div class="sh-body">
-        <p class="sh-kicker">Your project</p>
-        ${st.clips ? `<button type="button" class="sh-card" data-w-open><span class="sh-card-ic">${IC.work}</span><span class="sh-card-tx"><b>${esc(name)}</b><span>${st.clips} clip${st.clips === 1 ? "" : "s"}, ${secs(st.seconds)}</span></span>${IC.chev}</button>
-          <button type="button" class="sh-row" data-w-hist><span>Version history</span>${IC.chev}</button>`
-        : `<div class="sh-empty"><p>Nothing in progress.</p><button type="button" class="sh-btn" data-w-new>Create a video</button></div>`}
-        <p class="sh-kicker sh-mt">Auto clip edits</p>
-        ${chats.length ? `<ul class="sh-list">${chats.slice(0, 20).map((c) => `<li class="sh-li"><span>${esc(c.title || "Auto clip")}</span><span class="sh-when">${when(c.at)}</span></li>`).join("")}</ul>`
-          : `<p class="sh-note">Your Auto clip edits will be listed here.</p>`}
-      </div>`;
-    const op = p.querySelector("[data-w-open]"); if (op) op.addEventListener("click", () => window.vcFlow.openEditor());
-    const hi = p.querySelector("[data-w-hist]"); if (hi) hi.addEventListener("click", () => { window.vcFlow.openEditor(); setTimeout(() => { const b = $("historyBtn"); if (b) b.click(); }, 350); });
-    const nw = p.querySelector("[data-w-new]"); if (nw) nw.addEventListener("click", create);
+    const me = a.signedIn ? (a.profile || {}) : {};
+    p.innerHTML = `<header class="sh-bar3"><button type="button" class="sh-ic sh-ic-me" data-w-me aria-label="Your profile">${a.signedIn ? avatar({ name: me.name || a.email, handle: me.handle }, "sh-av-sm") : IC.me}</button><b>Work</b><button type="button" class="sh-ic" data-w-gear aria-label="Settings and account">${IC.gear}</button></header>
+      <div class="sh-body wk">
+        ${st.clips ? `<p class="sh-kicker">Keep going</p><button type="button" class="sh-card" data-w-open><span class="sh-card-ic">${IC.work}</span><span class="sh-card-tx"><b>${esc(name)}</b><span>${st.clips} clip${st.clips === 1 ? "" : "s"}, ${secs(st.seconds)}</span></span>${IC.chev}</button>
+          <button type="button" class="sh-row" data-w-hist><span>Version history</span>${IC.chev}</button>` : ""}
+        <p class="sh-kicker${st.clips ? " sh-mt" : ""}">Try a template</p>
+        <div class="wk-tpls" data-w-tpls><span class="wk-tpl wk-ghost"></span><span class="wk-tpl wk-ghost"></span></div>
+        <button type="button" class="sh-card wk-auto" data-w-auto><span class="sh-card-ic">${IC.flicks}</span><span class="sh-card-tx"><b>Auto clip</b><span>Drop your footage. It edits while you watch.</span></span>${IC.chev}</button>
+        ${chats.length ? `<p class="sh-kicker sh-mt">Your Auto clip edits</p><ul class="sh-list">${chats.slice(0, 12).map((c) => `<li class="sh-li"><span>${esc(c.title || "Auto clip")}</span><span class="sh-when">${when(c.at)}</span></li>`).join("")}</ul>` : ""}
+      </div>
+      <div class="wk-dock"><p class="wk-hello"><b data-w-hi>&nbsp;</b><span data-w-nudge>&nbsp;</span></p>
+        <button type="button" class="wk-plus" data-w-new aria-label="Create a video">${IC.plus}<span>Create</span></button></div>`;
+    greeting().then((g) => { const b = p.querySelector("[data-w-hi]"); if (b) { b.textContent = g.open; p.querySelector("[data-w-nudge]").textContent = g.nudge; } });
+    templates().then((list) => {
+      const box = p.querySelector("[data-w-tpls]");
+      if (!box) return;
+      box.innerHTML = list.map((t) => `<button type="button" class="wk-tpl" data-w-tpl="${esc(t.id)}" aria-label="${esc(t.name)}"><img src="next/templates/${esc(t.poster)}" alt="" loading="lazy"><span><b>${esc(t.name)}</b><i>${Math.round(t.length)} s</i></span></button>`).join("") || `<p class="sh-note">No templates yet.</p>`;
+      box.querySelectorAll("[data-w-tpl]").forEach((b) => b.addEventListener("click", () => window.vcOpenTemplate && window.vcOpenTemplate(b.dataset.wTpl)));
+    });
+    const q = (s, f) => { const b = p.querySelector(s); if (b) b.addEventListener("click", f); };
+    q("[data-w-open]", () => window.vcFlow.openEditor());
+    q("[data-w-hist]", () => { window.vcFlow.openEditor(); setTimeout(() => { const b = $("historyBtn"); if (b) b.click(); }, 350); });
+    q("[data-w-auto]", () => { if (window.vcAutocut) window.vcAutocut(); });
+    q("[data-w-me]", () => openTab("me"));
+    q("[data-w-gear]", openGear);
+    const plus = p.querySelector("[data-w-new]");
+    plus.addEventListener("click", () => { if (window.ethPress) window.ethPress(plus, create); else create(); });
   }
 
-  /* ── Me: the account, like iOS Settings ── */
+  /* ── Me: your profile, with the gear in the corner ── */
   function renderMe() {
     const p = page("me");
     p.hidden = false;
-    const acc = window.vcAccount && vcAccount.state ? vcAccount.state() : null;
-    const on = !!(acc && acc.signedIn);
-    p.innerHTML = `<header class="sh-head"><h1>Me</h1></header>
-      <div class="sh-body">
-        <div class="sh-me-card"><span class="sh-avatar">${IC.me}</span><span><b>${on ? esc(acc.email || "Your account") : "Not signed in"}</b><span>${on ? (acc.plan && acc.plan !== "free" ? esc(acc.plan[0].toUpperCase() + acc.plan.slice(1)) + " plan" : "Free plan") : "Sign in to keep your Frame tokens"}</span></span></div>
-        ${on ? "" : `<button type="button" class="sh-btn sh-wide" data-me-in>Sign in</button>`}
-        <div class="sh-group">
-          <div class="sh-row sh-static"><span>Frame tokens</span><b>${on ? acc.tokens.toLocaleString() : 0}</b></div>
-          <button type="button" class="sh-row" data-me-plans><span>Plans and top-ups</span>${IC.chev}</button>
-          ${on ? `<button type="button" class="sh-row" data-me-acc><span>Account and token history</span>${IC.chev}</button>` : ""}
-        </div>
-        <div class="sh-group">
-          <button type="button" class="sh-row" data-me-settings><span>Settings</span>${IC.chev}</button>
-          <button type="button" class="sh-row" data-me-theme><span>Dark mode</span><span class="sh-val">${document.body.classList.contains("dark") ? "On" : "Off"}</span></button>
-        </div>
-      </div>`;
-    const q = (s, f) => { const b = p.querySelector(s); if (b) b.addEventListener("click", f); };
-    q("[data-me-in]", () => window.vcAccount && vcAccount.openAccount());
-    q("[data-me-acc]", () => window.vcAccount && vcAccount.openAccount());
-    q("[data-me-plans]", () => window.vcAccount && vcAccount.openPlans());
-    q("[data-me-settings]", () => { const b = $("settingsBtn"); if (b) b.click(); });
-    q("[data-me-theme]", () => { const t = document.querySelector("[data-theme-toggle]"); if (t) t.click(); setTimeout(renderMe, 60); });
+    const a = accState();
+    if (!a.signedIn) {
+      p.innerHTML = `<header class="sh-bar3"><span class="sh-ic-gap"></span><b>Me</b><button type="button" class="sh-ic" data-me-gear aria-label="Settings and account">${IC.gear}</button></header>
+        <div class="sh-body pf"><div class="pf-top">${avatar({ name: "?" }, "sh-av-lg")}<h2 class="pf-name">Not signed in</h2><p class="pf-bio pf-dim">Sign in to keep your Tokens, your profile and the videos you like.</p>
+        <div class="pf-acts"><button type="button" class="sh-btn" data-me-in>Sign in</button></div></div></div>`;
+      p.querySelector("[data-me-in]").addEventListener("click", () => window.vcAccount && vcAccount.openSignIn("account"));
+    } else {
+      const pr = a.profile || {};
+      const who = { id: a.id, handle: pr.handle, name: pr.name || (a.email ? a.email.split("@")[0] : ""), bio: pr.bio };
+      p.innerHTML = `<header class="sh-bar3"><span class="sh-ic-gap"></span><b>${who.handle ? "@" + esc(who.handle) : "Me"}</b><button type="button" class="sh-ic" data-me-gear aria-label="Settings and account">${IC.gear}</button></header>
+        <div class="sh-body pf">${profileHTML(who, true)}</div>`;
+      wireProfile(p, who, true);
+    }
+    p.querySelector("[data-me-gear]").addEventListener("click", openGear);
   }
-  if (window.vcAccount && vcAccount.onChange) vcAccount.onChange(() => { if (tab === "me") renderMe(); });
+  if (window.vcAccount && vcAccount.onChange) vcAccount.onChange(() => { if (tab === "me" && pages.me && !pages.me.hidden) renderMe(); if (pages.flicks) loadStats(); });
 
   window.ethShell = {
     openTab: openTab,
     // from the Auto clip live bar: Flicks over the editor, with the edit's progress and a way back
     openFlicks: (o) => { renderFlicks(o); },
-    closeFlicks: closeWaiting
+    closeFlicks: closeWaiting,
+    openProfile: () => openProfile(OFFICIAL)
   };
 })();
