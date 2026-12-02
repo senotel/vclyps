@@ -154,12 +154,12 @@ body.dark .fl-sheet { --s-bg: #1b1a17; --s-bg2: #24221e; --s-ink: #f2efe8; --s-t
 .sh-gear .sh-val { max-width: 52%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
 /* ── a profile ── */
-.sh-prof { z-index: 2700; translate: 100% 0; transition: translate 300ms var(--spring); }
+.sh-prof { inset: 0; z-index: 2700; padding-bottom: env(safe-area-inset-bottom); translate: 100% 0; transition: translate 300ms var(--spring); }   /* the whole screen: nothing of the feed shows under it */
 .sh-prof.in { translate: 0 0; }
 .pf { max-width: 640px; margin: 0 auto; padding: 4px 0 40px; }
 .pf-top { display: flex; flex-direction: column; align-items: center; padding: 10px 20px 6px; text-align: center; }
-.pf-name { display: inline-flex; align-items: center; gap: 6px; margin: 14px 0 2px; font-size: 22px; font-weight: 650; letter-spacing: -0.02em; }
-.pf-handle { margin: 0; font-size: 15px; color: var(--s-t2); }
+.pf-name { display: inline-flex; align-items: center; gap: 6px; margin: 16px 0 0; font-size: 22px; font-weight: 650; letter-spacing: -0.02em; }
+.pf-handle { margin: 8px 0 0; letter-spacing: 0.01em; font-size: 15px; color: var(--s-t2); }
 .pf-nums { display: grid; grid-template-columns: repeat(3, minmax(84px, auto)); gap: 4px; margin: 18px 0 4px; }
 .pf-nums div { display: flex; flex-direction: column-reverse; gap: 2px; }
 .pf-nums dd { margin: 0; font-size: 19px; font-weight: 700; font-variant-numeric: tabular-nums; }
@@ -215,6 +215,6 @@ html.sh-work-on .sh-new { background: var(--s-ink); color: var(--s-bg); }
 }
 @media (min-width: 1100px) {
   .wk-dock { bottom: 24px; left: calc(50% + 44px); }
-  .sh-prof { inset: 0 0 0 88px; }
+  .sh-prof { inset: 0; }
 }
 @media (prefers-reduced-motion: reduce) { .sh-ic, .fl-act, .fl-use, .fl-sheet-box, .sh-prof, .pf-ink, .wk-tpl, .wk-plus { transition: none; } .fl-act.pop svg, .wk-ghost { animation: none; } }
