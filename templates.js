@@ -120,5 +120,40 @@
     return t;
   }
 
-  global.SenotelTemplates = { VERSION: VERSION, LOOK: LOOK, make: make, build: build, valid: valid, load: load };
+  /* Beat-fit (0.105.1): a library template knows its own beat (t.beat, seconds) and where its drop is (t.drop).
+     refit() re-times the whole template to another piece of music, so a person can use their own sound: every
+     length and time is scaled by the new beat over the old one (the new beat doubled or halved when that keeps the
+     template nearer its own length), so every cut, text and effect still lands on a beat. Short accents (0.35 s or
+     less: flashes, hits, shakes, pops) keep their own length, they are not stretched.
+       to: { period: seconds per beat of the new music, dropAt: where its drop is (optional), music: its music object }
+     Returns a new template; music.offset says where in the new music the template starts, so the two drops meet. */
+  function refit(t, to) {
+    if (!valid(t) || !(t.beat > 0) || !to || !(to.period > 0)) return t;
+    let p = to.period;
+    while (p < t.beat / 1.42) p *= 2;
+    while (p > t.beat * 1.42) p /= 2;
+    const k = p / t.beat, r = (x) => +(x * k).toFixed(3);
+    const o = clone(t);
+    o.beat = +p.toFixed(4);
+    o.bpm = +(60 / p).toFixed(1);
+    if (o.length != null) o.length = r(o.length);
+    if (o.drop != null) o.drop = r(o.drop);
+    o.slots.forEach((s) => {
+      s.len = r(s.len);
+      ["tDur", "fadeIn", "fadeOut"].forEach((key) => { if (s.look[key] > 0.35) s.look[key] = r(s.look[key]); });
+    });
+    const timed = (x) => { x.start = r(x.start || 0); if (x.dur > 0.35) x.dur = r(x.dur); };
+    (o.texts || []).forEach(timed); (o.effects || []).forEach(timed);
+    (o.sfx || []).forEach((x) => { if (x.start != null) x.start = r(x.start); if (x.t != null) x.t = r(x.t); });
+    if (to.music) {
+      o.music = clone(to.music);
+      // start the new music so its drop meets the template's; never before the music begins
+      let off = to.dropAt != null && o.drop != null ? to.dropAt - o.drop : 0;
+      while (off < 0) off += p * 4;
+      o.music.offset = +off.toFixed(3);
+    }
+    return o;
+  }
+
+  global.SenotelTemplates = { VERSION: VERSION, LOOK: LOOK, make: make, build: build, valid: valid, load: load, refit: refit };
 })(typeof window !== "undefined" ? window : globalThis);

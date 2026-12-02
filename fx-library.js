@@ -561,7 +561,7 @@
     ["Frame", [["letterbox", "Cinema bars"], ["vignette-pulse", "Vignette pulse"]]],
     ["Particles", [["snow", "Snow"], ["rain", "Rain"], ["confetti", "Confetti"], ["sparkle", "Sparkle"], ["bokeh", "Bokeh"]]],
     // 0.104.0: the moves the best CapCut templates use (NO UPLOAD/research/templates, CAPCUT-TEMPLATES.md)
-    ["Cinematic", [["focus-in", "Focus in"], ["rack-focus", "Focus pull"], ["light-rays", "Light burst"], ["stack-3", "Stacked"], ["panels-3", "Panels"], ["blackout", "Black"]]],
+    ["Cinematic", [["focus-in", "Focus in"], ["rack-focus", "Focus pull"], ["light-rays", "Light burst"], ["stack-3", "Stacked"], ["panels-3", "Panels"], ["blackout", "Black"], ["hit", "Hit"]]],
     // ccl19 (0.49.0): CapCut's Body effects, drawn around the person the cutout finds
     ["Body", [["body-outline", "Outline"], ["body-neon", "Neon edge"], ["body-clones", "Clones"], ["body-shadow", "Shadow"], ["body-glow", "Glow"]]]
   ];
@@ -633,6 +633,24 @@
       var p = easeOut(clamp((t - i * 0.07) / 0.3, 0, 1)), x = i * W / 3, y = (1 - p) * H * a;
       c.drawImage(S, x, 0, W / 3, H, x, y, W / 3 - (i < 2 ? 2 : 0), H);
     }
+    c.restore();
+  };
+  /* 0.105.1: a beat hit as ONE effect (the second template study: every hit in a good edit is a stack, never one
+     effect). The frame punches in and settles (0.32 s), smeared outward like motion blur, with a two-frame flash
+     and a small shake. Put it on a beat; stretched longer it hits again every 0.6 s. */
+  E.hit = function (c, W, H, t, a) {
+    var u = t % 0.6, p = Math.max(0, 1 - u / 0.32), s = a * Math.max(0.03, p * p);
+    var S = copyOf(c, W, H), f = Math.floor(u * 30);
+    var k = 1 + 0.16 * s, dx = (rnd(f, 1) - 0.5) * W * 0.035 * s, dy = (rnd(f, 2) - 0.5) * H * 0.02 * s;
+    c.save();
+    c.drawImage(S, W / 2 - W * k / 2 + dx, H / 2 - H * k / 2 + dy, W * k, H * k);
+    for (var i = 1; i <= 4; i++) {   // the smear: fainter, larger copies
+      var kk = k + 0.045 * s * i;
+      c.globalAlpha = 0.3 * s / i;
+      c.drawImage(S, W / 2 - W * kk / 2 + dx, H / 2 - H * kk / 2 + dy, W * kk, H * kk);
+    }
+    var fl = a * Math.max(0, 1 - u / 0.09);
+    if (fl > 0.01) { c.globalAlpha = 0.7 * fl; c.globalCompositeOperation = "screen"; c.fillStyle = "#fff"; c.fillRect(0, 0, W, H); }
     c.restore();
   };
   E.blackout = function (c, W, H, t, a) { c.fillStyle = "rgba(0,0,0," + a + ")"; c.fillRect(0, 0, W, H); };
