@@ -521,7 +521,9 @@ button.flow-start-wall:hover img:nth-child(2) { transform: translateY(-28px) sca
   background: linear-gradient(90deg, #f2c9d2 0%, #ea7d95 26%, #dc143c 58%, #9a0c28 82%, #3d0511 100%) left / var(--tw) 100% no-repeat; }
 .ac-slider.snap .ac-fill { transition: width 380ms cubic-bezier(0.34, 1.4, 0.64, 1); }
 .ac-grip { position: absolute; right: 8px; top: 50%; width: 4px; height: 22px; margin-top: -11px; border-radius: 2px; background: #fff; box-shadow: 0 1px 3px rgba(0, 0, 0, 0.25); }
-.ac-seg { position: absolute; top: 16px; bottom: 16px; width: 2px; margin-left: -1px; border-radius: 1px; background: rgba(127, 120, 110, 0.28); pointer-events: none; }
+.ac-dot { position: absolute; top: 50%; z-index: 1; width: 6px; height: 6px; margin: -3px 0 0 -3px; border-radius: 50%; background: rgba(127, 120, 110, 0.4); pointer-events: none; transition: background-color 180ms ease, scale 260ms cubic-bezier(0.34, 1.56, 0.64, 1); }
+.ac-dot.rec { background: #dc143c; scale: 1.25; }
+.ac-dot.in { background: rgba(255, 255, 255, 0.75); scale: 1; }
 .ac-eff-top { margin-bottom: 10px; }
 .ac-ends { margin-top: 8px; }
 @media (prefers-reduced-motion: reduce) { .ac-slider, .ac-slider.snap .ac-fill, .ac-fast { transition: none; } }
@@ -534,13 +536,14 @@ button.flow-start-wall:hover img:nth-child(2) { transform: translateY(-28px) sca
 .ac-live.mini > :not(.ac-live-dot) { display: none; }
 .ac-live.gone { opacity: 0; translate: -50% -40px; }
 /* the AI's cursor on the timeline while it replays the edit */
-.ai-cursor { position: fixed; left: 0; top: 0; z-index: 2450; pointer-events: none; translate: 50vw 40vh; transition: translate 340ms cubic-bezier(0.25, 0.8, 0.25, 1), opacity 240ms ease; filter: drop-shadow(0 2px 4px rgba(0, 0, 0, 0.35)); }
+.ai-cursor { position: fixed; left: 0; top: 0; z-index: 2450; pointer-events: none; translate: -200px -200px; opacity: 0; transition: translate 340ms cubic-bezier(0.25, 0.8, 0.25, 1), opacity 240ms ease; filter: drop-shadow(0 2px 4px rgba(0, 0, 0, 0.35)); }
 .ai-cursor svg { display: block; transition: scale 120ms ease; transform-origin: 5px 3px; }
 .ai-cursor.press svg { scale: 0.82; }
 .ai-cursor-tag { position: absolute; left: 18px; top: 18px; padding: 3px 7px; border-radius: 6px; background: #dc143c; color: #fff; font: 600 11px/1.2 "Switzer", -apple-system, "Segoe UI", sans-serif; white-space: nowrap; }
 .ai-cursor-ring { position: absolute; left: -9px; top: -10px; width: 28px; height: 28px; border-radius: 9px; border: 2px solid #dc143c; opacity: 0; scale: 0.4; }
 .ai-cursor.press .ai-cursor-ring { animation: aiRing 420ms ease-out; }
 @keyframes aiRing { 0% { opacity: 0.9; scale: 0.4; } 100% { opacity: 0; scale: 1.4; } }
+.ai-cursor.on { opacity: 1; }
 .ai-cursor.away { opacity: 0; }
 .ai-new { animation: aiNew 700ms ease-out; }
 @keyframes aiNew { 0% { box-shadow: 0 0 0 2px #dc143c; } 100% { box-shadow: 0 0 0 2px rgba(220, 20, 60, 0); } }

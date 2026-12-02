@@ -597,6 +597,8 @@
        played back onto the timeline move by move (each cut, the music, each text, overlay, effect and sound,
        then the captions), the playhead following each one, with a line saying what it just did. The result is
        exactly the committed edit; nothing is changed or re-saved. onMove(text, done, total). */
+    aiCursorHide: () => AIC.hide(),
+    aiCursorTest: () => AIC,   // lets a test drive the cursor without an AI run
     reveal: async (onMove, opts) => {
       /* 0.105.6 (admin: "see it work on the timeline, its mouses and everything"): a cursor with the Ethlenos tag
          glides to where each piece goes, clicks, and the piece lands there with a flash. Stop ends it at once. */
@@ -619,13 +621,9 @@
       const still = !matchMedia("(prefers-reduced-motion: reduce)").matches;
       let cur = null;
       if (o.cursor !== false) {
-        cur = document.createElement("div");
-        cur.className = "ai-cursor"; cur.setAttribute("aria-hidden", "true");
-        cur.innerHTML = '<svg viewBox="0 0 24 24" width="24" height="24"><path d="M5 3.5v15.2l4.2-4 2.7 6.1 2.6-1.1-2.7-6h5.9z" fill="#fff" stroke="#111210" stroke-width="1.5" stroke-linejoin="round"/></svg><span class="ai-cursor-tag">Ethlenos</span><span class="ai-cursor-ring"></span>';
-        document.body.appendChild(cur);
-        const sc = $("tlScroll").getBoundingClientRect();
-        cur.style.translate = Math.round(sc.left + sc.width / 2) + "px " + Math.round(sc.top - 30) + "px";
-        if (sig) sig.addEventListener("abort", () => { cur.remove(); }, { once: true });
+        AIC.stopSweep();
+        cur = AIC.show("Building your edit");
+        if (sig) sig.addEventListener("abort", () => AIC.hide(), { once: true });
       }
       const gap = clamp((o.seconds || 10) * 1000 / Math.max(1, moves.length), 420, 900);
       for (let i = 0; i < moves.length; i++) {
@@ -636,12 +634,13 @@
         renderTimeline(); syncNow();
         const tr = $(mv.tr);
         let x = 0, y = 0;
+        if (cur) AIC.tagIt(mv.say);
         if (cur && tr) {
           const r = tr.getBoundingClientRect(), sc = $("tlScroll").getBoundingClientRect();
           x = clamp(r.left + mv.at() * S.pps + 14, sc.left + 8, sc.right - 30);
           y = r.top + r.height / 2;
           cur.classList.remove("press");
-          cur.style.translate = Math.round(x) + "px " + Math.round(y) + "px";   // the glide (CSS)
+          AIC.place(x, y);   // the glide (CSS)
           await wait(still ? Math.min(360, gap * 0.5) : 0);
           if (sig && sig.aborted) break;
           cur.classList.add("press");   // the click
@@ -660,7 +659,7 @@
         }
         await wait(cur ? Math.max(60, gap - 470) : gap);
       }
-      if (cur) { cur.classList.add("away"); setTimeout(() => cur.remove(), 300); }
+      if (cur) AIC.hide();
       // whatever happened above, the timeline ends exactly as the AI made it
       S.clips = fin.c; S.texts = fin.t; S.broll = fin.b; S.sfx = fin.s; S.audio = fin.a; S.effects = fin.e; S.captions = fin.cap; S.music = fin.m;
       loadMusicElement();
@@ -12711,6 +12710,107 @@
   /* One edit, start to finish. Edit runs it over everything in the project;
      Make runs it over one found clip (opts.range), with the clip's own
      keyframes and a direction built from why it was chosen. */
+  /* ═══ 0.105.8 (admin: "while the ai is editing i want to see what it is doing in the editor") ═══
+     One cursor with a tag that says what the AI is doing right now, driven by its real steps:
+       watching a clip   the playhead and picture follow the exact frames it samples (brain.js "eth-ai-look")
+       listening, scoring, planning   it scrubs through the footage on the video track
+       b-roll, captions, music, beat  it goes to that track
+       building          vcFlow.reveal: every piece placed by the cursor
+     Only during an Auto clip edit (opts.live); Stop removes it at once. */
+  const AIC = (() => {
+    let el = null, sweepT = 0, lastLook = 0, live = false;
+    function show(tag) {
+      if (!el) {
+        el = document.createElement("div");
+        el.className = "ai-cursor"; el.setAttribute("aria-hidden", "true");
+        el.innerHTML = '<svg viewBox="0 0 24 24" width="24" height="24"><path d="M5 3.5v15.2l4.2-4 2.7 6.1 2.6-1.1-2.7-6h5.9z" fill="#fff" stroke="#111210" stroke-width="1.5" stroke-linejoin="round"/></svg><span class="ai-cursor-tag">Ethlenos</span><span class="ai-cursor-ring"></span>';
+        document.body.appendChild(el);   // invisible until place() puts it on the timeline
+      }
+      if (tag) tagIt(tag);
+      return el;
+    }
+    // the first spot is taken without a glide, then it fades in; later spots glide
+    function place(x, y) {
+      if (!el) return;
+      const v = Math.round(x) + "px " + Math.round(y) + "px";
+      if (!el.classList.contains("on")) { el.style.transition = "none"; el.style.translate = v; void el.offsetWidth; el.style.transition = ""; el.classList.add("on"); }
+      else el.style.translate = v;
+    }
+    function tagIt(t) { if (el) el.querySelector(".ai-cursor-tag").textContent = String(t).slice(0, 34); }
+    // the cursor to a time on a track; returns where it went
+    function at(trackId, sec) {
+      let tr = $(trackId);
+      const sc = $("tlScroll");
+      // a track with nothing on it can be hidden on a phone: then the video track
+      if (tr && tr.getBoundingClientRect().height < 4) tr = $("videoTrack");
+      if (!el || !tr || !sc) return null;
+      const a = tr.getBoundingClientRect(), b = sc.getBoundingClientRect();
+      if (b.width < 20 || b.height < 20 || a.height < 4) { el.classList.remove("on"); return null; }   // the timeline is not on screen: hidden
+      const x = clamp(a.left + sec * S.pps + 14, b.left + 8, b.right - 30), y = a.top + a.height / 2;
+      place(x, y);
+      return { x, y };
+    }
+    function press() { if (!el) return; el.classList.remove("press"); void el.offsetWidth; el.classList.add("press"); }
+    function stopSweep() { clearInterval(sweepT); sweepT = 0; }
+    // keeps moving along a track; with scrub the playhead and picture go with it
+    function sweep(trackId, tag, scrub) {
+      stopSweep(); show(tag);
+      let k = 0;
+      const step = () => {
+        if (!el) return stopSweep();
+        const tot = Math.max(0.5, total());
+        const sec = (k++ * 0.85) % tot;
+        if (scrub && S.clips.length) { S.time = clamp(sec, 0, Math.max(0, tot - 0.01)); syncNow(); }
+        at(trackId, scrub ? S.time : clamp(S.time + ((k % 4) - 1.5) * 0.45, 0, tot));
+        if (k % 3 === 0) press();
+      };
+      step();
+      sweepT = setInterval(step, 850);
+    }
+    function hide() { stopSweep(); live = false; if (!el) return; const e = el; el = null; e.classList.add("away"); setTimeout(() => e.remove(), 300); }
+    // a frame the AI is looking at: the playhead and picture go there, the cursor on that spot of the clip
+    document.addEventListener("eth-ai-look", (e) => {
+      if (!live) return;
+      const now = performance.now();
+      if (now - lastLook < 140) return;
+      lastLook = now;
+      const d = e.detail || {};
+      let start = 0, hit = null, first = null;
+      for (const c of S.clips) {
+        const len = dispDur(c);
+        if (c.mediaId === d.id) {
+          if (first == null) first = start;
+          if (d.t >= c.in && d.t <= c.out) { hit = start + (d.t - c.in) / (c.speed || 1); break; }
+        }
+        start += len;
+      }
+      if (hit == null) hit = first;
+      if (hit == null) return;
+      stopSweep(); show();
+      S.time = clamp(hit, 0, Math.max(0, total() - 0.01));
+      syncNow();
+      at("videoTrack", S.time);
+    });
+    // the step the edit is on, from its own progress line
+    function step(text) {
+      if (!live) return;
+      const t = String(text);
+      let m;
+      if (/^Getting started/.test(t)) { show("Getting started"); at("videoTrack", S.time); return; }
+      if ((m = /Watching your footage.*\((\d+) of (\d+)\)/.exec(t))) { stopSweep(); show("Watching clip " + m[1] + " of " + m[2]); return; }
+      if (/Downloading the speech model/.test(t)) { stopSweep(); show("Getting ready to listen"); return; }
+      if (/Transcribing/.test(t)) return sweep("videoTrack", "Listening", true);
+      if (/Scoring/.test(t)) return sweep("videoTrack", "Finding the best moments", true);
+      if (/Looking at the clip/.test(t)) return sweep("videoTrack", "Looking at the clip", true);
+      if (/Directing the edit/.test(t)) return sweep("videoTrack", "Planning the edit", true);
+      if ((m = /Finding b-roll: (.*)$/.exec(t))) return sweep("overlayTrack", "B-roll: " + m[1], false);
+      if (/b-roll and captions/i.test(t)) return sweep("textTrack", "Writing captions", false);
+      if (/Choosing music/.test(t)) return sweep("musicTrack", "Choosing music", false);
+      if (/on the beat/.test(t)) return sweep("videoTrack", "Cutting on the beat", true);
+    }
+    return { show, place, tagIt, at, press, sweep, stopSweep, hide, step, start: () => { live = true; }, get el() { return el; } };
+  })();
+
   async function runEdit(opts) {
     if (PUBLIC) return;
     if (EXP.active || EXP.starting) { toast("Let your export finish before starting another edit."); return; }
@@ -12751,6 +12851,7 @@
     /* While the AI edits: one quiet line, the step it is on and the time so
        far, after the line spinner from ldrs (MIT, GriffinJohnston/ldrs). */
     const SPIN = '<span class="ldr-line-spinner" aria-hidden="true">' + '<i></i>'.repeat(12) + "</span>";
+    if (opts.live) { AIC.start(); if (opts.signal) opts.signal.addEventListener("abort", () => AIC.hide(), { once: true }); }
     const progress = (s) => {
       const secs = Math.round((Date.now() - elapsed0) / 1000);
       line.classList.add("working");
@@ -12758,6 +12859,7 @@
       line.innerHTML = SPIN + '<span class="aw-text">' + escHtml(String(s).replace(/…$/, "")) + "</span>" +
         (secs > 2 ? '<span class="aw-time">' + secs + "s</span>" : "");
       if (opts.onProgress) opts.onProgress(String(s).replace(/…$/, ""), secs);
+      if (opts.live && !(opts.signal && opts.signal.aborted)) AIC.step(String(s).replace(/…$/, ""));
       // 0.86.0 Stop (next/flow.js): the next step after a stop ends the edit
       if (opts.signal && opts.signal.aborted) throw new Error("Stopped.");
     };
@@ -12863,6 +12965,7 @@
       /* Always, even if the above threw. Leaving generating true locks the
          Edit button on "Working…" for the rest of the session. */
       generating = false;
+      if (opts.live) { AIC.stopSweep(); if (opts.signal && opts.signal.aborted) AIC.hide(); }
       letItSleep("generate");
       btn.disabled = false;
       btn.textContent = btnLabel;

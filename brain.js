@@ -206,6 +206,8 @@
           } catch (e) { /* tainted frame — skip keyframe */ }
         }
         if (onProg) onProg(clamp(t / (v.duration || 1), 0, 1));
+        // 0.105.8: the editor shows the frame being looked at (app.js follows this while an Auto clip edit runs)
+        try { document.dispatchEvent(new CustomEvent("eth-ai-look", { detail: { id: item.id, t: t } })); } catch (e) {}
         t += step;
         if (t < (v.duration || 0) - 0.06) v.currentTime = t;
         else finish();

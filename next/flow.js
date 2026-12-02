@@ -638,7 +638,7 @@
           <div class="ac-eff-top" aria-live="polite"><span class="ac-eff-name" id="acName"></span><span class="ac-eff-rec" id="acRec">Recommended</span><span class="ac-eff-tok" id="acTok"></span></div>
           <div class="ac-slider" id="acSlider" role="slider" tabindex="0" aria-label="How hard it works" aria-valuemin="0" aria-valuemax="${LEVELS.length - 1}">
             <div class="ac-fill" aria-hidden="true"><span class="ac-grip"></span></div>
-            ${LEVELS.slice(1).map((l, k) => `<span class="ac-seg" style="left:${((k + 1) / LEVELS.length) * 100}%" aria-hidden="true"></span>`).join("")}
+            ${LEVELS.map((l, k) => `<span class="ac-dot${l.rec ? " rec" : ""}" style="left:${((k + 0.5) / LEVELS.length) * 100}%" aria-hidden="true"></span>`).join("")}
           </div>
           <div class="ac-ends" aria-hidden="true"><span>${esc(LEVELS[0].name)}</span><span>${esc(LEVELS[LEVELS.length - 1].name)}</span></div>
         </div>
@@ -665,7 +665,9 @@
        exactly (the pointer is captured, so it keeps following off the bar); let go and it springs onto the level
        under the finger. Arrow keys step it. */
     const sl = $("acSlider"), N = LEVELS.length;
-    const setP = (p) => sl.style.setProperty("--p", Math.max(0.04, Math.min(1, p)).toFixed(4));
+    // 0.105.8 (admin): dots, not lines; a dot under the colour turns white
+    const dots = [...sl.querySelectorAll(".ac-dot")];
+    const setP = (p) => { p = Math.max(0.04, Math.min(1, p)); sl.style.setProperty("--p", p.toFixed(4)); dots.forEach((d, k) => d.classList.toggle("in", (k + 0.5) / N < p)); };
     const levelAt = (p) => Math.max(0, Math.min(N - 1, Math.ceil(p * N) - 1));
     const choose = (k) => { const l = LEVELS[k]; if (l && l.id !== F.level) { F.level = l.id; store.set("level", F.level); paintEffort(); if (navigator.vibrate) try { navigator.vibrate(6); } catch (e) {} } };
     const fromX = (x) => { const b = sl.getBoundingClientRect(); return (x - b.left) / b.width; };
@@ -711,6 +713,7 @@
   function placeLevel() {
     const i = Math.max(0, LEVELS.findIndex((l) => l.id === F.level));
     $("acSlider").style.setProperty("--p", ((i + 1) / LEVELS.length).toFixed(4));
+    $("acSlider").querySelectorAll(".ac-dot").forEach((d, k) => d.classList.toggle("in", k <= i));
   }
   function paintEffort() {
     const lv = LEVELS.find((l) => l.id === F.level) || LEVELS[2];
@@ -842,8 +845,8 @@
     /* 0.105.6 (admin: "the stop button should stop the ai IMMEDIATELY"): Stop answers at once. The work in the
        background ends at its next step and puts the project back as it was (app.js runEdit), and nothing is
        charged. A new edit waits for that, quietly. */
-    const stopped = new Promise((res) => signal.addEventListener("abort", () => res(), { once: true }));
-    const job = window.vcFlow.runEdit({ prompt: "", level: F.level, fast: F.fast, signal, onProgress: (st) => { if (!signal.aborted) liveSay(st, lv.name); }, onFail: (m) => { failed = m; } }).catch((e) => { failed = (e && e.message) || "Stopped."; });
+    const stopped = new Promise((res) => signal.addEventListener("abort", () => { if (window.vcFlow.aiCursorHide) window.vcFlow.aiCursorHide(); res(); }, { once: true }));
+    const job = window.vcFlow.runEdit({ prompt: "", level: F.level, fast: F.fast, signal, live: true, onProgress: (st) => { if (!signal.aborted) liveSay(st, lv.name); }, onFail: (m) => { failed = m; } }).catch((e) => { failed = (e && e.message) || "Stopped."; });
     AC.pending = job;
     await Promise.race([job, stopped]);
     clearInterval(tick);
