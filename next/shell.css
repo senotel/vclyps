@@ -221,3 +221,8 @@ html.sh-work-on .sh-new { background: var(--s-ink); color: var(--s-bg); }
 /* 0.105.5: with no name set, the profile asks for one (never a stand-in word) */
 .pf-addname { min-height: 44px; padding: 0 16px; border: 0; border-radius: 12px; background: var(--s-bg2); color: var(--s-ink); font: inherit; font-size: 18px; font-weight: 650; cursor: pointer; transition: scale 260ms var(--spring); }
 .pf-addname:active { scale: 0.96; }
+/* 0.105.9 (admin): the focus ring goes round the whole field; with the @ it is drawn on the box, not on the text part */
+.pf-form input:focus-visible, .pf-form textarea:focus-visible { outline: 2px solid var(--s-ink); outline-offset: 0; }
+.pf-form input:focus, .pf-form textarea:focus { outline: 2px solid var(--s-ink); outline-offset: 0; }
+.pf-at input:focus, .pf-at input:focus-visible { outline: none; }
+.pf-at:focus-within { outline: 2px solid var(--s-ink); outline-offset: 0; }
