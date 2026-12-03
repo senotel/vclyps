@@ -20,7 +20,7 @@
 
   // One place for names and prices (owner decides; see ai-first-plan.md section 5).
   const PLANS = [
-    { id: "free", name: "Free", month: 0, tokens: 60, for: "Try the AI editor", lines: ["60 Tokens once", "Free manual editing"] },
+    { id: "free", name: "Free", month: 0, tokens: 0, for: "The editor", lines: ["Free manual editing"] },
     { id: "creator", name: "Creator", month: 9.99, tokens: 1000, for: "Posting every week", lines: ["1,000 Tokens a month", "About 18 edits"] },
     { id: "pro", name: "Pro", month: 24.99, tokens: 2800, rec: true, for: "Posting most days", lines: ["2,800 Tokens a month", "About 50 edits"] },
     { id: "studio", name: "Studio", month: 59.99, tokens: 7500, for: "Teams and agencies", lines: ["7,500 Tokens a month", "About 130 edits"] }
@@ -73,63 +73,57 @@
     if (window.vcAuth) return vcAuth.open(reason);
     return adopt("preview@device", { isNew: true }).then(() => true);
   }
-  // the preview keeps one balance per email and gives the welcome Tokens once (vcTrust)
+  // 0.105.18: subscriptions only; nobody is given Tokens on sign-up (preview or server)
   async function adopt(email, opts) {
-    if (DATA) {   // real account: the server decides the welcome Tokens and keeps the balance
+    if (DATA) {   // real account: the server keeps the balance
       // 0.105.13: the public site has no AI, so no welcome Tokens and no device check (trust.js is not shipped there)
-      if (opts && opts.isNew && !window.ETH_PUBLIC) { const sig = window.vcTrust ? await vcTrust.signals() : {}; await DATA.claimWelcome(sig); }
+      // 0.105.18 (admin: "do not promise anything for free"): subscriptions only, no welcome Tokens; the server grants 0 too
       const me = await DATA.me();
       acc = Object.assign({ signedIn: !!me, preview: false, ledger: [] }, me || {});
       changed();
       return;
     }
     if (acc && acc.preview && acc.email === email) { acc.signedIn = true; changed(); return; }
-    const t = window.vcTrust ? await vcTrust.check() : { grant: 60 };
-    acc = { preview: !LIVE, signedIn: true, email, tokens: t.grant, plan: "free", ledger: t.grant ? [{ at: Date.now(), d: t.grant, why: "Free Tokens" }] : [] };   // 0.104.0 (admin): free tokens are just tokens; nothing is said when this device already had them
+    acc = { preview: !LIVE, signedIn: true, email, tokens: 0, plan: "free", ledger: [] };   // 0.105.18: no free Tokens; a plan adds them
     changed();
   }
 
   /* ── plans (0.105.17 redesign; admin: "looks vibe coded") ──
-     Apple's subscription picker in the home page's language: an iOS segmented control (Monthly | Yearly, equal
-     halves, one thumb that slides), the plans as one list of radio rows on hairlines (name and edits on the left,
-     the full billing price on the right, the monthly breakdown under a yearly price), ONE selection outline that
-     slides from row to row (prompt-motion: one shape through every state), prices that roll when the billing
-     changes (masked), the title revealed once, and the red button pinned at the bottom on a phone. Arrow keys
-     move both radio groups; everything rests under reduced motion. */
+     Apple's subscription picker in the home page's language: the plans as one list of radio rows (name and edits
+     on the left, the full monthly price on the right), ONE selection outline that slides from row to row
+     (prompt-motion: one shape through every state), the title revealed once, and the red button pinned at the
+     bottom on a phone. Arrow keys move the choice; everything rests under reduced motion. 0.105.18: monthly only
+     (admin: no "2 months free"); the Monthly | Yearly control is gone. */
   function openPlans() {
-    let yearly = false;
+    const yearly = false;   // 0.105.18 (admin): no yearly "2 months free"; monthly only until a yearly plan can't be abused
     const subs = PLANS.filter((p) => p.month > 0);
     const mine = (p) => acc && acc.signedIn && acc.plan === p.id;
     let pick = ((subs.find((p) => p.rec && !mine(p)) || subs.find((p) => !mine(p)) || subs[0]) || {}).id;
-    const total = (p) => (yearly ? p.month * 10 : p.month);
-    const per = (p) => (yearly ? "a year" : "a month");
-    const sub = (p) => (yearly ? money(Math.round(p.month * 10 / 12 * 100) / 100) + " a month" : "");
+    const total = (p) => p.month;
+    const per = () => "a month";
     const edits = (p) => "About " + Math.floor(p.tokens / STANDARD) + " edits a month";
     const row = (p) => `<button type="button" class="pl-row" role="radio" data-pick="${p.id}" aria-checked="${p.id === pick}" tabindex="${p.id === pick ? 0 : -1}"${mine(p) ? " disabled" : ""}>
         <span class="pl-dot" aria-hidden="true"></span>
         <span class="pl-what"><span class="pl-name">${esc(p.name)}${p.rec ? '<span class="pl-rec">Recommended</span>' : ""}</span>
           <span class="pl-meta">${mine(p) ? "Your plan" : edits(p) + '<span class="pl-tk"> · ' + p.tokens.toLocaleString() + " Tokens</span>"}</span></span>
-        <span class="pl-cost"><span class="pl-amt"><span class="pl-roll">${money(total(p))}</span></span><span class="pl-per">${per(p)}</span><span class="pl-sub">${sub(p)}</span></span>
+        <span class="pl-cost"><span class="pl-amt">${money(total(p))}</span><span class="pl-per">${per(p)}</span></span>
       </button>`;
     const still = () => window.matchMedia && matchMedia("(prefers-reduced-motion: reduce)").matches;
     return open(`<div class="pl">
       <h2 id="accTitle" class="pl-h"><span class="pl-mask"><span>Choose a plan</span></span></h2>
       <p class="pl-lead">The editor is free. A plan adds AI edits every month.</p>
-      <div class="pl-seg" role="radiogroup" aria-label="Billing"><span class="pl-thumb" aria-hidden="true"></span><button type="button" role="radio" data-bill="m" aria-checked="true" tabindex="0">Monthly</button><button type="button" role="radio" data-bill="y" aria-checked="false" tabindex="-1">Yearly</button></div>
-      <p class="pl-save">Yearly gets 2 months free.</p>
       <div class="pl-list" role="radiogroup" aria-label="Plans"><span class="pl-ring" aria-hidden="true"></span>${subs.map(row).join("")}</div>
       <div class="pl-bar"><button type="button" class="acc-btn pl-go" data-upgrade>Continue</button>
         <p class="pl-fine" aria-live="polite"></p>
         ${acc && acc.signedIn ? "" : '<button type="button" class="pl-in" data-plan-in>Already subscribed? Sign in</button>'}</div>
     </div>`,
       (box) => {
-        const list = box.querySelector(".pl-list"), ring = box.querySelector(".pl-ring"), seg = box.querySelector(".pl-seg"), thumb = box.querySelector(".pl-thumb");
-        const place = (instant) => {   // the one outline sits on the chosen row; the thumb on the chosen billing
-          const r = list.querySelector(`[data-pick="${pick}"]`), b = seg.querySelector(`[data-bill="${yearly ? "y" : "m"}"]`);
-          [ring, thumb].forEach((el) => { if (instant || still()) el.style.transition = "none"; });
-          if (r) { ring.style.height = r.offsetHeight + "px"; ring.style.transform = `translateY(${r.offsetTop}px)`; }
-          if (b) { thumb.style.width = b.offsetWidth + "px"; thumb.style.transform = `translateX(${b.offsetLeft - 3}px)`; }
-          if (instant || still()) { void ring.offsetWidth; ring.style.transition = thumb.style.transition = ""; }
+        const list = box.querySelector(".pl-list"), ring = box.querySelector(".pl-ring");
+        const place = (instant) => {   // the one outline sits on the chosen row
+          const r = list.querySelector(`[data-pick="${pick}"]`); if (!r) return;
+          if (instant || still()) ring.style.transition = "none";
+          ring.style.height = r.offsetHeight + "px"; ring.style.transform = `translateY(${r.offsetTop}px)`;
+          if (instant || still()) { void ring.offsetWidth; ring.style.transition = ""; }
         };
         const words = () => {
           const p = subs.find((x) => x.id === pick);
@@ -141,33 +135,12 @@
           list.querySelectorAll(".pl-row").forEach((r) => { const on = r.dataset.pick === id; r.setAttribute("aria-checked", String(on)); r.tabIndex = on ? 0 : -1; if (on && focus) r.focus(); });
           place(); words();
         };
-        const roll = () => {   // each price rolls: the old one rises out of its mask, the new one rises in
-          subs.forEach((p) => {
-            const r = list.querySelector(`[data-pick="${p.id}"]`); if (!r) return;
-            r.querySelector(".pl-per").textContent = per(p); r.querySelector(".pl-sub").textContent = sub(p);
-            const amt = r.querySelector(".pl-amt"), old = amt.querySelector(".pl-roll:last-child"), nu = document.createElement("span");
-            nu.className = "pl-roll"; nu.textContent = money(total(p));
-            if (still()) { amt.replaceChildren(nu); return; }
-            nu.classList.add("is-in"); amt.appendChild(nu);
-            old.classList.add("is-out");
-            requestAnimationFrame(() => requestAnimationFrame(() => nu.classList.remove("is-in")));
-            setTimeout(() => old.remove(), 420);
-          });
-        };
-        const setBill = (y, focus) => {
-          if (y === yearly) return;
-          yearly = y;
-          seg.querySelectorAll("[data-bill]").forEach((b) => { const on = (b.dataset.bill === "y") === y; b.setAttribute("aria-checked", String(on)); b.tabIndex = on ? 0 : -1; if (on && focus) b.focus(); });
-          roll(); words(); requestAnimationFrame(() => place());
-        };
         list.addEventListener("click", (e) => { const r = e.target.closest(".pl-row"); if (r && !r.disabled) choosePlan(r.dataset.pick); });
-        seg.addEventListener("click", (e) => { const b = e.target.closest("[data-bill]"); if (b) setBill(b.dataset.bill === "y"); });
-        const arrows = (e, items, cur, go) => {
+        list.addEventListener("keydown", (e) => {
           const k = { ArrowDown: 1, ArrowRight: 1, ArrowUp: -1, ArrowLeft: -1 }[e.key]; if (!k) return;
-          e.preventDefault(); const i = items.indexOf(cur); go(items[(i + k + items.length) % items.length]);
-        };
-        list.addEventListener("keydown", (e) => { const ids = subs.filter((p) => !mine(p)).map((p) => p.id); arrows(e, ids, pick, (id) => choosePlan(id, true)); });
-        seg.addEventListener("keydown", (e) => arrows(e, ["m", "y"], yearly ? "y" : "m", (v) => setBill(v === "y", true)));
+          e.preventDefault(); const ids = subs.filter((p) => !mine(p)).map((p) => p.id), i = ids.indexOf(pick);
+          choosePlan(ids[(i + k + ids.length) % ids.length], true);
+        });
         box.querySelector("[data-upgrade]").addEventListener("click", () => choose(pick, yearly));
         const si = box.querySelector("[data-plan-in]"); if (si) si.addEventListener("click", () => { close(false); openSignIn("plans"); });
         words();
@@ -312,7 +285,7 @@
     DATA ? ["Works", "Sign up, sign in, reset password", "Real accounts on Ethlenos's server. Codes arrive by email."] : ["Preview", "Sign up, sign in, reset password", "Every screen works on this device. The code shows as an in-app notice instead of an email."],
     ["Preview", "Plans, top-ups and checkout", "Every step works and adds to a preview balance; nothing is charged until payments are connected."],
     DATA ? ["Works", "Tokens balance", "Kept on the server with your account."] : ["Preview", "Tokens balance", "Kept on this device only."],
-    ["Partial", "Free-plan protection", "The device check runs now; the server rules (email, network, bot check) are written and wait to be deployed."],
+    ["Works", "No free Tokens", "Plans are subscriptions only. Sign-up gives no Tokens, on this device or on the server."],
     ["Not yet", "Apple and Google sign-in", "Needs the sign-in service and Apple and Google developer accounts (owner)."]
   ];
   function openStatus() {
