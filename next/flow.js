@@ -242,13 +242,15 @@
     return libList;
   }
   // what a template asks for, in words: "1 video of a person" or "4 to 8 photos or videos"
-  const wants = (t) => t.media.max === 1 ? "1 " + (t.media.kinds || "video") : t.media.min + " to " + t.media.max + " photos or videos";
+  // 0.106.1: a talking template says plainly how much talking it needs, before anything else
+  const wants = (t) => t.talk ? "1 talking video (at least " + t.talk.minSpeech.toFixed(0) + " s of you speaking) first, then up to " + (t.media.max - 1) + " b-roll clips"
+    : t.media.max === 1 ? "1 " + (t.media.kinds || "video") : t.media.min + " to " + t.media.max + " photos or videos";
   async function renderGrid() {
     const grid = $("flowGrid");
     const list = await library();
     grid.innerHTML = list.length ? list.map((t) => `
       <button type="button" class="flow-card tpl-card-lib" data-id="${esc(t.id)}" aria-label="${esc(t.name)}: ${esc(t.about)}">
-        <span class="flow-card-pic"><video src="${LIB + t.preview}" poster="${LIB + t.poster}" muted loop playsinline preload="none" aria-hidden="true"></video></span>
+        <span class="flow-card-pic${t.aspect === "16:9" ? " wide" : ""}"><video src="${LIB + t.preview}" poster="${LIB + t.poster}" muted loop playsinline preload="none" aria-hidden="true"></video></span>
         <span class="flow-card-name">${esc(t.name)}</span>
         <span class="tpl-card-meta">${esc(wants(t))}, ${Math.round(t.length)} s</span>
       </button>`).join("") : `<p class="flow-empty">No templates yet.</p>`;
@@ -275,14 +277,15 @@
     pg.setAttribute("role", "dialog");
     pg.setAttribute("aria-label", t.name);
     pg.innerHTML = `
-      <div class="tpl-page-sheet">
+      <div class="tpl-page-sheet${t.aspect === "16:9" ? " wide" : ""}">
         <button class="flow-icon tpl-page-x" type="button" aria-label="Close">${I.x}</button>
         <div class="tpl-page-vid"><video src="${LIB + t.preview}" poster="${LIB + t.poster}" playsinline loop></video>
           <button class="tpl-page-sound" type="button" aria-pressed="false">Sound on</button></div>
         <div class="tpl-page-tx">
           <h2>${esc(t.name)}</h2>
           <p>${esc(wants(t))}, ${Math.round(t.length)} seconds, with its own music.</p>
-          ${t.media.max > 1 ? '<p class="tpl-page-tip">Pick your best one first: it lands on the drop.</p>' : '<p class="tpl-page-tip">Best with one person, standing or facing the camera.</p>'}
+          ${t.talk ? '<p class="tpl-page-tip"><b>Needs at least ' + t.talk.minSpeech.toFixed(1) + ' seconds of talking.</b> Pick your talking video first (you speaking to the camera the whole time), then your b-roll. The music cuts out while you talk and your words become the captions.</p>'
+            : t.media.max > 1 ? '<p class="tpl-page-tip">Pick your best one first: it lands on the drop.</p>' : '<p class="tpl-page-tip">Best with one person, standing or facing the camera.</p>'}
           <button class="flow-btn tpl-page-use" type="button">Use template</button>
         </div>
       </div>`;

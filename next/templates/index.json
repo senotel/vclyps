@@ -1,5 +1,42 @@
 [
  {
+  "id": "love-me-study",
+  "name": "Love me (study)",
+  "about": "You talk, the music stops; you stop, a study montage on LOVE ME. Needs 20 s of you talking",
+  "file": "love-me-study.json.gz",
+  "preview": "love-me-study.mp4",
+  "poster": "love-me-study.webp",
+  "length": 41.967,
+  "media": {
+   "min": 1,
+   "best": 12,
+   "max": 30,
+   "kinds": "your talking video first (at least 20.0 s of talking), then study b-roll"
+  },
+  "talk": {
+   "minSpeech": 20,
+   "parts": 6
+  },
+  "aspect": "16:9",
+  "category": "talking"
+ },
+ {
+  "id": "one-more-try",
+  "name": "One more try",
+  "about": "Up to six clips. Black and white while it builds, then colour, speed and a hit on every kick",
+  "file": "one-more-try.json.gz",
+  "preview": "one-more-try.mp4",
+  "poster": "one-more-try.webp",
+  "length": 13.3,
+  "media": {
+   "min": 1,
+   "best": 4,
+   "max": 6,
+   "kinds": "videos of one person moving; your best one first (it goes on the drop)"
+  },
+  "category": "velocity"
+ },
+ {
   "id": "main-character",
   "name": "Main character",
   "about": "One video of you. You step out of a grey world in colour on the drop",

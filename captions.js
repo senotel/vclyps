@@ -673,6 +673,15 @@
     var size = unit * (st.size || 0.07) * (opts.scale || 1);
     var stack = '"' + family + '", "Noto Sans", "Noto Sans Thai", system-ui, sans-serif';
     function fontAt(px) { return (st.italic ? "italic " : "") + weight + " " + px + "px " + stack; }
+    /* 0.106.1: a keyword can be set in a font of its own (keyFont, keyItalic, keyWeight, keyScale), e.g. one word of
+       each caption in a big italic serif among bold sans words, as study and motivation edits do. */
+    var keyFam = opts.highlight !== false && st.keyFont ? st.keyFont : null;
+    var keyW = keyFam ? weightFor(keyFam, st.keyWeight || 400) : 400, keyK = keyFam ? (st.keyScale || 1) : 1;
+    if (keyFam && T && !T.fontReady(keyFam, keyW)) T.ensureFont(keyFam, keyW);
+    function tokFont(k, px) {
+      if (!keyFam || !k.key) return fontAt(px);
+      return (st.keyItalic ? "italic " : "") + keyW + " " + (px * keyK) + 'px "' + keyFam + '", ' + stack;
+    }
 
     // what is shown: the translation if asked for, else what was said
     var translated = opts.translate && cue.trLang === opts.translate && cue.trWords;
@@ -707,7 +716,13 @@
     // measure at the style's size
     ctx.font = fontAt(size);
     if (hasSpacing) ctx.letterSpacing = ((st.tracking || 0) * size) + "px";
-    var widths = toks.map(function (k) { return ctx.measureText(k.text).width; });
+    var widths = toks.map(function (k) {
+      if (!keyFam || !k.key) return ctx.measureText(k.text).width;
+      ctx.font = tokFont(k, size);
+      var w = ctx.measureText(k.text).width;
+      ctx.font = fontAt(size);
+      return w;
+    });
     var space = ctx.measureText(" ").width;
     /* A word that grows when spoken needs room to grow into, or it runs into
        its neighbours. The room is kept all the time, so the line never
@@ -832,6 +847,7 @@
 
       ctx.save();
       ctx.globalAlpha = alpha * a;
+      if (keyFam && k.key) ctx.font = tokFont(k, fs);
       var wcx = P.x + P.w / 2, wcy = P.y + ky;
       ctx.translate(wcx, wcy);
       if (kr) ctx.rotate(kr);
