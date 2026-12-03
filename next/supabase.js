@@ -155,18 +155,49 @@
       const { error } = await q;
       if (error && !/duplicate/i.test(error.message)) throw new Error("Couldn't save that. Try again.");
     },
+    /* 0.105.11 (admin: comments like TikTok's): one level of replies (parent_id, the database keeps it one level
+       deep) and likes on comments (flick_comment_likes). Returns top-level comments newest first, each with its
+       replies oldest first, like counts and whether I liked it, and whether it is mine (so I can delete it). */
     async flickComments(id) {
       const c = await sb();
-      const { data: rows } = await c.from("flick_comments").select("id, body, at, user_id").eq("flick_id", id).order("at", { ascending: false }).limit(60);
-      const uids = [...new Set((rows || []).map((r) => r.user_id))];
-      const { data: profs } = uids.length ? await c.from("profiles").select("user_id, handle, name").in("user_id", uids) : { data: [] };
+      const { data: s } = await c.auth.getSession();
+      const me = s && s.session ? s.session.user.id : null;
+      const { data: rows, error } = await c.from("flick_comments").select("id, body, at, user_id, parent_id").eq("flick_id", id).order("at", { ascending: false }).limit(300);
+      if (error) throw new Error("Couldn't load comments.");
+      const list = rows || [], ids = list.map((r) => r.id), uids = [...new Set(list.map((r) => r.user_id))];
+      const [{ data: profs }, { data: likes }] = await Promise.all([
+        uids.length ? c.from("profiles").select("user_id, handle, name").in("user_id", uids) : Promise.resolve({ data: [] }),
+        ids.length ? c.from("flick_comment_likes").select("comment_id, user_id").in("comment_id", ids) : Promise.resolve({ data: [] })
+      ]);
       const by = {}; (profs || []).forEach((p) => { by[p.user_id] = p; });
-      return (rows || []).map((r) => ({ id: r.id, body: r.body, at: Date.parse(r.at), handle: by[r.user_id] && by[r.user_id].handle, name: by[r.user_id] && by[r.user_id].name }));
+      const lk = {}; (likes || []).forEach((l) => { const o = lk[l.comment_id] || (lk[l.comment_id] = { n: 0, me: false }); o.n++; if (l.user_id === me) o.me = true; });
+      const one = (r) => ({ id: r.id, body: r.body, at: Date.parse(r.at), parent: r.parent_id || null, mine: !!me && r.user_id === me,
+        handle: by[r.user_id] && by[r.user_id].handle, name: by[r.user_id] && by[r.user_id].name,
+        likes: (lk[r.id] || {}).n || 0, liked: !!(lk[r.id] || {}).me, replies: [] });
+      const all = list.map(one), top = all.filter((r) => !r.parent), byId = {};
+      top.forEach((r) => { byId[r.id] = r; });
+      all.filter((r) => r.parent && byId[r.parent]).reverse().forEach((r) => byId[r.parent].replies.push(r));
+      return top;
     },
-    async flickComment(id, body) {
+    async flickComment(id, body, parent) {
       const c = await sb();
-      const { error } = await c.from("flick_comments").insert({ flick_id: id, body: String(body).slice(0, 300) });
+      const row = { flick_id: id, body: String(body).slice(0, 300) };
+      if (parent) row.parent_id = parent;
+      const { error } = await c.from("flick_comments").insert(row);
       if (error) throw new Error("Couldn't post that. Sign in and try again.");
+    },
+    async flickCommentLike(commentId, on) {
+      const c = await sb();
+      const { data: s } = await c.auth.getSession();
+      if (!s || !s.session) throw new Error("Sign in first.");
+      const q = on ? c.from("flick_comment_likes").insert({ comment_id: commentId }) : c.from("flick_comment_likes").delete().eq("comment_id", commentId).eq("user_id", s.session.user.id);
+      const { error } = await q;
+      if (error && !/duplicate/i.test(error.message)) throw new Error("Couldn't save that. Try again.");
+    },
+    async flickCommentDelete(commentId) {
+      const c = await sb();
+      const { error } = await c.from("flick_comments").delete().eq("id", commentId);
+      if (error) throw new Error("Couldn't delete that. Try again.");
     },
     async onSignedIn(fn) { const c = await sb(); c.auth.onAuthStateChange((ev) => { if (ev === "SIGNED_IN") fn(); }); }
   };

@@ -667,7 +667,7 @@
     const sl = $("acSlider"), N = LEVELS.length;
     // 0.105.8 (admin): dots, not lines; a dot under the colour turns white
     const dots = [...sl.querySelectorAll(".ac-dot")];
-    const setP = (p) => { p = Math.max(0.04, Math.min(1, p)); sl.style.setProperty("--p", p.toFixed(4)); dots.forEach((d, k) => d.classList.toggle("in", (k + 0.5) / N <= p - gripOff() + 0.001)); };
+    const setP = (p) => { p = Math.max(0.04, Math.min(1, p)); sl.style.setProperty("--p", p.toFixed(4)); const g = p - gripOff(), w = sl.clientWidth || 320; dots.forEach((d, k) => { d.classList.toggle("in", (k + 0.5) / N <= g + 0.001); d.classList.toggle("at", Math.abs((k + 0.5) / N - g) * w < 8); }); };   // 0.105.11: the dot under the grip hides, so the grip takes its place
     // 0.105.10 (admin: "the bar doesnt land on the dot"): the white grip is drawn 10 px inside the colour's edge
     // (.ac-grip right 8px + half its 4px), so every position is measured at the grip: the finger holds the grip,
     // the nearest dot is the level, and letting go puts the grip's centre exactly on that dot.
@@ -718,7 +718,7 @@
     const i = Math.max(0, LEVELS.findIndex((l) => l.id === F.level));
     const s = $("acSlider"), off = 10 / (s.clientWidth || 320);   // grip centre on the dot (see gripOff)
     s.style.setProperty("--p", ((i + 0.5) / LEVELS.length + off).toFixed(4));
-    $("acSlider").querySelectorAll(".ac-dot").forEach((d, k) => d.classList.toggle("in", k <= i));
+    s.querySelectorAll(".ac-dot").forEach((d, k) => { d.classList.toggle("in", k <= i); d.classList.toggle("at", k === i); });
   }
   function paintEffort() {
     const lv = LEVELS.find((l) => l.id === F.level) || LEVELS[2];

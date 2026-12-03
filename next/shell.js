@@ -247,43 +247,100 @@
     clearTimeout(toastT); toastT = setTimeout(() => t.classList.remove("on"), 1800);
   }
 
-  /* comments: a sheet from the bottom with the newest first and a box to write in */
+  /* comments: a sheet from the bottom, laid out like TikTok's (0.105.11, admin: "make the comments like tiktoks
+     with the reply the like and everything"). Header "N comments"; each comment: round face, name, the words, then
+     time and Reply (and Delete on your own); a heart with its count on the right. Replies sit one level under the
+     comment, folded behind "View N replies". Reply puts "Replying to Name" over the box. Likes change at once and
+     roll back if the save fails. */
   function openComments(f, it) {
-    const p = pages.flicks;
     let sh = document.querySelector(".fl-sheet");
     if (sh) sh.remove();
     sh = document.createElement("div");
     sh.className = "fl-sheet"; sh.setAttribute("role", "dialog"); sh.setAttribute("aria-label", "Comments");
-    sh.innerHTML = `<div class="fl-sheet-box"><header class="fl-sheet-head"><b>Comments</b><button type="button" class="fl-sheet-x" aria-label="Close">${IC.x}</button></header>
+    const me = accState(), meAv = avatar({ name: (me.profile || {}).name, handle: (me.profile || {}).handle }, "fl-c-av fl-c-me");
+    sh.innerHTML = `<div class="fl-sheet-box fl-c-box"><header class="fl-sheet-head fl-c-head"><span></span><b class="fl-c-count">Comments</b><button type="button" class="fl-sheet-x" aria-label="Close">${IC.x}</button></header>
       <ul class="fl-coms"><li class="fl-com-empty">Loading</li></ul>
-      <form class="fl-com-form"><input type="text" maxlength="300" placeholder="Add a comment" aria-label="Add a comment" autocomplete="off"><button type="submit" aria-label="Post">${IC.send}</button></form></div>`;
+      <div class="fl-c-to" hidden><span></span><button type="button" aria-label="Stop replying">${IC.x}</button></div>
+      <form class="fl-com-form">${meAv}<input type="text" maxlength="300" placeholder="Add a comment" aria-label="Add a comment" autocomplete="off" enterkeyhint="send"><button type="submit" aria-label="Post" disabled>${IC.send}</button></form></div>`;
     document.body.appendChild(sh);   // above the tab bar, so the box to write in is never covered
     requestAnimationFrame(() => sh.classList.add("in"));
     const close = () => { sh.classList.remove("in"); setTimeout(() => sh.remove(), 260); };
     sh.querySelector(".fl-sheet-x").addEventListener("click", close);
     sh.addEventListener("click", (e) => { if (e.target === sh) close(); });
-    const list = sh.querySelector(".fl-coms");
-    const ago = (t) => { const s = (Date.now() - t) / 1000; return s < 60 ? "now" : s < 3600 ? Math.floor(s / 60) + "m" : s < 86400 ? Math.floor(s / 3600) + "h" : Math.floor(s / 86400) + "d"; };
-    const paint = (rows) => {
-      list.innerHTML = rows.length ? rows.map((r) => `<li class="fl-com">${avatar({ name: r.name, handle: r.handle }, "sh-av-xs")}<span class="fl-com-tx"><span class="fl-com-meta"><b>${esc(r.name || (r.handle ? "@" + r.handle : ""))}</b><i>${ago(r.at)}</i></span><span class="fl-com-body">${esc(r.body)}</span></span></li>`).join("")
-        : `<li class="fl-com-empty">No comments yet. Say something nice.</li>`;
-    };
+    const list = sh.querySelector(".fl-coms"), inp = sh.querySelector(".fl-com-form input"), post = sh.querySelector(".fl-com-form button");
+    const toBar = sh.querySelector(".fl-c-to");
     const D = DATA();
-    if (D && D.flickComments) D.flickComments(f.id).then(paint).catch(() => { list.innerHTML = `<li class="fl-com-empty">Couldn't load comments.</li>`; });
-    else paint([]);
+    let rows = [], open = new Set(), replyTo = null;   // replyTo: { id (top-level), name }
+    const ago = (t) => { const s = (Date.now() - t) / 1000; return s < 60 ? "now" : s < 3600 ? Math.floor(s / 60) + "m" : s < 86400 ? Math.floor(s / 3600) + "h" : s < 604800 ? Math.floor(s / 86400) + "d" : new Date(t).toLocaleDateString([], { day: "numeric", month: "short" }); };
+    const who = (r) => r.name || (r.handle ? "@" + r.handle : "Someone");
+    const heart = (r) => `<button type="button" class="fl-c-like" data-like="${r.id}" aria-pressed="${r.liked}" aria-label="${r.liked ? "Unlike" : "Like"}, ${r.likes} like${r.likes === 1 ? "" : "s"}">${IC.heart}<span>${r.likes ? count(r.likes) : ""}</span></button>`;
+    const one = (r, top) => `<div class="fl-c${top ? "" : " is-reply"}" data-id="${r.id}">${avatar({ name: r.name, handle: r.handle }, "fl-c-av")}
+      <div class="fl-c-main"><span class="fl-c-name">${esc(who(r))}</span><p class="fl-c-body">${esc(r.body)}</p>
+        <div class="fl-c-meta"><span>${ago(r.at)}</span><button type="button" data-reply="${top ? r.id : r.parent}" data-name="${esc(who(r))}">Reply</button>${r.mine ? `<button type="button" data-del="${r.id}">Delete</button>` : ""}</div></div>${heart(r)}</div>`;
+    const total = () => rows.reduce((n, r) => n + 1 + r.replies.length, 0);
+    const paint = () => {
+      const n = total();
+      sh.querySelector(".fl-c-count").textContent = n ? count(n) + (n === 1 ? " comment" : " comments") : "Comments";
+      list.innerHTML = rows.length ? rows.map((r) => `<li class="fl-com">${one(r, true)}${r.replies.length ? `<div class="fl-c-replies">${open.has(r.id) ? r.replies.map((x) => one(x, false)).join("") : ""}
+          <button type="button" class="fl-c-more" data-more="${r.id}" aria-expanded="${open.has(r.id)}"><span class="fl-c-rule" aria-hidden="true"></span>${open.has(r.id) ? "Hide" : "View " + r.replies.length + (r.replies.length === 1 ? " reply" : " replies")}<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="${open.has(r.id) ? "M6 15l6-6 6 6" : "M6 9l6 6 6-6"}"/></svg></button></div>` : ""}</li>`).join("")
+        : `<li class="fl-com-empty"><b>No comments yet</b><span>Be the first to say something.</span></li>`;
+    };
+    const load = async () => {
+      if (!D || !D.flickComments) { rows = []; paint(); return; }
+      try { rows = await D.flickComments(f.id); paint(); }
+      catch (e) { list.innerHTML = `<li class="fl-com-empty"><b>Couldn't load comments</b><span>Check your connection and try again.</span></li>`; }
+    };
+    const setReply = (r) => {
+      replyTo = r;
+      toBar.hidden = !r;
+      if (r) { toBar.querySelector("span").textContent = "Replying to " + r.name; inp.placeholder = "Reply to " + r.name; inp.focus(); }
+      else inp.placeholder = "Add a comment";
+    };
+    const find = (id) => { for (const r of rows) { if (r.id === id) return r; const x = r.replies.find((y) => y.id === id); if (x) return x; } return null; };
+    toBar.querySelector("button").addEventListener("click", () => setReply(null));
+    inp.addEventListener("input", () => { post.disabled = !inp.value.trim(); });
+    list.addEventListener("click", async (e) => {
+      const t = e.target.closest("button");
+      if (!t) return;
+      if (t.dataset.more) { const id = +t.dataset.more; open.has(id) ? open.delete(id) : open.add(id); paint(); return; }
+      if (t.dataset.reply) { setReply({ id: +t.dataset.reply, name: t.dataset.name }); return; }
+      if (t.dataset.like) {
+        if (!(await needSignIn())) return;
+        const r = find(+t.dataset.like); if (!r) return;
+        r.liked = !r.liked; r.likes += r.liked ? 1 : -1; paint();
+        if (r.liked) { const b = list.querySelector(`[data-like="${r.id}"]`); if (b) b.classList.add("pop"); }
+        try { await D.flickCommentLike(r.id, r.liked); }
+        catch (err) { r.liked = !r.liked; r.likes += r.liked ? 1 : -1; paint(); toast(err.message || "Couldn't save that."); }
+        return;
+      }
+      if (t.dataset.del) {
+        const r = find(+t.dataset.del); if (!r || !confirm("Delete this comment?" + (r.replies.length ? " Its replies go too." : ""))) return;
+        try {
+          await D.flickCommentDelete(r.id);
+          const s = stats[f.id]; if (s) { s.comments = Math.max(0, s.comments - 1 - r.replies.length); paintStats(); }
+          await load();
+        } catch (err) { toast(err.message || "Couldn't delete that."); }
+      }
+    });
     sh.querySelector(".fl-com-form").addEventListener("submit", async (e) => {
       e.preventDefault();
-      const inp = sh.querySelector("input"), body = inp.value.trim();
-      if (!body) return;
+      const body = inp.value.trim();
+      if (!body || !D || !D.flickComment) return;
       if (!(await needSignIn())) return;
       if (!(accState().profile || {}).name) { toast("Add your name first, so people know who said it"); editProfile(); return; }
+      post.disabled = true;
       try {
-        await D.flickComment(f.id, body);
+        const parent = replyTo && replyTo.id;
+        await D.flickComment(f.id, body, parent);
         inp.value = "";
+        if (parent) open.add(parent);
+        setReply(null);
         const s = stats[f.id] || (stats[f.id] = { likes: 0, comments: 0 }); s.comments++; paintStats();
-        paint(await D.flickComments(f.id));
+        await load();
       } catch (err) { toast(err.message || "Couldn't post that."); }
+      post.disabled = !inp.value.trim();
     });
+    load();
   }
 
   function pauseFlicks() { if (pages.flicks) pages.flicks.querySelectorAll("video").forEach((v) => v.pause()); }
