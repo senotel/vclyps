@@ -15546,7 +15546,13 @@
     if (booting || looking) return;   // a version being looked at in History is not saved over the real one
     try {
       if (!S.media.length) { localStorage.removeItem(SESSION_KEY); return; }
-      localStorage.setItem(SESSION_KEY, JSON.stringify({
+      localStorage.setItem(SESSION_KEY, JSON.stringify(snapshotNow()));
+      projectTouch();
+    } catch (e) { /* private mode or full — the editor still works, just won't resume */ }
+  }
+  // 0.106.2: one snapshot of the project, for the session and the project library alike (time = the playhead)
+  function snapshotNow() {
+    return {
         v: 1,
         // which build wrote this — lets a future version migrate or discard a
         // snapshot it can no longer read, instead of restoring it wrongly
@@ -15559,9 +15565,8 @@
           cap: m.capWords ? { words: m.capWords, lang: m.capLang, key: m.capKey, spk: !!m.capSpk } : null })),
         clips: S.clips, texts: S.texts, captions: S.captions, capOpts: S.capOpts, capLang: S.capLang,
         broll: S.broll, sfx: S.sfx, music: S.music, effects: S.effects,
-        audio: S.audio, find: S.find, found: S.found
-      }));
-    } catch (e) { /* private mode or full — the editor still works, just won't resume */ }
+        audio: S.audio, find: S.find, found: S.found, time: S.time
+    };
   }
 
   /* ═══════════ HISTORY (0.103.8) ═══════════
@@ -15837,6 +15842,143 @@
     return true;
   }
 
+  /* ═══════════ PROJECTS (0.106.2) ═══════════
+     Admin: "properly make the history of projects so you can resume to the exact moment you left an edit".
+     Every project is kept on this device in IndexedDB "eth-projects":
+       meta   pid -> { pid, name, at, clips, seconds, thumb }   (the Work page's list; small)
+       snap   pid -> the project's snapshot, as the session keeps it (with the playhead, time)
+       files  "pid:m<id>" / "pid:l<id>" -> its footage
+     The open project lives in the session (as before) and its meta row follows every save. Starting a new
+     project moves the old one's snapshot and footage into the library; opening one moves it back. Nothing is
+     deleted unless the person deletes the project. Its version history (eth-history) stays with its pid. */
+  const PJ_DB = "eth-projects";
+  let shelving = Promise.resolve();
+  function pjDb() {
+    return new Promise((resolve, reject) => {
+      const r = indexedDB.open(PJ_DB, 1);
+      r.onupgradeneeded = () => { ["meta", "snap", "files"].forEach((n) => { if (!r.result.objectStoreNames.contains(n)) r.result.createObjectStore(n); }); };
+      r.onsuccess = () => resolve(r.result);
+      r.onerror = () => reject(r.error);
+    });
+  }
+  function pjDo(store, mode, fn) {
+    return pjDb().then((db) => new Promise((resolve, reject) => {
+      const tx = db.transaction(store, mode);
+      const out = fn(tx.objectStore(store));
+      tx.oncomplete = () => { db.close(); resolve(out && out.result !== undefined ? out.result : undefined); };
+      tx.onerror = () => { db.close(); reject(tx.error); };
+    }));
+  }
+  // a small picture of the project: its first video's frame or first photo, 200 px wide
+  const thumbCache = { key: null, url: null };
+  function smallThumb(src) {
+    return new Promise((resolve) => {
+      if (!src) return resolve(null);
+      const img = new Image();
+      img.onload = () => {
+        try {
+          const w = 200, h = Math.max(1, Math.round(w * img.naturalHeight / Math.max(1, img.naturalWidth)));
+          const cv = document.createElement("canvas"); cv.width = w; cv.height = h;
+          cv.getContext("2d").drawImage(img, 0, 0, w, h);
+          resolve(cv.toDataURL("image/jpeg", 0.72));
+        } catch (e) { resolve(null); }
+      };
+      img.onerror = () => resolve(null);
+      img.src = src;
+    });
+  }
+  async function projectThumb() {
+    const m = S.media.find((x) => x.type === "video" && x.thumb) || S.media.find((x) => x.type === "image" && x.thumb);
+    if (!m) return null;
+    const key = projectId + ":" + m.id;
+    if (thumbCache.key === key) return thumbCache.url;
+    const url = await smallThumb(m.thumb);
+    if (url) { thumbCache.key = key; thumbCache.url = url; }
+    return url;
+  }
+  function projectMeta() {
+    return { pid: projectId, name: ($("projectName").value || "Untitled").trim() || "Untitled", at: Date.now(), clips: S.clips.length, seconds: total(), auto: !!S.autoMade };
+  }
+  // the open project's row follows its saves
+  let touchT = 0;
+  function projectTouch() {
+    if (!S.media.length) return;
+    clearTimeout(touchT);
+    touchT = setTimeout(async () => {
+      const meta = projectMeta();
+      meta.thumb = await projectThumb();
+      pjDo("meta", "readwrite", (st) => st.put(meta, meta.pid)).catch(() => {});
+    }, 300);
+  }
+  // the project being left goes into the library: its snapshot, its row and its footage
+  async function projectShelve() {
+    if (!S.media.length) return;
+    const pid = projectId, snap = snapshotNow(), meta = projectMeta();
+    const items = S.media.map((m) => ({ id: m.id, file: m.file || null }));
+    meta.thumb = await projectThumb().catch(() => null);
+    try {
+      for (const it of items) {
+        const f = it.file || (await idbGet("m" + it.id).catch(() => null));
+        const l = await idbGet("l" + it.id).catch(() => null);
+        if (f) await pjDo("files", "readwrite", (st) => st.put(f, pid + ":m" + it.id));
+        if (l) await pjDo("files", "readwrite", (st) => st.put(l, pid + ":l" + it.id));
+      }
+      await pjDo("snap", "readwrite", (st) => st.put(snap, pid));
+      await pjDo("meta", "readwrite", (st) => st.put(meta, pid));
+    } catch (e) { /* storage full: the project could not be kept */ }
+  }
+  async function projectList() {
+    try {
+      const rows = await pjDo("meta", "readonly", (st) => st.getAll());
+      return (rows || []).filter((r) => r && r.pid).sort((a, b) => b.at - a.at);
+    } catch (e) { return []; }
+  }
+  // open a kept project exactly where it was left: its footage back into the session, its snapshot restored,
+  // the playhead where it stood
+  async function projectOpen(pid) {
+    if (pid === projectId && S.media.length) { enterEditor(); return true; }
+    if (generating) { toast("Let your edit finish before opening another project."); return false; }
+    let snap = null;
+    try { snap = await pjDo("snap", "readonly", (st) => st.get(pid)); } catch (e) {}
+    if (!snap) { toast("That project couldn't be opened on this device."); return false; }
+    if (S.media.length && !resetProject()) return false;
+    await shelving;   // the project just left is safely in the library before its keys can be reused
+    for (const m of snap.media || []) {
+      const f = await pjDo("files", "readonly", (st) => st.get(pid + ":m" + m.id)).catch(() => null);
+      const l = await pjDo("files", "readonly", (st) => st.get(pid + ":l" + m.id)).catch(() => null);
+      if (f) await idbPut("m" + m.id, f).catch(() => {});
+      if (l) await idbPut("l" + m.id, l).catch(() => {});
+    }
+    booting = true;
+    bootSnapshot = snap;
+    let ok = false;
+    try { ok = await restoreSession(); } catch (e) { ok = false; }
+    booting = false;
+    if (!ok) { toast("That project's footage is no longer on this device."); return false; }
+    projectId = pid;
+    if (typeof snap.time === "number") { S.time = clamp(snap.time, 0, Math.max(0, total() - 0.01)); syncNow(); }
+    // the session holds it now; the library's footage copies would only be a second copy
+    for (const m of snap.media || []) pjDo("files", "readwrite", (st) => { st.delete(pid + ":m" + m.id); st.delete(pid + ":l" + m.id); }).catch(() => {});
+    pjDo("snap", "readwrite", (st) => st.delete(pid)).catch(() => {});
+    saveSession(); renderAll(); renderClipsChip();
+    enterEditor();
+    return true;
+  }
+  async function projectDelete(pid) {
+    if (pid === projectId) return false;   // the open project is deleted by starting a new one
+    const snap = await pjDo("snap", "readonly", (st) => st.get(pid)).catch(() => null);
+    for (const m of (snap && snap.media) || []) await pjDo("files", "readwrite", (st) => { st.delete(pid + ":m" + m.id); st.delete(pid + ":l" + m.id); }).catch(() => {});
+    await pjDo("snap", "readwrite", (st) => st.delete(pid)).catch(() => {});
+    await pjDo("meta", "readwrite", (st) => st.delete(pid)).catch(() => {});
+    historyForget(pid);
+    return true;
+  }
+  window.vcProjects = {
+    list: projectList, open: projectOpen, remove: projectDelete,
+    current: () => (S.media.length ? projectId : null),
+    working: () => !!generating
+  };
+
   function clearSession() {
     try { localStorage.removeItem(SESSION_KEY); } catch (e) {}
     S.media.forEach((m) => { idbDel("m" + m.id).catch(() => {}); idbDel("l" + m.id).catch(() => {}); });
@@ -15859,7 +16001,8 @@
 
   function resetProject() {
     if (generating) { toast("Let your edit finish before starting a new project."); return false; }
-    if (!EXP.active && !EXP.starting) { historyForget(projectId); projectId = newProjectId(); }   // a new project starts a new history
+    // 0.106.2: the project being left is kept in the library (Work, Projects), with its own history
+    if (!EXP.active && !EXP.starting && !generating) { shelving = projectShelve(); projectId = newProjectId(); }
     /* Refuse mid-export rather than pulling the footage out from under a
        running MediaRecorder — that would leave a half-written file and no
        explanation for it. */
@@ -15878,12 +16021,13 @@
 
     /* Release the footage. revokeObjectURL frees the blob; the IndexedDB copy
        is what would otherwise resurrect the whole project on the next visit. */
+    const gone = S.media.map((m) => m.id);
     S.media.forEach((m) => {
       try { URL.revokeObjectURL(m.url); } catch (e) {}
       if (m.thumb && m.thumb !== m.url) { try { URL.revokeObjectURL(m.thumb); } catch (e) {} }
-      idbDel("m" + m.id).catch(() => {});
-      idbDel("l" + m.id).catch(() => {});
     });
+    // the session copies go only once the library has its own (projectShelve reads them first)
+    shelving = shelving.then(() => Promise.all(gone.map((id) => Promise.all([idbDel("m" + id), idbDel("l" + id)]).catch(() => {}))));
     try { localStorage.removeItem(SESSION_KEY); } catch (e) {}
     storedBytes = 0;
     bootSnapshot = null;
@@ -15909,7 +16053,7 @@
     S.vertical = false;
     S.found = null;
     renderClipsChip();
-    nextId = 1;
+    // 0.106.2: ids keep counting across projects, so a new project's footage never shares a key with one being shelved
 
     /* The media elements keep showing the last frame otherwise, and — worse —
        `dataset.mid` would still name a media id that no longer exists, so the
@@ -15970,7 +16114,7 @@
         if (!S.media.length && !S.clips.length) { toast("This project is already empty"); return; }
         armed = true;
         btn.classList.add("armed");
-        btn.textContent = "Tap again to erase everything";
+        btn.textContent = "Tap again. This one stays in Work";
         timer = setTimeout(disarm, 5000);
         return;
       }

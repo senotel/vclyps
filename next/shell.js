@@ -24,6 +24,7 @@
     home: svg('<path d="M4 10.4 12 4l8 6.4V19a1.6 1.6 0 0 1-1.6 1.6H14.6v-5.4H9.4v5.4H5.6A1.6 1.6 0 0 1 4 19z"/>'),
     flicks: svg('<rect x="6.5" y="3" width="11" height="18" rx="3"/><path d="M10.6 9.4v5.2l4.2-2.6z" fill="currentColor" stroke="none"/><path d="M3.5 6.5v11M20.5 6.5v11"/>'),
     work: svg('<rect x="3.5" y="4.5" width="17" height="4" rx="1.3"/><rect x="3.5" y="10.5" width="10" height="4" rx="1.3"/><rect x="3.5" y="16.5" width="14" height="3" rx="1.2"/>'),
+    phone: svg('<rect x="7" y="2.8" width="10" height="18.4" rx="2.4"/><path d="M11 17.6h2"/>'),
     me: svg('<circle cx="12" cy="8.6" r="3.9"/><path d="M4.6 20.2c1.2-3.6 4-5.4 7.4-5.4s6.2 1.8 7.4 5.4"/>'),
     plus: svg('<path d="M12 5.5v13M5.5 12h13"/>', 24),
     sound: svg('<path d="M4 9.5h3.5L12 5.5v13l-4.5-4H4z"/><path d="M15.5 9a4.2 4.2 0 0 1 0 6M18 6.5a7.6 7.6 0 0 1 0 11"/>', 22),
@@ -633,39 +634,59 @@
     greet = { h, located, nm, open: withName(pick(set.open)), nudge: withName(pick(set.nudge)) };
     return greet;
   }
+  /* ── Work (0.106.2 redesign, from the admin's sketch) ──
+     Top to bottom: where projects are kept (with Upgrade), Projects (picture, name, clips and length, the date
+     on the right of a hairline), Templates in the same rows, the greeting, one big +. Pictures first, few words.
+     A project the AI is editing right now says so, and opens straight back into the editor where it is working. */
   function renderWork() {
     const p = page("work");
     p.hidden = false;
     const a = accState();
-    const st = window.vcFlow ? window.vcFlow.state() : { clips: 0, seconds: 0 };
-    const name = ($("projectName") && $("projectName").value) || "Untitled";
-    let chats = [];
-    try { chats = JSON.parse(localStorage.getItem("vc-flow-chats")) || []; } catch (e) {}
-    const when = (t) => { const d = new Date(t), now = new Date(); return d.toDateString() === now.toDateString() ? d.toLocaleTimeString([], { hour: "numeric", minute: "2-digit" }) : d.toLocaleDateString([], { month: "short", day: "numeric" }); };
-    const secs = (s) => (s >= 60 ? Math.floor(s / 60) + ":" + String(Math.round(s % 60)).padStart(2, "0") : Math.round(s) + " s");
     const me = a.signedIn ? (a.profile || {}) : {};
+    const when = (t) => { const d = new Date(t), now = new Date(); return d.toDateString() === now.toDateString() ? d.toLocaleTimeString([], { hour: "numeric", minute: "2-digit" }) : d.toLocaleDateString([], { day: "numeric", month: "short", year: d.getFullYear() === now.getFullYear() ? undefined : "2-digit" }); };
+    const secs = (s) => (s >= 60 ? Math.floor(s / 60) + ":" + String(Math.round(s % 60)).padStart(2, "0") : Math.round(s) + " s");
+    const ghosts = (n) => Array.from({ length: n }, () => '<div class="wk-row wk-ghost"><span class="wk-pic"></span><span class="wk-tx"><b></b><i></i></span></div>').join("");
     p.innerHTML = `<header class="sh-bar3"><button type="button" class="sh-ic sh-ic-me" data-w-me aria-label="Your profile">${a.signedIn ? avatar({ name: me.name || a.email, handle: me.handle, avatar: me.avatar_url }, "sh-av-sm") : IC.me}</button><b>Work</b><button type="button" class="sh-ic" data-w-gear aria-label="Settings and account">${IC.gear}</button></header>
       <div class="sh-body wk">
-        ${st.clips ? `<p class="sh-kicker">Keep going</p><button type="button" class="sh-card" data-w-open><span class="sh-card-ic">${IC.work}</span><span class="sh-card-tx"><b>${esc(name)}</b><span>${st.clips} clip${st.clips === 1 ? "" : "s"}, ${secs(st.seconds)}</span></span>${IC.chev}</button>
-          <button type="button" class="sh-row" data-w-hist><span>Version history</span>${IC.chev}</button>` : ""}
-        <p class="sh-kicker${st.clips ? " sh-mt" : ""}">Try a template</p>
-        <div class="wk-tpls" data-w-tpls><span class="wk-tpl wk-ghost"></span><span class="wk-tpl wk-ghost"></span></div>
-        <button type="button" class="sh-card wk-auto" data-w-auto><span class="sh-card-ic">${IC.flicks}</span><span class="sh-card-tx"><b>Auto clip</b><span>Drop your footage. It edits while you watch.</span></span>${IC.chev}</button>
-        ${chats.length ? `<p class="sh-kicker sh-mt">Your Auto clip edits</p><ul class="sh-list">${chats.slice(0, 12).map((c) => `<li class="sh-li"><span>${esc(c.title || "Auto clip")}</span><span class="sh-when">${when(c.at)}</span></li>`).join("")}</ul>` : ""}
+        ${a.paid || a.unlimited ? "" : `<div class="wk-store"><span class="wk-store-ic" aria-hidden="true">${IC.phone || ""}</span><p>Your projects are saved on this device.</p><button type="button" class="wk-up" data-w-up>Upgrade</button></div>`}
+        <h2 class="wk-h">Projects</h2>
+        <div class="wk-list" data-w-projects>${ghosts(2)}</div>
+        <h2 class="wk-h">Templates</h2>
+        <div class="wk-list" data-w-tpls>${ghosts(2)}</div>
       </div>
-      <div class="wk-dock"><p class="wk-hello"><b data-w-hi>&nbsp;</b><span data-w-nudge>&nbsp;</span></p>
-        <button type="button" class="wk-plus" data-w-new aria-label="Create a video">${IC.plus}<span>Create</span></button></div>`;
-    greeting().then((g) => { const b = p.querySelector("[data-w-hi]"); if (b) { b.textContent = g.open; p.querySelector("[data-w-nudge]").textContent = g.nudge; } });
+      <div class="wk-dock"><p class="wk-hello" data-w-hi>&nbsp;</p>
+        <button type="button" class="wk-plus" data-w-new aria-label="Edit a video">${IC.plus}</button></div>`;
+    greeting().then((g) => { const h = p.querySelector("[data-w-hi]"); if (h) h.textContent = g.open; });
+    const row = (o) => `<button type="button" class="wk-row" ${o.attr}><span class="wk-pic">${o.pic ? `<img src="${o.pic}" alt="" loading="lazy">` : IC.work}${o.live ? '<span class="wk-live" aria-hidden="true"></span>' : ""}</span>
+      <span class="wk-tx"><b>${esc(o.name)}</b><i>${o.meta}</i></span><span class="wk-when">${esc(o.right)}</span></button>`;
+    // Projects: every project on this phone, the newest first
+    const paintProjects = () => {
+      const box = p.querySelector("[data-w-projects]");
+      if (!box || !window.vcProjects) { if (box) box.innerHTML = '<p class="wk-empty">Your edits show up here.</p>'; return; }
+      vcProjects.list().then((list) => {
+        if (!p.contains(box)) return;
+        const cur = vcProjects.current(), busy = vcProjects.working();
+        box.innerHTML = list.length ? list.map((x) => {
+          const live = busy && x.pid === cur;
+          return row({ attr: `data-w-pid="${esc(x.pid)}"`, pic: x.thumb, name: x.name || "Untitled", live,
+            meta: live ? '<span class="wk-now">AI is editing</span>' : `${x.clips} clip${x.clips === 1 ? "" : "s"} · ${secs(x.seconds || 0)}`,
+            right: when(x.at) });
+        }).join("") : '<p class="wk-empty">Your edits show up here.</p>';
+        box.querySelectorAll("[data-w-pid]").forEach((b) => b.addEventListener("click", () => vcProjects.open(b.dataset.wPid)));
+        // while the AI works, the row keeps up (and settles once it is done)
+        clearTimeout(p._wkT);
+        if (busy) p._wkT = setTimeout(() => { if (!p.hidden) paintProjects(); }, 2500);
+      });
+    };
+    paintProjects();
     templates().then((list) => {
       const box = p.querySelector("[data-w-tpls]");
       if (!box) return;
-      box.innerHTML = list.map((t) => `<button type="button" class="wk-tpl" data-w-tpl="${esc(t.id)}" aria-label="${esc(t.name)}"><img src="next/templates/${esc(t.poster)}" alt="" loading="lazy"><span><b>${esc(t.name)}</b><i>${Math.round(t.length)} s</i></span></button>`).join("") || `<p class="sh-note">No templates yet.</p>`;
+      box.innerHTML = list.map((t) => row({ attr: `data-w-tpl="${esc(t.id)}"`, pic: "next/templates/" + esc(t.poster), name: t.name, meta: esc(t.category ? (t.category[0].toUpperCase() + t.category.slice(1)).replace(/-/g, " ") : "Template"), right: Math.round(t.length) + " s" })).join("") || '<p class="wk-empty">No templates yet.</p>';
       box.querySelectorAll("[data-w-tpl]").forEach((b) => b.addEventListener("click", () => window.vcOpenTemplate && window.vcOpenTemplate(b.dataset.wTpl)));
     });
     const q = (s, f) => { const b = p.querySelector(s); if (b) b.addEventListener("click", f); };
-    q("[data-w-open]", () => window.vcFlow.openEditor());
-    q("[data-w-hist]", () => { window.vcFlow.openEditor(); setTimeout(() => { const b = $("historyBtn"); if (b) b.click(); }, 350); });
-    q("[data-w-auto]", () => { if (window.vcAutocut) window.vcAutocut(); });
+    q("[data-w-up]", () => window.vcAccount && vcAccount.openPlans());
     q("[data-w-me]", () => openTab("me"));
     q("[data-w-gear]", openGear);
     const plus = p.querySelector("[data-w-new]");
