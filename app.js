@@ -8307,6 +8307,8 @@
       if (b.music) { S.music = b.music; loadMusicElement(); }
       S.mode = b.mode;
       if (typeof primeSfx === "function") primeSfx();   // the template's own sounds start loading now
+      // and every font its texts flick through (0.106.2), so the first pass is already in the right fonts
+      if (window.SenotelFonts) S.texts.forEach((x) => [x].concat(x.flicker && x.flicker.looks || []).forEach((l) => { if (l.font) SenotelFonts.load(l.font, l.weight || 400, l.italic); }));
       $("projectName").value = t.name;
       commit();
       go(() => { applyModeUI(); enterEditor(); renderAll(); });
