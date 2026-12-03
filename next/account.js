@@ -89,39 +89,92 @@
     changed();
   }
 
-  /* ── plans: a page, columns on hairlines like the home page's spec grid ── */
-  /* 0.105.0 (admin): upgrading means one of the subscriptions, nothing else to weigh up. Three cards, all on one
-     phone screen: the recommended plan first and already chosen, the other two side by side under it; a tap picks
-     a card; one red button says exactly what happens. Monthly or yearly above. */
+  /* ── plans (0.105.17 redesign; admin: "looks vibe coded") ──
+     Apple's subscription picker in the home page's language: an iOS segmented control (Monthly | Yearly, equal
+     halves, one thumb that slides), the plans as one list of radio rows on hairlines (name and edits on the left,
+     the full billing price on the right, the monthly breakdown under a yearly price), ONE selection outline that
+     slides from row to row (prompt-motion: one shape through every state), prices that roll when the billing
+     changes (masked), the title revealed once, and the red button pinned at the bottom on a phone. Arrow keys
+     move both radio groups; everything rests under reduced motion. */
   function openPlans() {
-    let yearly = false, pick = (PLANS.find((p) => p.rec) || PLANS[1]).id;
-    const subs = PLANS.filter((p) => p.month > 0).sort((x, y) => (y.rec ? 1 : 0) - (x.rec ? 1 : 0));
-    const card = (p) => {
-      const price = yearly ? p.month * 10 : p.month, current = acc && acc.signedIn && acc.plan === p.id;
-      return `<button type="button" class="pl-card${p.rec ? " pl-rec" : ""}${p.id === pick ? " on" : ""}" data-pick="${p.id}" aria-pressed="${p.id === pick}" ${current ? "disabled" : ""}>
-        ${p.rec ? '<span class="pl-badge">Recommended</span>' : ""}
-        <b class="pl-name">${esc(p.name)}</b>
-        <span class="pl-price">${money(price)}<span>${yearly ? " a year" : " a month"}</span></span>
-        <span class="pl-tok">${p.tokens.toLocaleString()} Tokens a month</span>
-        <span class="pl-for">${current ? "Your plan" : esc(p.lines[1] || p.for)}</span></button>`;
-    };
-    const paint = (box) => {
-      const [first, ...rest] = subs;
-      box.querySelector(".pl-cards").innerHTML = card(first) + '<div class="pl-pair">' + rest.map(card).join("") + "</div>";
-      box.querySelectorAll("[data-pick]").forEach((b) => b.addEventListener("click", () => { pick = b.dataset.pick; paint(box); }));
-      const p = PLANS.find((x) => x.id === pick);
-      box.querySelector("[data-upgrade]").textContent = "Upgrade to " + p.name + ", " + money(yearly ? p.month * 10 : p.month) + (yearly ? " a year" : " a month");
-    };
-    return open(`
-      <h2 id="accTitle" class="acc-h1 pl-title">Upgrade</h2>
-      <div class="acc-toggle pl-bill" role="group" aria-label="Billing"><button type="button" class="active" data-bill="m" aria-pressed="true">Monthly</button><button type="button" data-bill="y" aria-pressed="false">Yearly, 2 months free</button></div>
-      <div class="pl-cards"></div>
-      <button type="button" class="acc-btn acc-wide pl-go" data-upgrade>Upgrade</button>
-      <p class="acc-fine pl-fine">Cancel any time. Tokens never expire.</p>`,
+    let yearly = false;
+    const subs = PLANS.filter((p) => p.month > 0);
+    const mine = (p) => acc && acc.signedIn && acc.plan === p.id;
+    let pick = ((subs.find((p) => p.rec && !mine(p)) || subs.find((p) => !mine(p)) || subs[0]) || {}).id;
+    const total = (p) => (yearly ? p.month * 10 : p.month);
+    const per = (p) => (yearly ? "a year" : "a month");
+    const sub = (p) => (yearly ? money(Math.round(p.month * 10 / 12 * 100) / 100) + " a month" : "");
+    const edits = (p) => "About " + Math.floor(p.tokens / STANDARD) + " edits a month";
+    const row = (p) => `<button type="button" class="pl-row" role="radio" data-pick="${p.id}" aria-checked="${p.id === pick}" tabindex="${p.id === pick ? 0 : -1}"${mine(p) ? " disabled" : ""}>
+        <span class="pl-dot" aria-hidden="true"></span>
+        <span class="pl-what"><span class="pl-name">${esc(p.name)}${p.rec ? '<span class="pl-rec">Recommended</span>' : ""}</span>
+          <span class="pl-meta">${mine(p) ? "Your plan" : edits(p) + '<span class="pl-tk"> · ' + p.tokens.toLocaleString() + " Tokens</span>"}</span></span>
+        <span class="pl-cost"><span class="pl-amt"><span class="pl-roll">${money(total(p))}</span></span><span class="pl-per">${per(p)}</span><span class="pl-sub">${sub(p)}</span></span>
+      </button>`;
+    const still = () => window.matchMedia && matchMedia("(prefers-reduced-motion: reduce)").matches;
+    return open(`<div class="pl">
+      <h2 id="accTitle" class="pl-h"><span class="pl-mask"><span>Choose a plan</span></span></h2>
+      <p class="pl-lead">The editor is free. A plan adds AI edits every month.</p>
+      <div class="pl-seg" role="radiogroup" aria-label="Billing"><span class="pl-thumb" aria-hidden="true"></span><button type="button" role="radio" data-bill="m" aria-checked="true" tabindex="0">Monthly</button><button type="button" role="radio" data-bill="y" aria-checked="false" tabindex="-1">Yearly</button></div>
+      <p class="pl-save">Yearly gets 2 months free.</p>
+      <div class="pl-list" role="radiogroup" aria-label="Plans"><span class="pl-ring" aria-hidden="true"></span>${subs.map(row).join("")}</div>
+      <div class="pl-bar"><button type="button" class="acc-btn pl-go" data-upgrade>Continue</button>
+        <p class="pl-fine" aria-live="polite"></p>
+        ${acc && acc.signedIn ? "" : '<button type="button" class="pl-in" data-plan-in>Already subscribed? Sign in</button>'}</div>
+    </div>`,
       (box) => {
-        paint(box);
-        box.querySelectorAll("[data-bill]").forEach((b) => b.addEventListener("click", () => { yearly = b.dataset.bill === "y"; box.querySelectorAll("[data-bill]").forEach((x) => { x.classList.toggle("active", x === b); x.setAttribute("aria-pressed", String(x === b)); }); paint(box); }));
+        const list = box.querySelector(".pl-list"), ring = box.querySelector(".pl-ring"), seg = box.querySelector(".pl-seg"), thumb = box.querySelector(".pl-thumb");
+        const place = (instant) => {   // the one outline sits on the chosen row; the thumb on the chosen billing
+          const r = list.querySelector(`[data-pick="${pick}"]`), b = seg.querySelector(`[data-bill="${yearly ? "y" : "m"}"]`);
+          [ring, thumb].forEach((el) => { if (instant || still()) el.style.transition = "none"; });
+          if (r) { ring.style.height = r.offsetHeight + "px"; ring.style.transform = `translateY(${r.offsetTop}px)`; }
+          if (b) { thumb.style.width = b.offsetWidth + "px"; thumb.style.transform = `translateX(${b.offsetLeft - 3}px)`; }
+          if (instant || still()) { void ring.offsetWidth; ring.style.transition = thumb.style.transition = ""; }
+        };
+        const words = () => {
+          const p = subs.find((x) => x.id === pick);
+          box.querySelector("[data-upgrade]").textContent = "Continue with " + p.name;
+          box.querySelector(".pl-fine").textContent = `${money(total(p))} ${per(p)}. Cancel any time. Tokens never expire.`;
+        };
+        const choosePlan = (id, focus) => {
+          pick = id;
+          list.querySelectorAll(".pl-row").forEach((r) => { const on = r.dataset.pick === id; r.setAttribute("aria-checked", String(on)); r.tabIndex = on ? 0 : -1; if (on && focus) r.focus(); });
+          place(); words();
+        };
+        const roll = () => {   // each price rolls: the old one rises out of its mask, the new one rises in
+          subs.forEach((p) => {
+            const r = list.querySelector(`[data-pick="${p.id}"]`); if (!r) return;
+            r.querySelector(".pl-per").textContent = per(p); r.querySelector(".pl-sub").textContent = sub(p);
+            const amt = r.querySelector(".pl-amt"), old = amt.querySelector(".pl-roll:last-child"), nu = document.createElement("span");
+            nu.className = "pl-roll"; nu.textContent = money(total(p));
+            if (still()) { amt.replaceChildren(nu); return; }
+            nu.classList.add("is-in"); amt.appendChild(nu);
+            old.classList.add("is-out");
+            requestAnimationFrame(() => requestAnimationFrame(() => nu.classList.remove("is-in")));
+            setTimeout(() => old.remove(), 420);
+          });
+        };
+        const setBill = (y, focus) => {
+          if (y === yearly) return;
+          yearly = y;
+          seg.querySelectorAll("[data-bill]").forEach((b) => { const on = (b.dataset.bill === "y") === y; b.setAttribute("aria-checked", String(on)); b.tabIndex = on ? 0 : -1; if (on && focus) b.focus(); });
+          roll(); words(); requestAnimationFrame(() => place());
+        };
+        list.addEventListener("click", (e) => { const r = e.target.closest(".pl-row"); if (r && !r.disabled) choosePlan(r.dataset.pick); });
+        seg.addEventListener("click", (e) => { const b = e.target.closest("[data-bill]"); if (b) setBill(b.dataset.bill === "y"); });
+        const arrows = (e, items, cur, go) => {
+          const k = { ArrowDown: 1, ArrowRight: 1, ArrowUp: -1, ArrowLeft: -1 }[e.key]; if (!k) return;
+          e.preventDefault(); const i = items.indexOf(cur); go(items[(i + k + items.length) % items.length]);
+        };
+        list.addEventListener("keydown", (e) => { const ids = subs.filter((p) => !mine(p)).map((p) => p.id); arrows(e, ids, pick, (id) => choosePlan(id, true)); });
+        seg.addEventListener("keydown", (e) => arrows(e, ["m", "y"], yearly ? "y" : "m", (v) => setBill(v === "y", true)));
         box.querySelector("[data-upgrade]").addEventListener("click", () => choose(pick, yearly));
+        const si = box.querySelector("[data-plan-in]"); if (si) si.addEventListener("click", () => { close(false); openSignIn("plans"); });
+        words();
+        place(true);
+        if (window.ResizeObserver) { const ro = new ResizeObserver(() => place(true)); ro.observe(list); }
+        (document.fonts && document.fonts.ready ? document.fonts.ready : Promise.resolve()).then(() => place(true));
+        const t = box.querySelector(".pl-mask > span"); if (t && !still()) { t.classList.add("is-in"); requestAnimationFrame(() => requestAnimationFrame(() => t.classList.remove("is-in"))); }
       }, true);
   }
   async function choose(id, yearly) {
