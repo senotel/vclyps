@@ -502,7 +502,7 @@
   function paintTokens() {
     const acc = window.vcAccount && vcAccount.state();
     // low balance (research: warn before it runs out): under one Standard edit the label turns red; at 0 it says Top up
-    document.querySelectorAll("#flowRoot [data-plans]").forEach((b) => { const on = acc && acc.signedIn; b.textContent = on ? (acc.unlimited ? "∞ Tokens" : acc.tokens > 0 ? acc.tokens.toLocaleString() + " Tokens" : "Top up") : "Plans"; b.classList.toggle("low", !!on && !acc.unlimited && acc.tokens < 55); });
+    document.querySelectorAll("#flowRoot [data-plans]").forEach((b) => { const on = acc && acc.signedIn; b.textContent = on ? (acc.unlimited ? "Unlimited Tokens" : acc.tokens > 0 ? acc.tokens.toLocaleString() + " Tokens" : "Top up") : "Plans"; b.classList.toggle("low", !!on && !acc.unlimited && acc.tokens < 55); });
     document.querySelectorAll("#flowRoot [data-account]").forEach((b) => { const t = acc && acc.signedIn ? "Account" : "Sign in"; b.setAttribute("aria-label", t); b.innerHTML = (acc && acc.signedIn ? '<svg class="nav-ic" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="8.5" r="3.8"/><path d="M4.8 19.5c1.3-3.3 4-5 7.2-5s5.9 1.7 7.2 5"/></svg>' : "") + '<span class="nav-tx' + (acc && acc.signedIn ? "" : " nav-keep") + '">' + t + "</span>"; });
     if (F.screen === "agent") estimate();
   }
@@ -745,7 +745,7 @@
     fb.setAttribute("aria-pressed", String(!!F.fast));
     if (!fb.classList.contains("charging")) fb.classList.toggle("on", !!F.fast);
     const acc = window.vcAccount && vcAccount.state();
-    AC.el.querySelector("[data-ac-bal]").textContent = acc && acc.signedIn ? (acc.unlimited ? "∞ Tokens" : acc.tokens.toLocaleString() + " Tokens") : "Tokens";
+    AC.el.querySelector("[data-ac-bal]").textContent = acc && acc.signedIn ? (acc.unlimited ? "Unlimited Tokens" : acc.tokens.toLocaleString() + " Tokens") : "Tokens";
     $("acGo").disabled = !m.length || AC.busy;
   }
 

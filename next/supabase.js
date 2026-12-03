@@ -101,7 +101,7 @@
       if (!s || !s.session) return null;
       const { data: row } = await c.from("accounts").select("tokens, plan, unlimited, created_at").single();
       const { data: led } = await c.from("ledger").select("delta, reason, at").order("at", { ascending: false }).limit(50);
-      const { data: prof } = await c.from("profiles").select("handle, name, bio").eq("user_id", s.session.user.id).maybeSingle();
+      const { data: prof } = await c.from("profiles").select("handle, name, bio, avatar_url").eq("user_id", s.session.user.id).maybeSingle();
       return { id: s.session.user.id, email: s.session.user.email, tokens: row ? row.tokens : 0, plan: row ? row.plan : "free", unlimited: !!(row && row.unlimited),
         since: row && row.created_at ? Date.parse(row.created_at) : Date.parse(s.session.user.created_at || "") || null, profile: prof || null,
         ledger: (led || []).map((l) => ({ at: Date.parse(l.at), d: l.delta, why: l.reason })) };
@@ -127,8 +127,32 @@
       const c = await sb();
       const { data: s } = await c.auth.getSession();
       if (!s || !s.session) throw new Error("Sign in first.");
-      const { error } = await c.from("profiles").upsert({ user_id: s.session.user.id, handle: p.handle || null, name: p.name || null, bio: p.bio || null });
-      if (error) throw new Error(/duplicate|unique/i.test(error.message) ? "That username is taken." : /check/i.test(error.message) ? "Usernames are 3 to 24 letters, numbers, dots or underscores." : "Couldn't save. Try again.");
+      const row = { user_id: s.session.user.id, handle: p.handle || null, name: p.name || null, bio: p.bio || null };
+      if (p.avatar !== undefined) row.avatar_url = p.avatar || null;   // 0.105.14: undefined leaves the picture as it is
+      const { error } = await c.from("profiles").upsert(row);
+      if (error) throw new Error(/duplicate|unique/i.test(error.message) ? "That username is taken. Try another." : /reserved/i.test(error.message) ? "That username is reserved. Try another." : /null value/i.test(error.message) ? "Choose a username." : /check/i.test(error.message) ? "Usernames are 3 to 24 letters, numbers, dots or underscores." : "Couldn't save. Try again.");
+    },
+    /* 0.105.14 (admin: profile pictures you can change): a square JPEG goes to the public avatars bucket in the
+       user's own folder (storage RLS). Returns the public address; cleanAvatars removes the old ones once saved. */
+    async uploadAvatar(blob) {
+      const c = await sb();
+      const { data: s } = await c.auth.getSession();
+      if (!s || !s.session) throw new Error("Sign in first.");
+      const dir = s.session.user.id, name = dir + "/" + Date.now() + ".jpg";
+      const { error } = await c.storage.from("avatars").upload(name, blob, { contentType: "image/jpeg", cacheControl: "31536000" });
+      if (error) throw new Error("Couldn't upload that picture. Try again.");
+      return c.storage.from("avatars").getPublicUrl(name).data.publicUrl;
+    },
+    /* after the profile is saved: remove every picture in my folder except the one in use (keep: its address, or "") */
+    async cleanAvatars(keep) {
+      try {
+        const c = await sb();
+        const { data: s } = await c.auth.getSession();
+        if (!s || !s.session) return;
+        const dir = s.session.user.id, { data: old } = await c.storage.from("avatars").list(dir, { limit: 100 });
+        const stale = (old || []).map((o) => dir + "/" + o.name).filter((n) => !keep || !keep.endsWith("/avatars/" + n));
+        if (stale.length) await c.storage.from("avatars").remove(stale);
+      } catch (_) { /* a leftover file is harmless */ }
     },
     async flickStats(ids) {
       const c = await sb();
@@ -166,13 +190,13 @@
       if (error) throw new Error("Couldn't load comments.");
       const list = rows || [], ids = list.map((r) => r.id), uids = [...new Set(list.map((r) => r.user_id))];
       const [{ data: profs }, { data: likes }] = await Promise.all([
-        uids.length ? c.from("profiles").select("user_id, handle, name").in("user_id", uids) : Promise.resolve({ data: [] }),
+        uids.length ? c.from("profiles").select("user_id, handle, name, avatar_url").in("user_id", uids) : Promise.resolve({ data: [] }),
         ids.length ? c.from("flick_comment_likes").select("comment_id, user_id").in("comment_id", ids) : Promise.resolve({ data: [] })
       ]);
       const by = {}; (profs || []).forEach((p) => { by[p.user_id] = p; });
       const lk = {}; (likes || []).forEach((l) => { const o = lk[l.comment_id] || (lk[l.comment_id] = { n: 0, me: false }); o.n++; if (l.user_id === me) o.me = true; });
       const one = (r) => ({ id: r.id, body: r.body, at: Date.parse(r.at), parent: r.parent_id || null, mine: !!me && r.user_id === me,
-        handle: by[r.user_id] && by[r.user_id].handle, name: by[r.user_id] && by[r.user_id].name,
+        handle: by[r.user_id] && by[r.user_id].handle, name: by[r.user_id] && by[r.user_id].name, avatar: by[r.user_id] && by[r.user_id].avatar_url,
         likes: (lk[r.id] || {}).n || 0, liked: !!(lk[r.id] || {}).me, replies: [] });
       const all = list.map(one), top = all.filter((r) => !r.parent), byId = {};
       top.forEach((r) => { byId[r.id] = r; });

@@ -45,7 +45,7 @@
   const TABS = [["home", "Home"], ["flicks", "Flicks"], ["new", "Create"], ["work", "Work"], ["me", "Me"]];
   const DATA = () => (window.OUTCLIP_ACCOUNTS && window.OUTCLIP_ACCOUNTS.data) || null;
   const accState = () => (window.vcAccount && vcAccount.state ? vcAccount.state() : { signedIn: false });
-  const tokensText = (a) => (a.unlimited ? "∞" : (a.tokens || 0).toLocaleString());
+  const tokensText = (a) => (a.unlimited ? "Unlimited" : (a.tokens || 0).toLocaleString());   // 0.105.14: the word, not ∞ (admin)
   const count = (n) => (n >= 1e6 ? (n / 1e6).toFixed(1).replace(/\.0$/, "") + "M" : n >= 1e3 ? (n / 1e3).toFixed(1).replace(/\.0$/, "") + "K" : String(n || 0));
   let tab = "home";
 
@@ -130,7 +130,12 @@
   ].map(([id, src, title, how, tpl]) => ({ id, src, title, how, tpl: tpl || null, by: OFFICIAL }));
   const stats = {};   // flick id -> { likes, comments, liked, saved } from the server
   let muted = true, flickIO = null;
-  const avatar = (who, cls) => `<span class="sh-av ${cls || ""}${who.official ? " is-official" : ""}" aria-hidden="true">${who.official ? '<img src="brand/favicon.svg" alt="" onerror="this.remove()">' : esc(((who.name || who.handle || "?")[0] || "?").toUpperCase())}</span>`;
+  /* 0.105.14: a profile picture when they have one (only https addresses; a broken one falls back to the letter) */
+  const avatar = (who, cls) => {
+    const letter = esc(((who.name || who.handle || "?")[0] || "?").toUpperCase());
+    const pic = !who.official && typeof who.avatar === "string" && /^https:\/\//.test(who.avatar) ? who.avatar : "";
+    return `<span class="sh-av ${cls || ""}${who.official ? " is-official" : ""}${pic ? " has-pic" : ""}" data-l="${letter}" aria-hidden="true">${who.official ? '<img src="brand/favicon.svg" alt="" onerror="this.remove()">' : pic ? `<img class="sh-av-pic" src="${esc(pic)}" alt="" loading="lazy" onerror="var p=this.parentNode;p.classList.remove('has-pic');p.textContent=p.dataset.l">` : letter}</span>`;
+  };
   function renderFlicks(opts) {
     const p = page("flicks");
     p.hidden = false;
@@ -257,7 +262,7 @@
     if (sh) sh.remove();
     sh = document.createElement("div");
     sh.className = "fl-sheet"; sh.setAttribute("role", "dialog"); sh.setAttribute("aria-label", "Comments");
-    const me = accState(), meAv = avatar({ name: (me.profile || {}).name, handle: (me.profile || {}).handle }, "fl-c-av fl-c-me");
+    const me = accState(), meAv = avatar({ name: (me.profile || {}).name, handle: (me.profile || {}).handle, avatar: (me.profile || {}).avatar_url }, "fl-c-av fl-c-me");
     sh.innerHTML = `<div class="fl-sheet-box fl-c-box"><header class="fl-sheet-head fl-c-head"><span></span><b class="fl-c-count">Comments</b><button type="button" class="fl-sheet-x" aria-label="Close">${IC.x}</button></header>
       <ul class="fl-coms"><li class="fl-com-empty">Loading</li></ul>
       <div class="fl-c-to" hidden><span></span><button type="button" aria-label="Stop replying">${IC.x}</button></div>
@@ -274,7 +279,7 @@
     const ago = (t) => { const s = (Date.now() - t) / 1000; return s < 60 ? "now" : s < 3600 ? Math.floor(s / 60) + "m" : s < 86400 ? Math.floor(s / 3600) + "h" : s < 604800 ? Math.floor(s / 86400) + "d" : new Date(t).toLocaleDateString([], { day: "numeric", month: "short" }); };
     const who = (r) => r.name || (r.handle ? "@" + r.handle : "Someone");
     const heart = (r) => `<button type="button" class="fl-c-like" data-like="${r.id}" aria-pressed="${r.liked}" aria-label="${r.liked ? "Unlike" : "Like"}, ${r.likes} like${r.likes === 1 ? "" : "s"}">${IC.heart}<span>${r.likes ? count(r.likes) : ""}</span></button>`;
-    const one = (r, top) => `<div class="fl-c${top ? "" : " is-reply"}" data-id="${r.id}">${avatar({ name: r.name, handle: r.handle }, "fl-c-av")}
+    const one = (r, top) => `<div class="fl-c${top ? "" : " is-reply"}" data-id="${r.id}">${avatar({ name: r.name, handle: r.handle, avatar: r.avatar }, "fl-c-av")}
       <div class="fl-c-main"><span class="fl-c-name">${esc(who(r))}</span><p class="fl-c-body">${esc(r.body)}</p>
         <div class="fl-c-meta"><span>${ago(r.at)}</span><button type="button" data-reply="${top ? r.id : r.parent}" data-name="${esc(who(r))}">Reply</button>${r.mine ? `<button type="button" data-del="${r.id}">Delete</button>` : ""}</div></div>${heart(r)}</div>`;
     const total = () => rows.reduce((n, r) => n + 1 + r.replies.length, 0);
@@ -436,13 +441,33 @@
     if (!now && tab === "flicks") renderFlicks();
   }
 
-  /* Edit profile: name, username, bio, saved to the server */
+  /* Edit profile: photo, name, username, bio, saved to the server. 0.105.14: the photo can be changed or removed
+     (cropped to a 400 px square JPEG here, uploaded only on Save) and a username is required (unique on the server). */
+  function squareJpeg(file) {
+    return new Promise((ok, no) => {
+      const url = URL.createObjectURL(file), img = new Image();
+      img.onload = () => {
+        const n = Math.min(img.naturalWidth, img.naturalHeight), out = 400;
+        if (!n) { URL.revokeObjectURL(url); return no(new Error("That picture couldn't be read.")); }
+        const cv = document.createElement("canvas"); cv.width = cv.height = out;
+        const g = cv.getContext("2d"); g.fillStyle = "#fff"; g.fillRect(0, 0, out, out);
+        g.drawImage(img, (img.naturalWidth - n) / 2, (img.naturalHeight - n) / 2, n, n, 0, 0, out, out);
+        URL.revokeObjectURL(url);
+        cv.toBlob((b) => (b ? ok(b) : no(new Error("That picture couldn't be read."))), "image/jpeg", 0.86);
+      };
+      img.onerror = () => { URL.revokeObjectURL(url); no(new Error("That picture couldn't be read. Try a JPEG or PNG.")); };
+      img.src = url;
+    });
+  }
   function editProfile() {
     const a = accState(), pr = a.profile || {};
     const D = DATA();
     const sh = document.createElement("div");
     sh.className = "fl-sheet sh-edit"; sh.setAttribute("role", "dialog"); sh.setAttribute("aria-label", "Edit profile");
     sh.innerHTML = `<form class="fl-sheet-box pf-form"><header class="fl-sheet-head"><b>Edit profile</b><button type="button" class="fl-sheet-x" aria-label="Close">${IC.x}</button></header>
+      <div class="pf-photo"><span class="pf-photo-av">${avatar({ name: pr.name || a.email, handle: pr.handle, avatar: pr.avatar_url }, "sh-av-lg")}</span>
+        <span class="pf-photo-acts"><button type="button" class="sh-btn sh-btn-soft" data-pf-pick>Change photo</button><button type="button" class="pf-photo-rm" data-pf-rm${pr.avatar_url ? "" : " hidden"}>Remove photo</button></span>
+        <input type="file" accept="image/*" data-pf-file hidden></div>
       <label>Name<input name="name" maxlength="40" value="${esc(pr.name || "")}" autocomplete="name"></label>
       <label>Username<span class="pf-at"><i>@</i><input name="handle" maxlength="24" value="${esc(pr.handle || "")}" autocapitalize="none" autocomplete="username" spellcheck="false"></span></label>
       <label>Bio<textarea name="bio" maxlength="160" rows="3">${esc(pr.bio || "")}</textarea></label>
@@ -453,17 +478,39 @@
     const close = () => { sh.classList.remove("in"); setTimeout(() => sh.remove(), 260); };
     sh.querySelector(".fl-sheet-x").addEventListener("click", close);
     sh.addEventListener("click", (e) => { if (e.target === sh) close(); });
+    let pic;   // undefined: unchanged, a Blob: new picture, null: removed
+    const err = sh.querySelector(".pf-err"), file = sh.querySelector("[data-pf-file]"), rm = sh.querySelector("[data-pf-rm]");
+    const showPic = (src) => { sh.querySelector(".pf-photo-av").innerHTML = avatar({ name: sh.querySelector("form").name.value || pr.name || a.email, handle: pr.handle, avatar: src || "" }, "sh-av-lg"); };
+    sh.querySelector("[data-pf-pick]").addEventListener("click", () => file.click());
+    file.addEventListener("change", async () => {
+      const f0 = file.files && file.files[0]; file.value = "";
+      if (!f0) return;
+      if (!/^image\//.test(f0.type || "image/")) { err.textContent = "Choose a picture."; return; }
+      try {
+        pic = await squareJpeg(f0); err.textContent = "";
+        const prev = URL.createObjectURL(pic); showPic(""); const box = sh.querySelector(".pf-photo-av .sh-av");
+        box.classList.add("has-pic"); box.innerHTML = `<img class="sh-av-pic" src="${prev}" alt="">`;
+        rm.hidden = false;
+      } catch (x) { err.textContent = x.message; }
+    });
+    rm.addEventListener("click", () => { pic = null; showPic(""); rm.hidden = true; });
     sh.querySelector("form").addEventListener("submit", async (e) => {
       e.preventDefault();
-      const f = e.target, err = sh.querySelector(".pf-err");
+      const f = e.target, save = f.querySelector('[type="submit"]');
       const handle = f.handle.value.trim().toLowerCase().replace(/^@/, "");
-      if (handle && !/^[a-z0-9_.]{3,24}$/.test(handle)) { err.textContent = "Usernames are 3 to 24 letters, numbers, dots or underscores."; return; }
+      if (!handle) { err.textContent = "Choose a username. It's how people tell you apart."; return; }
+      if (!/^[a-z0-9_.]{3,24}$/.test(handle)) { err.textContent = "Usernames are 3 to 24 letters, numbers, dots or underscores."; return; }
       if (!D || !D.saveProfile) { err.textContent = "Profiles need the live site."; return; }
+      save.disabled = true; err.textContent = "";
       try {
-        await D.saveProfile({ handle, name: f.name.value.trim(), bio: f.bio.value.trim() });
+        let avatarUrl;
+        if (pic) avatarUrl = await D.uploadAvatar(pic);
+        else if (pic === null) avatarUrl = null;
+        await D.saveProfile({ handle, name: f.name.value.trim(), bio: f.bio.value.trim(), avatar: avatarUrl });
+        if (pic !== undefined && D.cleanAvatars) D.cleanAvatars(avatarUrl || "");
         if (window.vcAccount && vcAccount.reload) await vcAccount.reload();
         close(); renderMe();
-      } catch (x) { err.textContent = x.message || "Couldn't save. Try again."; }
+      } catch (x) { err.textContent = x.message || "Couldn't save. Try again."; save.disabled = false; }
     });
   }
 
@@ -475,7 +522,7 @@
     sh.innerHTML = `<div class="fl-sheet-box"><header class="fl-sheet-head"><b>Settings and account</b><button type="button" class="fl-sheet-x" aria-label="Close">${IC.x}</button></header>
       <div class="sh-group">
         ${a.signedIn ? `<button type="button" class="sh-row" data-g="acc"><span>Account</span><span class="sh-val">${esc(a.email || "")}</span></button>` : `<button type="button" class="sh-row" data-g="in"><span>Sign in</span>${IC.chev}</button>`}
-        ${a.unlimited ? `<div class="sh-row sh-static"><span>Tokens</span><b>∞</b></div>` : `<button type="button" class="sh-row" data-g="plans"><span>Upgrade</span>${IC.chev}</button>`}
+        ${a.unlimited ? `<div class="sh-row sh-static"><span>Tokens</span><b>Unlimited</b></div>` : `<button type="button" class="sh-row" data-g="plans"><span>Upgrade</span>${IC.chev}</button>`}
       </div>
       <div class="sh-group">
         <button type="button" class="sh-row" data-g="settings"><span>Settings</span>${IC.chev}</button>
@@ -535,7 +582,7 @@
     const when = (t) => { const d = new Date(t), now = new Date(); return d.toDateString() === now.toDateString() ? d.toLocaleTimeString([], { hour: "numeric", minute: "2-digit" }) : d.toLocaleDateString([], { month: "short", day: "numeric" }); };
     const secs = (s) => (s >= 60 ? Math.floor(s / 60) + ":" + String(Math.round(s % 60)).padStart(2, "0") : Math.round(s) + " s");
     const me = a.signedIn ? (a.profile || {}) : {};
-    p.innerHTML = `<header class="sh-bar3"><button type="button" class="sh-ic sh-ic-me" data-w-me aria-label="Your profile">${a.signedIn ? avatar({ name: me.name || a.email, handle: me.handle }, "sh-av-sm") : IC.me}</button><b>Work</b><button type="button" class="sh-ic" data-w-gear aria-label="Settings and account">${IC.gear}</button></header>
+    p.innerHTML = `<header class="sh-bar3"><button type="button" class="sh-ic sh-ic-me" data-w-me aria-label="Your profile">${a.signedIn ? avatar({ name: me.name || a.email, handle: me.handle, avatar: me.avatar_url }, "sh-av-sm") : IC.me}</button><b>Work</b><button type="button" class="sh-ic" data-w-gear aria-label="Settings and account">${IC.gear}</button></header>
       <div class="sh-body wk">
         ${st.clips ? `<p class="sh-kicker">Keep going</p><button type="button" class="sh-card" data-w-open><span class="sh-card-ic">${IC.work}</span><span class="sh-card-tx"><b>${esc(name)}</b><span>${st.clips} clip${st.clips === 1 ? "" : "s"}, ${secs(st.seconds)}</span></span>${IC.chev}</button>
           <button type="button" class="sh-row" data-w-hist><span>Version history</span>${IC.chev}</button>` : ""}
@@ -575,7 +622,7 @@
       p.querySelector("[data-me-in]").addEventListener("click", () => window.vcAccount && vcAccount.openSignIn("account"));
     } else {
       const pr = a.profile || {};
-      const who = { id: a.id, handle: pr.handle, name: pr.name || "", bio: pr.bio };   // 0.105.5 (admin): only the name they set
+      const who = { id: a.id, handle: pr.handle, name: pr.name || "", bio: pr.bio, avatar: pr.avatar_url };   // 0.105.5 (admin): only the name they set
       p.innerHTML = `<header class="sh-bar3"><span class="sh-ic-gap"></span><b>${esc(who.name || "Me")}</b><button type="button" class="sh-ic" data-me-gear aria-label="Settings and account">${IC.gear}</button></header>
         <div class="sh-body pf">${profileHTML(who, true)}</div>`;
       wireProfile(p, who, true);
