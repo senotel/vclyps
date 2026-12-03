@@ -304,6 +304,8 @@
     { id: "often", title: "How often do you post?", lead: "", pick: "one", options: [["daily", "Every day"], ["week3", "A few times a week"], ["weekly", "About once a week"], ["now", "Now and then"]] }
   ];
   function onboard(i) {
+    // 0.105.13: the public site has accounts but no AI, so the questions (how much AI, what you make) are skipped
+    if (window.ETH_PUBLIC) return done(true);
     if (i >= Q.length) return ready();
     const q = Q[i], ans = S.answers || (S.answers = {});
     step(`<p class="auth-eyebrow">Question ${i + 1} of ${Q.length}</p><h1 id="authTitle">${esc(q.title)}</h1>${q.lead ? `<p class="auth-lead">${esc(q.lead)}</p>` : "<div class=\"auth-gap\"></div>"}
