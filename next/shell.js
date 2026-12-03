@@ -442,20 +442,81 @@
   }
 
   /* Edit profile: photo, name, username, bio, saved to the server. 0.105.14: the photo can be changed or removed
-     (cropped to a 400 px square JPEG here, uploaded only on Save) and a username is required (unique on the server). */
-  function squareJpeg(file) {
-    return new Promise((ok, no) => {
+     (cropped by the person in cropPhoto, a 400 px square JPEG, uploaded only on Save) and a username is required (unique on the server). */
+  /* 0.105.15 (admin: cropping is expected): after a photo is picked, a full-screen crop step. Drag to move,
+     pinch / the slider / the wheel / + and - to zoom, arrows to nudge; the photo always fills the frame.
+     Done makes a 400 px square JPEG of what is inside the frame; Cancel (or Escape) keeps the old photo.
+     Resolves with the Blob, or null when cancelled. */
+  function cropPhoto(file) {
+    return new Promise((resolve, reject) => {
       const url = URL.createObjectURL(file), img = new Image();
+      img.onerror = () => { URL.revokeObjectURL(url); reject(new Error("That picture couldn't be read. Try a JPEG or PNG.")); };
       img.onload = () => {
-        const n = Math.min(img.naturalWidth, img.naturalHeight), out = 400;
-        if (!n) { URL.revokeObjectURL(url); return no(new Error("That picture couldn't be read.")); }
-        const cv = document.createElement("canvas"); cv.width = cv.height = out;
-        const g = cv.getContext("2d"); g.fillStyle = "#fff"; g.fillRect(0, 0, out, out);
-        g.drawImage(img, (img.naturalWidth - n) / 2, (img.naturalHeight - n) / 2, n, n, 0, 0, out, out);
-        URL.revokeObjectURL(url);
-        cv.toBlob((b) => (b ? ok(b) : no(new Error("That picture couldn't be read."))), "image/jpeg", 0.86);
+        const iw = img.naturalWidth, ih = img.naturalHeight;
+        if (!iw || !ih) { URL.revokeObjectURL(url); return reject(new Error("That picture couldn't be read.")); }
+        const ov = document.createElement("div");
+        ov.className = "pf-crop"; ov.setAttribute("role", "dialog"); ov.setAttribute("aria-label", "Crop your photo");
+        ov.innerHTML = `<header class="pf-crop-bar"><button type="button" class="pf-crop-tx" data-c-no>Cancel</button><b>Move and scale</b><button type="button" class="pf-crop-tx pf-crop-ok" data-c-ok>Done</button></header>
+          <div class="pf-crop-stage"><div class="pf-crop-frame" tabindex="0" aria-label="Photo. Drag or use the arrow keys to move it, plus and minus to zoom."><img alt="" draggable="false" src="${url}"></div></div>
+          <label class="pf-crop-zoom"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" aria-hidden="true"><rect x="3.5" y="4.5" width="17" height="15" rx="3"/><path d="m4 17 5-5 4 4 2.5-2.5L20 18"/></svg><input type="range" min="1" max="4" step="0.01" value="1" aria-label="Zoom"><svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" aria-hidden="true"><rect x="3.5" y="4.5" width="17" height="15" rx="3"/><path d="m4 17 5-5 4 4 2.5-2.5L20 18"/></svg></label>`;
+        document.body.appendChild(ov);
+        requestAnimationFrame(() => ov.classList.add("in"));
+        const frame = ov.querySelector(".pf-crop-frame"), pic = frame.querySelector("img"), range = ov.querySelector("input");
+        let S = 0, base = 1, z = 1, x = 0, y = 0;
+        const clamp = () => { const k = base * z, W = iw * k, H = ih * k; x = Math.min(0, Math.max(S - W, x)); y = Math.min(0, Math.max(S - H, y)); };
+        const paint = () => { const k = base * z; pic.style.width = iw * k + "px"; pic.style.height = ih * k + "px"; pic.style.transform = `translate(${x}px, ${y}px)`; range.value = String(z); };
+        const zoomTo = (nz, fx, fy) => {   // keep the point (fx, fy) inside the frame where it is
+          nz = Math.min(4, Math.max(1, nz));
+          if (fx == null) { fx = S / 2; fy = S / 2; }
+          x = fx - (fx - x) * (nz / z); y = fy - (fy - y) * (nz / z); z = nz; clamp(); paint();
+        };
+        const fit = () => {   // size the frame; keep the same part of the photo in view
+          const oldS = S, cx = S ? (S / 2 - x) / (base * z) : iw / 2, cy = S ? (S / 2 - y) / (base * z) : ih / 2;
+          S = frame.clientWidth; base = S / Math.min(iw, ih);
+          x = S / 2 - cx * base * z; y = S / 2 - cy * base * z; clamp(); paint();
+          return oldS;
+        };
+        fit();
+        const ro = window.ResizeObserver ? new ResizeObserver(fit) : null; if (ro) ro.observe(frame);
+        // drag and pinch
+        const pts = new Map(); let last = null;
+        const local = (e) => { const r = frame.getBoundingClientRect(); return [e.clientX - r.left, e.clientY - r.top]; };
+        const mid = () => { const a = [...pts.values()]; return a.length > 1 ? { cx: (a[0][0] + a[1][0]) / 2, cy: (a[0][1] + a[1][1]) / 2, d: Math.hypot(a[0][0] - a[1][0], a[0][1] - a[1][1]) } : { cx: a[0][0], cy: a[0][1], d: 0 }; };
+        frame.addEventListener("pointerdown", (e) => { try { frame.setPointerCapture(e.pointerId); } catch (_) { /* not a live pointer */ } pts.set(e.pointerId, local(e)); last = mid(); e.preventDefault(); });
+        frame.addEventListener("pointermove", (e) => {
+          if (!pts.has(e.pointerId)) return;
+          pts.set(e.pointerId, local(e)); const m = mid();
+          if (last) { x += m.cx - last.cx; y += m.cy - last.cy; if (m.d && last.d) zoomTo(z * (m.d / last.d), m.cx, m.cy); else { clamp(); paint(); } }
+          last = m;
+        });
+        const up = (e) => { pts.delete(e.pointerId); last = pts.size ? mid() : null; };
+        frame.addEventListener("pointerup", up); frame.addEventListener("pointercancel", up);
+        frame.addEventListener("wheel", (e) => { e.preventDefault(); const [fx, fy] = local(e); zoomTo(z * Math.exp(-e.deltaY * 0.0015), fx, fy); }, { passive: false });
+        range.addEventListener("input", () => zoomTo(parseFloat(range.value)));
+        const finish = (blob) => {
+          if (ro) ro.disconnect(); document.removeEventListener("keydown", key, true);
+          ov.classList.remove("in"); setTimeout(() => { ov.remove(); URL.revokeObjectURL(url); }, 220);
+          resolve(blob);
+        };
+        const key = (e) => {
+          if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); finish(null); return; }
+          if (document.activeElement !== frame) return;
+          const step = e.shiftKey ? 40 : 10, mv = { ArrowLeft: [step, 0], ArrowRight: [-step, 0], ArrowUp: [0, step], ArrowDown: [0, -step] }[e.key];
+          if (mv) { x += mv[0]; y += mv[1]; clamp(); paint(); e.preventDefault(); }
+          else if (e.key === "+" || e.key === "=") { zoomTo(z * 1.1); e.preventDefault(); }
+          else if (e.key === "-") { zoomTo(z / 1.1); e.preventDefault(); }
+        };
+        document.addEventListener("keydown", key, true);
+        ov.querySelector("[data-c-no]").addEventListener("click", () => finish(null));
+        ov.querySelector("[data-c-ok]").addEventListener("click", () => {
+          const k = base * z, out = 400, cv = document.createElement("canvas"); cv.width = cv.height = out;
+          const g = cv.getContext("2d"); g.fillStyle = "#fff"; g.fillRect(0, 0, out, out);
+          g.imageSmoothingQuality = "high";
+          g.drawImage(img, -x / k, -y / k, S / k, S / k, 0, 0, out, out);
+          cv.toBlob((b) => { if (b) finish(b); else { finish(null); reject(new Error("That picture couldn't be read.")); } }, "image/jpeg", 0.88);
+        });
+        frame.focus({ preventScroll: true });
       };
-      img.onerror = () => { URL.revokeObjectURL(url); no(new Error("That picture couldn't be read. Try a JPEG or PNG.")); };
       img.src = url;
     });
   }
@@ -467,7 +528,7 @@
     sh.innerHTML = `<form class="fl-sheet-box pf-form"><header class="fl-sheet-head"><b>Edit profile</b><button type="button" class="fl-sheet-x" aria-label="Close">${IC.x}</button></header>
       <div class="pf-photo"><span class="pf-photo-av">${avatar({ name: pr.name || a.email, handle: pr.handle, avatar: pr.avatar_url }, "sh-av-lg")}</span>
         <span class="pf-photo-acts"><button type="button" class="sh-btn sh-btn-soft" data-pf-pick>Change photo</button><button type="button" class="pf-photo-rm" data-pf-rm${pr.avatar_url ? "" : " hidden"}>Remove photo</button></span>
-        <input type="file" accept="image/*" data-pf-file hidden></div>
+        <input type="file" accept="${(window.vcGalleryAccept || ((a) => a))("image/*")}" data-pf-file hidden></div>
       <label>Name<input name="name" maxlength="40" value="${esc(pr.name || "")}" autocomplete="name"></label>
       <label>Username<span class="pf-at"><i>@</i><input name="handle" maxlength="24" value="${esc(pr.handle || "")}" autocapitalize="none" autocomplete="username" spellcheck="false"></span></label>
       <label>Bio<textarea name="bio" maxlength="160" rows="3">${esc(pr.bio || "")}</textarea></label>
@@ -487,7 +548,8 @@
       if (!f0) return;
       if (!/^image\//.test(f0.type || "image/")) { err.textContent = "Choose a picture."; return; }
       try {
-        pic = await squareJpeg(f0); err.textContent = "";
+        const cut = await cropPhoto(f0); if (!cut) return;   // cancelled: keep what was there
+        pic = cut; err.textContent = "";
         const prev = URL.createObjectURL(pic); showPic(""); const box = sh.querySelector(".pf-photo-av .sh-av");
         box.classList.add("has-pic"); box.innerHTML = `<img class="sh-av-pic" src="${prev}" alt="">`;
         rm.hidden = false;

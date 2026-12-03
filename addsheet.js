@@ -85,6 +85,13 @@
     i.click();   // inside the tap, which browsers require
   }
 
+  /* 0.105.16 (admin: "let them use their own gallery, Google Photos sucks"): on Android, asking for photos and
+     videos ONLY makes Chrome open Google's photo picker (Google Photos inside). One extra non-media type makes it
+     open Android's "choose an app" list instead, with the phone's own gallery (Samsung Gallery, Xiaomi Gallery...),
+     Google Photos and Files, so people can use the gallery they know. iPhone and computers are left as they were. */
+  const ANDROID = /Android/i.test(navigator.userAgent || "");
+  const galleryAccept = (a) => (ANDROID && a && !/application\/octet-stream/.test(a) ? a + ",application/octet-stream" : a);
+  window.vcGalleryAccept = galleryAccept;
   const DEFAULT_WAYS = { gallery: "image/*,video/*", files: "video/*,image/*,audio/*,.mov,.mkv,.heic", camera: "video/*" };
   function open(o) {
     opts = Object.assign({ title: "Add videos", ways: DEFAULT_WAYS, onFiles: () => {}, sources: ["gphotos", "drive", "dropbox"] }, o || {});
@@ -109,7 +116,7 @@
     root.querySelector(".ea-body").onclick = (e) => {
       const b = e.target.closest("[data-ea]"); if (!b || ctl) return;
       const k = b.dataset.ea;
-      if (k === "gallery") { close(); picker(w.gallery); }
+      if (k === "gallery") { close(); picker(galleryAccept(w.gallery)); }
       else if (k === "camera") { close(); picker(w.camera, true); }
       else if (k === "files" || k === "computer") { close(); picker(w.files); }
       else if (opts.onSource && opts.onSource(k)) close();

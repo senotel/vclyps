@@ -940,7 +940,9 @@
   };
   const ADD_ACCEPT = { overlay: "video/*,image/*", audio: "audio/*,video/*", extract: "video/*" };
 
-  /* The ways into a phone. Android opens its own photo picker (the gallery,
+  /* (0.105.16: on Android the gallery string gets one extra type from vcGalleryAccept, so the phone's own
+     gallery app is offered instead of Google's photo picker; see addsheet.js.)
+     The ways into a phone. Android opens its own photo picker (the gallery,
      with Google Photos in it) only when a page asks for nothing but photos
      and videos; ask for anything else and it opens the file browser, which
      is also where the other apps (a gallery app, Drive, a file manager) are
@@ -1052,9 +1054,9 @@
   const audioFirstNow = () => touchDevice.matches && addCtx === "audio";
   $("addDevice").addEventListener("click", () => {
     // a computer has one file dialog: it gets everything this sheet takes
-    pickFromDevice(touchDevice.matches && !audioFirstNow() ? waysNow().gallery : waysNow().files, false);
+    pickFromDevice(touchDevice.matches && !audioFirstNow() ? (window.vcGalleryAccept || ((a) => a))(waysNow().gallery) : waysNow().files, false);   // 0.105.16: the phone's own gallery on Android
   });
-  $("addFiles").addEventListener("click", () => pickFromDevice(audioFirstNow() ? waysNow().gallery : waysNow().files, false));
+  $("addFiles").addEventListener("click", () => pickFromDevice(audioFirstNow() ? (window.vcGalleryAccept || ((a) => a))(waysNow().gallery) : waysNow().files, false));
   $("addCamera").addEventListener("click", () => pickFromDevice(waysNow().camera, true));
 
   /* Extract audio, as in CapCut: one press opens the device's videos, and the

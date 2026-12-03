@@ -324,7 +324,8 @@
     if (!window.vcFlow.media().length) dropBox();
   }
   /* ── Add videos (owner, 2026-11-22): every place a video can come from, in Ethlenos's own sheet.
-     Gallery opens the phone's photo picker (iOS Photos, Android's photo picker); Files opens the
+     Gallery opens the phone's photo picker (iOS Photos; on Android, since 0.105.16, the "choose an app" list with the
+     phone's own gallery, via vcGalleryAccept in addsheet.js); Files opens the
      file chooser, which also lists the other gallery apps (Google Photos, Samsung Gallery...);
      Camera records straight in; Google Photos, Drive and Dropbox appear once they are set up
      (sources.js). On a computer: one choose button, and drag and drop anywhere. ── */
@@ -376,7 +377,7 @@
     grid.onclick = (e) => {
       const b = e.target.closest("[data-add]"); if (!b) return;
       const k = b.dataset.add, st = sh.querySelector(".flow-addstatus");
-      if (k === "gallery") { closeAdd(); picker("image/*,video/*"); }
+      if (k === "gallery") { closeAdd(); picker((window.vcGalleryAccept || ((a) => a))("image/*,video/*")); }   // 0.105.16: the phone's own gallery on Android
       else if (k === "camera") { closeAdd(); picker("video/*", true); }
       else if (k === "files" || k === "computer") { closeAdd(); picker(VIDEO_EXT + ",video/*,image/*,audio/*"); }
       else {
