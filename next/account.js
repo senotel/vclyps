@@ -4,7 +4,7 @@
    Research: NO UPLOAD/research/accounts-pricing-abuse-2026-11.md
    - Prices in edits, not only Tokens; the estimate before every AI edit; a
      top-up calculator; a gate that offers a top-up or a lighter level BEFORE
-     an edit starts, so running out mid-edit is rare. Tokens never expire.
+     an edit starts, so running out mid-edit is rare. Plan Tokens carry over one month; bought Tokens never expire.
    - Sign-in itself is next/auth.js (vcAuth).
    - Pages, not pop-ups: plans, checkout, account and "What works" are full
      screens in the home page's style; only the quick top-up before an edit
@@ -101,11 +101,11 @@
     let pick = ((subs.find((p) => p.rec && !mine(p)) || subs.find((p) => !mine(p)) || subs[0]) || {}).id;
     const total = (p) => p.month;
     const per = () => "a month";
-    const edits = (p) => "About " + Math.floor(p.tokens / STANDARD) + " edits a month";
+    const edits = (p) => "about " + Math.floor(p.tokens / STANDARD) + " edits";
     const row = (p) => `<button type="button" class="pl-row" role="radio" data-pick="${p.id}" aria-checked="${p.id === pick}" tabindex="${p.id === pick ? 0 : -1}"${mine(p) ? " disabled" : ""}>
         <span class="pl-dot" aria-hidden="true"></span>
         <span class="pl-what"><span class="pl-name">${esc(p.name)}${p.rec ? '<span class="pl-rec">Recommended</span>' : ""}</span>
-          <span class="pl-meta">${mine(p) ? "Your plan" : edits(p) + '<span class="pl-tk"> · ' + p.tokens.toLocaleString() + " Tokens</span>"}</span></span>
+          <span class="pl-meta">${mine(p) ? "Your plan" : p.tokens.toLocaleString() + " Tokens · " + edits(p)}</span></span>
         <span class="pl-cost"><span class="pl-amt">${money(total(p))}</span><span class="pl-per">${per(p)}</span></span>
       </button>`;
     const still = () => window.matchMedia && matchMedia("(prefers-reduced-motion: reduce)").matches;
@@ -128,7 +128,7 @@
         const words = () => {
           const p = subs.find((x) => x.id === pick);
           box.querySelector("[data-upgrade]").textContent = "Continue with " + p.name;
-          box.querySelector(".pl-fine").textContent = `${money(total(p))} ${per(p)}. Cancel any time. Tokens never expire.`;
+          box.querySelector(".pl-fine").textContent = `${money(total(p))} ${per(p)}. Cancel any time. Tokens roll over 1 month.`;
         };
         const choosePlan = (id, focus) => {
           pick = id;
