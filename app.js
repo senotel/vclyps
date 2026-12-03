@@ -3390,7 +3390,8 @@
     const out = [];
     S.clips.forEach((c) => {
       const m = mediaById(c.mediaId);
-      if (m && m.type === "video" && out.indexOf(m) < 0) out.push(m);
+      // a muted clip is not heard, so it is not captioned (0.106.1: a template's silent b-roll cut from the talking video)
+      if (m && m.type === "video" && !c.muted && out.indexOf(m) < 0) out.push(m);
     });
     return out;
   }
@@ -3405,7 +3406,7 @@
     const mapped = [];
     S.clips.forEach((clip) => {
       const media = mediaById(clip.mediaId);
-      if (media && media.type === "video" && media.capWords && media.capWords.length) {
+      if (media && media.type === "video" && !clip.muted && media.capWords && media.capWords.length) {
         if (T) T.applyVocab(media.capWords, S.capOpts.vocab);
         mapped.push({ words: media.capWords, in: clip.in, out: clip.out, speed: clip.speed || 1, timelineStart: at, lang: media.capLang,
           map: hasCurve(clip) ? ((c) => (s) => dispOff(c, s))(clip) : null });
@@ -8310,10 +8311,34 @@
       $("projectName").value = t.name;
       commit();
       go(() => { applyModeUI(); enterEditor(); renderAll(); });
-      toast(media.length < t.slots.length ? "Done. The template has " + t.slots.length + " clips, so some of your " + media.length + " are used twice" : "Done: your clips in the template's edit", 6000);
+      if (b.talk) fitTemplateTalk(b.talk);
+      else toast(media.length < t.slots.length ? "Done. The template has " + t.slots.length + " clips, so some of your " + media.length + " are used twice" : "Done: your clips in the template's edit", 6000);
       recordEdit("template-use", { slots: t.slots.length, files: media.length });
     } catch (e) {
       toast("The template could not be used: " + e.message, 6000);
+    }
+  }
+  /* A talking template (0.106.1): the talking video is transcribed on the device (the same Whisper as Captions),
+     each talking part is moved to start on a word and end in a gap, and the words become the template's captions.
+     If the video does not hold enough speech for every talking part, the person is told plainly how much it needs. */
+  async function fitTemplateTalk(talk) {
+    const C = global_SenotelCaptions(), TP = window.SenotelTemplates, m = mediaById(talk.mediaId);
+    if (!C || !m) return;
+    toast("Listening to your talking video for the captions…", 4000);
+    setCapBusy(true);
+    try {
+      await C.transcribeCaptions(m, { lang: S.capOpts.lang, tier: S.capOpts.tier || C.defaultTier() }, (msg) => capSay(msg, true));
+      const r = TP.fitTalk(S.clips, m.capWords || [], m.duration);
+      if (m.capLang) S.capLang = m.capLang;
+      remapCaptions();
+      commit(); syncOverlays(); renderAll();
+      if (r.missing || r.covered < r.need * 0.6) {
+        toast("Not enough talking: " + r.missing + " of the talking parts have no words. " + talk.rule, 9000);
+      } else toast("Done: your talking parts are cut on your words and captioned", 6000);
+    } catch (e) {
+      toast("The captions couldn't be made: " + ((e && e.message) || e) + ". Open Captions to try again", 7000);
+    } finally {
+      setCapBusy(false);
     }
   }
   // listened for on the page, so it still works if the New project screen is rebuilt
@@ -11603,7 +11628,7 @@
     const fa = fadeAlpha(clipAt(Math.min(t, Math.max(total() - 0.001, 0))));
     if (fa > 0) { ctx.fillStyle = "rgba(0,0,0," + fa + ")"; ctx.fillRect(0, 0, W, H); }
     if (FX) S.effects.forEach((e) => {
-      if (t >= e.start && t < e.start + e.dur) FX.effect(e.type, ctx, W, H, t - e.start, e.amount == null ? 1 : e.amount);
+      if (t >= e.start && t < e.start + e.dur) FX.effect(e.type, ctx, W, H, t - e.start, e.amount == null ? 1 : e.amount, e);
     });
     ctx.restore();
   }
@@ -13727,8 +13752,33 @@
     return { from: from, to: to, at: S.music.in || 0 };
   }
 
+  /* Music sections (0.106.1): a template can cut the music in and out, as an edit that goes silent while someone
+     talks and slams back in for the montage. S.music.sections is a list of {start, end, in} in timeline seconds
+     (in: where in the song that section starts, so each one can restart the hook). Without sections the whole
+     span is one section, as before. */
+  function musicSections() {
+    if (!S.music) return [];
+    const list = S.music.sections;
+    if (!Array.isArray(list) || !list.length) return [musicSpan()];
+    const end = total();
+    return list.map((x) => ({ from: clamp(x.start || 0, 0, end), to: clamp(x.end != null ? x.end : end, 0, end), at: x.in || 0 }))
+      .filter((x) => x.to > x.from).sort((a, b) => a.from - b.from);
+  }
+  function musicSectionAt(t) {
+    const list = musicSections();
+    for (let i = 0; i < list.length; i++) if (t >= list[i].from && t < list[i].to) return Object.assign({ i: i }, list[i]);
+    return null;
+  }
+
   function musicFade(t) {
     if (!S.music) return 1;
+    if (Array.isArray(S.music.sections) && S.music.sections.length) {
+      // a hard cut, with a few milliseconds either side so it never clicks
+      const sec = musicSectionAt(t);
+      if (!sec) return 0;
+      const cf = typeof S.music.cutFade === "number" ? S.music.cutFade : 0.012;
+      return clamp(Math.min((t - sec.from) / cf, (sec.to - t) / cf), 0, 1);
+    }
     const fi = typeof S.music.fadeIn === "number" ? S.music.fadeIn : 0.3;
     const fo = typeof S.music.fadeOut === "number" ? S.music.fadeOut : 1.5;
     const sp = musicSpan();
@@ -13989,16 +14039,20 @@
      frame, corrected only when it has genuinely drifted, because seeking an
      audio element on every frame makes it stutter. The bed loops, so the
      position is the playhead modulo the track length. */
+  let musicSecLast = -1;
   function syncMusic() {
     if (!musicEl || !S.music || !musicEl.getAttribute("src")) return;
     const dur = musicEl.duration || S.music.duration || 0;
     if (!dur || !isFinite(dur)) return;
-    const sp = musicSpan();
-    // outside its clip the music is silent: hold it still until the playhead comes back
-    if (S.time < sp.from || S.time >= sp.to) { if (!musicEl.paused) musicEl.pause(); return; }
+    const sp = musicSectionAt(S.time);
+    // outside its clip (or between sections) the music is silent: hold it still until the playhead comes back
+    if (!sp) { musicSecLast = -1; if (!musicEl.paused) musicEl.pause(); return; }
     const want = (S.time - sp.from + sp.at) % dur;
+    const entered = sp.i !== musicSecLast;
+    musicSecLast = sp.i;
     if (S.playing) {
-      if (Math.abs(musicEl.currentTime - want) > 0.3) {
+      // entering a section lands it on its first beat, not 0.3 s late
+      if (Math.abs(musicEl.currentTime - want) > (entered ? 0.04 : 0.3)) {
         try { musicEl.currentTime = want; } catch (e) {}
       }
       if (musicEl.paused) musicEl.play().catch(() => {});
@@ -14672,10 +14726,14 @@
         const mg = p2.createGain();
         mg.gain.setValueAtTime(curve[0], 0);
         mg.gain.setValueCurveAtTime(curve, 0, Math.max(STEP, len));
-        ms.connect(mg); mg.connect(bus);
-        // where the music clip sits, and how far into the song it starts (musicSpan)
-        const span = musicSpan();
-        ms.start(span.from, (span.at % mbuf.duration) || 0); ms.stop(Math.max(span.from + 0.01, span.to));
+        mg.connect(bus);
+        // where the music sits, and how far into the song each section starts (musicSections)
+        musicSections().forEach((span, k) => {
+          const src = k ? p2.createBufferSource() : ms;
+          if (k) { src.buffer = mbuf; src.loop = true; }
+          src.connect(mg);
+          src.start(span.from, (span.at % mbuf.duration) || 0); src.stop(Math.max(span.from + 0.01, span.to));
+        });
       } catch (e) {
         toast("The music couldn't be loaded, so it is missing from this export. Check your connection", 6000);
       }

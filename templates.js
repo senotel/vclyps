@@ -30,7 +30,8 @@
     const slots = st.clips.map((c) => {
       const look = pick(c, LOOK);
       if (c.mask && c.mask.shape && c.mask.shape !== "none") { look.mask = clone(c.mask); delete look.mask.track; }   // a tracked path belongs to that footage
-      return { len: +disp(c).toFixed(3), kind: info.kindOf(c) === "image" ? "image" : "video", look: look };
+      // a talking part stays one (0.106.1), so a talking edit saved as a template is still a talking template
+      return { len: +disp(c).toFixed(3), kind: c.talk ? "talk" : info.kindOf(c) === "image" ? "image" : "video", look: look };
     });
     const strip = (x) => { const o = clone(x); delete o.id; delete o.track; return o; };
     const music = st.music && st.music.url && !/^blob:/.test(st.music.url) ? clone(st.music) : null;
@@ -47,6 +48,7 @@
       sfx: (st.sfx || []).map(strip),
       capOpts: clone(st.capOpts || null),
       music: music,
+      talk: st.clips.some((c) => c.talk) ? { minSpeech: +st.clips.reduce((a, c) => a + (c.talk ? disp(c) : 0), 0).toFixed(1) } : undefined,
       thumb: info.thumb || null
     };
   }
@@ -71,9 +73,108 @@
     });
     return out;
   }
+  /* Talking templates (0.106.1). A slot of kind "talk" is someone speaking to camera: the FIRST video picked is the
+     talking one, and the talk slots read it in order, one after another, with its sound on, so what is said runs on
+     from one talking part to the next. Every other slot is b-roll: the rest of the footage in turn, muted (the
+     template's music plays there instead), each reuse of a clip reading a different moment of it. With only one
+     video, the b-roll is cut from that same video, still muted.
+     talkNeed(t): the seconds of talking footage the template uses (the sum of its talk slots). */
+  function talkNeed(t) {
+    return +t.slots.reduce((a, s) => a + (s.kind === "talk" ? s.len * (s.look && s.look.speed || 1) : 0), 0).toFixed(3);
+  }
+  function talkRule(t) {
+    const need = talkNeed(t), min = t.talk && t.talk.minSpeech || need;
+    return "This template needs a talking video first, at least " + min.toFixed(1) + " s long with you speaking the whole time (" +
+      t.slots.filter((s) => s.kind === "talk").length + " talking parts, " + need.toFixed(1) + " s in all), then your b-roll";
+  }
+  function buildTalk(t, media, nextId) {
+    const talk = media[0];
+    if (!talk || talk.type !== "video") throw new Error(talkRule(t) + ". The first thing you picked is not a video");
+    const need = talkNeed(t), lead = t.talk && t.talk.lead != null ? t.talk.lead : 0.2;
+    if (talk.duration && talk.duration < need + lead - 0.05) {
+      throw new Error(talkRule(t) + ". Your talking video is " + talk.duration.toFixed(1) + " s");
+    }
+    const broll = media.length > 1 ? media.slice(1) : [talk];
+    const used = new Map();
+    let cursor = lead, k = 0;
+    const clips = t.slots.map((s) => {
+      const look = clone(s.look);
+      const sp = look.speed || 1, footage = s.len * sp;
+      if (s.kind === "talk") {
+        const inAt = +cursor.toFixed(3);
+        cursor += footage;
+        return Object.assign({ speed: 1, volume: 1, filter: "none", fadeIn: 0, fadeOut: 0 }, look,
+          { id: nextId(), mediaId: talk.id, in: inAt, out: +(inAt + footage).toFixed(3), muted: false, talk: true });
+      }
+      const m = broll[k++ % broll.length];
+      const n = used.get(m) || 0;
+      used.set(m, n + 1);
+      let inAt = 0, out = footage;
+      if (m.type === "video" && m.duration) {
+        if (m.duration < footage) { look.speed = Math.max(0.25, +(m.duration / s.len).toFixed(3)); out = m.duration; }
+        else {
+          // the first use reads the slot's own moment, every reuse a new one (golden-ratio steps never repeat)
+          const from = ((s.from != null ? s.from : 0.35) + n * 0.618) % 1;
+          inAt = +((m.duration - footage) * from).toFixed(3);
+          out = inAt + footage;
+        }
+      }
+      return Object.assign({ speed: 1, volume: 1, filter: "none", fadeIn: 0, fadeOut: 0 }, look,
+        { id: nextId(), mediaId: m.id, in: inAt, out: Math.max(inAt + 0.2, out), muted: true });
+    });
+    return { clips: clips, talk: { mediaId: talk.id, need: need, min: t.talk && t.talk.minSpeech || need, rule: talkRule(t) } };
+  }
+
+  /* After the talking video is transcribed: each talk part is moved to the earliest place, from just before the next
+     word on, where neither its start nor its fixed-length end falls inside a word (and with no more than 0.35 s of
+     silence before the talking begins). The parts stay in order and never overlap, so nothing is said twice.
+       clips: the edit's clips (talk parts have talk: true); words: [{start, end}] in the talking video's seconds
+     Returns { need, covered, missing }: seconds the talk parts last, seconds of them that hold speech, and how many
+     talk parts have no word in them at all (the video ran out of talking). */
+  function fitTalk(clips, words, duration) {
+    const ws = (words || []).filter((w) => w && w.end > w.start).slice().sort((a, b) => a.start - b.start);
+    const parts = clips.filter((c) => c.talk);
+    let cursor = 0, need = 0, covered = 0, missing = 0;
+    parts.forEach((c) => {
+      const L = c.out - c.in;
+      need += L / (c.speed || 1);
+      if (!ws.length) return;
+      const first = ws.find((w) => w.start >= cursor - 0.01);
+      let inAt = first ? Math.max(cursor, first.start - 0.12) : cursor;
+      if (first) {
+        // the earliest start, from a little before the first word on, where neither the start nor the end of the
+        // part falls inside a word, and that has no more than 0.35 s of silence before the talking begins
+        const inside = (y) => ws.some((w) => y > w.start + 0.02 && y < w.end - 0.02);
+        const lo = Math.max(cursor, first.start - 0.12), hi = first.start + 3;
+        for (let x = lo; x <= hi; x += 0.01) {
+          const next = ws.find((w) => w.end > x + 0.02);
+          if (!next || next.start - x > 0.35) continue;
+          if (!inside(x) && !inside(x + L)) { inAt = x; break; }
+        }
+      }
+      if (duration) inAt = Math.max(0, Math.min(inAt, duration - L));
+      c.in = +inAt.toFixed(3);
+      c.out = +(inAt + L).toFixed(3);
+      cursor = c.out;
+      let said = 0;
+      ws.forEach((w) => { said += Math.max(0, Math.min(w.end, c.out) - Math.max(w.start, c.in)); });
+      if (!said) missing++;
+      covered += said / (c.speed || 1);
+    });
+    return { need: +need.toFixed(3), covered: +covered.toFixed(3), missing: missing };
+  }
+
   function build(t, media, nextId) {
     if (!valid(t)) throw new Error("not a Ethlenos template");
     if (!media.length) throw new Error("no footage");
+    if (t.slots.some((s) => s.kind === "talk")) {
+      const b = buildTalk(t, media, nextId);
+      const ids = (list) => (list || []).map((x) => Object.assign(clone(x), { id: nextId() }));
+      return {
+        clips: b.clips, talk: b.talk, texts: ids(t.texts), effects: ids(t.effects), sfx: ids(t.sfx),
+        capOpts: clone(t.capOpts), music: clone(t.music), vertical: !!t.vertical, aspect: t.aspect || null, mode: t.mode || "entertainment"
+      };
+    }
     const pickFor = t.slots.some((s) => s.role === "drop") ? assign(t, media.length) : t.slots.map((s, i) => i % media.length);
     const clips = t.slots.map((s, i) => {
       const m = media[pickFor[i]];
@@ -155,5 +256,6 @@
     return o;
   }
 
-  global.SenotelTemplates = { VERSION: VERSION, LOOK: LOOK, make: make, build: build, valid: valid, load: load, refit: refit };
+  global.SenotelTemplates = { VERSION: VERSION, LOOK: LOOK, make: make, build: build, valid: valid, load: load, refit: refit,
+    talkNeed: talkNeed, talkRule: talkRule, fitTalk: fitTalk };
 })(typeof window !== "undefined" ? window : globalThis);

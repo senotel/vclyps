@@ -637,20 +637,30 @@
   };
   /* 0.105.1: a beat hit as ONE effect (the second template study: every hit in a good edit is a stack, never one
      effect). The frame punches in and settles (0.32 s), smeared outward like motion blur, with a two-frame flash
-     and a small shake. Put it on a beat; stretched longer it hits again every 0.6 s. */
-  E.hit = function (c, W, H, t, a) {
-    var u = t % 0.6, p = Math.max(0, 1 - u / 0.32), s = a * Math.max(0.03, p * p);
+     and a small shake. Put it on a beat; stretched longer it hits again every 0.6 s.
+     0.106.0: every number can be set per effect with `params` (the defaults are the 0.105.1 look):
+       zoom 0.16 (peak punch-in), settle 0.32 s, shake 1 (x the default size), smear 0.045, flash 0.7,
+       flashLen 0.09 s, split 0 (colour split, fraction of width, e.g. 0.015), every 0.6 s. */
+  E.hit = function (c, W, H, t, a, P) {
+    P = P || {};
+    var num = function (k, d, lo, hi) { var v = +P[k]; return isFinite(v) && P[k] !== null && P[k] !== "" ? clamp(v, lo, hi) : d; };
+    var zoom = num("zoom", 0.16, 0, 0.6), settle = num("settle", 0.32, 0.05, 2), shake = num("shake", 1, 0, 4),
+      smear = num("smear", 0.045, 0, 0.2), flash = num("flash", 0.7, 0, 1), flashLen = num("flashLen", 0.09, 0, 1),
+      split = num("split", 0, 0, 0.06), every = num("every", 0.6, 0.1, 60);
+    var u = t % every, p = Math.max(0, 1 - u / settle), s = a * Math.max(0.03, p * p);
     var S = copyOf(c, W, H), f = Math.floor(u * 30);
-    var k = 1 + 0.16 * s, dx = (rnd(f, 1) - 0.5) * W * 0.035 * s, dy = (rnd(f, 2) - 0.5) * H * 0.02 * s;
+    var k = 1 + zoom * s, dx = (rnd(f, 1) - 0.5) * W * 0.035 * shake * s, dy = (rnd(f, 2) - 0.5) * H * 0.02 * shake * s;
     c.save();
     c.drawImage(S, W / 2 - W * k / 2 + dx, H / 2 - H * k / 2 + dy, W * k, H * k);
-    for (var i = 1; i <= 4; i++) {   // the smear: fainter, larger copies
-      var kk = k + 0.045 * s * i;
+    for (var i = 1; i <= 4 && smear > 0; i++) {   // the smear: fainter, larger copies
+      var kk = k + smear * s * i;
       c.globalAlpha = 0.3 * s / i;
       c.drawImage(S, W / 2 - W * kk / 2 + dx, H / 2 - H * kk / 2 + dy, W * kk, H * kk);
     }
-    var fl = a * Math.max(0, 1 - u / 0.09);
-    if (fl > 0.01) { c.globalAlpha = 0.7 * fl; c.globalCompositeOperation = "screen"; c.fillStyle = "#fff"; c.fillRect(0, 0, W, H); }
+    c.globalAlpha = 1;
+    if (split > 0 && s > 0.05) rgbShift(c, copyOf(c, W, H), W, H, W * split * s);
+    var fl = flashLen > 0 ? a * Math.max(0, 1 - u / flashLen) : 0;
+    if (fl > 0.01 && flash > 0) { c.globalAlpha = clamp(flash * fl, 0, 1); c.globalCompositeOperation = "screen"; c.fillStyle = "#fff"; c.fillRect(0, 0, W, H); }
     c.restore();
   };
   E.blackout = function (c, W, H, t, a) { c.fillStyle = "rgba(0,0,0," + a + ")"; c.fillRect(0, 0, W, H); };
@@ -1052,12 +1062,27 @@
     });
   });
 
-  function effect(id, c, W, H, local, amount) {
+  /* Keyframes (0.106.0): kf is a list of [time in the effect, strength 0..1], straight lines between them and held
+     before the first and after the last. It multiplies the effect's own strength, so a hit can be shaped by the frame. */
+  function kfAt(kf, t) {
+    if (!Array.isArray(kf) || !kf.length) return 1;
+    var pts = kf.filter(function (k) { return Array.isArray(k) && isFinite(+k[0]) && isFinite(+k[1]); })
+      .map(function (k) { return [+k[0], clamp(+k[1], 0, 1)]; }).sort(function (a, b) { return a[0] - b[0]; });
+    if (!pts.length) return 1;
+    if (t <= pts[0][0]) return pts[0][1];
+    for (var i = 1; i < pts.length; i++) {
+      if (t <= pts[i][0]) { var a = pts[i - 1], b = pts[i], q = b[0] > a[0] ? (t - a[0]) / (b[0] - a[0]) : 1; return a[1] + (b[1] - a[1]) * q; }
+    }
+    return pts[pts.length - 1][1];
+  }
+  // opt (optional): the effect's own record, read for `params` (numbers the effect understands) and `kf`
+  function effect(id, c, W, H, local, amount, opt) {
     var fn = E[id];
-    if (!fn || amount <= 0) return;
+    var a = clamp(amount == null ? 1 : amount, 0, 1) * kfAt(opt && opt.kf, Math.max(0, local));
+    if (!fn || a <= 0) return;
     c.save();
     c.setTransform(1, 0, 0, 1, 0, 0);
-    try { fn(c, W, H, Math.max(0, local), clamp(amount == null ? 1 : amount, 0, 1)); } catch (e) {}
+    try { fn(c, W, H, Math.max(0, local), a, (opt && opt.params) || null); } catch (e) {}
     c.restore();
   }
 
@@ -1070,6 +1095,7 @@
     nameOf: function (id) { var r = flat(TRANSITIONS).concat(flat(EFFECTS)).filter(function (x) { return x[0] === (OLD[id] || id); })[0]; return r ? r[1] : id; },
     transition: transition,
     effect: effect,
+    kfAt: kfAt,
     canFilter: canFilter,
     scratch: scratch
   };

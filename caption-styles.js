@@ -1,6 +1,6 @@
 /* ═══════════════════════════════════════════════════════════
    Ethlenos — caption styles
-   106 animated caption styles in 11 groups. Each is a short recipe
+   107 animated caption styles in 11 groups. Each is a short recipe
    that captions.js draws, the same in the preview and the export.
 
    A recipe, every field optional except font:
@@ -71,6 +71,10 @@
     S("glide", "Glide", "Trending", "bold", { anim: "none", stroke: null, shadow: null, box: { on: "slide", color: "#FFE600", text: "#000000", pad: 0.14, radius: 0.18 }, size: 0.068 }),
     S("podcast", "Podcast", "Trending", "clean", { lower: true, dim: 0.4, words: 5, lines: 2 }),
     S("word-by-word", "Word by Word", "Trending", "bold", { anim: "reveal", weight: 800, active: "#FFFFFF", pop: 1 }),
+    // 0.106.1: the study/motivation podcast look: big wide yellow words that appear as they are said, the key word of
+    // each caption in a large italic serif (measured on a 2026 study edit: #F4C70E, three lines, upper third)
+    S("study-key", "Study", "Trending", "clean", { font: "Syne", weight: 800, size: 0.125, fill: "#F4C70E", key: "#F4C70E",
+      keyFont: "Instrument Serif", keyItalic: true, keyWeight: 400, keyScale: 1.18, shadow: null, words: 7, lines: 3, y: 0.3, anim: "reveal" }),
     S("typewriter", "Typewriter", "Trending", "mono", { box: { on: "line", color: "#FFFFFF", text: "#111111", alpha: 1, pad: 0.3, radius: 0.08 }, fill: "#111111", key: "#DC143C" }),
     S("rise", "Rise", "Trending", "clean", { font: "Poppins", weight: 800, anim: "rise", size: 0.064 }),
     S("drop", "Drop", "Trending", "bold", { font: "Rubik", anim: "drop", active: "#FF5A5F", pop: 1 }),
