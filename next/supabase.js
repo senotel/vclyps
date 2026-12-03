@@ -81,6 +81,13 @@
       const { error } = await c.auth.signInWithOAuth({ provider, options: { redirectTo: location.origin + location.pathname + "?flow=start" } });
       return error ? { ok: false, message: plain(error, "That sign-in isn't available yet. Use your email.") } : { ok: true };
     },
+    // 0.105.10: Google's own button (next/auth.js googleButton) hands back an ID token, so Google's consent screen names
+    // ethlenos.com, not the Supabase project address the redirect flow shows. The raw nonce goes here, its SHA-256 to Google.
+    async idToken(provider, token, nonce) {
+      const c = await sb();
+      const { error } = await c.auth.signInWithIdToken({ provider, token, nonce });
+      return error ? { ok: false, message: plain(error, "Google sign-in didn't go through. Try again or use your email.") } : { ok: true };
+    },
     async signOut() { const c = await sb(); await c.auth.signOut(); }
   };
 

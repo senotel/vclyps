@@ -140,3 +140,6 @@ button.auth-brand:hover .bm-cut { transform: translateX(1.5px); }
 .auth-alt { min-height: 50px; border-radius: 12px; box-shadow: none; background: var(--f-s1); font-weight: 600; }
 .auth-choice { border-radius: 14px; }
 .auth-chip { border-radius: 8px; }
+
+/* 0.105.10 Google's own button (googleButton in auth.js) sits where ours was, same width, centred */
+.auth-gsi { display: flex; justify-content: center; width: 100%; min-height: 44px; }

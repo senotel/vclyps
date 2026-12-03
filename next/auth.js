@@ -141,7 +141,38 @@
           if (r.exists) { S.flow = "back"; passwordStep(); } else { S.flow = "new"; createStep(); }
         });
         el.querySelectorAll("[data-provider]").forEach((b) => b.addEventListener("click", async () => { const r = await A.redirect(b.dataset.provider); if (r && !r.ok) err(el, r.message); }));
+        const g = el.querySelector('[data-provider="google"]'); if (g) googleButton(el, g);
       } });
+  }
+
+  /* 0.105.10 (admin: "make it ethlenos not supabase"): with OUTCLIP_CONFIG.googleClientId set, Google's own button
+     (Google Identity Services) replaces ours. It signs in with an ID token on this page, so Google's screen says
+     "Sign in to ethlenos.com" and shows the app name from the Google Cloud consent screen, never the Supabase
+     address. Free; no custom auth domain needed. Without the ID, or if Google's script fails, our button stays
+     and uses the redirect as before. */
+  const GID = (window.OUTCLIP_CONFIG && window.OUTCLIP_CONFIG.googleClientId) || "";
+  let gsi = null;
+  const loadGsi = () => gsi || (gsi = new Promise((ok, no) => {
+    if (window.google && google.accounts && google.accounts.id) return ok();
+    const sc = document.createElement("script"); sc.src = "https://accounts.google.com/gsi/client"; sc.async = true;
+    sc.onload = () => ok(); sc.onerror = () => { gsi = null; no(new Error("gsi")); }; document.head.appendChild(sc);
+  }));
+  async function googleButton(el, ours) {
+    if (!GID || !A.idToken || !window.crypto || !crypto.subtle) return;
+    try { await loadGsi(); } catch (e) { return; }
+    if (!ours.isConnected) return;
+    const raw = Array.from(crypto.getRandomValues(new Uint8Array(16)), (b) => b.toString(16).padStart(2, "0")).join("");
+    const hash = Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(raw))), (b) => b.toString(16).padStart(2, "0")).join("");
+    google.accounts.id.initialize({ client_id: GID, nonce: hash, ux_mode: "popup", itp_support: true, use_fedcm_for_prompt: true,
+      callback: async (res) => {
+        const r = await A.idToken("google", res && res.credential, raw);
+        if (!r.ok) return err(el, r.message);
+        done(false);
+      } });
+    const box = document.createElement("div"); box.className = "auth-gsi";
+    ours.replaceWith(box);
+    google.accounts.id.renderButton(box, { type: "standard", theme: document.body.classList.contains("dark") ? "filled_black" : "outline", size: "large",
+      text: "continue_with", shape: "rectangular", logo_alignment: "center", width: Math.min(400, Math.max(200, Math.round(box.clientWidth || 320))) });
   }
 
   /* ── 2a. returning: password, or a code instead ── */

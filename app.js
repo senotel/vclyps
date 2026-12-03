@@ -15646,7 +15646,12 @@
        themselves are the account's Upgrade page (next/account.js) */
     const st = window.vcAccount && vcAccount.state ? vcAccount.state() : null;
     if (st && st.paid) { box.innerHTML = ""; return; }
-    box.innerHTML = '<div class="hist-up"><span>Keep every version, on every device.</span><button type="button" class="hist-up-btn">Upgrade</button></div>';
+    /* 0.105.10 (admin: "the history looks too much and doesnt tell the user that they should upgrade to use our
+       storage and that they are currently using theirs"): free = one card at the top saying where versions live
+       now (this device's storage) and the one way to move them to ours. No hint line, no dots. */
+    box.classList.add("is-top");
+    $("histList").before(box);
+    box.innerHTML = '<div class="hist-up"><span class="hist-up-tx"><b>Saved on this device</b><span>Your versions use your own storage. Upgrade to keep them in Ethlenos storage, on every device.</span></span><button type="button" class="hist-up-btn">Upgrade</button></div>';
     box.querySelector(".hist-up-btn").addEventListener("click", () => { closeSheets(); if (window.vcAccount) vcAccount.openPlans(); });
   }
   // a tap shows that version on the picture and timeline; Restore keeps it (as a new step, so Undo still works)

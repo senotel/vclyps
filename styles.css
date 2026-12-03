@@ -4058,3 +4058,14 @@ body.dark[data-screen="settings"] { --bg0: #0e0d0c; --bg1: #1b1a17; --bg2: #2422
 .hist-up span { font-size: 14px; color: var(--t2); }
 .hist-up-btn { flex: none; min-height: 44px; padding: 0 18px; border: 0; border-radius: 12px; background: #dc143c; color: #fff; font: inherit; font-size: 15px; font-weight: 600; cursor: pointer; transition: scale 240ms cubic-bezier(0.34, 1.56, 0.64, 1); }
 .hist-up-btn:active { scale: 0.95; }
+
+/* 0.105.10 History, calmer (admin): the storage card leads (free plan), rows are one quiet line each, no dots */
+#historySheet .hist-cloud.is-top { margin: 4px 0 6px; padding: 0; border-top: 0; }
+#historySheet .hist-up { align-items: center; padding: 12px 12px 12px 14px; border-radius: 14px; background: rgba(127, 120, 110, 0.12); }
+.hist-up-tx { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.hist-up-tx b { font-size: 15px; font-weight: 600; color: var(--text); }
+.hist-up-tx span { font-size: var(--fs-13); line-height: 1.4; color: var(--t2); }
+#historySheet .hist-dot { display: none; }
+#historySheet .hist-row { min-height: 48px; padding: 6px 10px; }
+#historySheet .hist-row:disabled { background: none; }
+#historySheet .hist-day { margin: 10px 0 2px; }

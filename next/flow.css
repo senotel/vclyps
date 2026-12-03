@@ -548,3 +548,8 @@ button.flow-start-wall:hover img:nth-child(2) { transform: translateY(-28px) sca
 .ai-new { animation: aiNew 700ms ease-out; }
 @keyframes aiNew { 0% { box-shadow: 0 0 0 2px #dc143c; } 100% { box-shadow: 0 0 0 2px rgba(220, 20, 60, 0); } }
 @media (prefers-reduced-motion: reduce) { .ac-live, .ai-cursor { transition: none; } .ai-cursor.press .ai-cursor-ring, .ai-new { animation: none; } }
+
+/* 0.105.10 (admin: "make the email one line"): the account email never wraps; its size follows its length so it
+   fits the page (about 0.56 em a character in this face), ellipsis only as a last resort */
+.acc-h1.acc-mail { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; overflow-wrap: normal; line-height: 1.1;
+  font-size: clamp(18px, calc((min(100vw, 1120px) - 72px) / (var(--n, 20) * 0.56)), 64px); }

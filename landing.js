@@ -74,7 +74,7 @@
   "use strict";
   var list = document.querySelector(".lp-modes-list");
   if (!list) return;
-  var SAY = { Low: "Quick and simple.", Light: "Cleaner cuts.", Standard: "Best for most videos.", Thorough: "Tries two versions and keeps the better one.", Deep: "Extra checks on every cut.", Max: "Everything it has." };
+  var SAY = { Low: "Quick and simple.", Light: "Cleaner cuts.", Standard: "Best for most videos.", Thorough: "Tries two versions and keeps the better one.", Deep: "Extra checks on every cut.", Ultraframe: "Everything it has." };   // 0.105.10: Ultraframe replaced Max (it showed no line)
   var names = Array.prototype.map.call(list.children, function (li) { return (li.firstChild && li.firstChild.textContent || "").trim(); }).filter(Boolean);
   var wrap = document.createElement("div");
   wrap.className = "lp-levels"; wrap.setAttribute("role", "radiogroup"); wrap.setAttribute("aria-label", "How hard it works");

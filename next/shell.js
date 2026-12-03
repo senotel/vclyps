@@ -265,7 +265,7 @@
     const list = sh.querySelector(".fl-coms");
     const ago = (t) => { const s = (Date.now() - t) / 1000; return s < 60 ? "now" : s < 3600 ? Math.floor(s / 60) + "m" : s < 86400 ? Math.floor(s / 3600) + "h" : Math.floor(s / 86400) + "d"; };
     const paint = (rows) => {
-      list.innerHTML = rows.length ? rows.map((r) => `<li class="fl-com">${avatar({ name: r.name, handle: r.handle }, "sh-av-xs")}<span><b>${esc(r.name || (r.handle ? "@" + r.handle : ""))}</b> <i>${ago(r.at)}</i><span>${esc(r.body)}</span></span></li>`).join("")
+      list.innerHTML = rows.length ? rows.map((r) => `<li class="fl-com">${avatar({ name: r.name, handle: r.handle }, "sh-av-xs")}<span class="fl-com-tx"><span class="fl-com-meta"><b>${esc(r.name || (r.handle ? "@" + r.handle : ""))}</b><i>${ago(r.at)}</i></span><span class="fl-com-body">${esc(r.body)}</span></span></li>`).join("")
         : `<li class="fl-com-empty">No comments yet. Say something nice.</li>`;
     };
     const D = DATA();
@@ -417,7 +417,7 @@
     sh.className = "fl-sheet sh-gear"; sh.setAttribute("role", "dialog"); sh.setAttribute("aria-label", "Settings and account");
     sh.innerHTML = `<div class="fl-sheet-box"><header class="fl-sheet-head"><b>Settings and account</b><button type="button" class="fl-sheet-x" aria-label="Close">${IC.x}</button></header>
       <div class="sh-group">
-        ${a.signedIn ? `<button type="button" class="sh-row" data-g="acc"><span>Account and Token history</span><span class="sh-val">${esc(a.email || "")}</span></button>` : `<button type="button" class="sh-row" data-g="in"><span>Sign in</span>${IC.chev}</button>`}
+        ${a.signedIn ? `<button type="button" class="sh-row" data-g="acc"><span>Account</span><span class="sh-val">${esc(a.email || "")}</span></button>` : `<button type="button" class="sh-row" data-g="in"><span>Sign in</span>${IC.chev}</button>`}
         ${a.unlimited ? `<div class="sh-row sh-static"><span>Tokens</span><b>∞</b></div>` : `<button type="button" class="sh-row" data-g="plans"><span>Upgrade</span>${IC.chev}</button>`}
       </div>
       <div class="sh-group">

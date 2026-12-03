@@ -667,10 +667,14 @@
     const sl = $("acSlider"), N = LEVELS.length;
     // 0.105.8 (admin): dots, not lines; a dot under the colour turns white
     const dots = [...sl.querySelectorAll(".ac-dot")];
-    const setP = (p) => { p = Math.max(0.04, Math.min(1, p)); sl.style.setProperty("--p", p.toFixed(4)); dots.forEach((d, k) => d.classList.toggle("in", (k + 0.5) / N < p)); };
-    const levelAt = (p) => Math.max(0, Math.min(N - 1, Math.ceil(p * N) - 1));
+    const setP = (p) => { p = Math.max(0.04, Math.min(1, p)); sl.style.setProperty("--p", p.toFixed(4)); dots.forEach((d, k) => d.classList.toggle("in", (k + 0.5) / N <= p - gripOff() + 0.001)); };
+    // 0.105.10 (admin: "the bar doesnt land on the dot"): the white grip is drawn 10 px inside the colour's edge
+    // (.ac-grip right 8px + half its 4px), so every position is measured at the grip: the finger holds the grip,
+    // the nearest dot is the level, and letting go puts the grip's centre exactly on that dot.
+    const gripOff = () => 10 / (sl.clientWidth || 320);
+    const levelAt = (p) => Math.max(0, Math.min(N - 1, Math.round((p - gripOff()) * N - 0.5)));
     const choose = (k) => { const l = LEVELS[k]; if (l && l.id !== F.level) { F.level = l.id; store.set("level", F.level); paintEffort(); if (navigator.vibrate) try { navigator.vibrate(6); } catch (e) {} } };
-    const fromX = (x) => { const b = sl.getBoundingClientRect(); return (x - b.left) / b.width; };
+    const fromX = (x) => { const b = sl.getBoundingClientRect(); return (x - b.left) / b.width + gripOff(); };
     let dragging = false;
     sl.addEventListener("pointerdown", (e) => {
       dragging = true; sl.setPointerCapture(e.pointerId);
@@ -686,7 +690,7 @@
       if (!d) return; e.preventDefault(); sl.classList.add("snap"); choose(Math.max(0, Math.min(N - 1, i + d))); placeLevel();
     });
     // the gradient is laid out across the whole bar, so the fill shows its own part of it, never squeezed
-    if ("ResizeObserver" in window) new ResizeObserver(() => sl.style.setProperty("--tw", sl.clientWidth + "px")).observe(sl);
+    if ("ResizeObserver" in window) new ResizeObserver(() => { sl.style.setProperty("--tw", sl.clientWidth + "px"); if (!dragging) placeLevel(); }).observe(sl);   // 0.105.10: the grip offset depends on the width
     $("acGo").addEventListener("click", () => { const go = () => runAutocut(); if (window.ethPress) window.ethPress($("acGo"), go); else go(); });
     AC.el = el;
     return el;
@@ -712,7 +716,8 @@
   // one line over the slider: the level, Recommended on Standard, and what it costs. No explanations.
   function placeLevel() {
     const i = Math.max(0, LEVELS.findIndex((l) => l.id === F.level));
-    $("acSlider").style.setProperty("--p", ((i + 1) / LEVELS.length).toFixed(4));
+    const s = $("acSlider"), off = 10 / (s.clientWidth || 320);   // grip centre on the dot (see gripOff)
+    s.style.setProperty("--p", ((i + 0.5) / LEVELS.length + off).toFixed(4));
     $("acSlider").querySelectorAll(".ac-dot").forEach((d, k) => d.classList.toggle("in", k <= i));
   }
   function paintEffort() {
