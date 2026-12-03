@@ -85,12 +85,12 @@
     i.click();   // inside the tap, which browsers require
   }
 
-  /* 0.105.16 (admin: "let them use their own gallery, Google Photos sucks"): on Android, asking for photos and
-     videos ONLY makes Chrome open Google's photo picker (Google Photos inside). One extra non-media type makes it
-     open Android's "choose an app" list instead, with the phone's own gallery (Samsung Gallery, Xiaomi Gallery...),
-     Google Photos and Files, so people can use the gallery they know. iPhone and computers are left as they were. */
-  const ANDROID = /Android/i.test(navigator.userAgent || "");
-  const galleryAccept = (a) => (ANDROID && a && !/application\/octet-stream/.test(a) ? a + ",application/octet-stream" : a);
+  /* 0.105.20 (admin: "why is there only camera and files?"): 0.105.16 added a non-media type on Android to get
+     the app list (Gallery, Google Photos, Files); Chrome answers that with only Camera and Files. Taken back out:
+     photos and videos only, so Android opens its own photo picker, which shows everything on the phone (what the
+     Gallery app shows) and the Google Photos library. A website can't list other apps; that needs a native app.
+     vcGalleryAccept stays as a pass-through so its callers keep working. */
+  const galleryAccept = (a) => a;
   window.vcGalleryAccept = galleryAccept;
   const DEFAULT_WAYS = { gallery: "image/*,video/*", files: "video/*,image/*,audio/*,.mov,.mkv,.heic", camera: "video/*" };
   function open(o) {

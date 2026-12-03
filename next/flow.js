@@ -200,7 +200,7 @@
     const ta = $("flowPrompt");
     ta.addEventListener("input", () => { ta.style.height = "auto"; ta.style.height = Math.min(160, ta.scrollHeight) + "px"; });
     ta.addEventListener("keydown", (e) => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); $("flowComposer").requestSubmit(); } });
-    $("flowComposer").addEventListener("submit", (e) => { e.preventDefault(); if (F.busy) stop(); else edit(); });
+    $("flowComposer").addEventListener("submit", (e) => { e.preventDefault(); if (!F.busy) edit(); });   // 0.105.20: Stop is its own button, by the work
     // footage dropped anywhere on the workspace
     const ag = $("flowAgent");
     ag.addEventListener("dragover", (e) => { if (hasFiles(e)) { e.preventDefault(); ag.classList.add("is-drop"); } });
@@ -327,8 +327,8 @@
     if (!window.vcFlow.media().length) dropBox();
   }
   /* ── Add videos (owner, 2026-11-22): every place a video can come from, in Ethlenos's own sheet.
-     Gallery opens the phone's photo picker (iOS Photos; on Android, since 0.105.16, the "choose an app" list with the
-     phone's own gallery, via vcGalleryAccept in addsheet.js); Files opens the
+     Gallery opens the phone's photo picker (iOS Photos; Android's photo picker, which holds the phone's
+     gallery and Google Photos); Files opens the
      file chooser, which also lists the other gallery apps (Google Photos, Samsung Gallery...);
      Camera records straight in; Google Photos, Drive and Dropbox appear once they are set up
      (sources.js). On a computer: one choose button, and drag and drop anywhere. ── */
@@ -380,7 +380,7 @@
     grid.onclick = (e) => {
       const b = e.target.closest("[data-add]"); if (!b) return;
       const k = b.dataset.add, st = sh.querySelector(".flow-addstatus");
-      if (k === "gallery") { closeAdd(); picker((window.vcGalleryAccept || ((a) => a))("image/*,video/*")); }   // 0.105.16: the phone's own gallery on Android
+      if (k === "gallery") { closeAdd(); picker((window.vcGalleryAccept || ((a) => a))("image/*,video/*")); }
       else if (k === "camera") { closeAdd(); picker("video/*", true); }
       else if (k === "files" || k === "computer") { closeAdd(); picker(VIDEO_EXT + ",video/*,image/*,audio/*"); }
       else {
@@ -518,6 +518,7 @@
     if (!F.ctrl || F.ctrl.signal.aborted) return;
     F.ctrl.abort();
     F.runId++;   // the stopped run no longer owns the screen
+    document.querySelectorAll(".flow-stop").forEach((x) => x.remove());
     const now = document.querySelector(".flow-step.now");
     if (now) { now.classList.remove("now"); const sp = now.querySelector(".ldr-line-spinner"); if (sp) sp.outerHTML = "<span class=\"flow-done\"></span>"; }
     setBusy(false);
@@ -525,13 +526,16 @@
     say(`<p>Stopped. Nothing was changed or charged.</p>`, "agent");
     $("flowPrompt").focus();
   }
+  /* 0.105.20 (admin: "the stop button shouldnt be in the same place as the create button"): the send button no
+     longer turns into Stop under the thumb. It waits (dimmed) while the AI works, and a clear Stop sits with the
+     work itself, in the thread. */
   function setBusy(on) {
     F.busy = on;
     const b = $("flowSend");
-    b.classList.toggle("is-stop", on);
-    b.innerHTML = on ? I.stop : I.send;
-    b.setAttribute("aria-label", on ? "Stop" : "Edit");
-    b.title = on ? "Stop" : "Edit";
+    b.disabled = on;
+    b.setAttribute("aria-label", on ? "Editing" : "Edit");
+    b.title = on ? "Editing" : "Edit";
+    if (!on) document.querySelectorAll(".flow-stop").forEach((x) => x.remove());
     renderClips();
   }
   async function edit(again) {
@@ -559,8 +563,9 @@
     const said = prompt || (F.template ? "Make it with this template." : "Make the best video this footage allows.");
     record("you", said);
     resendable(say(`<p>${esc(said)}</p><p class="flow-meta">${media.length} file${media.length > 1 ? "s" : ""} · ${esc(lv.name)}${F.fast ? " · Fast" : ""}</p>`, "you"), said);
-    const work = say(`<div class="flow-steps"><div class="flow-step now">${SPIN}<span>Getting started</span></div></div>`, "work");
+    const work = say(`<div class="flow-steps"><div class="flow-step now">${SPIN}<span>Getting started</span></div></div><button type="button" class="flow-stop">${I.stop}<span>Stop</span></button>`, "work");
     const steps = work.querySelector(".flow-steps");
+    work.querySelector(".flow-stop").addEventListener("click", stop);
     let last = "Getting started";
     const step = (s) => {
       if (!s || s === last || signal.aborted) return;
@@ -760,7 +765,7 @@
     b = document.createElement("div");
     b.id = "acLive"; b.className = "ac-live"; b.setAttribute("role", "status"); b.setAttribute("aria-live", "polite");
     b.innerHTML = `<span class="ac-live-dot" aria-hidden="true"></span><span class="ac-live-tx"><b id="acLiveStep">Getting started</b><span id="acLiveSub"></span></span>
-      <button type="button" class="ac-live-btn" data-ac-flicks>Flicks</button><button type="button" class="ac-live-btn" data-ac-stop>Stop</button>`;
+      <button type="button" class="ac-live-btn" data-ac-flicks>Flicks</button><span class="ac-live-sep" aria-hidden="true"></span><button type="button" class="ac-live-btn ac-live-stop" data-ac-stop>${I.stop}<span>Stop</span></button>`;
     document.body.appendChild(b);
     b.querySelector("[data-ac-flicks]").addEventListener("click", () => { if (window.ethShell) ethShell.openFlicks({ waiting: true }); });
     b.querySelector("[data-ac-stop]").addEventListener("click", () => { if (AC.ctrl) AC.ctrl.abort(); });
@@ -868,7 +873,7 @@
     }
     // every move, onto the timeline, by the AI's cursor. The AI is done by now, so Stop becomes Skip: it jumps to the finished edit
     AC.ctrl = new AbortController();
-    const sk = $("acLive") && $("acLive").querySelector("[data-ac-stop]"); if (sk) sk.textContent = "Skip";
+    const sk = $("acLive") && $("acLive").querySelector("[data-ac-stop]"); if (sk) { sk.textContent = "Skip"; sk.classList.remove("ac-live-stop"); }
     await window.vcFlow.reveal((say, n, all) => { if (!AC.ctrl.signal.aborted) liveSay(say, n + " of " + all); }, { seconds: 12, signal: AC.ctrl.signal });
     const spent = window.vcAccount ? vcAccount.charge(Math.round((lo + hi) / 2), { level: F.level, fast: F.fast }) : null;
     record("agent", "Edit ready: " + fmt(st.seconds) + ", " + st.clips + " clips" + (spent ? ", " + spent + " Tokens" : ""));

@@ -580,3 +580,13 @@ button.flow-start-wall:hover img:nth-child(2) { transform: translateY(-28px) sca
 .flow-card-pic.wide video { object-fit: contain; }
 .tpl-page-sheet.wide .tpl-page-vid { width: 100%; aspect-ratio: 16 / 9; }
 @media (min-width: 761px) { .tpl-page-sheet.wide { grid-template-columns: 1fr; max-width: 720px; } }
+
+/* 0.105.20 (admin: Stop not where Create is; "a clear stop button in the working page"): Stop lives with the work.
+   In the thread: a red-outlined pill under the steps. On the live bar: red, set apart from Flicks. */
+.flow-send:disabled { opacity: 0.35; cursor: default; }
+.flow-stop { display: inline-flex; align-items: center; gap: 8px; min-height: 44px; margin-top: 12px; padding: 0 18px 0 14px; border: 1.5px solid var(--f-acc); border-radius: 999px; background: transparent; color: var(--f-acc); font: inherit; font-size: 15px; font-weight: 600; cursor: pointer; transition: background 140ms var(--f-ease), scale 240ms cubic-bezier(0.34, 1.56, 0.64, 1); }
+.flow-stop:hover { background: color-mix(in srgb, var(--f-acc) 8%, transparent); }
+.flow-stop:active { scale: 0.95; }
+.ac-live-sep { width: 1px; align-self: stretch; margin: 6px 2px; background: rgba(242, 239, 232, 0.16); }
+.ac-live-stop { display: inline-flex; align-items: center; gap: 6px; background: #dc143c; color: #fff; }
+.ac-live-stop svg { width: 12px; height: 12px; }

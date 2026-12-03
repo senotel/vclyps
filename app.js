@@ -609,7 +609,7 @@
       if (fin.m) moves.push({ tr: "musicTrack", at: () => 0, go: () => { S.music = fin.m; loadMusicElement(); }, say: "Music: " + (fin.m.title || "a track") });
       fin.b.forEach((x) => moves.push({ tr: "overlayTrack", at: () => x.start || 0, go: () => { S.broll.push(x); }, say: "Cutaway" + (x.name ? ": " + x.name : "") }));
       fin.e.forEach((x) => moves.push({ tr: "effectTrack", at: () => x.start || 0, go: () => { S.effects.push(x); }, say: "Effect: " + (window.SenotelFX && SenotelFX.nameOf ? SenotelFX.nameOf(x.type) : x.type) }));
-      fin.t.forEach((x) => moves.push({ tr: "textTrack", at: () => x.start || 0, go: () => { S.texts.push(x); }, say: 'Text: "' + String(x.text || "").replace(/s+/g, " ").slice(0, 40) + '"' }));
+      fin.t.forEach((x) => moves.push({ tr: "textTrack", at: () => x.start || 0, go: () => { S.texts.push(x); }, say: 'Text: "' + String(x.text || "").replace(/\s+/g, " ").slice(0, 40) + '"' }));
       fin.s.forEach((x) => { const inf = window.SenotelSFX && SenotelSFX.info ? SenotelSFX.info(x.name) : null; moves.push({ tr: "audioTrack", at: () => x.start || 0, go: () => { S.sfx.push(x); }, say: "Sound: " + ((inf && inf.label) || x.name) }); });
       fin.a.forEach((x) => moves.push({ tr: "uaudioTrack", at: () => x.start || 0, go: () => { S.audio.push(x); }, say: "Audio: " + (x.name || "a sound") }));
       if (fin.cap.length) moves.push({ tr: "textTrack", at: () => 0, go: () => { S.captions = fin.cap; }, say: "Captions: " + fin.cap.length + " lines" });
@@ -940,8 +940,7 @@
   };
   const ADD_ACCEPT = { overlay: "video/*,image/*", audio: "audio/*,video/*", extract: "video/*" };
 
-  /* (0.105.16: on Android the gallery string gets one extra type from vcGalleryAccept, so the phone's own
-     gallery app is offered instead of Google's photo picker; see addsheet.js.)
+  /* (0.105.20: the 0.105.16 Android extra type is gone again; vcGalleryAccept passes the string through.)
      The ways into a phone. Android opens its own photo picker (the gallery,
      with Google Photos in it) only when a page asks for nothing but photos
      and videos; ask for anything else and it opens the file browser, which
@@ -1054,7 +1053,7 @@
   const audioFirstNow = () => touchDevice.matches && addCtx === "audio";
   $("addDevice").addEventListener("click", () => {
     // a computer has one file dialog: it gets everything this sheet takes
-    pickFromDevice(touchDevice.matches && !audioFirstNow() ? (window.vcGalleryAccept || ((a) => a))(waysNow().gallery) : waysNow().files, false);   // 0.105.16: the phone's own gallery on Android
+    pickFromDevice(touchDevice.matches && !audioFirstNow() ? (window.vcGalleryAccept || ((a) => a))(waysNow().gallery) : waysNow().files, false);
   });
   $("addFiles").addEventListener("click", () => pickFromDevice(audioFirstNow() ? (window.vcGalleryAccept || ((a) => a))(waysNow().gallery) : waysNow().files, false));
   $("addCamera").addEventListener("click", () => pickFromDevice(waysNow().camera, true));

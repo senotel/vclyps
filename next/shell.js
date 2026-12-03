@@ -42,7 +42,7 @@
     send: svg('<path d="M4 12h15M13 6l6 6-6 6"/>', 22),
     x: svg('<path d="M6 6l12 12M18 6 6 18"/>', 22)
   };
-  const TABS = [["home", "Home"], ["flicks", "Flicks"], ["new", "Create"], ["work", "Work"], ["me", "Me"]];
+  const TABS = [["home", "Home"], ["flicks", "Flicks"], ["new", "Edit"], ["work", "Work"], ["me", "Me"]];
   const DATA = () => (window.OUTCLIP_ACCOUNTS && window.OUTCLIP_ACCOUNTS.data) || null;
   const accState = () => (window.vcAccount && vcAccount.state ? vcAccount.state() : { signedIn: false });
   const tokensText = (a) => (a.unlimited ? "Unlimited" : (a.tokens || 0).toLocaleString());   // 0.105.14: the word, not ∞ (admin)
@@ -53,7 +53,7 @@
   const bar = document.createElement("nav");
   bar.id = "ethTabs"; bar.className = "sh-tabs"; bar.setAttribute("aria-label", "Main");
   bar.innerHTML = TABS.map(([id, label]) => id === "new"
-    ? `<button type="button" class="sh-tab sh-new" data-tab="new" aria-label="Create">${IC.plus}</button>`
+    ? `<button type="button" class="sh-tab sh-new" data-tab="new" aria-label="Edit">${IC.plus}</button>`
     : `<button type="button" class="sh-tab" data-tab="${id}" aria-label="${label}">${IC[id]}<span>${label}</span></button>`).join("");
   document.body.appendChild(bar);
   bar.addEventListener("click", (e) => {
@@ -609,7 +609,7 @@
   /* ── Work: a greeting for the time of day, what you are making, templates to try, one big Create ── */
   let greet = null;
   async function greeting() {
-    if (greet && greet.h === new Date().getHours() && greet.nm === ((accState().profile || {}).name || "").trim().split(/s+/)[0]) return greet;
+    if (greet && greet.h === new Date().getHours() && greet.nm === ((accState().profile || {}).name || "").trim().split(/\s+/)[0]) return greet;
     let all = null;
     try {
       const r = await fetch("next/greetings.json.gz");
@@ -628,7 +628,7 @@
     const set = key ? all[key] : { open: ["Welcome back"], nudge: ["What are we making?"] };
     const pick = (l) => l[Math.floor(Math.random() * l.length)];
     // 0.105.5 (admin): the name they set, never "creator"; with no name, ", {name}" goes
-    const nm = ((accState().profile || {}).name || "").trim().split(/s+/)[0];
+    const nm = ((accState().profile || {}).name || "").trim().split(/\s+/)[0];
     const withName = (t) => (nm ? t.replace("{name}", nm) : t.replace(/,? ?{name}/, ""));
     greet = { h, located, nm, open: withName(pick(set.open)), nudge: withName(pick(set.nudge)) };
     return greet;
