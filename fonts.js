@@ -194,6 +194,7 @@
     ["Instrument Serif","Elegant serif","400",1,"Condensed editorial serif"],
     ["Italiana","Elegant serif","400",0,"Thin Italian elegance"],
     ["Marcellus","Elegant serif","400",0,"Flared Roman capitals"],
+    ["Marcellus SC","Elegant serif","400",0,"Roman small capitals, for a title card"],
     ["Cinzel Decorative","Elegant serif","400;700;900",0,"Roman capitals with flourishes"],
     ["EB Garamond","Elegant serif","400;500;600;700;800",1,"Classic Renaissance book type"],
     ["Old Standard TT","Elegant serif","400;700",1,"Late 1800s scientific type"],

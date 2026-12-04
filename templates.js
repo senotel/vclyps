@@ -111,7 +111,7 @@
       used.set(m, n + 1);
       let inAt = 0, out = footage;
       if (m.type === "video" && m.duration) {
-        if (m.duration < footage) { look.speed = Math.max(0.25, +(m.duration / s.len).toFixed(3)); out = m.duration; }
+        if (m.duration < footage) { look.speed = Math.max(0.25, +(m.duration / s.len).toFixed(5)); out = m.duration; }
         else {
           // the first use reads the slot's own moment, every reuse a new one (golden-ratio steps never repeat)
           const from = ((s.from != null ? s.from : 0.35) + n * 0.618) % 1;
@@ -295,10 +295,19 @@
         mode: t.mode || "entertainment"
       };
     }
-    const pickFor = t.slots.some((s) => s.role === "drop") ? assign(t, media.length) : t.slots.map((s, i) => i % media.length);
+    // 0.106.4: a hidden slot (it sits under a title card) shows nothing, so it takes no pick of its own: it holds the next slot's footage
+    let turnOf = 0;
+    const pickFor = t.slots.some((s) => s.role === "drop") ? assign(t, media.length) : t.slots.map((s) => (s.hidden ? turnOf : turnOf++) % media.length);
+    const used = new Map();
     const clips = t.slots.map((s, i) => {
       const m = media[pickFor[i]];
+      // how often this footage has been shown already (a hidden clip shows nothing, so it does not count)
+      const seen = used.get(m) || 0;
+      if (!s.hidden) used.set(m, seen + 1);
       const look = clone(s.look);
+      // 0.106.4: a slot may turn landscape footage on its side to fill an upright frame (turn: 90 or 270), as the
+      // sideways film edits do; footage that is already upright stays as it is
+      if (s.turn && m.w > 0 && m.h > 0 && m.w > m.h * 1.05) look.rot = s.turn;
       const sp = look.curve ? 1 : look.speed || 1;
       // the slot's length on the timeline, as much as the footage has (a photo holds as long as it is asked)
       let footage = s.len * sp;
@@ -307,12 +316,14 @@
       if (m.type === "video" && m.duration) {
         if (m.duration < footage) {
           // too short for its slot: slowed down to fill it, so every later cut still lands on its beat
-          if (!look.curve) look.speed = Math.max(0.25, +(m.duration / s.len).toFixed(3));
+          if (!look.curve) look.speed = Math.max(0.25, +(m.duration / s.len).toFixed(5));
           out = m.duration;
         } else {
           // 0.104.0: a slot may name where in the footage it reads from (from: 0 = the start, 1 = the end), so one video
           // can fill several moments of a one-clip template; otherwise the opening second (the camera settling) is skipped
-          const from = s.from != null ? s.from : 0.35;
+          // 0.107.0: footage used again (fewer clips picked than the template has) reads a new moment each time, so
+          // two cuts never show the same seconds (golden-ratio steps never repeat); a slot that names its moment keeps it
+          const from = s.from != null ? s.from : (0.35 + seen * 0.618) % 1;
           inAt = +((m.duration - footage) * Math.max(0, Math.min(1, from))).toFixed(3);
           out = inAt + footage;
         }
@@ -325,6 +336,49 @@
       clips: clips, texts: ids(t.texts), effects: ids(t.effects), sfx: ids(t.sfx),
       capOpts: clone(t.capOpts), music: clone(t.music), vertical: !!t.vertical, aspect: t.aspect || null, mode: t.mode || "entertainment"
     };
+  }
+
+  /* The picker's spots (0.107.0): what a person is asked to choose, in the order build() reads the footage. Spot i
+     is the i-th thing picked; it says where that footage lands: how many of the template's clips it fills (uses), how
+     long they are together on the timeline (len), where the first one starts (at), the longest piece of footage one
+     of them reads (need: a video shorter than that is slowed down to fit), and its role: "talk" (the talking video,
+     with min = the seconds of speech it must hold), "broll", "drop" (the payoff on the music's drop) or null.
+       max: the most things the template takes (the library's media.max); fewer than its clips means footage is reused */
+  function spots(t, max) {
+    if (!valid(t)) return [];
+    const talk = t.slots.some((s) => s.kind === "talk");
+    let n, pickFor;
+    if (talk) {
+      const br = t.slots.filter((s) => s.kind !== "talk").length;
+      n = Math.max(1, Math.min(max > 0 ? max : br + 1, br + 1));
+      let k = 0;
+      pickFor = t.slots.map((s) => (s.kind === "talk" || n < 2 ? 0 : 1 + (k++ % (n - 1))));
+    } else {
+      const vis = t.slots.filter((s) => !s.hidden).length;
+      n = Math.max(1, Math.min(max > 0 ? max : vis, vis));
+      let turnOf = 0;
+      pickFor = t.slots.some((s) => s.role === "drop") ? assign(t, n) : t.slots.map((s) => (s.hidden ? turnOf : turnOf++) % n);
+    }
+    const out = [];
+    for (let i = 0; i < n; i++) out.push({ index: i, role: null, uses: 0, len: 0, at: null, need: 0 });
+    let acc = 0;
+    t.slots.forEach((s, i) => {
+      const sp = out[pickFor[i]];
+      if (!s.hidden) {
+        sp.uses++; sp.len += s.len;
+        if (sp.at == null) sp.at = acc;
+        if (s.kind !== "talk") sp.need = Math.max(sp.need, s.len * (s.look.curve ? 1 : s.look.speed || 1));
+      }
+      if (s.kind === "talk") sp.role = "talk";
+      else if (s.role === "drop") sp.role = "drop";
+      else if (talk && !sp.role) sp.role = "broll";
+      acc += s.len;
+    });
+    out.forEach((sp) => {
+      sp.len = +sp.len.toFixed(3); sp.at = +(sp.at || 0).toFixed(3); sp.need = +sp.need.toFixed(3);
+      if (sp.role === "talk") { sp.need = +(talkNeed(t) + (t.talk && t.talk.lead != null ? t.talk.lead : 0.2)).toFixed(3); sp.min = t.talk && t.talk.minSpeech || talkNeed(t); }
+    });
+    return out;
   }
 
   /* The library's templates are stored compressed (gzip, a 3 KB recipe is about 1 KB) and unpacked only when one
@@ -377,5 +431,5 @@
   }
 
   global.SenotelTemplates = { VERSION: VERSION, LOOK: LOOK, make: make, build: build, valid: valid, load: load, refit: refit,
-    talkNeed: talkNeed, talkRule: talkRule, fitTalk: fitTalk };
+    talkNeed: talkNeed, talkRule: talkRule, fitTalk: fitTalk, spots: spots };
 })(typeof window !== "undefined" ? window : globalThis);

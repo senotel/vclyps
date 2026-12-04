@@ -685,7 +685,7 @@
     openFocus: (k, files) => openFocus(k, files),
     openTemplates: () => openVideoTemplates(),
     // 0.103.9: a library template (next/templates), filled with the chosen photos and videos
-    useTemplate: (t, files) => startFromTemplate(t, files),
+    useTemplate: (t, files, order) => startFromTemplate(t, files, order),
     templateCount: () => savedTemplates().length,
     home: () => showScreen("home"),
     exportNow: () => { enterEditor(); const b = $("exportBtn"); if (b) b.click(); }
@@ -939,6 +939,30 @@
       el.onerror = () => end(0);
       setTimeout(() => end(0), 20000);
       el.src = m.url;
+    });
+  }
+
+  /* 0.106.4: how wide and tall a video or photo is. A template needs it before it builds (footage on its side is turned,
+     an upright talking video makes the edit upright); the size used to arrive whenever the file's own loader got to it,
+     so a template built at once sometimes met footage with no size yet and left that clip unturned. */
+  function mediaSize(m) {
+    if (!m || (m.w > 0 && m.h > 0) || (m.type !== "video" && m.type !== "image")) return Promise.resolve(m);
+    return new Promise((resolve) => {
+      let done = false;
+      const end = (w, h) => { if (done) return; done = true; if (w > 0 && h > 0 && !(m.w > 0 && m.h > 0)) { m.w = w; m.h = h; } resolve(m); };
+      if (m.type === "image") {
+        const im = new Image();
+        im.onload = () => end(im.naturalWidth, im.naturalHeight);
+        im.onerror = () => end(0, 0);
+        im.src = m.url;
+      } else {
+        const el = document.createElement("video");
+        el.preload = "metadata"; el.muted = true;
+        el.onloadedmetadata = () => { end(el.videoWidth, el.videoHeight); el.removeAttribute("src"); };
+        el.onerror = () => end(0, 0);
+        el.src = m.url;
+      }
+      setTimeout(() => end(0, 0), 12000);
     });
   }
 
@@ -8305,16 +8329,23 @@
     });
     document.body.appendChild(wrap);
   }
-  async function startFromTemplate(t, files) {
+  /* order (0.107.0, the template picker): which of the files goes in which spot, spot by spot (a file may stand in
+     several); without it the files are taken in the order they came */
+  async function startFromTemplate(t, files, order) {
     const TP = window.SenotelTemplates;
     if (!resetProject()) return;
     S.kind = "template";
     const before = S.media.length;
     addFiles(files, "library");
-    const media = S.media.slice(before).filter((m) => m.type === "video" || m.type === "image");
+    const added = S.media.slice(before);
+    let media = added.filter((m) => m.type === "video" || m.type === "image");
+    if (order && order.length && added.length === files.length) {
+      const placed = order.map((i) => added[i]).filter((m) => m && (m.type === "video" || m.type === "image"));
+      if (placed.length) media = placed;
+    }
     if (!media.length) { toast("Choose videos or photos for the template"); return; }
     toast("Building the edit from the template…");
-    await Promise.all(media.map((m) => mediaDuration(m).catch(() => 0)));
+    await Promise.all(media.map((m) => Promise.all([mediaDuration(m).catch(() => 0), mediaSize(m).catch(() => 0)])));   // sizes too (0.106.4): build turns and frames by them
     try {
       const b = TP.build(t, media, () => nextId++);
       S.clips = b.clips;
@@ -8333,7 +8364,7 @@
       commit();
       go(() => { applyModeUI(); enterEditor(); renderAll(); });
       if (b.talk) fitTemplateTalk(b.talk);
-      else toast(media.length < t.slots.length ? "Done. The template has " + t.slots.length + " clips, so some of your " + media.length + " are used twice" : "Done: your clips in the template's edit", 6000);
+      else toast(!order && media.length < t.slots.length ? "Done. The template has " + t.slots.length + " clips, so some of your " + media.length + " are used twice" : "Done: your clips in the template's edit", 6000);
       recordEdit("template-use", { slots: t.slots.length, files: media.length });
     } catch (e) {
       toast("The template could not be used: " + e.message, 6000);
@@ -9830,6 +9861,16 @@
   /* Keeps the players in time with the playhead. What you SEE is drawn by
      drawPreviewPicture from them (renderPicture), so nothing here styles
      them; #pv is still what you HEAR. */
+  function warmPhotos() {
+    const tt = S.time;
+    let acc = 0;
+    for (const c of S.clips) {
+      const d = dispDur(c);
+      if (acc > tt + 8) break;
+      if (acc + d > tt) { const m = mediaById(c.mediaId); if (m && m.type === "image") imageOf(m); }
+      acc += d;
+    }
+  }
   function syncMedia() {
     $("stageEmpty").classList.toggle("hidden", S.clips.length > 0);
     // 0.103.6 one main action at a time: with nothing on the timeline, adding footage is it (Export steps back)
@@ -9840,7 +9881,8 @@
     const m = mediaById(clip.mediaId);
     if (!m) return;
 
-    if (quickPool.length || quickClip(clip)) quickPlan();   // the quick cuts coming up get their players ready, also while someone talks
+    warmPhotos();  // 0.106.4: a photo coming up is loaded before its cut (its first frame was black while it loaded)
+    quickPlan();   // the quick cuts coming up get their players ready, also while someone talks or a long scene plays (0.106.4: before, only once a quick cut had been met)
     if (m.type === "video" && quickClip(clip)) {
       // 0.106.3: a quick cut plays from a spare player (quickSrc); the main player waits, silent, at the start of the
       // next clip that is its own (the next talking part), so that one starts on its frame too
@@ -9878,7 +9920,10 @@
       if (Math.abs(pv.playbackRate - rate) > 0.01) pv.playbackRate = rate;
       pv.volume = clip.volume;
       pv.muted = clip.muted || (EXP.active ? false : S.userMuted);
-      if (S.playing && pv.paused) pv.play().catch(() => {});
+      // 0.106.4: a player that has reached the end of its file stays on its last frame until the cut (the clock is
+      // the music's now, so the file can run out a moment early); play() there would start the file over from 0
+      const atEnd = pv.ended && isFinite(pv.duration) && target >= pv.duration - 0.3;
+      if (S.playing && pv.paused && !atEnd) pv.play().catch(() => {});
       if (!S.playing && !pv.paused) pv.pause();
     } else {
       pv.pause();
@@ -11684,6 +11729,7 @@
       im.dataset.src = m.url;
       im.onload = () => { try { syncOverlays(); } catch (e) {} };
       im.src = m.url;
+      try { if (im.decode) im.decode().catch(() => {}); } catch (e) {}   // decoded ahead, so its first frame costs nothing
       imgCache.set(m.id, im);
     }
     return im.complete && im.naturalWidth ? { el: im, w: im.naturalWidth, h: im.naturalHeight } : null;
@@ -11722,13 +11768,26 @@
      play, and so is ready when its cut arrives. The main player stays on the footage with sound (a talking video), waiting
      at the start of its next part. */
   const QUICK_MAX = 0.75, quickPool = [];
+  /* 0.106.4: the same holds for a longer muted clip that cuts in from OTHER footage (a montage of one-second scenes, each
+     from its own file) or from another moment of the same footage: the one player had to load the new file, or jump,
+     at every cut, and a still stood in (or black) until it had. Such a clip, up to QUICK_LONG seconds, plays from a spare player as well, loaded before its cut. */
+  const QUICK_LONG = 8;
+  // a new file takes a while to load (seconds on a slow phone), so each spare player gets its clip well before its cut
+  const QUICK_PLAYERS = 4, QUICK_AHEAD = 6, QUICK_ROLL = 0.18;
   function quickClip(c) {
-    if (!c || !c.muted || hasCurve(c) || dispDur(c) > QUICK_MAX) return false;
+    if (!c || !c.muted || hasCurve(c)) return false;
     const m = mediaById(c.mediaId);
-    return !!m && m.type === "video";
+    if (!m || m.type !== "video") return false;
+    const d = dispDur(c);
+    if (d <= QUICK_MAX) return true;
+    if (d > QUICK_LONG) return false;
+    const prev = S.clips[S.clips.indexOf(c) - 1];
+    if (!prev) return false;
+    // other footage, or another moment of the same footage (the one player would have to jump there at the cut)
+    return prev.mediaId !== c.mediaId || Math.abs(prev.out - c.in) > 0.08;
   }
   function quickEls() {
-    while (quickPool.length < 3) {
+    while (quickPool.length < QUICK_PLAYERS) {
       const v = document.createElement("video");
       v.muted = true; v.playsInline = true; v.preload = "auto";
       v.setAttribute("playsinline", ""); v.setAttribute("muted", "");
@@ -11739,18 +11798,29 @@
   // the clip under the playhead and the next quick clips after it, each on a spare player
   function quickPlan() {
     const tt = Math.min(S.time, Math.max(total() - 0.001, 0));
-    const want = [];
+    const want = [], startOf = {};
     let acc = 0;
     for (const c of S.clips) {
       const d = dispDur(c);
-      if (acc + d > tt && acc < tt + 1.4 && quickClip(c)) { want.push(c); if (want.length >= 3) break; }
+      if (acc + d > tt && acc < tt + QUICK_AHEAD && quickClip(c)) { want.push(c); startOf[c.id] = acc; if (want.length >= QUICK_PLAYERS) break; }
       acc += d;
-      if (acc >= tt + 1.4) break;
+      if (acc >= tt + QUICK_AHEAD) break;
     }
     if (!want.length) { quickPool.forEach((p) => { if (!p.el.paused) p.el.pause(); }); return; }
     const pool = quickEls();
     want.forEach((c) => {
-      if (pool.some((p) => p.clipId === c.id)) return;
+      const has = pool.find((p) => p.clipId === c.id);
+      if (has) {
+        // 0.106.4: a player that has waited, paused, starts a moment before its cut (it stands QUICK_ROLL before the
+        // clip's first frame), so it is already running when the cut comes: no still frame, no black one
+        const lead = startOf[c.id] - tt, v = has.el;
+        if (S.playing && lead > 0 && lead <= QUICK_ROLL && v.paused && v.readyState >= 2 && !v.seeking) {
+          const rate = clamp(c.speed || 1, 0.0625, 16);
+          if (Math.abs(v.playbackRate - rate) > 0.01) v.playbackRate = rate;
+          v.play().catch(() => {});
+        }
+        return;
+      }
       const free = pool.filter((p) => !want.some((w) => w.id === p.clipId));
       if (!free.length) return;
       const p = free.find((x) => x.mid === c.mediaId) || free[0];
@@ -11758,7 +11828,7 @@
       if (p.mid !== c.mediaId) { p.el.src = m.url; p.mid = c.mediaId; }
       p.clipId = c.id;
       if (!p.el.paused) p.el.pause();
-      const go = () => { try { p.el.currentTime = c.in; } catch (e) {} };
+      const go = () => { try { p.el.currentTime = Math.max(0, c.in - QUICK_ROLL * clamp(c.speed || 1, 0.0625, 16)); } catch (e) {} };
       if (p.el.readyState >= 1) go(); else p.el.addEventListener("loadedmetadata", () => { if (p.clipId === c.id) go(); }, { once: true });
     });
   }
@@ -12081,13 +12151,40 @@
   // e.g. drawing captions), and every time drift passed 0.28s syncMedia forced
   // a corrective seek — the ~1s stutter. Sampling the video's clock keeps them
   // in lockstep, so the only remaining seek is one per cut, at the boundary.
+  /* 0.106.4: where the picture has no clock of its own (photos, quick cuts), time ran on the screen's frames alone while
+     the music played on its own clock, and the two were only brought together (by jumping the MUSIC) once they were
+     0.3 s apart: a cut could sit a quarter second off its beat, and a slow moment made the sound skip. Now the picture
+     follows the music: a small difference is closed gently, a big one (a frame that took long) at once, and the sound
+     is never touched. Returns what to add to the time. */
+  function musicPull(dt) {
+    try {
+      if (!musicEl || !S.music || musicEl.paused || musicEl.seeking || musicEl.readyState < 3) return 0;
+      const dur = musicEl.duration || S.music.duration || 0;
+      const sp = musicSectionAt(S.time + dt);
+      if (!sp || !dur || !isFinite(dur)) return 0;
+      let err = musicEl.currentTime - ((S.time + dt - sp.from + sp.at) % dur);
+      if (err > dur / 2) err -= dur; else if (err < -dur / 2) err += dur;
+      if (Math.abs(err) > 0.28) return 0;   // syncMusic is about to move the music (a jump, a new section)
+      return Math.abs(err) > 0.1 ? err : clamp(err * 0.25, -0.012, 0.012);
+    } catch (e) { return 0; }
+  }
+  // the music is sounding at the playhead (so it can be the clock)
+  function musicLeads() {
+    try { return !!(musicEl && S.music && !musicEl.paused && !musicEl.seeking && musicEl.readyState >= 3 && musicSectionAt(S.time)); } catch (e) { return false; }
+  }
   function advanceTime(dt) {
     const info = clipAt(S.time);
     if (!info) { S.time += dt; return; }
     const m = mediaById(info.clip.mediaId);
+    // 0.106.4: a quick cut plays from a spare player, so the main player's clock says nothing about it (when both held the
+    // same file, time was read off the paused main player and stood still: the preview froze and an export stopped)
+    if (quickClip(info.clip)) { S.time += dt + musicPull(dt); return; }
+    // a silent clip under music keeps the music's time too (its own player only has to stay near): its cut to the
+    // next clip then lands on the beat, not wherever that player's start-up left it (measured: about 90 ms early)
+    if (info.clip.muted && !hasCurve(info.clip) && musicLeads()) { S.time += dt + musicPull(dt); return; }
     const ready = m && m.type === "video" &&
       pv.dataset.mid === String(m.id) && pv.readyState >= 2 && !pv.seeking;
-    if (!ready) { S.time += dt; return; } // image, or video still loading/seeking
+    if (!ready) { S.time += dt + musicPull(dt); return; } // image, or video still loading/seeking
     if (pv.currentTime >= info.clip.out - 0.03) {
       S.time = info.start + dispDur(info.clip) + 0.001; // clip done → next boundary
     } else {

@@ -309,7 +309,18 @@
         window.vcFlow.useTemplate(recipe, files.slice(0, t.media.max));
       };
       const ways = { gallery: "image/*,video/*", files: "video/*,image/*,.mov,.heic", camera: null };
-      if (window.EthAdd) window.EthAdd.open({ title: "Add " + wants(t), ways: ways, sources: ["gphotos", "drive", "dropbox"], onFiles: go });
+      const sheet = (onFiles) => window.EthAdd && window.EthAdd.open({ title: "Add " + wants(t), ways: ways, sources: ["gphotos", "drive", "dropbox"], onFiles: onFiles });
+      // 0.107.0: the app's own picker: every spot with its length, each clip placed where it goes (picker.js)
+      if (window.EthPick && window.SenotelTemplates.spots) {
+        const TP = window.SenotelTemplates;
+        v.pause();
+        window.EthPick.open({
+          name: t.name, length: t.length, spots: TP.spots(recipe, t.talk ? Math.min(t.media.max, t.media.best || t.media.max) : t.media.max),   // a talking template asks for its best number of b-roll clips, not every cut
+          only: recipe.slots.every((s) => s.kind === "video" || s.kind === "talk") ? "video" : null,
+          onMore: window.EthAdd ? sheet : null,
+          onDone: (files, order) => { close(); leave(); window.vcFlow.useTemplate(recipe, files, order); }
+        });
+      } else sheet(go);
     });
   }
   /* ── the agent workspace ── */
