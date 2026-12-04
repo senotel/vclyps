@@ -466,6 +466,11 @@ button.flow-start-wall:hover img:nth-child(2) { transform: translateY(-28px) sca
 .pl-mask > span { display: block; transition: transform 700ms var(--f-ease), opacity 700ms var(--f-ease); }
 .pl-mask > span.is-in { transform: translateY(105%); opacity: 0; transition: none; }
 .pl-lead { margin: 12px 0 32px; color: var(--f-t1); font-size: 17px; line-height: 1.45; }
+/* 0.106.6 Monthly or Yearly: one switch above the plans */
+.pl-seg { display: grid; grid-template-columns: 1fr 1fr; gap: 4px; padding: 4px; margin: 0 0 12px; border-radius: 14px; background: var(--f-s1); color: var(--f-ink); }
+.pl-seg button { display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-height: 40px; border: 0; border-radius: 10px; background: none; color: inherit; font: inherit; font-size: 14px; font-weight: 600; cursor: pointer; transition: background-color 160ms ease; -webkit-tap-highlight-color: transparent; }
+.pl-seg button[aria-pressed="true"] { background: var(--f-bg); box-shadow: 0 1px 2px rgba(0, 0, 0, 0.12); }
+.pl-seg span { padding: 2px 6px; border-radius: 6px; background: #dc143c; color: #fff; font-size: 11px; font-weight: 700; }
 .pl-list { position: relative; display: grid; gap: 8px; }
 .pl-ring { position: absolute; top: 0; left: 0; right: 0; border-radius: 16px; box-shadow: inset 0 0 0 1.5px var(--f-ink); pointer-events: none; z-index: 1; transition: transform 420ms cubic-bezier(0.32, 0.72, 0, 1), height 420ms cubic-bezier(0.32, 0.72, 0, 1); }
 .pl-row { display: grid; grid-template-columns: 22px 1fr auto; align-items: center; gap: 14px; width: 100%; min-height: 76px; padding: 16px 18px; border: 0; border-radius: 16px; background: var(--f-s1); color: var(--f-ink); font: inherit; text-align: left; cursor: pointer; transition: background 160ms var(--f-ease), scale 260ms cubic-bezier(0.34, 1.56, 0.64, 1); -webkit-tap-highlight-color: transparent; }

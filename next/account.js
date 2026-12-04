@@ -27,6 +27,9 @@
   ];
   // pay per edit: no bundle, a card on file, each edit billed at its Token price monthly
   const FLEX = { id: "flex", name: "Flex", perToken: 0.012, lines: ["No monthly bundle", "Pay only for the edits you make", "Billed once a month, cancel any time"] };
+  // 0.106.6 (admin: "yearly drip yes and 10 percent discount"): a year is 12 months less 10 percent, paid once;
+  // the Tokens still arrive one month at a time (the server's outclip_yearly_drip), never the year at once
+  const yearOf = (p) => Math.round(p.month * 12 * 0.9 * 100) / 100;
   const TOKEN_PRICE = 0.01, MIN_TOPUP = 10;   // a $10 minimum: payment fees have a fixed part
   const STANDARD = 55, LOW = 5;               // Tokens for a typical edit, for "about N edits"
 
@@ -92,15 +95,15 @@
      Apple's subscription picker in the home page's language: the plans as one list of radio rows (name and edits
      on the left, the full monthly price on the right), ONE selection outline that slides from row to row
      (prompt-motion: one shape through every state), the title revealed once, and the red button pinned at the
-     bottom on a phone. Arrow keys move the choice; everything rests under reduced motion. 0.105.18: monthly only
-     (admin: no "2 months free"); the Monthly | Yearly control is gone. */
+     bottom on a phone. Arrow keys move the choice; everything rests under reduced motion. 0.106.6: a Monthly | Yearly
+     switch sits above the rows (yearly is 10% off; nothing is given away, 0.105.18). */
   function openPlans() {
-    const yearly = false;   // 0.105.18 (admin): no yearly "2 months free"; monthly only until a yearly plan can't be abused
+    let yearly = false;   // 0.106.6: Monthly or Yearly (10% off, Tokens monthly)
     const subs = PLANS.filter((p) => p.month > 0);
     const mine = (p) => acc && acc.signedIn && acc.plan === p.id;
     let pick = ((subs.find((p) => p.rec && !mine(p)) || subs.find((p) => !mine(p)) || subs[0]) || {}).id;
-    const total = (p) => p.month;
-    const per = () => "a month";
+    const total = (p) => (yearly ? yearOf(p) : p.month);
+    const per = () => (yearly ? "a year" : "a month");
     const edits = (p) => "about " + Math.floor(p.tokens / STANDARD) + " edits";
     const row = (p) => `<button type="button" class="pl-row" role="radio" data-pick="${p.id}" aria-checked="${p.id === pick}" tabindex="${p.id === pick ? 0 : -1}"${mine(p) ? " disabled" : ""}>
         <span class="pl-dot" aria-hidden="true"></span>
@@ -112,6 +115,7 @@
     return open(`<div class="pl">
       <h2 id="accTitle" class="pl-h"><span class="pl-mask"><span>Choose a plan</span></span></h2>
       <p class="pl-lead">The editor is free. A plan adds AI edits every month.</p>
+      <div class="pl-seg" role="group" aria-label="Billing"><button type="button" data-bill="m" aria-pressed="true">Monthly</button><button type="button" data-bill="y" aria-pressed="false">Yearly<span>10% off</span></button></div>
       <div class="pl-list" role="radiogroup" aria-label="Plans"><span class="pl-ring" aria-hidden="true"></span>${subs.map(row).join("")}</div>
       <div class="pl-bar"><button type="button" class="acc-btn pl-go" data-upgrade>Continue</button>
         <p class="pl-fine" aria-live="polite"></p>
@@ -128,7 +132,7 @@
         const words = () => {
           const p = subs.find((x) => x.id === pick);
           box.querySelector("[data-upgrade]").textContent = "Continue with " + p.name;
-          box.querySelector(".pl-fine").textContent = `${money(total(p))} ${per(p)}. Cancel any time. Tokens roll over 1 month.`;
+          box.querySelector(".pl-fine").textContent = yearly ? `${money(total(p))} a year. Cancel any time.` : `${money(total(p))} ${per(p)}. Cancel any time. Tokens roll over 1 month.`;
         };
         const choosePlan = (id, focus) => {
           pick = id;
@@ -141,6 +145,12 @@
           e.preventDefault(); const ids = subs.filter((p) => !mine(p)).map((p) => p.id), i = ids.indexOf(pick);
           choosePlan(ids[(i + k + ids.length) % ids.length], true);
         });
+        box.querySelectorAll("[data-bill]").forEach((b) => b.addEventListener("click", () => {
+          yearly = b.dataset.bill === "y";
+          box.querySelectorAll("[data-bill]").forEach((x) => x.setAttribute("aria-pressed", String(x === b)));
+          list.querySelectorAll(".pl-row").forEach((r) => { const p = subs.find((x) => x.id === r.dataset.pick); r.querySelector(".pl-amt").textContent = money(total(p)); r.querySelector(".pl-per").textContent = per(p); if (!mine(p)) r.querySelector(".pl-meta").textContent = p.tokens.toLocaleString() + (yearly ? " Tokens every month" : " Tokens · " + edits(p)); });
+          words();
+        }));
         box.querySelector("[data-upgrade]").addEventListener("click", () => choose(pick, yearly));
         const si = box.querySelector("[data-plan-in]"); if (si) si.addEventListener("click", () => { close(false); openSignIn("plans"); });
         words();
@@ -164,7 +174,7 @@
      preview shows the order and hands over, exactly as the live one will. */
   function checkout(o) {
     const isPlan = o.kind === "plan", flex = isPlan && o.plan.id === "flex";
-    const amount = isPlan ? (flex ? 0 : (o.yearly ? o.plan.month * 10 : o.plan.month)) : Math.max(MIN_TOPUP, o.tokens * TOKEN_PRICE);
+    const amount = isPlan ? (flex ? 0 : (o.yearly ? yearOf(o.plan) : o.plan.month)) : Math.max(MIN_TOPUP, o.tokens * TOKEN_PRICE);
     const what = isPlan ? (flex ? "Flex, pay per edit" : `${o.plan.name}, ${o.yearly ? "yearly" : "monthly"}`) : `${o.tokens.toLocaleString()} Tokens`;
     const gets = isPlan ? (flex ? "Edits billed at $0.012 a Token, once a month" : `${(o.plan.tokens || 0).toLocaleString()} Tokens ${o.yearly ? "every month for a year" : "every month"}`) : `About ${Math.floor(o.tokens / STANDARD)} Standard edits; never expire`;
     return open(`
@@ -286,6 +296,7 @@
     ["Preview", "Plans, top-ups and checkout", "Every step works and adds to a preview balance; nothing is charged until payments are connected."],
     DATA ? ["Works", "Tokens balance", "Kept on the server with your account."] : ["Preview", "Tokens balance", "Kept on this device only."],
     ["Works", "No free Tokens", "Plans are subscriptions only. Sign-up gives no Tokens, on this device or on the server."],
+    ["Works", "Yearly plans", "10% off, paid once a year. The Tokens arrive one month at a time, with the same one-month rollover."],
     ["Not yet", "Apple and Google sign-in", "Needs the sign-in service and Apple and Google developer accounts (owner)."]
   ];
   function openStatus() {
