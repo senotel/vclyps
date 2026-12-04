@@ -87,6 +87,33 @@
     return "This template needs a talking video first, at least " + min.toFixed(1) + " s long with you speaking the whole time (" +
       t.slots.filter((s) => s.kind === "talk").length + " talking parts, " + need.toFixed(1) + " s in all), then your b-roll";
   }
+  /* 0.107.9 (owner, on Love me: "it's just cutting clips too short ... it looks really choppy and crappy"): a montage
+     of 7-frame cuts only reads as a montage when every cut is a different shot. With a person's own few clips it
+     cycled the same four shots every 0.23 s. Now a b-roll shot holds 2 to 4 of the template's cuts (fewer clips, longer
+     holds): every cut still lands on one of the template's own cut points, so the music and the text stay on it.
+       holdFor(nb): how many template cuts one b-roll shot lasts, for nb b-roll clips
+       talkShots(t, nb): the template's slots grouped into shots [{ slots: [i...], len, kind }] */
+  function holdFor(nb) { return nb >= 12 ? 2 : nb >= 6 ? 3 : 4; }
+  function talkShots(t, nb) {
+    const hold = holdFor(nb), out = [];
+    let run = [];
+    const flush = () => {
+      for (let i = 0; i < run.length; i += hold) {
+        const g = run.slice(i, i + hold);
+        // a last piece of one cut joins the shot before it: no flash at the end of a montage
+        if (g.length === 1 && hold > 1 && out.length && out[out.length - 1].kind !== "talk" && i > 0) out[out.length - 1].slots.push(g[0]);
+        else out.push({ slots: g, kind: "broll" });
+      }
+      run = [];
+    };
+    t.slots.forEach((s, i) => {
+      if (s.kind === "talk") { flush(); out.push({ slots: [i], kind: "talk" }); }
+      else run.push(i);
+    });
+    flush();
+    out.forEach((g) => { g.len = +g.slots.reduce((a, i) => a + t.slots[i].len, 0).toFixed(3); });
+    return out;
+  }
   function buildTalk(t, media, nextId) {
     const talk = media[0];
     if (!talk || talk.type !== "video") throw new Error(talkRule(t) + ". The first thing you picked is not a video");
@@ -97,7 +124,8 @@
     const broll = media.length > 1 ? media.slice(1) : [talk];
     const used = new Map();
     let cursor = lead, k = 0;
-    const clips = t.slots.map((s) => {
+    const clips = talkShots(t, broll.length).map((g) => {
+      const s = Object.assign({}, t.slots[g.slots[0]], { len: g.len });
       const look = clone(s.look);
       const sp = look.speed || 1, footage = s.len * sp;
       if (s.kind === "talk") {
@@ -351,8 +379,26 @@
     if (talk) {
       const br = t.slots.filter((s) => s.kind !== "talk").length;
       n = Math.max(1, Math.min(max > 0 ? max : br + 1, br + 1));
+      // the b-roll is read in shots (talkShots), so a spot's uses and length are counted in shots
+      const shots = talkShots(t, Math.max(1, n - 1));
       let k = 0;
-      pickFor = t.slots.map((s) => (s.kind === "talk" || n < 2 ? 0 : 1 + (k++ % (n - 1))));
+      const tt = { slots: shots.map((g) => Object.assign({}, t.slots[g.slots[0]], { len: g.len })) };
+      const spotsOut = [];
+      for (let i = 0; i < n; i++) spotsOut.push({ index: i, role: null, uses: 0, len: 0, at: null, need: 0 });
+      let acc = 0;
+      tt.slots.forEach((s) => {
+        const sp = spotsOut[s.kind === "talk" || n < 2 ? 0 : 1 + (k++ % (n - 1))];
+        sp.uses++; sp.len += s.len;
+        if (sp.at == null) sp.at = acc;
+        if (s.kind !== "talk") sp.need = Math.max(sp.need, s.len * (s.look.speed || 1));
+        if (s.kind === "talk") sp.role = "talk"; else if (!sp.role) sp.role = "broll";
+        acc += s.len;
+      });
+      spotsOut.forEach((sp) => {
+        sp.len = +sp.len.toFixed(3); sp.at = +(sp.at || 0).toFixed(3); sp.need = +sp.need.toFixed(3);
+        if (sp.role === "talk") { sp.need = +(talkNeed(t) + (t.talk && t.talk.lead != null ? t.talk.lead : 0.2)).toFixed(3); sp.min = t.talk && t.talk.minSpeech || talkNeed(t); }
+      });
+      return spotsOut;
     } else {
       const vis = t.slots.filter((s) => !s.hidden).length;
       n = Math.max(1, Math.min(max > 0 ? max : vis, vis));
@@ -430,6 +476,6 @@
     return o;
   }
 
-  global.SenotelTemplates = { VERSION: VERSION, LOOK: LOOK, make: make, build: build, valid: valid, load: load, refit: refit,
+  global.SenotelTemplates = { VERSION: VERSION, LOOK: LOOK, make: make, build: build, valid: valid, load: load, refit: refit, talkShots: talkShots, holdFor: holdFor,
     talkNeed: talkNeed, talkRule: talkRule, fitTalk: fitTalk, spots: spots };
 })(typeof window !== "undefined" ? window : globalThis);

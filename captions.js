@@ -504,8 +504,18 @@
         });
       var lang = clip.lang || opts.lang;
       var maxWords = opts.maxWords || DEFAULTS.maxWords;
+      /* 0.107.9: a line's hold ends with its clip. The last line of a talking part hung on into the silent montage
+         after it (Love me: "never skipped." over the b-roll). */
+      var clipEnd = outPoint === Infinity ? Infinity : atTimeline + toLine(outPoint - inPoint);
       buildCues(visible, Object.assign({}, opts, { maxWords: maxWords, maxChars: opts.maxChars || charsFor(lang, maxWords) }))
-        .forEach(function (c) { c.lang = lang; out.push(c); });
+        .forEach(function (c) {
+          c.lang = lang;
+          if (c.end > clipEnd && c.start < clipEnd) {
+            c.end = clipEnd;
+            if (c.words) c.words.forEach(function (w) { if (w.end > clipEnd) w.end = Math.max(w.start, clipEnd); });
+          }
+          out.push(c);
+        });
     });
     out.sort(function (a, b) { return a.start - b.start; });
     /* Each clip's cues get their hold on their own, so the last line of a
