@@ -12164,7 +12164,11 @@
       if (!sp || !dur || !isFinite(dur)) return 0;
       let err = musicEl.currentTime - ((S.time + dt - sp.from + sp.at) % dur);
       if (err > dur / 2) err -= dur; else if (err < -dur / 2) err += dur;
-      if (Math.abs(err) > 0.28) return 0;   // syncMusic is about to move the music (a jump, a new section)
+      // 0.107.2: a picture up to a second behind (a stall: a file loading, a slow frame) catches up with the music at once.
+      // The limit was 0.28 s while the music only moves itself past 0.3 s, so a picture 0.28 to 0.3 s behind was never
+      // brought back, and every later cut stayed ~285 ms late (measured in an export). Past a second it is a jump or a
+      // new section, and syncMusic moves the music.
+      if (Math.abs(err) > 1) return 0;
       return Math.abs(err) > 0.1 ? err : clamp(err * 0.25, -0.012, 0.012);
     } catch (e) { return 0; }
   }
