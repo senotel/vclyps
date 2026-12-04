@@ -590,7 +590,7 @@
     mountPreview: (el) => mountPreview(el),
     // the player goes home to the editor before a card that borrowed it is cleared
     returnPreview: () => { const st = $("editorStage"); if (st) mountPreview(st); },
-    state: () => ({ clips: S.clips.length, seconds: total(), mode: S.mode }),
+    state: () => ({ clips: S.clips.length, seconds: total(), mode: S.mode, auto: !!S.autoMade }),
     play: () => play(), pause: () => pause(),
     openEditor: () => { setFocus(null); enterEditor(); },
     /* 0.104.0 (admin: "the user can watch its every move on the timeline"): once an AI edit has landed, it is
@@ -626,7 +626,8 @@
         AIC.hide();   // the cursors of the watching and planning go; the builders come on
         if (sig) sig.addEventListener("abort", () => AIC.hide(), { once: true });
       }
-      const gap = clamp((o.seconds || 10) * 1000 / Math.max(1, moves.length), 420, 900);
+      // 0.106.7 Fast: a quicker replay (each piece about a quarter of a second), the same moves
+      const gap = clamp((o.seconds || 10) * 1000 / Math.max(1, moves.length), o.fast ? 150 : 420, 900);
       const tapped = {};
       let done = 0;
       const dead = () => !!(sig && sig.aborted);
@@ -648,7 +649,7 @@
           await wait(still ? Math.min(360, gap * 0.5) : 0);
           if (dead()) return;
           AIC.press(mv.lane);   // the click
-          await wait(still ? 110 : 0);
+          await wait(still ? (o.fast ? 60 : 110) : 0);
         }
         if (dead()) return;
         mv.go();
@@ -13069,6 +13070,7 @@
       if (opts.signal && opts.signal.aborted) throw new Error("Stopped.");
     };
     let appliedAt = null;   // the history step before the AI cut, to roll back to on Stop
+    let musicEarly = null;  // 0.106.7 Fast: the music search running beside the cutaways
     progress("Getting started…");
 
     let g = null;
@@ -13076,7 +13078,7 @@
     try {
       if (window.SenotelBrain) {
         if (window.IntelligenceEngine && IntelligenceEngine.checkAccess) await IntelligenceEngine.checkAccess();
-        await SenotelBrain.prepare(media, { speech: speechOn(), status: progress });
+        await SenotelBrain.prepare(media, { speech: speechOn(), status: progress, fast: !!opts.fast });
         let range = null;
         if (opts.range) {
           progress("Looking at the clip…");
@@ -13087,7 +13089,7 @@
         }
         progress("Directing the edit…");
         g = await SenotelBrain.plan({
-          prompt: prompt, media: media, seed: S.seed++, format: S.format === "auto" ? null : S.format,
+          prompt: prompt, media: media, seed: S.seed++, format: S.format === "auto" ? null : S.format, fast: !!opts.fast,
           range: range, target: opts.target || null,
           mode: S.mode, brief: hasBrief() ? Object.assign({}, briefOf()) : null,
           /* A track the creator picked by hand is theirs: the Director is told
@@ -13129,6 +13131,9 @@
       let extrasFailed = false;
       let entrances = [];
       const ownBroll = new Set(S.broll.map((b) => b.id)), ownCaptions = S.captions.length > 0;
+      /* 0.106.7 Fast: the music is looked for while the cutaways and captions are made (it only reads the cut,
+         which is final by now, and neither of them changes its length) */
+      musicEarly = opts.fast ? addDirectorMusic(g.music, null).catch(() => false) : null;
       // 0.105.6 (admin: Stop stops IMMEDIATELY): after every step, a Stop ends it and the catch puts the project back
       try { entrances = await addBroll(g.broll, progress); } catch (_) { extrasFailed = true; }
       if (opts.signal && opts.signal.aborted) throw new Error("Stopped."); 
@@ -13141,7 +13146,7 @@
       /* Sound last: effects are timed against the finished timeline, cutaways
          included, and a cutaway that was never found takes its sound with it. */
       try { placeDirectorSounds(g.sfx, entrances); } catch (_) { extrasFailed = true; }
-      try { if (!(await addDirectorMusic(g.music, progress))) extrasFailed = true; } catch (_) { extrasFailed = true; }
+      try { if (!(await (musicEarly || addDirectorMusic(g.music, progress)))) extrasFailed = true; } catch (_) { extrasFailed = true; }
       if (opts.signal && opts.signal.aborted) throw new Error("Stopped."); 
       // ccl5: the cuts onto the music's beat (a failure leaves the edit as it is)
       try { progress("Putting the cuts on the beat…"); await beatsAfterEdit(); } catch (_) {}
@@ -13163,6 +13168,7 @@
       const message = "Couldn't finish the edit. " + ((e && e.message) || "Please try again.");
       line.textContent = message;
       line.classList.remove("hidden", "working");
+      if (musicEarly) await musicEarly;   // a music search still out must land before the roll back, not after it
       // stopped after the cut landed: the timeline goes back to how it was
       if (opts.signal && opts.signal.aborted && appliedAt != null && hist[appliedAt]) { histIdx = appliedAt; restore(hist[histIdx]); }
       if (opts.onFail) opts.onFail(opts.signal && opts.signal.aborted ? "Stopped." : message); else toast(message, 6000);
@@ -16083,6 +16089,7 @@
     if (!S.media.length) return;
     clearTimeout(touchT);
     touchT = setTimeout(async () => {
+      if (!S.media.length) return;   // the project was put away or deleted meanwhile
       const meta = projectMeta();
       meta.thumb = await projectThumb();
       pjDo("meta", "readwrite", (st) => st.put(meta, meta.pid)).catch(() => {});
@@ -16113,8 +16120,19 @@
   }
   // open a kept project exactly where it was left: its footage back into the session, its snapshot restored,
   // the playhead where it stood
+  /* 0.106.7 (admin: "when its an autoclip project allow people to go back to the exact page they should be in,
+     in this case the autoclip page, not the manual editing page"): a project opens where it was made. An Auto
+     clip project opens on the Auto clip page, its footage there and its finished edit one tap away (Open my
+     edit); a captions project in the captions editor; the rest in the editor. While the AI is still editing it,
+     the editor (the watch page) is where it is. */
+  function projectLand() {
+    if (S.kind === "auto" && !generating && window.vcAutocut) { showScreen("home"); window.vcAutocut(); return "auto"; }
+    setFocus(S.kind === "captions" ? "captions" : null);   // a captions project opens back in the captions editor
+    enterEditor();
+    return true;
+  }
   async function projectOpen(pid) {
-    if (pid === projectId && S.media.length) { enterEditor(); return true; }
+    if (pid === projectId && S.media.length) return projectLand();
     if (generating) { toast("Let your edit finish before opening another project."); return false; }
     let snap = null;
     try { snap = await pjDo("snap", "readonly", (st) => st.get(pid)); } catch (e) {}
@@ -16139,12 +16157,16 @@
     for (const m of snap.media || []) pjDo("files", "readwrite", (st) => { st.delete(pid + ":m" + m.id); st.delete(pid + ":l" + m.id); }).catch(() => {});
     pjDo("snap", "readwrite", (st) => st.delete(pid)).catch(() => {});
     saveSession(); renderAll(); renderClipsChip();
-    setFocus(S.kind === "captions" ? "captions" : null);   // a captions project opens back in the captions editor
-    enterEditor();
-    return true;
+    return projectLand();
   }
   async function projectDelete(pid) {
-    if (pid === projectId) return false;   // the open project is deleted by starting a new one
+    // 0.106.7: the open project can be deleted too (from Work): it is put away first, then deleted like the rest
+    if (pid === projectId && S.media.length) {
+      if (generating) { toast("Let your edit finish before deleting this project."); return false; }
+      if (!resetProject()) return false;
+      await shelving;
+      renderAll();
+    }
     const snap = await pjDo("snap", "readonly", (st) => st.get(pid)).catch(() => null);
     for (const m of (snap && snap.media) || []) await pjDo("files", "readwrite", (st) => { st.delete(pid + ":m" + m.id); st.delete(pid + ":l" + m.id); }).catch(() => {});
     await pjDo("snap", "readwrite", (st) => st.delete(pid)).catch(() => {});

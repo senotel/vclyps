@@ -267,20 +267,7 @@
     return p;
   }
 
-  async function prepare(mediaList, opts) {
-    opts = opts || {};
-    const say = opts.status || function () {};
-    const D = window.SenotelDiag ? window.SenotelDiag.last : {};
-    const todo = mediaList.filter((m) => !m.analysis);
-    let i = 0;
-    for (const m of todo) {
-      i++;
-      say("Watching your footage… (" + i + " of " + todo.length + ")");
-      try { await analyze(m); } catch (e) { m.analysis = { vis: null, aud: null }; }
-    }
-    D.analysis = mediaList.filter((m) => m.analysis && m.analysis.vis && m.analysis.vis.samples && m.analysis.vis.samples.length).length +
-      "/" + mediaList.length + " files";
-
+  async function listen(mediaList, opts, say, D) {
     /* Transcripts make the Director dramatically better, so speech auto-enables
        when a Director is configured — but ONLY once the model is already in the
        browser cache. Otherwise the very first Generate a new user ever presses
@@ -310,6 +297,33 @@
         ? "off — enable 🎙 Speech to use it"
         : "off — turn on 🎙 Speech to transcribe (one-time ~100 MB model download)";
     }
+  }
+
+  async function prepare(mediaList, opts) {
+    opts = opts || {};
+    const say = opts.status || function () {};
+    const D = window.SenotelDiag ? window.SenotelDiag.last : {};
+    const todo = mediaList.filter((m) => !m.analysis);
+    /* 0.106.7 Fast: listening and watching happen at the same time (transcription is the slowest step and
+       runs on the processor, looking at frames mostly waits on seeks), and two files are watched at once.
+       A normal edit keeps the steady one-thing-at-a-time order. */
+    if (opts.fast && todo.length) say("Watching your footage…");
+    const listening = opts.fast ? listen(mediaList, opts, say, D) : null;
+    if (listening) listening.catch(() => {});   // a Stop mid-way is still thrown below, once it is awaited
+    let i = 0;
+    const watchOne = async (m) => {
+      i++;
+      if (!listening) say("Watching your footage… (" + i + " of " + todo.length + ")");
+      try { await analyze(m); } catch (e) { m.analysis = { vis: null, aud: null }; }
+    };
+    if (opts.fast) {
+      const q = todo.slice();
+      await Promise.all([0, 1].map(async () => { while (q.length) await watchOne(q.shift()); }));
+    } else for (const m of todo) await watchOne(m);
+    D.analysis = mediaList.filter((m) => m.analysis && m.analysis.vis && m.analysis.vis.samples && m.analysis.vis.samples.length).length +
+      "/" + mediaList.length + " files";
+
+    if (listening) await listening; else await listen(mediaList, opts, say, D);
     say("Scoring the best moments…");
   }
 
@@ -832,6 +846,7 @@
     return {
       prompt: opts.prompt || "",
       format: fmt,
+      fast: !!opts.fast,   // 0.106.7: intelligence.js asks the quicker model first
       // "business" plans a product video (intelligence.js, 0.34.0), "trailer" a movie trailer (0.73.0); anything else is entertainment
       mode: opts.mode === "business" || opts.mode === "trailer" ? opts.mode : "entertainment",
       brief: (opts.mode === "business" || opts.mode === "trailer") && opts.brief ? {

@@ -639,6 +639,7 @@
       <header class="ac-head"><button class="ac-icon" type="button" data-ac-back aria-label="Back">${I.back}</button>
         <h1 id="acTitle">Auto clip</h1><button class="ac-bal" type="button" data-ac-bal></button></header>
       <div class="ac-body">
+        <div class="ac-made" id="acMade" hidden></div>
         <p class="ac-kicker">Your footage</p>
         <div class="ac-clips" id="acClips"></div>
       </div>
@@ -756,6 +757,19 @@
     const acc = window.vcAccount && vcAccount.state();
     AC.el.querySelector("[data-ac-bal]").textContent = acc && acc.signedIn ? (acc.unlimited ? "Unlimited Tokens" : acc.tokens.toLocaleString() + " Tokens") : "Tokens";
     $("acGo").disabled = !m.length || AC.busy;
+    /* 0.106.7: a project reopened from Work comes back here with its edit already made. The edit is one tap
+       away (Open my edit, nothing re-run, nothing charged); Make my edit becomes Make a new edit. */
+    const st = window.vcFlow.state(), made = !!(st.auto && st.clips && !AC.busy);
+    const mk = $("acMade");
+    mk.hidden = !made;
+    if (made) {
+      const pic = m.find((x) => x.thumb);
+      mk.innerHTML = `<p class="ac-kicker">Your edit</p><button type="button" class="ac-made-row" data-ac-open><span class="ac-made-pic">${pic ? `<img src="${pic.thumb}" alt="">` : I.film}<span class="ac-made-play" aria-hidden="true"><svg viewBox="0 0 24 24" width="20" height="20" fill="currentColor"><path d="M8 5.5v13l11-6.5z"/></svg></span></span>
+        <span class="ac-made-tx"><b>Open my edit</b><i>${fmt(st.seconds)} · ${st.clips} clip${st.clips === 1 ? "" : "s"}</i></span><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 6 6 6-6 6"/></svg></button>`;
+      // the editor takes this page's place in the history, so one Back from it goes where Auto clip came from
+      mk.querySelector("[data-ac-open]").addEventListener("click", () => { closeAutocut(true); try { history.replaceState({ ethEditor: 1 }, ""); } catch (e) {} window.vcFlow.openEditor(); });
+    }
+    $("acGo").textContent = made ? "Make a new edit" : "Make my edit";
   }
 
   /* ── 0.106.4 the watch page (admin: "its the editor with ai working in it. it shows all the ai's actions like
@@ -928,7 +942,10 @@
     const signal = AC.ctrl.signal;
     F.chat = { id: Date.now(), title: "Auto clip, " + lv.name, tpl: null, at: Date.now(), items: [] };
     record("you", "Auto clip: " + media.length + " file" + (media.length > 1 ? "s" : "") + ", " + lv.name + (F.fast ? ", Fast" : ""));
-    closeAutocut();
+    /* 0.106.7 fix: this page closed with a Back, and that Back landed after the editor had opened, so the app
+       went home underneath and the watch page showed an empty window. The editor now takes this page's place
+       in the history instead (as Open my edit does). */
+    closeAutocut(true); try { history.replaceState({ ethEditor: 1 }, ""); } catch (e) {}
     window.vcFlow.openEditor();
     const old = $("acLive"); if (old) old.remove();
     enterWatch(true);
@@ -955,7 +972,7 @@
     AC.ctrl = new AbortController();
     const sk = $("acLive") && $("acLive").querySelector("[data-ac-stop]"); if (sk) { sk.textContent = "Skip"; sk.classList.remove("ac-live-stop"); }
     if (WATCH.el) { const ws = WATCH.el.querySelector("[data-aw-stop]"); ws.querySelector("span").textContent = "Skip to the end"; ws.classList.add("is-skip"); }
-    await window.vcFlow.reveal((say, n, all) => { if (!AC.ctrl.signal.aborted) liveSay(say, n + " of " + all); }, { seconds: 12, signal: AC.ctrl.signal });
+    await window.vcFlow.reveal((say, n, all) => { if (!AC.ctrl.signal.aborted) liveSay(say, n + " of " + all); }, { seconds: F.fast ? 4 : 12, fast: !!F.fast, signal: AC.ctrl.signal });
     const spent = window.vcAccount ? vcAccount.charge(Math.round((lo + hi) / 2), { level: F.level, fast: F.fast }) : null;
     record("agent", "Edit ready: " + fmt(st.seconds) + ", " + st.clips + " clips" + (spent ? ", " + spent + " Tokens" : ""));
     AC.busy = false;

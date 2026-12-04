@@ -650,13 +650,34 @@
       if (!box.isConnected) return list.length;
       const cur = vcProjects.current(), busy = vcProjects.working();
       const show = o.limit && !box._all ? list.slice(0, o.limit) : list;
+      /* 0.106.7 (admin: "allow users to delete their projects"): Edit beside the heading turns every row's date
+         into a red Delete. Delete asks once more ("Delete?") and a second tap removes the project, its footage
+         copies and its history from this device. The project the AI is editing right now can't be deleted. */
+      const h = box.previousElementSibling && box.previousElementSibling.classList.contains("wk-h") ? box.previousElementSibling : null;
+      if (!list.length) box._edit = false;
+      if (h) {
+        let eb = h.querySelector("[data-w-edit]");
+        if (!eb) { eb = document.createElement("button"); eb.type = "button"; eb.className = "wk-edit"; eb.dataset.wEdit = ""; h.appendChild(eb); eb.addEventListener("click", () => { box._edit = !box._edit; paintProjects(box, o); }); }
+        eb.hidden = !list.length;
+        eb.textContent = box._edit ? "Done" : "Edit";
+        eb.setAttribute("aria-pressed", String(!!box._edit));
+      }
+      const editing = !!box._edit;
+      box.classList.toggle("is-editing", editing);
       box.innerHTML = list.length ? show.map((x) => {
         const live = busy && x.pid === cur;
-        return wkRow({ attr: `data-w-pid="${esc(x.pid)}"`, pic: x.thumb, name: x.name || "Untitled", live,
-          meta: live ? '<span class="wk-now">AI is editing</span>' : esc(WK_KIND[x.kind] || (x.auto ? WK_KIND.auto : WK_KIND.manual)),
-          right: wkWhen(x.at) });
+        const meta = live ? '<span class="wk-now">AI is editing</span>' : esc(WK_KIND[x.kind] || (x.auto ? WK_KIND.auto : WK_KIND.manual));
+        if (editing) return `<div class="wk-row is-edit"><span class="wk-pic">${x.thumb ? `<img src="${x.thumb}" alt="" loading="lazy">` : IC.work}</span>
+          <span class="wk-tx"><b>${esc(x.name || "Untitled")}</b><i>${meta}</i></span>${live ? '<span class="wk-when">Working</span>' : `<button type="button" class="wk-del" data-w-del="${esc(x.pid)}" aria-label="Delete ${esc(x.name || "Untitled")}">Delete</button>`}</div>`;
+        return wkRow({ attr: `data-w-pid="${esc(x.pid)}"`, pic: x.thumb, name: x.name || "Untitled", live, meta, right: wkWhen(x.at) });
       }).join("") + (show.length < list.length ? wkMore(list.length - show.length) : "") : none;
-      box.querySelectorAll("[data-w-pid]").forEach((b) => b.addEventListener("click", () => { Promise.resolve(vcProjects.open(b.dataset.wPid)).then((ok) => { if (!ok) return; if (o.onOpen) o.onOpen(); if (window.vcWatch && vcProjects.working()) vcWatch.enter(); }); }));   // an edit the AI is still making opens on the watch page
+      box.querySelectorAll("[data-w-pid]").forEach((b) => b.addEventListener("click", () => { Promise.resolve(vcProjects.open(b.dataset.wPid)).then((ok) => { if (!ok) return; if (o.onOpen) o.onOpen(ok); if (window.vcWatch && vcProjects.working()) vcWatch.enter(); }); }));   // an edit the AI is still making opens on the watch page
+      box.querySelectorAll("[data-w-del]").forEach((b) => b.addEventListener("click", () => {
+        if (!b.classList.contains("sure")) { box.querySelectorAll(".wk-del.sure").forEach((k) => { k.classList.remove("sure"); k.textContent = "Delete"; }); b.classList.add("sure"); b.textContent = "Delete?"; return; }
+        b.disabled = true;
+        const row = b.closest(".wk-row"); if (row) row.classList.add("going");
+        Promise.resolve(vcProjects.remove(b.dataset.wDel)).then((ok) => { if (!ok && row) row.classList.remove("going"); setTimeout(() => paintProjects(box, o).then((n) => { if (o.onCount) o.onCount(n); }), ok ? 220 : 0); });
+      }));
       const m = box.querySelector("[data-w-more]"); if (m) m.addEventListener("click", () => { box._all = true; paintProjects(box, o); });
       // while the AI works, the row keeps up (and settles once it is done)
       clearTimeout(box._wkT);

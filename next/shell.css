@@ -206,6 +206,18 @@ body.dark .fl-sheet { --s-bg: #1b1a17; --s-bg2: #24221e; --s-ink: #f2efe8; --s-t
 .wk-tx i { font-style: normal; font-size: 13px; color: var(--s-t2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .wk-when { align-self: stretch; display: flex; align-items: center; justify-content: flex-end; min-width: 5.6em; box-sizing: border-box; padding: 0 6px 0 14px; border-left: 1px solid var(--s-line); font-size: 13px; color: var(--s-t2); white-space: nowrap; font-variant-numeric: tabular-nums; }
 .wk-empty { margin: 4px 4px 0; font-size: 14px; color: var(--s-t2); }
+/* 0.106.7 deleting projects: Edit beside the heading, a red Delete in place of each date, asked twice */
+.wk-h { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.wk-edit { min-height: 36px; margin-right: -4px; padding: 0 12px; border: 0; border-radius: 10px; background: none; color: var(--s-ink); font: inherit; font-size: 15px; font-weight: 600; letter-spacing: 0; cursor: pointer; -webkit-tap-highlight-color: transparent; }
+.wk-edit[aria-pressed="true"] { color: #dc143c; }
+@media (hover: hover) { .wk-edit:hover { background: var(--s-bg2); } }
+.wk-row.is-edit { cursor: default; }
+.wk-row.is-edit:active { scale: 1; }
+@media (hover: hover) { .wk-row.is-edit:hover { background: none; } }
+.wk-del { min-height: 40px; min-width: 5.6em; padding: 0 14px; border: 1px solid rgba(220, 20, 60, 0.4); border-radius: 12px; background: none; color: #dc143c; font: inherit; font-size: 14px; font-weight: 600; cursor: pointer; transition: background 140ms ease, color 140ms ease, scale 260ms var(--spring); -webkit-tap-highlight-color: transparent; }
+.wk-del.sure { background: #dc143c; border-color: #dc143c; color: #fff; }
+.wk-del:active { scale: 0.95; }
+.wk-row.going { opacity: 0; scale: 0.96; transition: opacity 200ms ease, scale 200ms ease; }
 /* 0.106.4 (admin: "two per section, add a more button"): the rest of a section opens under its first two rows */
 .wk-more { justify-self: start; display: inline-flex; align-items: center; gap: 8px; min-height: 44px; margin: 6px 0 0 4px; padding: 0 14px 0 12px; border: 0; border-radius: 12px; background: var(--s-bg2); color: var(--s-ink); font: inherit; font-size: 15px; font-weight: 600; cursor: pointer; transition: scale 260ms var(--spring); -webkit-tap-highlight-color: transparent; }
 .wk-more svg { color: var(--s-t2); }
@@ -238,7 +250,7 @@ html.sh-work-on .sh-new { background: var(--s-ink); color: var(--s-bg); }
 @media (min-width: 1100px) {
   .sh-prof { inset: 0; }
 }
-@media (prefers-reduced-motion: reduce) { .sh-ic, .fl-act, .fl-use, .fl-sheet-box, .sh-prof, .pf-ink, .wk-row, .wk-up, .wk-plus { transition: none; } .fl-act.pop svg, .wk-ghost, .wk-live { animation: none; } }
+@media (prefers-reduced-motion: reduce) { .sh-ic, .fl-act, .fl-use, .fl-sheet-box, .sh-prof, .pf-ink, .wk-row, .wk-up, .wk-plus, .wk-del { transition: none; } .fl-act.pop svg, .wk-ghost, .wk-live { animation: none; } }
 /* 0.105.5: with no name set, the profile asks for one (never a stand-in word) */
 .pf-addname { min-height: 44px; padding: 0 16px; border: 0; border-radius: 12px; background: var(--s-bg2); color: var(--s-ink); font: inherit; font-size: 18px; font-weight: 650; cursor: pointer; transition: scale 260ms var(--spring); }
 .pf-addname:active { scale: 0.96; }

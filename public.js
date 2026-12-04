@@ -47,7 +47,8 @@
   function paintProjects() {
     var wrap = el.querySelector("[data-pub-projects]"), box = el.querySelector("[data-pub-plist]");
     if (!wrap || !window.ethShell || !ethShell.projectRows) return;
-    ethShell.projectRows(box, { onOpen: function () { closeNew(true); intoEditor(); } }).then(function (n) { wrap.hidden = !n; });
+    // an Auto clip project opens on the Auto clip page (it keeps its own place in the history), the rest in the editor
+    ethShell.projectRows(box, { onOpen: function (how) { closeNew(true); if (how !== "auto") intoEditor(); }, onCount: function (n) { wrap.hidden = !n; } }).then(function (n) { wrap.hidden = !n; });
   }
   function openNew(srcBtn, withExtra) {
     setExtra(!!withExtra, true);

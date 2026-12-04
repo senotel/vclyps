@@ -1212,13 +1212,18 @@
      seconds. Resets each page load, so a recovered service is picked back up. */
   let lastGoodModel = null;
 
-  function chain() {
+  /* 0.106.7 Fast (admin: "find a way for the fast mode to actually speed up the editing"): a Fast edit asks the
+     lite model first. It answers in a fraction of the time the full flash takes (no long thinking), and the
+     cut checker and its repair round still hold it to the same rules. The full models stay behind it. */
+  const FAST_MODEL = "gemini-3.5-flash-lite";
+  function chain(fast) {
+    if (fast) return [FAST_MODEL].concat(MODEL_CHAIN.filter((m) => m !== FAST_MODEL));
     if (!lastGoodModel || lastGoodModel === MODEL_CHAIN[0]) return MODEL_CHAIN;
     return [lastGoodModel].concat(MODEL_CHAIN.filter((m) => m !== lastGoodModel));
   }
 
-  async function callWithRetry(parts, maxTokens) {
-    const MODELS = chain();
+  async function callWithRetry(parts, maxTokens, fast) {
+    const MODELS = chain(fast);
     let lastErr = null;
     for (let i = 0; i < MODELS.length; i++) {
       if (BACKOFF_MS[i]) {
@@ -1226,7 +1231,7 @@
       }
       try {
         const out = await callGemini(parts, maxTokens, MODELS[i]);
-        lastGoodModel = MODELS[i];
+        if (!fast || MODELS[i] !== FAST_MODEL) lastGoodModel = MODELS[i];   // a Fast answer never moves a normal edit onto lite
         if (i > 0) DIAG.last.geminiRetry = "recovered on " + MODELS[i] + " (attempt " + (i + 1) + ")";
         return out;
       } catch (e) {
@@ -1251,10 +1256,11 @@
        spending 489 on thinking for 200 of actual answer — a longer transcript
        can consume the whole allowance and return a candidate with no content,
        which reads as "the Director failed" for no visible reason. */
-    const story = lockStructure(await callWithRetry([{ text: storyBrief(req) }].concat(footageParts(req, true)), 4096), req);
+    const fast = !!req.fast;
+    const story = lockStructure(await callWithRetry([{ text: storyBrief(req) }].concat(footageParts(req, true)), 4096, fast), req);
 
     // Pass 2 — EXECUTE the story into precise cuts (transcripts only; already "seen")
-    const edit = await callWithRetry([{ text: editBrief(req, story) }].concat(footageParts(req, false)), 8192);
+    const edit = await callWithRetry([{ text: editBrief(req, story) }].concat(footageParts(req, false)), 8192, fast);
     if (story && story.hook && !edit.hook) edit.hook = story.hook;
     if (story && story.look && !edit.look) edit.look = story.look;
     // music is decided in pass 1, where the footage was seen; see musicBrief()
@@ -1263,7 +1269,7 @@
     const first = normalize(edit, req);
     if (!first) throw new Error("director plan had no usable cuts");
     // the cut checker, and one repair round when the plan breaks its rules (0.77.0)
-    const fixed = await repairPlan(first, edit, req, story, (note) => callWithRetry([{ text: editBrief(req, story) + "\n" + note }].concat(footageParts(req, false)), 8192));
+    const fixed = await repairPlan(first, edit, req, story, (note) => callWithRetry([{ text: editBrief(req, story) + "\n" + note }].concat(footageParts(req, false)), 8192, fast));
     const out = fixed.out;
     if (!out.story && story) out.story = story.story || null;
     if (out.confidence == null && story && typeof story.confidence === "number") out.confidence = story.confidence;
