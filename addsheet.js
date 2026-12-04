@@ -36,8 +36,10 @@
   @media (min-width:761px){.ea-veil{align-items:center}.ea-sheet{border-radius:16px;padding:6px 24px 24px;border:1px solid var(--ea-hair)}}
   .ea-grip{width:36px;height:4px;margin:6px auto 2px;border-radius:2px;background:var(--ea-hair)}
   @media (min-width:761px){.ea-grip{display:none}}
-  .ea-head{display:flex;align-items:center;height:54px}
-  .ea-head h2{flex:1;margin:0;font-size:21px;font-weight:600;letter-spacing:-.03em}
+  .ea-head{display:flex;align-items:flex-start;gap:8px;min-height:54px;padding:10px 0 6px}
+  .ea-head h2{flex:1;min-width:0;margin:0;padding-top:9px;font-size:19px;font-weight:600;line-height:1.25;letter-spacing:-.02em}
+  .ea-note{margin:-2px 0 12px;font-size:14px;line-height:1.4;color:var(--ea-t1)}
+  .ea-note:empty{display:none}
   .ea-x{display:grid;place-items:center;width:44px;height:44px;margin-right:-10px;border:0;border-radius:10px;background:none;color:var(--ea-t1);cursor:pointer}
   .ea-x:hover{color:var(--ea-ink)}
   .ea-label{margin:14px 0 10px;font-size:11px;font-weight:600;letter-spacing:.08em;text-transform:uppercase;color:var(--ea-t1)}
@@ -69,7 +71,7 @@
     root.className = "ea-veil";
     root.innerHTML = '<div class="ea-sheet" role="dialog" aria-modal="true" aria-labelledby="eaTitle"><div class="ea-grip"></div><div class="ea-head"><h2 id="eaTitle">Add videos</h2>' +
       '<button type="button" class="ea-x" data-eaclose aria-label="Close"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div>' +
-      '<div class="ea-body"></div><div class="ea-foot"><p class="ea-status" role="status"></p><button type="button" class="ea-cancel" hidden>Cancel</button></div></div>';
+      '<p class="ea-note" id="eaNote"></p><div class="ea-body"></div><div class="ea-foot"><p class="ea-status" role="status"></p><button type="button" class="ea-cancel" hidden>Cancel</button></div></div>';
     root.addEventListener("click", (e) => { if (e.target === root || e.target.closest("[data-eaclose]")) close(); });
     document.addEventListener("keydown", (e) => { if (e.key === "Escape" && root.classList.contains("open")) close(); });
     root.querySelector(".ea-cancel").addEventListener("click", () => { if (ctl) ctl.abort(); });
@@ -129,6 +131,7 @@
     const w = Object.assign({}, DEFAULT_WAYS, opts.ways || {});
     ensure();
     root.querySelector("#eaTitle").textContent = opts.title;
+    root.querySelector("#eaNote").textContent = opts.note || "";   // 0.107.1: the details, in smaller type under a short title
     const dev = touch()
       ? [["gallery", "Gallery"], w.camera ? ["camera", "Camera"] : null, ["files", "Files"]].filter(Boolean)
       : [["computer", "Choose from this computer"]];

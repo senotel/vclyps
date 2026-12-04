@@ -671,3 +671,15 @@ html.ai-watch .ac-live { display: none; }
 .ac-live-sep { width: 1px; align-self: stretch; margin: 6px 2px; background: rgba(242, 239, 232, 0.16); }
 .ac-live-stop { display: inline-flex; align-items: center; gap: 6px; background: #dc143c; color: #fff; }
 .ac-live-stop svg { width: 12px; height: 12px; }
+
+/* 0.107.1 (owner, from a phone: "Unlimited Tokens" ran over the theme and account icons in the top bar). On a phone the
+   bar holds only what fits: the Tokens label is the number alone (the word comes back on wider screens), the theme switch
+   moves to the menu (Dark mode is there), and nothing in the bar shrinks below its own content, so nothing can overlap. */
+.flow-head > * { flex-shrink: 0; }
+.flow-head > .flow-head-gap { flex-shrink: 1; min-width: 0; }
+.flow-head > .flow-head-title { flex-shrink: 1; min-width: 0; }
+@media (max-width: 600px) {
+  .flow-nav .tok-w { display: none; }
+  .flow-head [data-theme-flow] { display: none; }
+}
+@media (max-width: 360px) { .flow-head .flow-preview { display: none; } }

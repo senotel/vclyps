@@ -243,7 +243,7 @@
   }
   // what a template asks for, in words: "1 video of a person" or "4 to 8 photos or videos"
   // 0.106.1: a talking template says plainly how much talking it needs, before anything else
-  const wants = (t) => t.talk ? "1 talking video (at least " + t.talk.minSpeech.toFixed(0) + " s of you speaking) first, then up to " + (t.media.max - 1) + " b-roll clips"
+  const wants = (t) => t.talk ? "1 talking video (at least " + t.talk.minSpeech.toFixed(0) + " s of you speaking) first, then up to " + ((t.media.best || t.media.max) - 1) + " b-roll clips"
     : t.media.max === 1 ? "1 " + (t.media.kinds || "video") : t.media.min + " to " + t.media.max + " photos or videos";
   async function renderGrid() {
     const grid = $("flowGrid");
@@ -309,7 +309,7 @@
         window.vcFlow.useTemplate(recipe, files.slice(0, t.media.max));
       };
       const ways = { gallery: "image/*,video/*", files: "video/*,image/*,.mov,.heic", camera: null };
-      const sheet = (onFiles) => window.EthAdd && window.EthAdd.open({ title: "Add " + wants(t), ways: ways, sources: ["gphotos", "drive", "dropbox"], onFiles: onFiles });
+      const sheet = (onFiles) => window.EthAdd && window.EthAdd.open({ title: "Add your clips", note: wants(t)[0].toUpperCase() + wants(t).slice(1) + ".", ways: ways, sources: ["gphotos", "drive", "dropbox"], onFiles: onFiles });
       // 0.107.0: the app's own picker: every spot with its length, each clip placed where it goes (picker.js)
       if (window.EthPick && window.SenotelTemplates.spots) {
         const TP = window.SenotelTemplates;
@@ -517,7 +517,7 @@
   function paintTokens() {
     const acc = window.vcAccount && vcAccount.state();
     // low balance (research: warn before it runs out): under one Standard edit the label turns red; at 0 it says Top up
-    document.querySelectorAll("#flowRoot [data-plans]").forEach((b) => { const on = acc && acc.signedIn; b.textContent = on ? (acc.unlimited ? "Unlimited Tokens" : acc.tokens > 0 ? acc.tokens.toLocaleString() + " Tokens" : "Top up") : "Plans"; b.classList.toggle("low", !!on && !acc.unlimited && acc.tokens < 55); });
+    document.querySelectorAll("#flowRoot [data-plans]").forEach((b) => { const on = acc && acc.signedIn; const lab = on ? (acc.unlimited ? "Unlimited" : acc.tokens > 0 ? acc.tokens.toLocaleString() : "") : ""; /* 0.107.1 (owner, a phone screenshot: "Unlimited Tokens" ran over the theme and account icons): the number is the label, and the word Tokens is dropped on a phone (flow.css), as 0.94.0 meant */ if (lab) { b.innerHTML = '<span class="tok-n"></span><span class="tok-w"> Tokens</span>'; b.firstChild.textContent = lab; b.setAttribute("aria-label", (acc.unlimited ? "Unlimited" : lab) + " Tokens"); } else { b.textContent = on ? "Top up" : "Plans"; b.removeAttribute("aria-label"); } b.classList.toggle("low", !!on && !acc.unlimited && acc.tokens < 55); });
     document.querySelectorAll("#flowRoot [data-account]").forEach((b) => { const t = acc && acc.signedIn ? "Account" : "Sign in"; b.setAttribute("aria-label", t); b.innerHTML = (acc && acc.signedIn ? '<svg class="nav-ic" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="8.5" r="3.8"/><path d="M4.8 19.5c1.3-3.3 4-5 7.2-5s5.9 1.7 7.2 5"/></svg>' : "") + '<span class="nav-tx' + (acc && acc.signedIn ? "" : " nav-keep") + '">' + t + "</span>"; });
     if (F.screen === "agent") estimate();
   }
