@@ -29,6 +29,12 @@
   async function analyzeAudio(item) {
     const out = { energy: [], zcr: [], hop: 0.05, peak: 0, loud: 0, beats: [], bpm: 0, musical: 0, voiced: [] };
     if (item.type !== "video" || (item.duration || 0) > 720) return out;
+    /* 0.107.6: this reads the whole file into memory and opens all of its sound. A phone recording is hundreds of
+       megabytes, and a phone tab that takes that much is closed by the phone. Past the limit the planner works from
+       the picture alone, as it already does for silent footage. */
+    const size = (item.file && item.file.size) || 0;
+    const phone = !!(window.ethBudget ? window.ethBudget.phone : window.matchMedia && matchMedia("(pointer: coarse)").matches);
+    if (size > (phone ? 64 : 600) * 1048576) return out;
     let ctx = null;
     try {
       const buf = await (await fetch(item.url)).arrayBuffer();

@@ -130,11 +130,12 @@
   let busy = false;
   function probe() {
     if (busy) return;
-    const it = queue.shift();
+    // from the device gallery, the tile that came into view last is read first (it is the one being looked at)
+    const it = queue.length && queue[queue.length - 1].lazy ? queue.pop() : queue.shift();
     if (!it) return;
     busy = true;
     const v = document.createElement("video");
-    v.muted = true; v.playsInline = true; v.preload = "auto";
+    v.muted = true; v.playsInline = true; v.preload = "metadata";
     let done = false;
     const end = () => {
       if (done) return; done = true;
@@ -184,7 +185,25 @@
   function wake(it) {
     if (it.url) return;
     it.url = URL.createObjectURL(it.file);
-    if (it.kind === "image") it.thumb = it.url; else { queue.push(it); probe(); }
+    if (it.kind !== "image") { queue.push(it); probe(); }
+    else if (window.createImageBitmap && it.file.size > 400000) thumbLine = thumbLine.then(() => smallThumb(it));
+    else it.thumb = it.url;
+  }
+  /* 0.107.6: a phone photo is 12 megapixels and more: 48 MB once opened, and a screen of them in the grid ended
+     the tab. Each tile gets a small copy instead, made one photo at a time. */
+  var thumbLine = Promise.resolve();
+  async function smallThumb(it) {
+    try {
+      const bm = await createImageBitmap(it.file, { resizeWidth: 360, resizeQuality: "medium" });
+      const cv = document.createElement("canvas");
+      cv.width = bm.width; cv.height = bm.height;
+      cv.getContext("2d").drawImage(bm, 0, 0);
+      if (bm.close) bm.close();
+      it.thumb = cv.toDataURL("image/jpeg", 0.76);
+      cv.width = cv.height = 0;
+    } catch (e) { it.thumb = it.url; }
+    paintTile(it);
+    if (st) paintSpots();
   }
   function gallery() {
     const i = document.createElement("input");

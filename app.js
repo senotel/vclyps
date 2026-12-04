@@ -12,6 +12,11 @@
   /* 0.95.0: the public site (senotel/ethlenos, built by NO UPLOAD/public/build.mjs) sets window.ETH_PUBLIC:
      manual editing only. No tool, button or flow that uses AI (on-device models included) can be reached. */
   const PUBLIC = !!window.ETH_PUBLIC;
+  /* 0.107.6 (owner: the site froze or crashed on a phone within seconds). A phone has a fraction of a computer's
+     memory and a handful of video decoders. PHONE turns the heavy background work down: nothing reads a whole
+     video file into memory, footage is looked at one clip at a time, photos are worked on at screen size. */
+  const PHONE = !!(window.ethBudget ? window.ethBudget.phone : window.matchMedia && matchMedia("(pointer: coarse)").matches);
+  const SMALL = PHONE && (navigator.deviceMemory || 4) <= 4;   // an older or cheaper phone
   const AI_TOOLS = new Set(["lyrics", "tidy", "post", "cutout", "retouch", "reframe", "denoise", "enhance", "tts"]);
   if (PUBLIC) document.documentElement.classList.add("eth-public");
   // the AI controls outside the tool bar: visible, tagged, and a tap only says Coming soon (it never reaches their own handlers)
@@ -1293,9 +1298,45 @@
   /* Photos need their natural size recorded too, for the same reason videos do:
      a timeline of portrait photos should export a portrait file. */
   function loadImageMeta(item) {
+    if (window.createImageBitmap && item.file && !/gif/i.test(item.file.type || "")) { shrinkLine = shrinkLine.then(() => shrinkImage(item)); return; }
     const img = new Image();
     img.onload = () => { item.w = img.naturalWidth || 0; item.h = img.naturalHeight || 0; };
     img.src = item.url;
+  }
+  /* 0.107.6: a phone photo is 12 to 50 megapixels: 48 to 200 MB once opened, and a template of fifteen photos
+     opened them all. The edit never shows more than the export frame, so each photo gets a working copy at most
+     SHRINK_MAX on its long side (and a small one for the strips), made one photo at a time; the original file is
+     untouched and still what is saved with the project. */
+  const SHRINK_MAX = PHONE ? 1920 : 3840;
+  var shrinkLine = Promise.resolve();
+  async function shrinkImage(item) {
+    let bm = null;
+    try {
+      bm = await createImageBitmap(item.file);
+      const w = bm.width, h = bm.height;
+      item.w = w; item.h = h;
+      const copy = (max, type, q) => new Promise((res) => {
+        const k = Math.min(1, max / Math.max(w, h));
+        const cv = document.createElement("canvas");
+        cv.width = Math.max(1, Math.round(w * k)); cv.height = Math.max(1, Math.round(h * k));
+        cv.getContext("2d").drawImage(bm, 0, 0, cv.width, cv.height);
+        cv.toBlob((b) => { cv.width = cv.height = 0; res(b); }, type, q);
+      });
+      const clear = /png|webp/i.test(item.file.type || "");   // may be see-through: kept so
+      if (Math.max(w, h) > SHRINK_MAX) {
+        const b = await copy(SHRINK_MAX, clear ? "image/webp" : "image/jpeg", 0.92);
+        if (b && S.media.includes(item)) { item.small = URL.createObjectURL(b); wakeLoop(); }
+      }
+      if (Math.max(w, h) > 640) {
+        const t = await copy(320, clear ? "image/webp" : "image/jpeg", 0.8);
+        if (t && S.media.includes(item)) { item.thumb = URL.createObjectURL(t); renderAll(); renderTimeline(); }
+      }
+    } catch (e) {
+      const img = new Image();
+      img.onload = () => { item.w = img.naturalWidth || 0; item.h = img.naturalHeight || 0; };
+      img.src = item.url;
+    }
+    if (bm && bm.close) bm.close();
   }
 
   function loadVideoMeta(item) {
@@ -1324,6 +1365,7 @@
         item.thumb = cnv.toDataURL("image/jpeg", 0.7);
       } catch (e) { /* cross-codec draw can fail; strip shows a dark tile */ }
       v.removeAttribute("src");
+      try { v.load(); } catch (e) {}   // 0.107.6: gives the decoder back now, not whenever the browser tidies up
       renderAll();
       renderTimeline();
     });
@@ -1338,6 +1380,8 @@
      in memory only; the timeline picks the nearest one for each tile. */
   const frameQueue = [];
   let framing = false;
+  var stripTouch = -1e9;
+  ["pointerdown", "pointermove", "touchmove", "wheel"].forEach((ev) => window.addEventListener(ev, () => { stripTouch = performance.now(); }, { passive: true, capture: true }));
   function queueFrames(item) {
     if (!item || item.frames || frameQueue.indexOf(item) >= 0) return;
     frameQueue.push(item);
@@ -1366,13 +1410,14 @@
       v.removeAttribute("src");
       try { v.load(); } catch (e) {}
       item.frames = out;
-      renderTimeline();
+      renderTimelineQuiet();
       setTimeout(nextFrames, 50);
     };
     v.addEventListener("loadedmetadata", () => {
       const d = isFinite(v.duration) ? v.duration : 0;
       if (!d) { done(); return; }
-      const n = Math.max(2, Math.min(60, Math.ceil(d * 2)));   // two a second for short clips, never more than 60
+      // two a second for short clips, never more than 60 (a phone: 20; every one is a jump through a big recording)
+      const n = Math.max(2, Math.min(PHONE ? 20 : 60, Math.ceil(d * 2)));
       for (let k = 0; k < n; k++) times.push(Math.min(d - 0.05, (k + 0.5) * d / n));
       v.currentTime = times[0];
     });
@@ -1391,9 +1436,15 @@
       } catch (e) {}
       i++;
       // show the strip filling in as it goes, without redrawing on every frame
-      if (performance.now() - lastDraw > 700) { lastDraw = performance.now(); item.frames = out.slice(); renderTimeline(); item.frames = null; }
-      if (i < times.length) v.currentTime = times[i];
-      else done();
+      if (performance.now() - lastDraw > 700) { lastDraw = performance.now(); item.frames = out.slice(); renderTimelineQuiet(); item.frames = null; }
+      if (i >= times.length) { done(); return; }
+      /* 0.107.6: the next jump waits while the edit plays, exports, or a finger is on the screen. Making strips is
+         background work; on a phone it was taking the processor and a decoder from the playback it ran beside. */
+      const go = () => {
+        if (S.playing || EXP.active || (PHONE && window.ethBudget && performance.now() - stripTouch < 1200)) { setTimeout(go, 400); return; }
+        v.currentTime = times[i];
+      };
+      go();
     });
     v.addEventListener("error", done);
   }
@@ -1453,11 +1504,25 @@
     if (!window.SenotelBrain || item.type === "audio") return;   // nothing to watch in a sound
     // 0.102.8: the public site has no Auto clip yet, so nothing uses this; it must not work in the background there
     if (PUBLIC) return;
+    /* 0.107.6: this used to start for every file at once the moment it landed: a video decoder each, ninety jumps
+       through each video, and each video's whole file read into memory for its sound. Five phone videos ended the
+       tab. On a phone nothing is watched until Auto clip asks for it (brain.prepare, one clip at a time); on a
+       computer the clips are watched one after another. */
+    if (PHONE) return;
     item._an = "working";
-    SenotelBrain.analyze(item).then(() => {
-      item._an = "done";
-      renderStrips();
-    }).catch(() => { item._an = "done"; });
+    anQueue.push(item);
+    anNext();
+  }
+  var anQueue = [];
+  var anBusy = false;
+  function anNext() {
+    if (anBusy) return;
+    const item = anQueue.shift();
+    if (!item) return;
+    if (!S.media.includes(item)) { anNext(); return; }   // taken out again before its turn
+    anBusy = true;
+    const done = () => { item._an = "done"; anBusy = false; renderStrips(); anNext(); };
+    SenotelBrain.analyze(item).then(done, done);
   }
 
   function speechOn() { return localStorage.getItem("vclyps-speech") === "1"; }
@@ -3978,9 +4043,13 @@
   }
 
   var stripCache = new Map();   // 0.102.3: clip picture strips kept between redraws
+  var quietTimeline = false;
+  function renderTimelineQuiet() { quietTimeline = true; try { renderTimeline(); } finally { quietTimeline = false; } }
   function renderTimeline() {
     try { placePlayhead(); } catch (e) {}
-    try { window.ethWake(); } catch (e) {}   // 0.102.8: what the timeline shows changed, so the labels and picture follow
+    // 0.102.8: what the timeline shows changed, so the labels and picture follow (0.107.6: not for a strip frame or a
+    // waveform arriving in the background: those change the timeline only, and each one repainted the preview)
+    if (!quietTimeline) try { window.ethWake(); } catch (e) {}
     const vt = $("videoTrack"), tt = $("textTrack"), ruler = $("ruler");
     const ot = $("overlayTrack"), at = $("audioTrack"), mt = $("musicTrack"), ut = $("uaudioTrack"), et = $("effectTrack");
     vt.innerHTML = ""; tt.innerHTML = ""; ot.innerHTML = ""; at.innerHTML = ""; mt.innerHTML = ""; ut.innerHTML = ""; et.innerHTML = "";
@@ -11064,9 +11133,10 @@
   function peaksOf(key, url, size) {
     const have = peaks.get(key);
     if (have) return have === "busy" ? null : have;
-    if (size && size > 200 * 1048576) return null;
+    if (size && size > (PHONE ? 48 : 200) * 1048576) return null;   // a phone keeps the plain bars for anything big
     peaks.set(key, "busy");
-    (async () => {
+    // 0.107.6: one file at a time (a timeline of ten clips read ten whole files into memory together)
+    peakLine = peakLine.then(() => (async () => {
       try {
         const Ctx = window.OfflineAudioContext || window.webkitOfflineAudioContext;
         const bytes = await (await fetch(url)).arrayBuffer();
@@ -11086,11 +11156,12 @@
         }
         if (top > 0) for (let i = 0; i < n; i++) out[i] = Math.min(1, out[i] / top);
         peaks.set(key, out);
-        renderTimeline();
+        renderTimelineQuiet();
       } catch (e) { peaks.delete(key); peaks.set(key, "busy"); }   // undecodable: keep the plain bars
-    })();
+    })());
     return null;
   }
+  var peakLine = Promise.resolve();
   // a canvas the clip's width, with the stretch [from, to] of the sound in it
   function waveCanvas(p, from, to, wpx, hpx, color) {
     const cv = document.createElement("canvas");
@@ -11724,11 +11795,11 @@
   const imgCache = new Map();
   function imageOf(m) {
     let im = imgCache.get(m.id);
-    if (!im || im.dataset.src !== m.url) {
+    if (!im || im.dataset.src !== (m.small || m.url)) {
       im = new Image();
-      im.dataset.src = m.url;
+      im.dataset.src = m.small || m.url;
       im.onload = () => { try { syncOverlays(); } catch (e) {} };
-      im.src = m.url;
+      im.src = m.small || m.url;
       try { if (im.decode) im.decode().catch(() => {}); } catch (e) {}   // decoded ahead, so its first frame costs nothing
       imgCache.set(m.id, im);
     }
@@ -11773,7 +11844,8 @@
      at every cut, and a still stood in (or black) until it had. Such a clip, up to QUICK_LONG seconds, plays from a spare player as well, loaded before its cut. */
   const QUICK_LONG = 8;
   // a new file takes a while to load (seconds on a slow phone), so each spare player gets its clip well before its cut
-  const QUICK_PLAYERS = 4, QUICK_AHEAD = 6, QUICK_ROLL = 0.18;
+  // 0.107.6: each spare player holds a video decoder; an older phone has few and little memory for them
+  const QUICK_PLAYERS = SMALL ? 2 : PHONE ? 3 : 4, QUICK_AHEAD = 6, QUICK_ROLL = 0.18;
   function quickClip(c) {
     if (!c || !c.muted || hasCurve(c)) return false;
     const m = mediaById(c.mediaId);
@@ -12311,7 +12383,13 @@
   ["pointerdown", "pointerup", "keydown", "wheel", "input", "change", "touchstart"].forEach((ev) => document.addEventListener(ev, wakeLoop, { capture: true, passive: true }));
   document.addEventListener("pointermove", (e) => { if (e.buttons) wakeLoop(); }, { capture: true, passive: true });
   // media and pictures finishing a load or a seek (these do not bubble, so they are caught on the way down)
-  ["load", "loadedmetadata", "durationchange", "loadeddata", "seeked", "canplay", "play", "pause", "ended"].forEach((ev) => document.addEventListener(ev, wakeLoop, true));
+  /* 0.107.6: a picture in the timeline or the strips finishing its load is not a change to the preview. Each strip
+     frame arriving repainted the whole preview, all the while the strips were being made. */
+  ["load", "loadedmetadata", "durationchange", "loadeddata", "seeked", "canplay", "play", "pause", "ended"].forEach((ev) => document.addEventListener(ev, (e) => {
+    const t = e.target;
+    if (ev === "load" && t && t.tagName === "IMG" && !pvWrapEl.contains(t)) return;
+    wakeLoop();
+  }, true));
   if (document.fonts && document.fonts.addEventListener) document.fonts.addEventListener("loadingdone", wakeLoop);
   $("tlScroll").addEventListener("scroll", wakeLoop, { passive: true });
 
@@ -15775,7 +15853,7 @@
 
   const SESSION_KEY = "vclyps-session";
   const IDB_NAME = "vclyps-media", IDB_STORE = "files";
-  const MAX_STORE_BYTES = 400 * 1024 * 1024;   // don't fight the quota over huge footage
+  const MAX_STORE_BYTES = (PHONE ? 150 : 400) * 1024 * 1024;   // don't fight the quota over huge footage (a phone: less to copy)
 
   function idb() {
     return new Promise((resolve, reject) => {
@@ -16082,6 +16160,7 @@
       storedBytes += file.size;
       queueAnalysis(item);                       // brain analysis isn't stored; redo it quietly
       if (m.type === "video") loadVideoMeta(item);  // regenerates the strip thumbnail
+      else if (m.type === "image") loadImageMeta(item);   // 0.107.6: its working copy at screen size
     }
     if (!S.media.length) return false;
 

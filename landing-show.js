@@ -329,10 +329,19 @@
   var gridCardWatch = "IntersectionObserver" in window ? new IntersectionObserver(function (es) {
     es.forEach(function (e) { e.target._seen = e.isIntersecting; });
   }, { root: home, rootMargin: "120px 0px" }) : null;
+  var gridBuf = null, gridBufCtx = null;
   function gridPaint() {
     var v = gridVid;
     if (!v || v.readyState < 2) return;
     var dpr = Math.min(2, window.devicePixelRatio || 1);
+    /* 0.107.6: the video's frame is read once into a buffer, and every card is cut from the buffer. Each card used
+       to read the frame from the video itself: a dozen reads of a 1285 x 1368 frame on every pass. */
+    var src = v;
+    if (v.videoWidth) {
+      if (!gridBuf) { gridBuf = document.createElement("canvas"); gridBufCtx = gridBuf.getContext("2d", { alpha: false }); }
+      if (gridBuf.width !== v.videoWidth || gridBuf.height !== v.videoHeight) { gridBuf.width = v.videoWidth; gridBuf.height = v.videoHeight; }
+      try { gridBufCtx.drawImage(v, 0, 0); src = gridBuf; } catch (e) { src = v; }
+    }
     gridCols.forEach(function (cv) {
       var W = cv._W, H = cv._H;
       if (W == null) { W = cv._W = cv._strip.clientWidth; H = cv._H = cv._strip.clientHeight; }
@@ -352,16 +361,20 @@
         ctx.beginPath();
         if (ctx.roundRect) ctx.roundRect(x, y, w, h, 8 * d); else ctx.rect(x, y, w, h);
         ctx.clip();
-        try { ctx.drawImage(v, sx + (GRID.tw - cw) / 2, sy + (GRID.th - ch) / 2, cw, ch, x, y, w, h); } catch (e) {}
+        try { ctx.drawImage(src, sx + (GRID.tw - cw) / 2, sy + (GRID.th - ch) / 2, cw, ch, x, y, w, h); } catch (e) {}
         ctx.restore();
         if (!card._painted) { card._painted = true; card.classList.add("gpaint"); }   // its poster gives way only once painted
       });
     });
     gridLive = true;
   }
+  /* 0.107.6: on a phone the wall is repainted 12 times a second, not on every frame of its video (30): the cards
+     are a thumb wide, the difference cannot be seen, and painting them was most of what the home page cost. */
+  var gridSlow = window.matchMedia && matchMedia("(pointer: coarse)").matches, gridAt = 0;
   function gridFrames() {
     if (!gridVid || gridVid.paused) { gridLoop = 0; return; }
-    gridPaint();
+    var now = performance.now();
+    if (!gridSlow || now - gridAt > 80) { gridAt = now; gridPaint(); }
     if (gridVid.requestVideoFrameCallback) gridLoop = gridVid.requestVideoFrameCallback(gridFrames);
     else gridLoop = requestAnimationFrame(gridFrames);
   }
