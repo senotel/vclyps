@@ -313,8 +313,8 @@
         window.vcFlow.useTemplate(recipe, files.slice(0, t.media.max));
       };
       // 0.107.5: where the page can ask for the device gallery, the system one is not offered beside it (owner: no permission, no gallery)
-      const ways = { gallery: window.EthPick && window.EthPick.device && window.EthPick.device().canAsk ? false : "image/*,video/*", files: "video/*,image/*,.mov,.heic", camera: null };
-      const sheet = (onFiles) => window.EthAdd && window.EthAdd.open({ title: "Add your clips", note: wants(t)[0].toUpperCase() + wants(t).slice(1) + ".", ways: ways, sources: ["gphotos", "drive", "dropbox"], onFiles: onFiles });
+      const ways = { gallery: "image/*,video/*", files: "video/*,image/*,.mov,.heic", camera: null };
+      const sheet = (onFiles) => window.EthAdd && window.EthAdd.open({ title: "Add your clips", note: wants(t)[0].toUpperCase() + wants(t).slice(1) + ".", ways: ways, sources: ["drive", "dropbox"], onFiles: onFiles });
       // 0.107.0: the app's own picker: every spot with its length, each clip placed where it goes (picker.js)
       if (window.EthPick && window.SenotelTemplates.spots) {
         const TP = window.SenotelTemplates;
@@ -346,8 +346,8 @@
   /* ── Add videos (owner, 2026-11-22): every place a video can come from, in Ethlenos's own sheet.
      Gallery opens the phone's photo picker (iOS Photos; Android's photo picker, which holds the phone's
      gallery and Google Photos); Files opens the
-     file chooser, which also lists the other gallery apps (Google Photos, Samsung Gallery...);
-     Camera records straight in; Google Photos, Drive and Dropbox appear once they are set up
+     file chooser, which also lists the other gallery apps (Samsung Gallery...);
+     Camera records straight in; Drive and Dropbox appear once they are set up
      (sources.js). On a computer: one choose button, and drag and drop anywhere. ── */
   const ADD_ICONS = {
     gallery: '<svg viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="3"/><circle cx="9" cy="9" r="1.6"/><path d="M21 15.5l-4.6-4.6a1.4 1.4 0 0 0-2 0L5 20"/></svg>',
@@ -388,8 +388,8 @@
     if (window.SenotelSources) {
       SenotelSources.warm && SenotelSources.warm();
       SenotelSources.available().then((av) => {
-        [["gphotos", "Google Photos"], ["drive", "Google Drive"], ["dropbox", "Dropbox"]].forEach(([k, l]) => {
-          if (!av[k] || (k === "gphotos" && touch()) || grid.querySelector('[data-add="' + k + '"]')) return;
+        [["drive", "Google Drive"], ["dropbox", "Dropbox"]].forEach(([k, l]) => {
+          if (!av[k] || grid.querySelector('[data-add="' + k + '"]')) return;
           grid.insertAdjacentHTML("beforeend", '<button type="button" class="flow-addtile" data-add="' + k + '">' + ADD_ICONS.cloud + "<span>" + esc(l) + "</span></button>");
         });
       }).catch(() => {});
@@ -401,8 +401,7 @@
       else if (k === "camera") { closeAdd(); picker("video/*", true); }
       else if (k === "files" || k === "computer") { closeAdd(); picker(VIDEO_EXT + ",video/*,image/*,audio/*"); }
       else {
-        const run = k === "drive" ? (o) => SenotelSources.fromDrive(o) : k === "dropbox" ? (o) => SenotelSources.fromDropbox(o)
-          : (o) => (SenotelSources.photos.signedIn() ? SenotelSources.fromGooglePhotos(o) : SenotelSources.photos.signIn().then(() => SenotelSources.fromGooglePhotos(o)));
+        const run = k === "drive" ? (o) => SenotelSources.fromDrive(o) : (o) => SenotelSources.fromDropbox(o);
         st.textContent = "Opening " + b.textContent + "...";
         Promise.resolve(run({})).then((got) => { const f = Array.isArray(got) ? got : got ? [got] : []; closeAdd(); if (f.length) addFootage(f); })
           .catch((err) => { st.textContent = (err && err.message) || "That didn't open. Try again."; });

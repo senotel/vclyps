@@ -219,7 +219,9 @@
      every video and photo in it is laid out here, newest first, with no system sheet. The folder is remembered
      (IndexedDB); on a later visit one tap gives the permission again. Safari on iPhone and Firefox have no such
      permission: there the phone's own picker stays. */
-  const canAsk = typeof window.showDirectoryPicker === "function";
+  /* 0.107.8 (owner: "don't need to ask for access because it's not necessary"): the picker no longer asks for the
+     phone's folders. Gallery opens the phone's own gallery picker, which needs no permission. */
+  const canAsk = false;
   const dev = { handle: null, state: canAsk ? "none" : "never", at: 0, reading: false, count: 0 };   // none | prompt | ok | denied | never
   function idb(mode, fn) {
     return new Promise((res, rej) => {

@@ -15,7 +15,7 @@
     files: svg('<path d="M3 7.6A2.6 2.6 0 0 1 5.6 5h3.6c.5 0 .9.2 1.2.5l1.6 1.7h6.4A2.6 2.6 0 0 1 21 9.8v7.6a2.6 2.6 0 0 1-2.6 2.6H5.6A2.6 2.6 0 0 1 3 17.4z"/>'),
     computer: svg('<rect x="3" y="4" width="18" height="12" rx="2.6"/><path d="M8.5 20h7M12 16v4"/>')
   };
-  const SOURCES = [["gphotos", "Google Photos", "google-photos"], ["drive", "Google Drive", "google-drive"], ["dropbox", "Dropbox", "dropbox"], ["zoom", "Zoom", "zoom"], ["vimeo", "Vimeo", "vimeo"]];
+  const SOURCES = [["drive", "Google Drive", "google-drive"], ["dropbox", "Dropbox", "dropbox"], ["zoom", "Zoom", "zoom"], ["vimeo", "Vimeo", "vimeo"]];
   const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
   const touch = () => matchMedia("(pointer: coarse)").matches;
   const base = () => (document.querySelector("base") || {}).href || location.href;
@@ -102,40 +102,16 @@
        Google Photos   Google's Photos Picker (sources.js); it works once Google Photos is connected there
      On the public site the second step only shows while Google Photos is connected: one choice is not a choice.
      EthAdd.gallery({ accept, onFiles, title }) is the same step for the other add sheets. */
-  let gpOn = false;
-  const gpCheck = () => { if (window.SenotelSources) { SenotelSources.warm && SenotelSources.warm(); SenotelSources.available().then((av) => { gpOn = !!av.gphotos; }).catch(() => {}); } };
+  /* 0.106.16 (owner: "take Google Photos completely out ... only their gallery apps ... don't need to ask for
+     access"): Gallery opens the phone's own gallery picker, at once, with nothing asked and nothing in between. */
   function gallery(o) {
     if (o) opts = Object.assign({ onFiles: () => {} }, o);
-    const accept = galleryAccept((o && o.accept) || "image/*,video/*");
-    /* 0.106.15 (owner: "always take the user to gallery not google photos not google drive", in the app's own
-       gallery): where the page can ask for the device gallery, every Gallery button opens it in the picker. */
-    if (window.EthPick && window.EthPick.device && window.EthPick.device().canAsk) {
-      const t = opts;
-      close();
-      window.EthPick.open({ name: t.title || "Add videos", free: true, autoGallery: true, only: /image/.test(accept) ? null : "video", onDone: (files) => t.onFiles(files) });
-      return;
-    }
-    if (!gpOn && window.ETH_PUBLIC) { close(); return picker(accept); }
-    ensure();
-    root.querySelector("#eaTitle").textContent = "Choose from";
-    const tile = (k, ic, l, sub) => `<button type="button" class="ea-tile ea-two" data-ea="${k}">${icon(ic)}<span><b>${l}</b><i>${sub}</i></span></button>`;
-    root.querySelector(".ea-body").innerHTML = `<div class="ea-grid ea-wide">${tile("gal2", "gallery", "Your gallery", "Photos and videos on this phone")}${tile("gphotos", "gphotos", "Google Photos", "Your Google Photos library")}</div>`;
-    status(""); root.querySelector(".ea-cancel").hidden = true;
-    root.querySelector(".ea-body").onclick = (e) => {
-      const b = e.target.closest("[data-ea]"); if (!b || ctl) return;
-      if (b.dataset.ea === "gal2") { close(); picker(accept); }
-      else if (gpOn) runSource("gphotos", "Google Photos");
-      else status("Google Photos isn't connected to Ethlenos yet.");
-    };
-    root.classList.add("open");
-    requestAnimationFrame(() => root.classList.add("in"));
+    close();
+    picker(galleryAccept((o && o.accept) || "image/*,video/*"));
   }
-  if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", gpCheck); else setTimeout(gpCheck, 0);
   const DEFAULT_WAYS = { gallery: "image/*,video/*", files: "video/*,image/*,audio/*,.mov,.mkv,.heic", camera: "video/*" };
   function open(o) {
-    opts = Object.assign({ title: "Add videos", ways: DEFAULT_WAYS, onFiles: () => {}, sources: ["gphotos", "drive", "dropbox"] }, o || {});
-    if (touch()) opts.sources = opts.sources.filter((k) => k !== "gphotos");   // on a phone Google Photos sits behind Gallery
-    gpCheck();
+    opts = Object.assign({ title: "Add videos", ways: DEFAULT_WAYS, onFiles: () => {}, sources: ["drive", "dropbox"] }, o || {});
     const w = Object.assign({}, DEFAULT_WAYS, opts.ways || {});
     ensure();
     root.querySelector("#eaTitle").textContent = opts.title;
@@ -178,7 +154,6 @@
     const o = { signal: ctl.signal, onProgress: (got, total) => status("Downloading " + (got / 1048576).toFixed(1) + (total ? " of " + (total / 1048576).toFixed(1) : "") + " MB") };
     try {
       const got = k === "drive" ? await S.fromDrive(o) : k === "dropbox" ? await S.fromDropbox(o)
-        : k === "gphotos" ? await (S.photos.signedIn() ? S.fromGooglePhotos(o) : S.photos.signIn().then(() => S.fromGooglePhotos(o)))
         : await (S[k] && S[k].pick ? S[k].pick(o) : Promise.reject(new Error(label + " opens in the editor's Add media.")));
       const f = Array.isArray(got) ? got : got ? [got] : [];
       ctl = null; close();

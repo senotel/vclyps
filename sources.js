@@ -499,7 +499,7 @@
     if (P && !P.signInsWork()) return Promise.resolve({ drive: false, dropbox: false, gphotos: false, zoom: false, vimeo: false });
     return checkServer().then((srv) => ({
       drive: driveReady(), dropbox: dropboxReady(),
-      gphotos: photosReady() && !!proxy(),
+      gphotos: false,   // 0.107.8 (owner: Google Photos is out, completely): never offered
       zoom: !!srv.zoom, vimeo: !!srv.vimeo
     }));
   }

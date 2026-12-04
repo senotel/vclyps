@@ -1023,7 +1023,7 @@
       EthAdd.open({
         title: ADD_TITLE[c] || "Add media",
         ways: { gallery: w.gallery, files: w.files, camera: w.camera },
-        sources: c === "editor" || c === "library" ? ["gphotos", "drive", "dropbox", "zoom", "vimeo"] : c === "extract" ? [] : ["gphotos", "drive", "dropbox"],
+        sources: c === "editor" || c === "library" ? ["drive", "dropbox", "zoom", "vimeo"] : c === "extract" ? [] : ["drive", "dropbox"],
         onFiles: (f) => { if (c === "extract") primeAudioForClick(); addFiles(f, c); },
         onSource: (k) => {
           if (k !== "zoom" && k !== "vimeo") return false;
@@ -1174,33 +1174,11 @@
       if (!window.SenotelSources || importing) return;
       document.querySelectorAll(".add-src").forEach((x) => x.classList.toggle("on", x === b));
       $("addList").innerHTML = "";
-      if (src === "gphotos") openGooglePhotos();
-      else if (src === "drive") importWith((o) => SenotelSources.fromDrive(o), "Opening Google Drive…");
+      if (src === "drive") importWith((o) => SenotelSources.fromDrive(o), "Opening Google Drive…");
       else if (src === "dropbox") importWith((o) => SenotelSources.fromDropbox(o), "Opening Dropbox…");
       else if (src === "zoom" || src === "vimeo") browseCloud(src);
     });
   });
-
-  /* Google Photos: one tap signs in with Google, the next opens Google Photos
-     (a browser allows one pop-up per tap). Once signed in, one tap does it. */
-  const PHOTOS_WAIT = "Choose in Google Photos, then come back here…";
-  function openGooglePhotos() {
-    if (SenotelSources.photos.signedIn()) {
-      importWith((o) => SenotelSources.fromGooglePhotos(o), PHOTOS_WAIT);
-      return;
-    }
-    const status = $("addStatus");
-    status.textContent = "Waiting for you to sign in with Google…";
-    SenotelSources.photos.signIn().then(() => {
-      status.textContent = "";
-      $("addList").appendChild(cloudRow("Google Photos", "Signed in. Choose your videos and photos", "", "Open", () => {
-        $("addList").innerHTML = "";
-        importWith((o) => SenotelSources.fromGooglePhotos(o), PHOTOS_WAIT);
-      }));
-    }).catch((e) => {
-      status.textContent = e instanceof SenotelSources.Cancelled ? "" : ((e && e.message) || "Sign-in didn't work. Try again.");
-    });
-  }
 
   /* Zoom and Vimeo: sign in once per visit (the window opens inside this
      click), then a list of the person's recordings or videos to choose from. */
