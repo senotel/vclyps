@@ -372,7 +372,7 @@
       SenotelSources.warm && SenotelSources.warm();
       SenotelSources.available().then((av) => {
         [["gphotos", "Google Photos"], ["drive", "Google Drive"], ["dropbox", "Dropbox"]].forEach(([k, l]) => {
-          if (!av[k] || grid.querySelector('[data-add="' + k + '"]')) return;
+          if (!av[k] || (k === "gphotos" && touch()) || grid.querySelector('[data-add="' + k + '"]')) return;
           grid.insertAdjacentHTML("beforeend", '<button type="button" class="flow-addtile" data-add="' + k + '">' + ADD_ICONS.cloud + "<span>" + esc(l) + "</span></button>");
         });
       }).catch(() => {});
@@ -380,7 +380,7 @@
     grid.onclick = (e) => {
       const b = e.target.closest("[data-add]"); if (!b) return;
       const k = b.dataset.add, st = sh.querySelector(".flow-addstatus");
-      if (k === "gallery") { closeAdd(); picker((window.vcGalleryAccept || ((a) => a))("image/*,video/*")); }
+      if (k === "gallery") { closeAdd(); if (window.EthAdd && EthAdd.gallery) EthAdd.gallery({ accept: "image/*,video/*", onFiles: addFootage }); else picker("image/*,video/*"); }
       else if (k === "camera") { closeAdd(); picker("video/*", true); }
       else if (k === "files" || k === "computer") { closeAdd(); picker(VIDEO_EXT + ",video/*,image/*,audio/*"); }
       else {
@@ -758,6 +758,81 @@
     $("acGo").disabled = !m.length || AC.busy;
   }
 
+  /* ── 0.106.4 the watch page (admin: "its the editor with ai working in it. it shows all the ai's actions like
+     cursor clicks", "a properly touched up editor specifically for the users to watch", "while it is thinking
+     or planning it should be obvious") ──
+     While an Auto clip edit runs, the editor is drawn smaller, as a window on a page made for watching: what
+     the AI is doing right now in plain words, a clock that never stops, the four stages (Watch, Listen, Plan,
+     Build), the window with the AI's cursors working in it (app.js AIC), and Stop. Thinking has its own look
+     (html.ai-think, set by AIC.think): the words shimmer, the window's edge breathes, the cursors show dots.
+     The real editor is what is in the window, so nothing shown is a recording. The chevron goes back to the
+     full editor with the small bar; Watch on that bar comes back here. */
+  const WATCH = { el: null, on: false, t0: 0, tick: 0, ph: -1 };
+  const PH = [["watch", "Watch"], ["listen", "Listen"], ["plan", "Plan"], ["build", "Build"]];
+  const phaseOf = (t) => (/Watching|Looking at/.test(t) ? 0 : /Transcrib|speech model|Listening/.test(t) ? 1 : /Scoring|Directing|Planning/.test(t) ? 2 : /Getting started/.test(t) ? -1 : 3);
+  const sayOf = (t) => (/Directing the edit/.test(t) ? "Planning your edit" : /Scoring/.test(t) ? "Finding the best moments" : /Transcribing/.test(t) ? "Listening to what is said" : /Downloading the speech model/.test(t) ? "Getting ready to listen" : t);
+  function watchPage() {
+    if (WATCH.el) return WATCH.el;
+    const el = document.createElement("section");
+    el.id = "aiWatch"; el.className = "aw"; el.hidden = true; el.setAttribute("aria-label", "Auto clip is editing");
+    el.innerHTML = `<header class="aw-top"><button type="button" class="aw-ic" data-aw-min aria-label="Back to the editor">${I.back || ""}</button><b>Auto clip</b><span class="aw-clock" id="awClock">0:00</span></header>
+      <div class="aw-say" role="status" aria-live="polite"><span class="aw-orb" aria-hidden="true"></span><p><b id="awStep">Getting started</b><span id="awSub"></span></p><span class="aw-chip" aria-hidden="true">Thinking<i class="ai-dots"><u></u><u></u><u></u></i></span></div>
+      <ol class="aw-ph" aria-label="Stages">${PH.map(([k, l]) => `<li data-ph="${k}"><i></i>${l}</li>`).join("")}</ol>
+      <div class="aw-slot" id="awSlot"></div>
+      <footer class="aw-foot"><button type="button" class="aw-btn" data-aw-flicks>Flicks</button><button type="button" class="aw-btn aw-stop" data-aw-stop>${I.stop}<span>Stop</span></button></footer>`;
+    document.body.appendChild(el);
+    el.querySelector("[data-aw-min]").addEventListener("click", () => exitWatch());
+    el.querySelector("[data-aw-flicks]").addEventListener("click", () => { exitWatch(); if (window.ethShell) ethShell.openFlicks({ waiting: true }); });
+    el.querySelector("[data-aw-stop]").addEventListener("click", () => { if (AC.ctrl) AC.ctrl.abort(); });
+    window.addEventListener("resize", () => { if (WATCH.on) watchLayout(); });
+    WATCH.el = el;
+    return el;
+  }
+  // the editor, scaled into the slot (its real size is read with the scaling off)
+  function watchLayout() {
+    const ed = $("screen-editor"), slot = $("awSlot"), root = document.documentElement;
+    if (!ed || !slot) return;
+    const was = ed.style.transition;
+    ed.style.transition = "none"; root.style.setProperty("--aw-t", "none");
+    const a = ed.getBoundingClientRect(), b = slot.getBoundingClientRect();
+    const k = Math.min(b.width / Math.max(1, a.width), b.height / Math.max(1, a.height), 1);
+    const x = b.left + (b.width - a.width * k) / 2 - a.left, y = b.top + (b.height - a.height * k) / 2 - a.top;
+    if (WATCH.laid) { root.style.setProperty("--aw-t", `translate(${x.toFixed(1)}px, ${y.toFixed(1)}px) scale(${k.toFixed(4)})`); void ed.offsetWidth; ed.style.transition = was; }
+    else { void ed.offsetWidth; ed.style.transition = was; requestAnimationFrame(() => root.style.setProperty("--aw-t", `translate(${x.toFixed(1)}px, ${y.toFixed(1)}px) scale(${k.toFixed(4)})`)); WATCH.laid = true; }
+  }
+  function watchClock() { const c = $("awClock"); if (!c) return; const s = Math.max(0, Math.round((Date.now() - WATCH.t0) / 1000)); c.textContent = Math.floor(s / 60) + ":" + String(s % 60).padStart(2, "0"); }
+  function enterWatch(fresh) {
+    const el = watchPage();
+    if (fresh) { WATCH.t0 = Date.now(); WATCH.ph = -1; el.querySelectorAll("[data-ph]").forEach((li) => li.classList.remove("on", "done")); el.querySelector("[data-aw-stop] span").textContent = "Stop"; el.querySelector("[data-aw-stop]").classList.remove("is-skip"); }
+    if (WATCH.on) return;
+    WATCH.on = true; WATCH.laid = false;
+    el.hidden = false;
+    document.documentElement.classList.add("ai-watch", "ai-watch-anim");
+    watchLayout();
+    clearInterval(WATCH.tick); watchClock(); WATCH.tick = setInterval(watchClock, 1000);
+    const b = $("acLive"); if (b) { const w = b.querySelector("[data-ac-watch]"); if (w) w.hidden = true; }
+  }
+  function exitWatch(done) {
+    if (!WATCH.on) return;
+    WATCH.on = false;
+    clearInterval(WATCH.tick);
+    const root = document.documentElement;
+    root.style.setProperty("--aw-t", "none");
+    root.classList.remove("ai-watch");
+    if (WATCH.el) WATCH.el.hidden = true;
+    setTimeout(() => { if (!WATCH.on) root.classList.remove("ai-watch-anim"); }, 460);
+    const b = $("acLive"); if (b && !done) { const w = b.querySelector("[data-ac-watch]"); if (w) w.hidden = !AC.busy; }
+  }
+  function watchSay(step, sub) {
+    if (!WATCH.el) return;
+    $("awStep").textContent = sayOf(step);
+    $("awSub").textContent = sub || "";
+    const ph = phaseOf(step);
+    if (ph > WATCH.ph) WATCH.ph = ph;
+    WATCH.el.querySelectorAll("[data-ph]").forEach((li, i) => { li.classList.toggle("on", i === WATCH.ph); li.classList.toggle("done", i < WATCH.ph); });
+  }
+  window.vcWatch = { enter: () => { if (AC.busy) enterWatch(false); }, exit: () => exitWatch(), on: () => WATCH.on, say: watchSay, show: () => enterWatch(true) };   // show/say: a test can open it without an AI run
+
   // the live bar over the editor while the AI works
   function liveBar() {
     let b = $("acLive");
@@ -765,9 +840,10 @@
     b = document.createElement("div");
     b.id = "acLive"; b.className = "ac-live"; b.setAttribute("role", "status"); b.setAttribute("aria-live", "polite");
     b.innerHTML = `<span class="ac-live-dot" aria-hidden="true"></span><span class="ac-live-tx"><b id="acLiveStep">Getting started</b><span id="acLiveSub"></span></span>
-      <button type="button" class="ac-live-btn" data-ac-flicks>Flicks</button><span class="ac-live-sep" aria-hidden="true"></span><button type="button" class="ac-live-btn ac-live-stop" data-ac-stop>${I.stop}<span>Stop</span></button>`;
+      <button type="button" class="ac-live-btn" data-ac-watch hidden>Watch</button><button type="button" class="ac-live-btn" data-ac-flicks>Flicks</button><span class="ac-live-sep" aria-hidden="true"></span><button type="button" class="ac-live-btn ac-live-stop" data-ac-stop>${I.stop}<span>Stop</span></button>`;
     document.body.appendChild(b);
     b.querySelector("[data-ac-flicks]").addEventListener("click", () => { if (window.ethShell) ethShell.openFlicks({ waiting: true }); });
+    b.querySelector("[data-ac-watch]").addEventListener("click", () => { if (AC.busy) enterWatch(false); });
     b.querySelector("[data-ac-stop]").addEventListener("click", () => { if (AC.ctrl) AC.ctrl.abort(); });
     swipeAway(b);
     return b;
@@ -811,6 +887,7 @@
     const b = liveBar();
     $("acLiveStep").textContent = step;
     $("acLiveSub").textContent = sub || "";
+    watchSay(step, sub);
     window.ethLiveStep = step;   // the Flicks pill shows it too
     document.dispatchEvent(new CustomEvent("eth-live", { detail: { step: step, sub: sub || "" } }));
     b.hidden = false;
@@ -822,6 +899,8 @@
     $("acLiveSub").textContent = "";
     b.querySelector("[data-ac-stop]").textContent = "Close";
     b.querySelector("[data-ac-flicks]").hidden = true;
+    b.querySelector("[data-ac-watch]").hidden = true;
+    exitWatch(true);   // the window grows back into the full editor
     if (ok) {
       const ex = document.createElement("button");
       ex.type = "button"; ex.className = "ac-live-btn ac-live-go"; ex.textContent = "Export";
@@ -852,6 +931,7 @@
     closeAutocut();
     window.vcFlow.openEditor();
     const old = $("acLive"); if (old) old.remove();
+    enterWatch(true);
     liveSay("Getting started", lv.name);
     let failed = null;
     const t0 = Date.now();
@@ -874,6 +954,7 @@
     // every move, onto the timeline, by the AI's cursor. The AI is done by now, so Stop becomes Skip: it jumps to the finished edit
     AC.ctrl = new AbortController();
     const sk = $("acLive") && $("acLive").querySelector("[data-ac-stop]"); if (sk) { sk.textContent = "Skip"; sk.classList.remove("ac-live-stop"); }
+    if (WATCH.el) { const ws = WATCH.el.querySelector("[data-aw-stop]"); ws.querySelector("span").textContent = "Skip to the end"; ws.classList.add("is-skip"); }
     await window.vcFlow.reveal((say, n, all) => { if (!AC.ctrl.signal.aborted) liveSay(say, n + " of " + all); }, { seconds: 12, signal: AC.ctrl.signal });
     const spent = window.vcAccount ? vcAccount.charge(Math.round((lo + hi) / 2), { level: F.level, fast: F.fast }) : null;
     record("agent", "Edit ready: " + fmt(st.seconds) + ", " + st.clips + " clips" + (spent ? ", " + spent + " Tokens" : ""));

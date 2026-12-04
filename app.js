@@ -604,61 +604,76 @@
          glides to where each piece goes, clicks, and the piece lands there with a flash. Stop ends it at once. */
       const o = opts || {}, sig = o.signal;
       const fin = { c: S.clips.slice(), t: S.texts.slice(), b: S.broll.slice(), s: S.sfx.slice(), a: S.audio.slice(), e: S.effects.slice(), cap: S.captions.slice(), m: S.music };
+      /* 0.106.4: each kind of piece has its own cursor (lane). The cuts go down first, in order, with the music
+         beside them; then every other lane works at the same time, each placing its own pieces one after another. */
       const moves = [];
-      fin.c.forEach((c, i) => moves.push({ tr: "videoTrack", at: () => total(), go: () => { S.clips.push(c); }, say: "Cut " + (i + 1) + " of " + fin.c.length }));
-      if (fin.m) moves.push({ tr: "musicTrack", at: () => 0, go: () => { S.music = fin.m; loadMusicElement(); }, say: "Music: " + (fin.m.title || "a track") });
-      fin.b.forEach((x) => moves.push({ tr: "overlayTrack", at: () => x.start || 0, go: () => { S.broll.push(x); }, say: "Cutaway" + (x.name ? ": " + x.name : "") }));
-      fin.e.forEach((x) => moves.push({ tr: "effectTrack", at: () => x.start || 0, go: () => { S.effects.push(x); }, say: "Effect: " + (window.SenotelFX && SenotelFX.nameOf ? SenotelFX.nameOf(x.type) : x.type) }));
-      fin.t.forEach((x) => moves.push({ tr: "textTrack", at: () => x.start || 0, go: () => { S.texts.push(x); }, say: 'Text: "' + String(x.text || "").replace(/\s+/g, " ").slice(0, 40) + '"' }));
-      fin.s.forEach((x) => { const inf = window.SenotelSFX && SenotelSFX.info ? SenotelSFX.info(x.name) : null; moves.push({ tr: "audioTrack", at: () => x.start || 0, go: () => { S.sfx.push(x); }, say: "Sound: " + ((inf && inf.label) || x.name) }); });
-      fin.a.forEach((x) => moves.push({ tr: "uaudioTrack", at: () => x.start || 0, go: () => { S.audio.push(x); }, say: "Audio: " + (x.name || "a sound") }));
-      if (fin.cap.length) moves.push({ tr: "textTrack", at: () => 0, go: () => { S.captions = fin.cap; }, say: "Captions: " + fin.cap.length + " lines" });
+      fin.c.forEach((c, i) => moves.push({ lane: "cuts", tool: "Edit", tr: "videoTrack", at: () => total(), go: () => { S.clips.push(c); }, say: "Cut " + (i + 1) + " of " + fin.c.length }));
+      if (fin.m) moves.push({ lane: "music", tool: "Audio", tr: "musicTrack", at: () => 0, go: () => { S.music = fin.m; loadMusicElement(); }, say: "Music: " + (fin.m.title || "a track") });
+      fin.b.forEach((x) => moves.push({ lane: "broll", tool: "Overlay", tr: "overlayTrack", at: () => x.start || 0, go: () => { S.broll.push(x); }, say: "Cutaway" + (x.name ? ": " + x.name : "") }));
+      fin.e.forEach((x) => moves.push({ lane: "fx", tool: "Effects", tr: "effectTrack", at: () => x.start || 0, go: () => { S.effects.push(x); }, say: "Effect: " + (window.SenotelFX && SenotelFX.nameOf ? SenotelFX.nameOf(x.type) : x.type) }));
+      fin.t.forEach((x) => moves.push({ lane: "text", tool: "Text", tr: "textTrack", at: () => x.start || 0, go: () => { S.texts.push(x); }, say: 'Text: "' + String(x.text || "").replace(/\s+/g, " ").slice(0, 40) + '"' }));
+      fin.s.forEach((x) => { const inf = window.SenotelSFX && SenotelSFX.info ? SenotelSFX.info(x.name) : null; moves.push({ lane: "sound", tool: "Audio", tr: "audioTrack", at: () => x.start || 0, go: () => { S.sfx.push(x); }, say: "Sound: " + ((inf && inf.label) || x.name) }); });
+      fin.a.forEach((x) => moves.push({ lane: "sound", tool: "Audio", tr: "uaudioTrack", at: () => x.start || 0, go: () => { S.audio.push(x); }, say: "Audio: " + (x.name || "a sound") }));
+      if (fin.cap.length) moves.push({ lane: "text", tool: "Text", tr: "textTrack", at: () => 0, go: () => { S.captions = fin.cap; }, say: "Captions: " + fin.cap.length + " lines" });
       S.clips = []; S.texts = []; S.broll = []; S.sfx = []; S.audio = []; S.effects = []; S.captions = []; S.music = null;
       loadMusicElement(); pause();
       renderTimeline(); syncOverlays();
       // a wait that ends the moment Stop is pressed
       const wait = (ms) => new Promise((res) => { if (sig && sig.aborted) return res(); const t = setTimeout(res, ms); if (sig) sig.addEventListener("abort", () => { clearTimeout(t); res(); }, { once: true }); });
       const still = !matchMedia("(prefers-reduced-motion: reduce)").matches;
-      let cur = null;
-      if (o.cursor !== false) {
-        AIC.stopSweep();
-        cur = AIC.show("Building your edit");
+      const cur = o.cursor !== false;
+      if (cur) {
+        AIC.hide();   // the cursors of the watching and planning go; the builders come on
         if (sig) sig.addEventListener("abort", () => AIC.hide(), { once: true });
       }
       const gap = clamp((o.seconds || 10) * 1000 / Math.max(1, moves.length), 420, 900);
-      for (let i = 0; i < moves.length; i++) {
-        if (sig && sig.aborted) break;
-        const mv = moves[i];
+      const tapped = {};
+      let done = 0;
+      const dead = () => !!(sig && sig.aborted);
+      const doMove = async (mv) => {
+        if (dead()) return;
+        if (cur) {
+          AIC.show(mv.say, mv.lane);
+          // its tool is clicked once, before its first piece
+          if (!tapped[mv.lane] && still) { tapped[mv.lane] = true; await AIC.tapTool(mv.tool, mv.lane, wait); }
+          if (dead()) return;
+        }
         // the playhead goes to where the piece will land (on a phone the timeline scrolls there)
         S.time = clamp(mv.at(), 0, Math.max(0, total() - 0.01));
         renderTimeline(); syncNow();
-        const tr = $(mv.tr);
-        let x = 0, y = 0;
-        if (cur) AIC.tagIt(mv.say);
-        if (cur && tr) {
-          const r = tr.getBoundingClientRect(), sc = $("tlScroll").getBoundingClientRect();
-          x = clamp(r.left + mv.at() * S.pps + 14, sc.left + 8, sc.right - 30);
-          y = r.top + r.height / 2;
-          cur.classList.remove("press");
-          AIC.place(x, y);   // the glide (CSS)
+        let pt = null;
+        if (cur) {
+          AIC.tagIt(mv.say, mv.lane);
+          pt = AIC.at(mv.tr, mv.at(), mv.lane);   // the glide (CSS)
           await wait(still ? Math.min(360, gap * 0.5) : 0);
-          if (sig && sig.aborted) break;
-          cur.classList.add("press");   // the click
+          if (dead()) return;
+          AIC.press(mv.lane);   // the click
           await wait(still ? 110 : 0);
         }
-        if (sig && sig.aborted) break;
+        if (dead()) return;
         mv.go();
         renderTimeline(); syncNow();
-        if (onMove) onMove(mv.say, i + 1, moves.length);
+        done++;
+        if (onMove) onMove(mv.say, done, moves.length);
         // the piece that just landed flashes, so the eye catches it
-        if (cur && tr) {
-          let n = document.elementFromPoint(x + 2, y);
-          while (n && n.parentElement && n.parentElement !== tr) n = n.parentElement;
-          if (n && n.parentElement === tr) { n.classList.add("ai-new"); setTimeout(() => n.classList.remove("ai-new"), 700); }
-          cur.classList.remove("press");
+        if (pt) {
+          const tr = $(mv.tr) && $(mv.tr).getBoundingClientRect().height >= 4 ? $(mv.tr) : $("videoTrack");
+          const n = tr && Array.prototype.find.call(tr.children, (k) => { const r = k.getBoundingClientRect(); return pt.x + 2 >= r.left && pt.x + 2 <= r.right; });
+          if (n) { n.classList.add("ai-new"); setTimeout(() => n.classList.remove("ai-new"), 700); }
         }
         await wait(cur ? Math.max(60, gap - 470) : gap);
-      }
+      };
+      // one lane at a time places its own pieces; lanes run side by side
+      const chain = {};
+      const queue = (mv) => { chain[mv.lane] = (chain[mv.lane] || Promise.resolve()).then(() => doMove(mv)); return chain[mv.lane]; };
+      const first = moves.filter((m) => m.lane === "cuts" || m.lane === "music"), rest = moves.filter((m) => m.lane !== "cuts" && m.lane !== "music");
+      first.forEach(queue);
+      await Promise.all(Object.keys(chain).map((l) => chain[l]));
+      // the other lanes take turns starting, a beat apart, then each keeps to its own pace
+      const byLane = {}; rest.forEach((m) => { (byLane[m.lane] = byLane[m.lane] || []).push(m); });
+      const names = Object.keys(byLane);
+      for (let i = 0; i < names.length; i++) { if (dead()) break; byLane[names[i]].forEach(queue); await wait(still ? 260 : 0); }
+      await Promise.all(Object.keys(chain).map((l) => chain[l]));
       if (cur) AIC.hide();
       // whatever happened above, the timeline ends exactly as the AI made it
       S.clips = fin.c; S.texts = fin.t; S.broll = fin.b; S.sfx = fin.s; S.audio = fin.a; S.effects = fin.e; S.captions = fin.cap; S.music = fin.m;
@@ -1053,6 +1068,8 @@
   const audioFirstNow = () => touchDevice.matches && addCtx === "audio";
   $("addDevice").addEventListener("click", () => {
     // a computer has one file dialog: it gets everything this sheet takes
+    // 0.106.4: on a phone, Gallery asks which one first (your gallery or Google Photos; addsheet.js)
+    if (touchDevice.matches && !audioFirstNow() && window.EthAdd && EthAdd.gallery && !importing) { const ctx = addCtx; closeSheets(); EthAdd.gallery({ accept: waysNow().gallery, onFiles: (f) => addFiles(f, ctx) }); return; }
     pickFromDevice(touchDevice.matches && !audioFirstNow() ? (window.vcGalleryAccept || ((a) => a))(waysNow().gallery) : waysNow().files, false);
   });
   $("addFiles").addEventListener("click", () => pickFromDevice(audioFirstNow() ? (window.vcGalleryAccept || ((a) => a))(waysNow().gallery) : waysNow().files, false));
@@ -6483,6 +6500,7 @@
     if (typeof dock !== "undefined") layoutFocus();
   }
   function openFocus(k, files) {
+    if (k === "captions" || k === "template") S.kind = k === "template" ? "designer" : "captions";
     setFocus(k);
     enterEditor();
     if (files && files.length) addFiles(files, "editor");
@@ -8289,6 +8307,7 @@
   async function startFromTemplate(t, files) {
     const TP = window.SenotelTemplates;
     if (!resetProject()) return;
+    S.kind = "template";
     const before = S.media.length;
     addFiles(files, "library");
     const media = S.media.slice(before).filter((m) => m.type === "video" || m.type === "image");
@@ -12745,60 +12764,118 @@
        b-roll, captions, music, beat  it goes to that track
        building          vcFlow.reveal: every piece placed by the cursor
      Only during an Auto clip edit (opts.live); Stop removes it at once. */
+  /* 0.106.4 (admin: "there can be as many mouses on the screen as needed", "it shows all the ai's actions like
+     cursor clicks", "while it is thinking or planning it should be obvious"): one cursor per job, each in its
+     own colour with its name on the tag. The lanes: main (Ethlenos, the director), clip1..4 (one per clip while
+     it is watched), cuts, music, broll, text, fx, sound. Every placement is a glide, a click with a ring, and
+     the piece landing. While it plans, every cursor stops and shows moving dots (think). */
   const AIC = (() => {
-    let el = null, sweepT = 0, lastLook = 0, live = false;
-    function show(tag) {
+    const WHO = { main: ["Ethlenos", "#dc143c"], cuts: ["Cuts", "#2f6fed"], music: ["Music", "#0f9d6b"], broll: ["B-roll", "#8a4fd8"], text: ["Text", "#c77700"], fx: ["Effects", "#d6409f"], sound: ["Sound", "#0e8fa3"],
+      clip1: ["Clip 1", "#2f6fed"], clip2: ["Clip 2", "#0f9d6b"], clip3: ["Clip 3", "#8a4fd8"], clip4: ["Clip 4", "#c77700"] };
+    const curs = {};          // lane -> its cursor element
+    const sweeps = {};        // lane -> interval
+    let lastLook = 0, live = false, looking = true, lookIds = [];
+    const one = (lane) => curs[lane || "main"] || null;
+    function show(tag, lane) {
+      lane = lane || "main";
+      let el = curs[lane];
       if (!el) {
+        const w = WHO[lane] || WHO.main;
         el = document.createElement("div");
-        el.className = "ai-cursor"; el.setAttribute("aria-hidden", "true");
-        el.innerHTML = '<svg viewBox="0 0 24 24" width="24" height="24"><path d="M5 3.5v15.2l4.2-4 2.7 6.1 2.6-1.1-2.7-6h5.9z" fill="#fff" stroke="#111210" stroke-width="1.5" stroke-linejoin="round"/></svg><span class="ai-cursor-tag">Ethlenos</span><span class="ai-cursor-ring"></span>';
+        el.className = "ai-cursor"; el.setAttribute("aria-hidden", "true"); el.dataset.lane = lane;
+        el.style.setProperty("--c", w[1]);
+        el.innerHTML = '<svg viewBox="0 0 24 24" width="24" height="24"><path d="M5 3.5v15.2l4.2-4 2.7 6.1 2.6-1.1-2.7-6h5.9z" fill="#fff" stroke="#111210" stroke-width="1.5" stroke-linejoin="round"/></svg><span class="ai-cursor-tag"><b></b><span></span><i class="ai-dots" aria-hidden="true"><u></u><u></u><u></u></i></span><span class="ai-cursor-ring"></span>';
+        el.querySelector("b").textContent = w[0];
         document.body.appendChild(el);   // invisible until place() puts it on the timeline
+        curs[lane] = el;
       }
-      if (tag) tagIt(tag);
+      if (tag) tagIt(tag, lane);
       return el;
     }
     // the first spot is taken without a glide, then it fades in; later spots glide
-    function place(x, y) {
-      if (!el) return;
+    function place(x, y, lane) {
+      const el = one(lane); if (!el) return;
       const v = Math.round(x) + "px " + Math.round(y) + "px";
       if (!el.classList.contains("on")) { el.style.transition = "none"; el.style.translate = v; void el.offsetWidth; el.style.transition = ""; el.classList.add("on"); }
       else el.style.translate = v;
     }
-    function tagIt(t) { if (el) el.querySelector(".ai-cursor-tag").textContent = String(t).slice(0, 34); }
+    function tagIt(t, lane) { const el = one(lane); if (el) el.querySelector(".ai-cursor-tag span").textContent = String(t).slice(0, 34); }
+    // the editor can be drawn smaller than life (the watch window, next/flow.js): how much
+    const zoom = () => { const sc = $("tlScroll"); return sc && sc.offsetWidth ? sc.getBoundingClientRect().width / sc.offsetWidth : 1; };
     // the cursor to a time on a track; returns where it went
-    function at(trackId, sec) {
+    function at(trackId, sec, lane) {
+      const el = one(lane);
       let tr = $(trackId);
       const sc = $("tlScroll");
       // a track with nothing on it can be hidden on a phone: then the video track
       if (tr && tr.getBoundingClientRect().height < 4) tr = $("videoTrack");
       if (!el || !tr || !sc) return null;
-      const a = tr.getBoundingClientRect(), b = sc.getBoundingClientRect();
+      const a = tr.getBoundingClientRect(), b = sc.getBoundingClientRect(), k = zoom();
       if (b.width < 20 || b.height < 20 || a.height < 4) { el.classList.remove("on"); return null; }   // the timeline is not on screen: hidden
-      const x = clamp(a.left + sec * S.pps + 14, b.left + 8, b.right - 30), y = a.top + a.height / 2;
-      place(x, y);
-      return { x, y };
+      const x = clamp(a.left + (sec * S.pps + 14) * k, b.left + 8, b.right - 30), y = a.top + a.height / 2;
+      place(x, y, lane);
+      return { x, y, tr };
     }
-    function press() { if (!el) return; el.classList.remove("press"); void el.offsetWidth; el.classList.add("press"); }
-    function stopSweep() { clearInterval(sweepT); sweepT = 0; }
+    function press(lane) { const el = one(lane); if (!el) return; el.classList.remove("press"); void el.offsetWidth; el.classList.add("press"); }
+    function stopSweep(lane) {
+      (lane ? [lane] : Object.keys(sweeps)).forEach((l) => { clearInterval(sweeps[l]); delete sweeps[l]; });
+    }
     // keeps moving along a track; with scrub the playhead and picture go with it
-    function sweep(trackId, tag, scrub) {
-      stopSweep(); show(tag);
+    function sweep(trackId, tag, scrub, lane) {
+      lane = lane || "main";
+      stopSweep(lane); think(false); show(tag, lane);
       let k = 0;
       const step = () => {
-        if (!el) return stopSweep();
+        if (!curs[lane]) return stopSweep(lane);
         const tot = Math.max(0.5, total());
         const sec = (k++ * 0.85) % tot;
         if (scrub && S.clips.length) { S.time = clamp(sec, 0, Math.max(0, tot - 0.01)); syncNow(); }
-        at(trackId, scrub ? S.time : clamp(S.time + ((k % 4) - 1.5) * 0.45, 0, tot));
-        if (k % 3 === 0) press();
+        at(trackId, scrub ? S.time : clamp(S.time + ((k % 4) - 1.5) * 0.45, 0, tot), lane);
+        if (k % 3 === 0) press(lane);
       };
       step();
-      sweepT = setInterval(step, 850);
+      sweeps[lane] = setInterval(step, 850);
     }
-    function hide() { stopSweep(); live = false; if (!el) return; const e = el; el = null; e.classList.add("away"); setTimeout(() => e.remove(), 300); }
-    // a frame the AI is looking at: the playhead and picture go there, the cursor on that spot of the clip
+    /* Thinking: nothing moves, so it must not look frozen. Every cursor shows moving dots, the director sits
+       over the picture, and the page hears it ("eth-ai-think") to say so in its own words. */
+    let thinking = false;
+    function think(on, tag) {
+      if (on === thinking && !tag) return;
+      thinking = !!on;
+      if (on) {
+        stopSweep();
+        show(tag || "Thinking", "main");
+        const st = $("editorStage");
+        if (st) { const r = st.getBoundingClientRect(); if (r.width > 20) place(r.left + r.width * 0.5 - 30, r.top + r.height * 0.56, "main"); }
+      }
+      Object.keys(curs).forEach((l) => curs[l].classList.toggle("think", !!on));
+      document.documentElement.classList.toggle("ai-think", !!on);
+      try { document.dispatchEvent(new CustomEvent("eth-ai-think", { detail: { on: !!on } })); } catch (e) {}
+    }
+    // a tool in the bar under the timeline is "clicked" before its lane starts work: glide, press, the tool lights
+    async function tapTool(label, lane, wait) {
+      const el = one(lane), bar = $("actionBar");
+      if (!el || !bar) return;
+      const b = Array.prototype.find.call(bar.querySelectorAll(".ab-tool"), (x) => (x.textContent || "").trim() === label);
+      if (!b) return;
+      const r = b.getBoundingClientRect(), vw = window.innerWidth;
+      if (r.width < 8 || r.right < 0 || r.left > vw) return;
+      place(r.left + r.width / 2 - 4, r.top + r.height * 0.36, lane);
+      await wait(330);
+      press(lane);
+      b.classList.add("ai-tap"); setTimeout(() => b.classList.remove("ai-tap"), 520);
+      await wait(190);
+    }
+    function hide(lane) {
+      const go = (l) => { const e = curs[l]; if (!e) return; stopSweep(l); delete curs[l]; e.classList.add("away"); setTimeout(() => e.remove(), 300); };
+      if (lane) return go(lane);
+      think(false);
+      live = false; lookIds = [];
+      Object.keys(curs).forEach(go);
+    }
+    // a frame the AI is looking at: the playhead and picture go there, that clip's own cursor on that spot
     document.addEventListener("eth-ai-look", (e) => {
-      if (!live) return;
+      if (!live || !looking) return;   // frames are followed only while the edit's own step is watching them
       const now = performance.now();
       if (now - lastLook < 140) return;
       lastLook = now;
@@ -12814,29 +12891,40 @@
       }
       if (hit == null) hit = first;
       if (hit == null) return;
-      stopSweep(); show();
+      // each clip gets a cursor of its own (four at most; later clips share the last)
+      if (lookIds.indexOf(d.id) < 0) {
+        const prev = lookIds.length ? "clip" + Math.min(4, lookIds.length) : null;
+        if (prev && curs[prev] && lookIds.length < 4) tagIt("Watched", prev);
+        lookIds.push(d.id);
+      }
+      const lane = "clip" + Math.min(4, lookIds.length);
+      stopSweep(); think(false);
+      if (curs.main) hide("main");
+      show("Watching", lane);
       S.time = clamp(hit, 0, Math.max(0, total() - 0.01));
       syncNow();
-      at("videoTrack", S.time);
+      at("videoTrack", S.time, lane);
     });
     // the step the edit is on, from its own progress line
     function step(text) {
       if (!live) return;
       const t = String(text);
       let m;
+      looking = /Getting started|Watching your footage|Looking at the clip/.test(t);
+      if (!looking) ["clip1", "clip2", "clip3", "clip4"].forEach((l) => { if (curs[l]) hide(l); });   // the watching is over: its cursors leave
       if (/^Getting started/.test(t)) { show("Getting started"); at("videoTrack", S.time); return; }
-      if ((m = /Watching your footage.*\((\d+) of (\d+)\)/.exec(t))) { stopSweep(); show("Watching clip " + m[1] + " of " + m[2]); return; }
-      if (/Downloading the speech model/.test(t)) { stopSweep(); show("Getting ready to listen"); return; }
+      if ((m = /Watching your footage.*\((\d+) of (\d+)\)/.exec(t))) { stopSweep(); think(false); return; }   // the clip cursors follow the frames (eth-ai-look)
+      if (/Downloading the speech model/.test(t)) { stopSweep(); think(true, "Getting ready to listen"); return; }
       if (/Transcribing/.test(t)) return sweep("videoTrack", "Listening", true);
       if (/Scoring/.test(t)) return sweep("videoTrack", "Finding the best moments", true);
       if (/Looking at the clip/.test(t)) return sweep("videoTrack", "Looking at the clip", true);
-      if (/Directing the edit/.test(t)) return sweep("videoTrack", "Planning the edit", true);
-      if ((m = /Finding b-roll: (.*)$/.exec(t))) return sweep("overlayTrack", "B-roll: " + m[1], false);
-      if (/b-roll and captions/i.test(t)) return sweep("textTrack", "Writing captions", false);
-      if (/Choosing music/.test(t)) return sweep("musicTrack", "Choosing music", false);
-      if (/on the beat/.test(t)) return sweep("videoTrack", "Cutting on the beat", true);
+      if (/Directing the edit/.test(t)) return think(true, "Planning the edit");
+      if ((m = /Finding b-roll: (.*)$/.exec(t))) return sweep("overlayTrack", m[1], false, "broll");
+      if (/b-roll and captions/i.test(t)) return sweep("textTrack", "Writing captions", false, "text");
+      if (/Choosing music/.test(t)) return sweep("musicTrack", "Choosing music", false, "music");
+      if (/on the beat/.test(t)) return sweep("videoTrack", "Cutting on the beat", true, "cuts");
     }
-    return { show, place, tagIt, at, press, sweep, stopSweep, hide, step, start: () => { live = true; }, get el() { return el; } };
+    return { show, place, tagIt, at, press, sweep, stopSweep, hide, step, think, tapTool, zoom, start: () => { live = true; looking = true; lookIds = []; }, get el() { return curs.main || null; }, lanes: () => Object.keys(curs) };
   })();
 
   async function runEdit(opts) {
@@ -12879,7 +12967,7 @@
     /* While the AI edits: one quiet line, the step it is on and the time so
        far, after the line spinner from ldrs (MIT, GriffinJohnston/ldrs). */
     const SPIN = '<span class="ldr-line-spinner" aria-hidden="true">' + '<i></i>'.repeat(12) + "</span>";
-    if (opts.live) { AIC.start(); if (opts.signal) opts.signal.addEventListener("abort", () => AIC.hide(), { once: true }); }
+    if (opts.live) { S.kind = "auto"; AIC.start(); if (opts.signal) opts.signal.addEventListener("abort", () => AIC.hide(), { once: true }); }
     const progress = (s) => {
       const secs = Math.round((Date.now() - elapsed0) / 1000);
       line.classList.add("working");
@@ -15558,7 +15646,7 @@
         // snapshot it can no longer read, instead of restoring it wrongly
         by: window.SenotelVersion ? window.SenotelVersion.stamp() : null,
         name: $("projectName").value, pid: typeof projectId !== "undefined" ? projectId : null,
-        format: S.format, mode: S.mode, autoMade: !!S.autoMade, brief: S.brief, tbrief: S.tbrief, vertical: S.vertical, aspect: S.aspect, nextId: nextId,
+        format: S.format, mode: S.mode, kind: S.kind || "manual", autoMade: !!S.autoMade, brief: S.brief, tbrief: S.tbrief, vertical: S.vertical, aspect: S.aspect, nextId: nextId,
         media: S.media.map((m) => ({ id: m.id, name: m.name, type: m.type, duration: m.duration, w: m.w, h: m.h,
           fromVideo: !!m.fromVideo, soundSaved: !!m.soundSaved,
           // the transcript, so captions can be restyled after a reload without listening again
@@ -15824,6 +15912,7 @@
     S.format = "auto";
     S.mode = snap.mode === "business" || snap.mode === "trailer" ? snap.mode : "entertainment";
     S.autoMade = !!snap.autoMade;
+    S.kind = snap.kind || (snap.autoMade ? "auto" : "manual");   // 0.106.4: how the project was started (Work shows it)
     S.brief = Object.assign({ name: "", what: "", cta: "", tone: "polished" }, snap.brief && typeof snap.brief === "object" ? snap.brief : {});
     S.tbrief = Object.assign({ name: "", what: "", cta: "", tone: "epic" }, snap.tbrief && typeof snap.tbrief === "object" ? snap.tbrief : {});
     applyModeUI();
@@ -15897,7 +15986,7 @@
     return url;
   }
   function projectMeta() {
-    return { pid: projectId, name: ($("projectName").value || "Untitled").trim() || "Untitled", at: Date.now(), clips: S.clips.length, seconds: total(), auto: !!S.autoMade };
+    return { pid: projectId, name: ($("projectName").value || "Untitled").trim() || "Untitled", at: Date.now(), clips: S.clips.length, seconds: total(), auto: !!S.autoMade, kind: S.kind || "manual" };
   }
   // the open project's row follows its saves
   let touchT = 0;
@@ -15961,6 +16050,7 @@
     for (const m of snap.media || []) pjDo("files", "readwrite", (st) => { st.delete(pid + ":m" + m.id); st.delete(pid + ":l" + m.id); }).catch(() => {});
     pjDo("snap", "readwrite", (st) => st.delete(pid)).catch(() => {});
     saveSession(); renderAll(); renderClipsChip();
+    setFocus(S.kind === "captions" ? "captions" : null);   // a captions project opens back in the captions editor
     enterEditor();
     return true;
   }
@@ -15976,7 +16066,11 @@
   window.vcProjects = {
     list: projectList, open: projectOpen, remove: projectDelete,
     current: () => (S.media.length ? projectId : null),
-    working: () => !!generating
+    working: () => !!generating,
+    /* 0.106.4 (admin: "pressing create makes a new project, the only way to go back to old projects is the
+       projects log"): every entry on New project starts clean. The project that was open is shelved first.
+       false when it can't be left right now (an AI edit or an export is running; a toast says so). */
+    fresh: (kind) => { if (S.media.length && !resetProject()) return false; S.kind = kind || "manual"; return true; }
   };
 
   function clearSession() {
@@ -16050,6 +16144,7 @@
     S.seed = 1;
     S.format = "auto";
     S.autoMade = false;
+    S.kind = "manual";
     S.vertical = false;
     S.found = null;
     renderClipsChip();

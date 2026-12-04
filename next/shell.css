@@ -1,10 +1,10 @@
 /* next/shell.css: the app around the editor (0.104.0). Bottom bar on phones, a rail on the left on computers.
    Soft squares, 44 px targets, springs, presses that shrink; crimson only for Create and the one main button. */
-.sh-tabs, .sh-page, .ac-page, .ac-live {
+.sh-tabs, .sh-page, .ac-page, .ac-live, .aw {
   --s-bg: #ffffff; --s-bg2: #f4f2ed; --s-ink: #111210; --s-t2: #77746b; --s-line: #e4e1da; --s-acc: #dc143c;
   font-family: "Switzer", -apple-system, "Segoe UI", Roboto, sans-serif; -webkit-font-smoothing: antialiased; letter-spacing: -0.006em;
 }
-body.dark .sh-tabs, body.dark .sh-page, body.dark .ac-page, body.dark .ac-live { --s-bg: #0e0d0c; --s-bg2: #1b1a17; --s-ink: #f2efe8; --s-t2: #8d897f; --s-line: #2b2925; }
+body.dark .sh-tabs, body.dark .sh-page, body.dark .ac-page, body.dark .ac-live, body.dark .aw { --s-bg: #0e0d0c; --s-bg2: #1b1a17; --s-ink: #f2efe8; --s-t2: #8d897f; --s-line: #2b2925; }
 
 /* ── the bar ── */
 .sh-tabs { position: fixed; left: 0; right: 0; bottom: 0; z-index: 1200; display: grid; grid-template-columns: repeat(5, 1fr); align-items: center;
@@ -206,6 +206,14 @@ body.dark .fl-sheet { --s-bg: #1b1a17; --s-bg2: #24221e; --s-ink: #f2efe8; --s-t
 .wk-tx i { font-style: normal; font-size: 13px; color: var(--s-t2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .wk-when { align-self: stretch; display: flex; align-items: center; justify-content: flex-end; min-width: 5.6em; box-sizing: border-box; padding: 0 6px 0 14px; border-left: 1px solid var(--s-line); font-size: 13px; color: var(--s-t2); white-space: nowrap; font-variant-numeric: tabular-nums; }
 .wk-empty { margin: 4px 4px 0; font-size: 14px; color: var(--s-t2); }
+/* 0.106.4 (admin: "two per section, add a more button"): the rest of a section opens under its first two rows */
+.wk-more { justify-self: start; display: inline-flex; align-items: center; gap: 8px; min-height: 44px; margin: 6px 0 0 4px; padding: 0 14px 0 12px; border: 0; border-radius: 12px; background: var(--s-bg2); color: var(--s-ink); font: inherit; font-size: 15px; font-weight: 600; cursor: pointer; transition: scale 260ms var(--spring); -webkit-tap-highlight-color: transparent; }
+.wk-more svg { color: var(--s-t2); }
+.wk-more i { font-style: normal; font-weight: 500; color: var(--s-t2); font-variant-numeric: tabular-nums; }
+.wk-more:active { scale: 0.96; }
+/* the same rows on New project (public.js), in that page's colours */
+.pub-projects { --s-bg2: var(--n-card); --s-ink: var(--n-ink); --s-t2: var(--n-sub); --s-line: var(--n-hair); margin-top: 10px; }
+.pub-projects .wk-h { margin: 14px 4px 6px; }
 /* the AI is editing this one: a red pulse on the picture and a plain line */
 .wk-live { position: absolute; top: 7px; left: 7px; width: 10px; height: 10px; border-radius: 3px; background: #dc143c; box-shadow: 0 0 0 2px rgba(255, 255, 255, 0.9); animation: wkPulse 1.1s ease-in-out infinite; }
 @keyframes wkPulse { 50% { opacity: 0.35; } }

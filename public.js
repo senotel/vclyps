@@ -35,6 +35,8 @@
       // 0.99.1 (admin + design-skills01): More reveals more tool cards right here (progressive disclosure), no other page
       '<div class="pub-extra" id="pubExtra" hidden></div>' +
       '<button class="pub-more" type="button" data-more-new aria-expanded="false" aria-controls="pubExtra"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" aria-hidden="true"><circle cx="6" cy="12" r="1.4"/><circle cx="12" cy="12" r="1.4"/><circle cx="18" cy="12" r="1.4"/></svg><span class="pub-more-tx">More</span></button>' +
+      // 0.106.4 (admin: "projects here"): the projects kept on this device, to go back into one
+      '<div class="pub-projects" data-pub-projects hidden><h2 class="wk-h">Projects</h2><div class="wk-list" data-pub-plist></div></div>' +
       (PUB ? '<p class="pub-now">Coming soon</p>' +
           '<div class="pub-opt pub-opt-auto is-soon" aria-disabled="true"><span class="pub-opt-ic">' + I.auto + '</span><span class="pub-opt-tx"><b>Auto clip</b><span>Drop in your footage. Ethlenos edits it for you.</span></span></div>' +
           '<div class="pub-opt pub-opt-tpl is-soon" aria-disabled="true"><span class="pub-opt-ic">' + I.tpl + '</span><span class="pub-opt-tx"><b>Templates</b><span>Pick a style, add your footage</span></span></div>' : '') +
@@ -42,8 +44,14 @@
   document.body.appendChild(el);
 
   var from = null;
+  function paintProjects() {
+    var wrap = el.querySelector("[data-pub-projects]"), box = el.querySelector("[data-pub-plist]");
+    if (!wrap || !window.ethShell || !ethShell.projectRows) return;
+    ethShell.projectRows(box, { onOpen: function () { closeNew(true); intoEditor(); } }).then(function (n) { wrap.hidden = !n; });
+  }
   function openNew(srcBtn, withExtra) {
     setExtra(!!withExtra, true);
+    paintProjects();
     if (window.ethMenuClose) window.ethMenuClose(true);
     from = srcBtn || null;
     el.hidden = false;
@@ -81,9 +89,11 @@
   }
   window.ethNew = function () { openNew(null); };
   // the Add videos sheet first; the editor opens only with clips in it (the card grows into the editor once they are picked)
-  function pickThen(b, open, title) {
+  function pickThen(b, open, title, kind) {
     var go = function (files) {
       if (!files || !files.length) return;
+      // 0.106.4 (admin): New project always starts a new project; the one that was open waits in Projects
+      if (window.vcProjects && vcProjects.fresh && !vcProjects.fresh(kind)) return;
       var run = function () { open(files); };
       if (window.ethMorph) window.ethMorph(b, window.ethScreenColor("app"), run); else run();
     };
@@ -98,7 +108,7 @@
   // the developer site: Auto clip asks for footage, then opens the AI chat with it; Templates opens the library
   function startAuto(b) {
     // 0.104.0: footage first, then the AutoCut-style screen (next/flow.js vcAutocut)
-    pickThen(b, function (files) { closeNew(true); if (window.vcAutocut) window.vcAutocut(files); else { intoEditor(); if (window.vcFlowAuto) window.vcFlowAuto(); if (window.vcFlowAdd) window.vcFlowAdd(files); } }, "Add videos");
+    pickThen(b, function (files) { closeNew(true); if (window.vcAutocut) window.vcAutocut(files); else { intoEditor(); if (window.vcFlowAuto) window.vcFlowAuto(); if (window.vcFlowAdd) window.vcFlowAdd(files); } }, "Add videos", "auto");
   }
   function startTemplates() { closeNew(true); intoEditor(); if (window.vcFlowShow) window.vcFlowShow("library"); }
   el.querySelectorAll("[data-live]").forEach(function (b) {
@@ -143,7 +153,7 @@
     extra.querySelectorAll("[data-focus]").forEach(function (b) {
       b.addEventListener("click", function () {
         var k = b.dataset.focus, open = function (files) { closeNew(true); intoEditor(); if (window.vcFlow && vcFlow.openFocus) vcFlow.openFocus(k, files); window.ethBackTo = function () { openNew(null, true); }; };
-        pickThen(b, open, k === "captions" ? "Add a video" : "Add clips");
+        pickThen(b, open, k === "captions" ? "Add a video" : "Add clips", k === "captions" ? "captions" : "designer");
       });
     });
     var mine = extra.querySelector("[data-mine]");
@@ -163,7 +173,7 @@
   el.querySelector("[data-manual]").addEventListener("click", function () {
     // 0.99.0 (admin): clips first, then the editor, so it never opens on an empty gap
     var b = this, open = function (files) { closeNew(true); intoEditor(); if (window.vcStartWith) window.vcStartWith(files); else if (window.vcFlow) window.vcFlow.openEditor(); window.ethBackTo = function () { openNew(null); }; };
-    return pickThen(b, open);
+    return pickThen(b, open, null, "manual");
   });
   window.addEventListener("popstate", function () { closeNew(true); });
   document.addEventListener("keydown", function (e) { if (e.key === "Escape" && !el.hidden) closeNew(); });

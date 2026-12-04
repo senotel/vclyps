@@ -555,13 +555,77 @@ button.flow-start-wall:hover img:nth-child(2) { transform: translateY(-28px) sca
 .ai-cursor { position: fixed; left: 0; top: 0; z-index: 2450; pointer-events: none; translate: -200px -200px; opacity: 0; transition: translate 340ms cubic-bezier(0.25, 0.8, 0.25, 1), opacity 240ms ease; filter: drop-shadow(0 2px 4px rgba(0, 0, 0, 0.35)); }
 .ai-cursor svg { display: block; transition: scale 120ms ease; transform-origin: 5px 3px; }
 .ai-cursor.press svg { scale: 0.82; }
-.ai-cursor-tag { position: absolute; left: 18px; top: 18px; padding: 3px 7px; border-radius: 6px; background: #dc143c; color: #fff; font: 600 11px/1.2 "Switzer", -apple-system, "Segoe UI", sans-serif; white-space: nowrap; }
-.ai-cursor-ring { position: absolute; left: -9px; top: -10px; width: 28px; height: 28px; border-radius: 9px; border: 2px solid #dc143c; opacity: 0; scale: 0.4; }
-.ai-cursor.press .ai-cursor-ring { animation: aiRing 420ms ease-out; }
-@keyframes aiRing { 0% { opacity: 0.9; scale: 0.4; } 100% { opacity: 0; scale: 1.4; } }
+.ai-cursor-tag { position: absolute; left: 18px; top: 18px; display: flex; align-items: center; gap: 5px; padding: 3px 7px; border-radius: 6px; background: var(--c, #dc143c); color: #fff; font: 500 11px/1.2 "Switzer", -apple-system, "Segoe UI", sans-serif; white-space: nowrap; }
+.ai-cursor-tag b { font-weight: 700; }
+.ai-cursor-tag span:empty { display: none; }
+.ai-cursor-tag span { opacity: 0.92; }
+.ai-cursor-ring { position: absolute; left: -11px; top: -12px; width: 32px; height: 32px; border-radius: 50%; border: 2.5px solid var(--c, #dc143c); opacity: 0; scale: 0.4; }
+/* 0.106.4 thinking: three dots that keep moving, on every cursor's tag and on the watch page */
+.ai-dots { display: none; align-items: center; gap: 3px; }
+.ai-dots u { width: 4px; height: 4px; border-radius: 50%; background: currentColor; animation: aiDot 1s ease-in-out infinite; }
+.ai-dots u:nth-child(2) { animation-delay: 0.16s; } .ai-dots u:nth-child(3) { animation-delay: 0.32s; }
+@keyframes aiDot { 0%, 60%, 100% { opacity: 0.3; translate: 0 0; } 30% { opacity: 1; translate: 0 -3px; } }
+.ai-cursor.think .ai-dots { display: inline-flex; }
+.ai-cursor.think svg { animation: aiBob 1.6s ease-in-out infinite; }
+@keyframes aiBob { 50% { translate: 0 -3px; } }
+/* a tool the AI "clicks" lights for a moment */
+.ab-tool.ai-tap { animation: aiTap 520ms ease-out; border-radius: 12px; }
+@keyframes aiTap { 0% { background: rgba(220, 20, 60, 0.28); scale: 0.92; } 100% { background: rgba(220, 20, 60, 0); scale: 1; } }
+.ai-cursor.press .ai-cursor-ring { animation: aiRing 460ms ease-out; }
+@keyframes aiRing { 0% { opacity: 1; scale: 0.35; } 100% { opacity: 0; scale: 1.5; } }
 .ai-cursor.on { opacity: 1; }
 .ai-cursor.away { opacity: 0; }
 .ai-new { animation: aiNew 700ms ease-out; }
+
+/* ── 0.106.4 the watch page: the editor as a window, the AI working in it ── */
+.aw { position: fixed; inset: 0; z-index: 2400; display: grid; grid-template-rows: auto auto auto minmax(0, 1fr) auto; background: var(--s-bg2); color: var(--s-ink); font-family: "Switzer", -apple-system, "Segoe UI", Roboto, sans-serif; animation: awIn 260ms ease; }
+.aw[hidden] { display: none; }
+@keyframes awIn { from { opacity: 0; } }
+.aw-top { display: grid; grid-template-columns: 44px 1fr auto; align-items: center; gap: 4px; padding: calc(env(safe-area-inset-top) + 6px) 12px 0; }
+.aw-top b { font-size: 17px; font-weight: 650; letter-spacing: -0.01em; }
+.aw-ic { display: grid; place-items: center; width: 44px; height: 44px; padding: 0; border: 0; border-radius: 12px; background: none; color: var(--s-ink); cursor: pointer; }
+.aw-clock { min-width: 3.2em; padding: 6px 10px; border-radius: 999px; background: var(--s-bg); font-size: 13px; font-weight: 600; text-align: center; font-variant-numeric: tabular-nums; color: var(--s-t2); }
+.aw-say { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: 12px; padding: 10px 20px 0; min-height: 52px; }
+.aw-say p { margin: 0; display: grid; gap: 1px; min-width: 0; }
+.aw-say b { font-size: 20px; font-weight: 650; letter-spacing: -0.02em; line-height: 1.2; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.aw-say p span { font-size: 13px; color: var(--s-t2); }
+/* the orb never stops: a ring that turns while it works, a soft beat while it thinks */
+.aw-orb { position: relative; width: 22px; height: 22px; border-radius: 50%; border: 2.5px solid rgba(220, 20, 60, 0.22); border-top-color: #dc143c; animation: awSpin 0.9s linear infinite; }
+@keyframes awSpin { to { rotate: 360deg; } }
+html.ai-think .aw-orb { border-color: #dc143c; animation: awBeat 1.1s ease-in-out infinite; }
+@keyframes awBeat { 0%, 100% { scale: 0.7; opacity: 0.55; } 50% { scale: 1.05; opacity: 1; } }
+.aw-chip { display: none; align-items: center; gap: 6px; padding: 6px 10px; border-radius: 999px; background: #dc143c; color: #fff; font-size: 12px; font-weight: 650; }
+.aw-chip .ai-dots { display: inline-flex; }
+html.ai-think .aw-chip { display: inline-flex; }
+html.ai-think .aw-say b { background: linear-gradient(90deg, var(--s-ink) 0%, var(--s-ink) 35%, #dc143c 50%, var(--s-ink) 65%, var(--s-ink) 100%) 0 0 / 220% 100%; -webkit-background-clip: text; background-clip: text; color: transparent; animation: awShim 1.5s linear infinite; }
+@keyframes awShim { from { background-position: 100% 0; } to { background-position: -120% 0; } }
+/* the four stages */
+.aw-ph { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; margin: 0; padding: 12px 20px 12px; list-style: none; }
+.aw-ph li { display: grid; gap: 6px; font-size: 12px; font-weight: 600; color: var(--s-t2); }
+.aw-ph i { height: 4px; border-radius: 2px; background: rgba(127, 120, 110, 0.22); overflow: hidden; position: relative; }
+.aw-ph li.done i { background: var(--s-ink); }
+.aw-ph li.done, .aw-ph li.on { color: var(--s-ink); }
+.aw-ph li.on i::after { content: ""; position: absolute; inset: 0; width: 45%; border-radius: 2px; background: #dc143c; animation: awRun 1.15s ease-in-out infinite; }
+@keyframes awRun { from { translate: -110% 0; } to { translate: 250% 0; } }
+.aw-slot { margin: 0 16px; min-height: 0; }
+.aw-foot { display: grid; grid-template-columns: auto 1fr; gap: 10px; padding: 14px 16px calc(env(safe-area-inset-bottom) + 16px); }
+.aw-btn { display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-height: 54px; padding: 0 22px; border: 0; border-radius: 16px; background: var(--s-bg); color: var(--s-ink); font: inherit; font-size: 16px; font-weight: 650; cursor: pointer; transition: scale 240ms cubic-bezier(0.34, 1.56, 0.64, 1); -webkit-tap-highlight-color: transparent; }
+.aw-btn:active { scale: 0.97; }
+.aw-stop { background: #dc143c; color: #fff; }
+.aw-stop.is-skip { background: var(--s-ink); color: var(--s-bg); }
+.aw-stop.is-skip svg { display: none; }
+/* the editor itself, drawn as the window (next/flow.js watchLayout sets --aw-t) */
+html.ai-watch-anim #screen-editor { transition: transform 420ms cubic-bezier(0.32, 0.72, 0, 1), border-radius 420ms ease, box-shadow 420ms ease; transform-origin: 0 0; }
+html.ai-watch #screen-editor { position: relative; z-index: 2401; transform: var(--aw-t, none); border-radius: 30px; overflow: hidden; pointer-events: none; background: var(--bg0, #fff); box-shadow: 0 0 0 1.5px rgba(127, 120, 110, 0.28), 0 24px 60px rgba(0, 0, 0, 0.2); }
+html.ai-watch.ai-think #screen-editor { animation: awEdge 1.5s ease-in-out infinite; }
+@keyframes awEdge { 0%, 100% { box-shadow: 0 0 0 2px rgba(220, 20, 60, 0.25), 0 24px 60px rgba(0, 0, 0, 0.2); } 50% { box-shadow: 0 0 0 5px rgba(220, 20, 60, 0.7), 0 24px 60px rgba(0, 0, 0, 0.2); } }
+html.ai-watch .ac-live { display: none; }
+@media (min-width: 761px) {
+  .aw-top, .aw-say, .aw-ph, .aw-foot { width: min(720px, 100% - 48px); margin-left: auto; margin-right: auto; box-sizing: border-box; padding-left: 0; padding-right: 0; }
+  .aw-foot { grid-template-columns: auto 220px; justify-content: center; }
+  .aw-slot { margin: 0 32px; }
+}
+@media (prefers-reduced-motion: reduce) { html.ai-watch-anim #screen-editor { transition: none; } .aw, .aw-orb, .aw-ph li.on i::after, html.ai-think .aw-say b, html.ai-watch.ai-think #screen-editor, .ai-cursor.think svg { animation: none; } html.ai-think .aw-say b { color: #dc143c; background: none; } }
 @keyframes aiNew { 0% { box-shadow: 0 0 0 2px #dc143c; } 100% { box-shadow: 0 0 0 2px rgba(220, 20, 60, 0); } }
 @media (prefers-reduced-motion: reduce) { .ac-live, .ai-cursor { transition: none; } .ai-cursor.press .ai-cursor-ring, .ai-new { animation: none; } }
 

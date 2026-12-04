@@ -54,6 +54,8 @@
   .ea-wide{grid-template-columns:1fr}
   .ea-wide .ea-tile{flex-direction:row;gap:14px;padding:10px 12px;font-size:15px;text-align:left;background:var(--ea-tile)}
   .ea-wide .ea-tile:hover{filter:brightness(.98)}
+  .ea-two span{display:grid;gap:2px}.ea-two b{font-weight:600}.ea-two i{font-style:normal;font-size:13px;color:var(--ea-t1)}
+  .ea-two{min-height:76px}
   .ea-foot{display:flex;align-items:center;gap:12px;min-height:22px;margin-top:14px}
   .ea-status{flex:1;margin:0;font-size:13px;color:var(--ea-t1)}
   .ea-cancel{border:0;background:none;color:var(--ea-ink);font:inherit;font-size:13px;font-weight:600;text-decoration:underline;cursor:pointer;min-height:44px}
@@ -92,9 +94,38 @@
      vcGalleryAccept stays as a pass-through so its callers keep working. */
   const galleryAccept = (a) => a;
   window.vcGalleryAccept = galleryAccept;
+  /* 0.106.4 (admin: "when people click gallery i want them to be able to pick between these two things, google
+     photos and their default gallery, nothing else"): Gallery opens a second step with exactly two choices.
+       Your gallery    the phone's own photo picker (photos and videos only, which is what opens it)
+       Google Photos   Google's Photos Picker (sources.js); it works once Google Photos is connected there
+     On the public site the second step only shows while Google Photos is connected: one choice is not a choice.
+     EthAdd.gallery({ accept, onFiles, title }) is the same step for the other add sheets. */
+  let gpOn = false;
+  const gpCheck = () => { if (window.SenotelSources) { SenotelSources.warm && SenotelSources.warm(); SenotelSources.available().then((av) => { gpOn = !!av.gphotos; }).catch(() => {}); } };
+  function gallery(o) {
+    if (o) opts = Object.assign({ onFiles: () => {} }, o);
+    const accept = galleryAccept((o && o.accept) || "image/*,video/*");
+    if (!gpOn && window.ETH_PUBLIC) { close(); return picker(accept); }
+    ensure();
+    root.querySelector("#eaTitle").textContent = "Choose from";
+    const tile = (k, ic, l, sub) => `<button type="button" class="ea-tile ea-two" data-ea="${k}">${icon(ic)}<span><b>${l}</b><i>${sub}</i></span></button>`;
+    root.querySelector(".ea-body").innerHTML = `<div class="ea-grid ea-wide">${tile("gal2", "gallery", "Your gallery", "Photos and videos on this phone")}${tile("gphotos", "gphotos", "Google Photos", "Your Google Photos library")}</div>`;
+    status(""); root.querySelector(".ea-cancel").hidden = true;
+    root.querySelector(".ea-body").onclick = (e) => {
+      const b = e.target.closest("[data-ea]"); if (!b || ctl) return;
+      if (b.dataset.ea === "gal2") { close(); picker(accept); }
+      else if (gpOn) runSource("gphotos", "Google Photos");
+      else status("Google Photos isn't connected to Ethlenos yet.");
+    };
+    root.classList.add("open");
+    requestAnimationFrame(() => root.classList.add("in"));
+  }
+  if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", gpCheck); else setTimeout(gpCheck, 0);
   const DEFAULT_WAYS = { gallery: "image/*,video/*", files: "video/*,image/*,audio/*,.mov,.mkv,.heic", camera: "video/*" };
   function open(o) {
     opts = Object.assign({ title: "Add videos", ways: DEFAULT_WAYS, onFiles: () => {}, sources: ["gphotos", "drive", "dropbox"] }, o || {});
+    if (touch()) opts.sources = opts.sources.filter((k) => k !== "gphotos");   // on a phone Google Photos sits behind Gallery
+    gpCheck();
     const w = Object.assign({}, DEFAULT_WAYS, opts.ways || {});
     ensure();
     root.querySelector("#eaTitle").textContent = opts.title;
@@ -116,7 +147,7 @@
     root.querySelector(".ea-body").onclick = (e) => {
       const b = e.target.closest("[data-ea]"); if (!b || ctl) return;
       const k = b.dataset.ea;
-      if (k === "gallery") { close(); picker(galleryAccept(w.gallery)); }
+      if (k === "gallery") gallery({ accept: w.gallery, onFiles: opts.onFiles });
       else if (k === "camera") { close(); picker(w.camera, true); }
       else if (k === "files" || k === "computer") { close(); picker(w.files); }
       else if (opts.onSource && opts.onSource(k)) close();
@@ -150,5 +181,5 @@
   }
   function close() { if (!root) return; if (ctl) ctl.abort(); root.classList.remove("in", "open"); }
 
-  window.EthAdd = { open, close, icon };
+  window.EthAdd = { open, close, icon, gallery };
 })();

@@ -634,6 +634,36 @@
     greet = { h, located, nm, open: withName(pick(set.open)), nudge: withName(pick(set.nudge)) };
     return greet;
   }
+  /* Project rows (0.106.4), shared by Work and New project: picture, name, how the project was started
+     (Auto clip, Template, Captions, Manual), the date right of a hairline. o.limit shows that many with a More
+     button under them; o.onOpen runs once a project has opened. Resolves to how many projects there are. */
+  const WK_KIND = { auto: "Auto clip", template: "Template", captions: "Captions", designer: "Template designer", manual: "Manual" };
+  const wkWhen = (t) => { const d = new Date(t), now = new Date(); return d.toDateString() === now.toDateString() ? d.toLocaleTimeString([], { hour: "numeric", minute: "2-digit" }) : d.toLocaleDateString([], { day: "numeric", month: "short", year: d.getFullYear() === now.getFullYear() ? undefined : "2-digit" }); };
+  const wkRow = (o) => `<button type="button" class="wk-row" ${o.attr}><span class="wk-pic">${o.pic ? `<img src="${o.pic}" alt="" loading="lazy">` : IC.work}${o.live ? '<span class="wk-live" aria-hidden="true"></span>' : ""}</span>
+      <span class="wk-tx"><b>${esc(o.name)}</b><i>${o.meta}</i></span><span class="wk-when">${esc(o.right)}</span></button>`;
+  const wkMore = (n) => `<button type="button" class="wk-more" data-w-more><svg viewBox="0 0 24 24" width="18" height="18" fill="currentColor" aria-hidden="true"><circle cx="6" cy="12" r="1.5"/><circle cx="12" cy="12" r="1.5"/><circle cx="18" cy="12" r="1.5"/></svg><span>More</span><i>${n}</i></button>`;
+  function paintProjects(box, o) {
+    o = o || {};
+    const none = o.empty ? '<p class="wk-empty">Your edits show up here.</p>' : "";
+    if (!box || !window.vcProjects) { if (box) box.innerHTML = none; return Promise.resolve(0); }
+    return vcProjects.list().then((list) => {
+      if (!box.isConnected) return list.length;
+      const cur = vcProjects.current(), busy = vcProjects.working();
+      const show = o.limit && !box._all ? list.slice(0, o.limit) : list;
+      box.innerHTML = list.length ? show.map((x) => {
+        const live = busy && x.pid === cur;
+        return wkRow({ attr: `data-w-pid="${esc(x.pid)}"`, pic: x.thumb, name: x.name || "Untitled", live,
+          meta: live ? '<span class="wk-now">AI is editing</span>' : esc(WK_KIND[x.kind] || (x.auto ? WK_KIND.auto : WK_KIND.manual)),
+          right: wkWhen(x.at) });
+      }).join("") + (show.length < list.length ? wkMore(list.length - show.length) : "") : none;
+      box.querySelectorAll("[data-w-pid]").forEach((b) => b.addEventListener("click", () => { Promise.resolve(vcProjects.open(b.dataset.wPid)).then((ok) => { if (!ok) return; if (o.onOpen) o.onOpen(); if (window.vcWatch && vcProjects.working()) vcWatch.enter(); }); }));   // an edit the AI is still making opens on the watch page
+      const m = box.querySelector("[data-w-more]"); if (m) m.addEventListener("click", () => { box._all = true; paintProjects(box, o); });
+      // while the AI works, the row keeps up (and settles once it is done)
+      clearTimeout(box._wkT);
+      if (busy) box._wkT = setTimeout(() => { if (box.isConnected && box.offsetParent) paintProjects(box, o); }, 2500);
+      return list.length;
+    });
+  }
   /* ── Work (0.106.2 redesign, from the admin's sketch) ──
      Top to bottom: where projects are kept (with Upgrade), Projects (picture, name, clips and length, the date
      on the right of a hairline), Templates in the same rows, the greeting, one big +. Pictures first, few words.
@@ -643,8 +673,6 @@
     p.hidden = false;
     const a = accState();
     const me = a.signedIn ? (a.profile || {}) : {};
-    const when = (t) => { const d = new Date(t), now = new Date(); return d.toDateString() === now.toDateString() ? d.toLocaleTimeString([], { hour: "numeric", minute: "2-digit" }) : d.toLocaleDateString([], { day: "numeric", month: "short", year: d.getFullYear() === now.getFullYear() ? undefined : "2-digit" }); };
-    const secs = (s) => (s >= 60 ? Math.floor(s / 60) + ":" + String(Math.round(s % 60)).padStart(2, "0") : Math.round(s) + " s");
     const ghosts = (n) => Array.from({ length: n }, () => '<div class="wk-row wk-ghost"><span class="wk-pic"></span><span class="wk-tx"><b></b><i></i></span></div>').join("");
     p.innerHTML = `<header class="sh-bar3"><button type="button" class="sh-ic sh-ic-me" data-w-me aria-label="Your profile">${a.signedIn ? avatar({ name: me.name || a.email, handle: me.handle, avatar: me.avatar_url }, "sh-av-sm") : IC.me}</button><b>Work</b><button type="button" class="sh-ic" data-w-gear aria-label="Settings and account">${IC.gear}</button></header>
       <div class="sh-body wk">
@@ -657,33 +685,18 @@
       <div class="wk-dock"><p class="wk-hello" data-w-hi>&nbsp;</p>
         <button type="button" class="wk-plus" data-w-new aria-label="Edit a video">${IC.plus}</button></div>`;
     greeting().then((g) => { const h = p.querySelector("[data-w-hi]"); if (h) h.textContent = g.open; });
-    const row = (o) => `<button type="button" class="wk-row" ${o.attr}><span class="wk-pic">${o.pic ? `<img src="${o.pic}" alt="" loading="lazy">` : IC.work}${o.live ? '<span class="wk-live" aria-hidden="true"></span>' : ""}</span>
-      <span class="wk-tx"><b>${esc(o.name)}</b><i>${o.meta}</i></span><span class="wk-when">${esc(o.right)}</span></button>`;
-    // Projects: every project on this phone, the newest first
-    const paintProjects = () => {
-      const box = p.querySelector("[data-w-projects]");
-      if (!box || !window.vcProjects) { if (box) box.innerHTML = '<p class="wk-empty">Your edits show up here.</p>'; return; }
-      vcProjects.list().then((list) => {
-        if (!p.contains(box)) return;
-        const cur = vcProjects.current(), busy = vcProjects.working();
-        box.innerHTML = list.length ? list.map((x) => {
-          const live = busy && x.pid === cur;
-          return row({ attr: `data-w-pid="${esc(x.pid)}"`, pic: x.thumb, name: x.name || "Untitled", live,
-            meta: live ? '<span class="wk-now">AI is editing</span>' : `${x.clips} clip${x.clips === 1 ? "" : "s"} · ${secs(x.seconds || 0)}`,
-            right: when(x.at) });
-        }).join("") : '<p class="wk-empty">Your edits show up here.</p>';
-        box.querySelectorAll("[data-w-pid]").forEach((b) => b.addEventListener("click", () => vcProjects.open(b.dataset.wPid)));
-        // while the AI works, the row keeps up (and settles once it is done)
-        clearTimeout(p._wkT);
-        if (busy) p._wkT = setTimeout(() => { if (!p.hidden) paintProjects(); }, 2500);
-      });
-    };
-    paintProjects();
+    paintProjects(p.querySelector("[data-w-projects]"), { limit: 2, empty: true });
     templates().then((list) => {
       const box = p.querySelector("[data-w-tpls]");
       if (!box) return;
-      box.innerHTML = list.map((t) => row({ attr: `data-w-tpl="${esc(t.id)}"`, pic: "next/templates/" + esc(t.poster), name: t.name, meta: esc(t.category ? (t.category[0].toUpperCase() + t.category.slice(1)).replace(/-/g, " ") : "Template"), right: Math.round(t.length) + " s" })).join("") || '<p class="wk-empty">No templates yet.</p>';
-      box.querySelectorAll("[data-w-tpl]").forEach((b) => b.addEventListener("click", () => window.vcOpenTemplate && window.vcOpenTemplate(b.dataset.wTpl)));
+      const draw = (all) => {
+        const show = all ? list : list.slice(0, 2);
+        box.innerHTML = (show.map((t) => wkRow({ attr: `data-w-tpl="${esc(t.id)}"`, pic: "next/templates/" + esc(t.poster), name: t.name, meta: esc(t.category ? (t.category[0].toUpperCase() + t.category.slice(1)).replace(/-/g, " ") : "Template"), right: Math.round(t.length) + " s" })).join("") || '<p class="wk-empty">No templates yet.</p>') +
+          (!all && list.length > 2 ? wkMore(list.length - 2) : "");
+        box.querySelectorAll("[data-w-tpl]").forEach((b) => b.addEventListener("click", () => window.vcOpenTemplate && window.vcOpenTemplate(b.dataset.wTpl)));
+        const m = box.querySelector("[data-w-more]"); if (m) m.addEventListener("click", () => draw(true));
+      };
+      draw(false);
     });
     const q = (s, f) => { const b = p.querySelector(s); if (b) b.addEventListener("click", f); };
     q("[data-w-up]", () => window.vcAccount && vcAccount.openPlans());
@@ -719,6 +732,7 @@
     // from the Auto clip live bar: Flicks over the editor, with the edit's progress and a way back
     openFlicks: (o) => { renderFlicks(o); },
     closeFlicks: closeWaiting,
-    openProfile: () => openProfile(OFFICIAL)
+    openProfile: () => openProfile(OFFICIAL),
+    projectRows: (box, o) => paintProjects(box, o)
   };
 })();
