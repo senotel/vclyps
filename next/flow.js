@@ -312,7 +312,8 @@
         close(); leave();
         window.vcFlow.useTemplate(recipe, files.slice(0, t.media.max));
       };
-      const ways = { gallery: "image/*,video/*", files: "video/*,image/*,.mov,.heic", camera: null };
+      // 0.107.5: where the page can ask for the device gallery, the system one is not offered beside it (owner: no permission, no gallery)
+      const ways = { gallery: window.EthPick && window.EthPick.device && window.EthPick.device().canAsk ? false : "image/*,video/*", files: "video/*,image/*,.mov,.heic", camera: null };
       const sheet = (onFiles) => window.EthAdd && window.EthAdd.open({ title: "Add your clips", note: wants(t)[0].toUpperCase() + wants(t).slice(1) + ".", ways: ways, sources: ["gphotos", "drive", "dropbox"], onFiles: onFiles });
       // 0.107.0: the app's own picker: every spot with its length, each clip placed where it goes (picker.js)
       if (window.EthPick && window.SenotelTemplates.spots) {

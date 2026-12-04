@@ -120,9 +120,10 @@
 
   // the shelf: what the person has brought in during this visit (kept between templates)
   const shelf = [];   // { id, file, kind, url, thumb, duration, w, h, ready }
-  let seq = 1, root = null, st = null, look = null;
+  let seq = 1, root = null, st = null, look = null, obs = null;
   const kindOf = (f) => (/^video\//.test(f.type) || /\.(mp4|mov|m4v|webm|mkv|avi|3gp)$/i.test(f.name || "") ? "video" : /^image\//.test(f.type) || /\.(jpe?g|png|heic|heif|webp|gif)$/i.test(f.name || "") ? "image" : null);
   const same = (a, b) => a.name === b.name && a.size === b.size && a.lastModified === b.lastModified;
+  const index = new Map();   // id -> item (the device gallery can hold thousands)
 
   // one video at a time gives up its length and a small still (a phone opens only a few videos at once)
   const queue = [];
@@ -165,17 +166,25 @@
     v.onerror = end;
     v.src = it.url;
   }
-  function take(files) {
+  // lazy: from the device gallery, read only once its tile comes into view
+  function take(files, lazy) {
     let n = 0;
+    const seen = new Set(shelf.map((x) => x.file.name + "|" + x.file.size + "|" + x.file.lastModified));
     (files || []).forEach((f) => {
-      const kind = kindOf(f);
-      if (!kind || shelf.some((x) => same(x.file, f))) return;
-      const it = { id: seq++, file: f, kind: kind, url: URL.createObjectURL(f), thumb: null, duration: 0, w: 0, h: 0, ready: kind === "image" };
-      if (kind === "image") it.thumb = it.url; else queue.push(it);
-      shelf.push(it); n++;   // in the order they were chosen, as the gallery showed them
+      const kind = kindOf(f), key = f.name + "|" + f.size + "|" + f.lastModified;
+      if (!kind || seen.has(key)) return;
+      seen.add(key);
+      const it = { id: seq++, file: f, kind: kind, url: null, thumb: null, duration: 0, w: 0, h: 0, ready: kind === "image", lazy: !!lazy };
+      if (!lazy) wake(it);
+      shelf.push(it); index.set(it.id, it); n++;   // in the order they were chosen, as the gallery showed them
     });
     probe();
     return n;
+  }
+  function wake(it) {
+    if (it.url) return;
+    it.url = URL.createObjectURL(it.file);
+    if (it.kind === "image") it.thumb = it.url; else { queue.push(it); probe(); }
   }
   function gallery() {
     const i = document.createElement("input");
@@ -185,6 +194,70 @@
     document.body.appendChild(i);
     i.click();   // inside the tap, which browsers require
   }
+  /* The device gallery (0.107.5). Owner: the website should ask once for the footage on the device, one button;
+     without it there is no gallery. Chrome on Android (132 and later) and on computers lets a page ask for a folder
+     (showDirectoryPicker): the person taps Allow, their phone asks them to confirm the Camera folder, and from then on
+     every video and photo in it is laid out here, newest first, with no system sheet. The folder is remembered
+     (IndexedDB); on a later visit one tap gives the permission again. Safari on iPhone and Firefox have no such
+     permission: there the phone's own picker stays. */
+  const canAsk = typeof window.showDirectoryPicker === "function";
+  const dev = { handle: null, state: canAsk ? "none" : "never", at: 0, reading: false, count: 0 };   // none | prompt | ok | denied | never
+  function idb(mode, fn) {
+    return new Promise((res, rej) => {
+      const q = indexedDB.open("ethlenos-gallery", 1);
+      q.onupgradeneeded = () => q.result.createObjectStore("h");
+      q.onerror = () => rej(q.error);
+      q.onsuccess = () => { const t = q.result.transaction("h", mode); const r = fn(t.objectStore("h")); t.oncomplete = () => res(r && r.result); t.onerror = () => rej(t.error); };
+    });
+  }
+  if (canAsk && window.indexedDB) idb("readonly", (o) => o.get("dir")).then(async (h) => {
+    if (!h || dev.handle) return;
+    dev.handle = h;
+    try { dev.state = (await h.queryPermission({ mode: "read" })) === "granted" ? "ok" : "prompt"; } catch (e) { dev.state = "prompt"; }
+    if (st) { paintShelf(); if (dev.state === "ok") readDevice(); }
+  }).catch(() => {});
+  // the one tap: inside it, the browser asks (a folder the first time, the same folder again later)
+  async function allow() {
+    try {
+      if (dev.handle) {
+        if ((await dev.handle.requestPermission({ mode: "read" })) !== "granted") { dev.state = "denied"; if (st) paintShelf(); return; }
+      } else {
+        dev.handle = await window.showDirectoryPicker({ id: "ethlenos-gallery", mode: "read", startIn: "pictures" });
+        idb("readwrite", (o) => o.put(dev.handle, "dir")).catch(() => {});
+      }
+    } catch (e) { if (e && e.name !== "AbortError") dev.state = "denied"; if (st) paintShelf(); return; }
+    dev.state = "ok";
+    readDevice(true);
+  }
+  async function walk(dir, depth, out) {
+    for await (const [name, h] of dir.entries()) {
+      if (out.length >= 4000) return;
+      if (name[0] === "." || /^(trashed|thumbnails?)\b/i.test(name)) continue;
+      if (h.kind === "directory") { if (depth < 3) await walk(h, depth + 1, out); }
+      else if (kindOf({ name: name, type: "" })) out.push(h);
+    }
+  }
+  async function readDevice(force) {
+    if (dev.reading || !dev.handle || (!force && Date.now() - dev.at < 120000)) return;
+    dev.reading = true; dev.count = 0;
+    if (st) paintShelf();
+    try {
+      const hs = [];
+      await walk(dev.handle, 0, hs);
+      const files = [];
+      for (const h of hs) { try { files.push(await h.getFile()); } catch (e) {} if (++dev.count % 60 === 0 && st) { const c = root && root.querySelector(".pk-count"); if (c) c.textContent = dev.count + " found"; } }
+      files.sort((a, b) => b.lastModified - a.lastModified);   // newest first, as a gallery's Recent
+      take(files, true);
+      // what the device holds comes first, newest first; what was brought in from elsewhere follows
+      const mine = shelf.filter((x) => x.lazy).sort((a, b) => b.file.lastModified - a.file.lastModified);
+      const rest = shelf.filter((x) => !x.lazy);
+      shelf.length = 0; shelf.push(...mine, ...rest);
+      dev.at = Date.now();
+    } catch (e) { dev.state = "prompt"; }
+    dev.reading = false;
+    if (st) { paintShelf(); paintSpots(); say(); }
+  }
+
   // new footage arrives: it goes on the shelf and, the first time, straight into the empty spots in order
   function bring(files) {
     const before = shelf.length;
@@ -197,7 +270,7 @@
     paintSpots(); paintMarks(); say();
   }
 
-  const byId = (id) => shelf.find((x) => x.id === id);
+  const byId = (id) => index.get(id);
   const nextEmpty = () => { for (let i = 0; i < st.spots.length; i++) if (st.fill[i] == null) return i; return -1; };
   const target = () => (st.aim != null && st.aim < st.spots.length ? st.aim : nextEmpty());
   // may this clip stand in that spot? true, or the words why not
@@ -225,6 +298,22 @@
   function paintShelf() {
     const box = root.querySelector(".pk-shelf");
     const list = shelf.filter((x) => st.filter === "all" || x.kind === st.filter);
+    if (obs) { obs.disconnect(); obs = null; }
+    if (dev.reading) {
+      box.innerHTML = `<div class="pk-empty"><div class="pk-empty-art" aria-hidden="true"><i></i><i></i><i></i></div><h3>Opening your gallery</h3><p class="pk-count">${dev.count ? dev.count + " found" : ""}</p></div>`;
+      return;
+    }
+    if (canAsk && dev.state !== "ok" && !shelf.length) {
+      const again = dev.state === "prompt";
+      box.innerHTML = `<div class="pk-empty"><div class="pk-empty-art" aria-hidden="true"><i></i><i></i><i></i></div>
+        <h3>${again ? "Open your gallery" : "Let Ethlenos see your gallery"}</h3>
+        <p>${dev.state === "denied" ? "Without access your videos and photos cannot show here. Tap Allow access to try again."
+          : again ? "One tap and your videos and photos are here again, newest first."
+          : "One tap, then choose your Camera folder when your phone asks. Your videos and photos show up here with how long each one is. Nothing leaves your phone until you use it."}</p>
+        <button type="button" class="pk-open" data-pk="allow">${again ? "Open gallery" : "Allow access"}</button>
+        ${st.onMore ? '<button type="button" class="pk-other" data-pk="more">Camera, files or cloud</button>' : ""}</div>`;
+      return;
+    }
     if (!shelf.length) {
       box.innerHTML = `<div class="pk-empty"><div class="pk-empty-art" aria-hidden="true"><i></i><i></i><i></i></div><h3>Choose from your gallery</h3>
         <p>Pick everything you might use. Each one shows its length here, and goes in the clip it fits below.</p>
@@ -234,7 +323,17 @@
     }
     box.innerHTML = `<div class="pk-grid">` +
       list.map((it) => `<div class="pk-tile" data-id="${it.id}"></div>`).join("") + `</div>`;
-    list.forEach(paintTile);
+    // a tile from the device gallery is read and painted as it comes near the screen, so thousands stay light
+    const lazy = list.filter((it) => it.lazy && !it.url);
+    if (lazy.length && window.IntersectionObserver) {
+      obs = new IntersectionObserver((es) => es.forEach((e) => {
+        if (!e.isIntersecting) return;
+        obs.unobserve(e.target);
+        const it = byId(+e.target.dataset.id);
+        if (it) { wake(it); paintTile(it); }
+      }), { root: box, rootMargin: "400px 0px" });
+      list.forEach((it) => { if (it.lazy && !it.url) obs.observe(box.querySelector('.pk-tile[data-id="' + it.id + '"]')); else paintTile(it); });
+    } else list.forEach((it) => { wake(it); paintTile(it); });
     paintMarks();
   }
   function paintTile(it) {
@@ -242,7 +341,7 @@
     const el = root.querySelector('.pk-tile[data-id="' + it.id + '"]');
     if (!el) return;
     const what = (it.kind === "video" ? "Video" : "Photo") + (it.kind === "video" && it.duration ? ", " + secs(it.duration) : "");
-    el.innerHTML = (it.thumb ? `<img src="${esc(it.thumb)}" alt="" draggable="false">` : `<span class="pk-wait">${ICON.film}</span>`) +
+    el.innerHTML = (it.thumb ? `<img src="${esc(it.thumb)}" alt="" draggable="false" decoding="async">` : `<span class="pk-wait">${ICON.film}</span>`) +
       `<button type="button" class="pk-hit" aria-label="${esc(what)}"></button>` +
       (it.kind === "video" && it.duration ? `<span class="pk-len">${clock(it.duration)}</span>` : "") +
       `<span class="pk-mark" aria-hidden="true"></span><span class="pk-more" hidden></span>`;
@@ -311,6 +410,7 @@
     setTimeout(() => { if (g.parentNode) g.remove(); }, 600);
   }
   function place(it, tile) {
+    wake(it);
     const i = target();
     if (i < 0) { say("Every clip is picked. Tap a box below first to change it"); return; }
     const ok = fits(it, i);
@@ -331,6 +431,7 @@
   }
   // a clip full screen before it is picked (CapCut's magnifier), with one button that picks it
   function lookAt(it) {
+    wake(it);
     if (look) look.remove();
     look = document.createElement("div");
     look.className = "pk-look";
@@ -370,6 +471,7 @@
     if (!root) return;
     const r = root; root = null; st = null;
     if (look) { look.remove(); look = null; }
+    if (obs) { obs.disconnect(); obs = null; }
     document.removeEventListener("keydown", onKey);
     r.classList.remove("in");
     setTimeout(() => r.remove(), calm() ? 0 : 240);
@@ -410,7 +512,8 @@
       const act = e.target.closest("[data-pk]");
       if (act) {
         if (act.dataset.pk === "close") close();
-        else if (act.dataset.pk === "gallery") gallery();
+        else if (act.dataset.pk === "allow") allow();
+        else if (act.dataset.pk === "gallery") { if (canAsk && dev.state !== "ok") allow(); else gallery(); }
         else if (act.dataset.pk === "more" && st.onMore) st.onMore((files) => bring(files));
         return;
       }
@@ -438,10 +541,13 @@
     requestAnimationFrame(() => root && root.classList.add("in"));
     // as in CapCut, Use template goes straight to the gallery: the phone's own picker opens in the same tap (with
     // footage already on the shelf from earlier in this visit, it does not: that is the gallery then)
-    if (o.autoGallery && !shelf.length) gallery();
+    // with the device gallery allowed, it is read straight away; allowed before but not yet this visit, the one tap
+    // that opened the template also asks again (no system sheet); where a page cannot ask, the phone's picker opens
+    if (canAsk) { if (dev.state === "ok") readDevice(); else if (o.autoGallery && dev.state === "prompt") allow(); }
+    else if (o.autoGallery && !shelf.length) gallery();
     const first = root.querySelector(".pk-open") || root.querySelector(".pk-ib");
     if (first && !matchMedia("(pointer: coarse)").matches) first.focus({ preventScroll: true });
   }
 
-  window.EthPick = { open: open, close: close, add: (files) => bring(files), shelf: () => shelf.slice(), state: () => st };
+  window.EthPick = { open: open, close: close, add: (files) => bring(files), shelf: () => shelf.slice(), state: () => st, device: () => Object.assign({}, dev, { canAsk: canAsk }) };
 })();

@@ -133,7 +133,7 @@
     root.querySelector("#eaTitle").textContent = opts.title;
     root.querySelector("#eaNote").textContent = opts.note || "";   // 0.107.1: the details, in smaller type under a short title
     const dev = touch()
-      ? [["gallery", "Gallery"], w.camera ? ["camera", "Camera"] : null, ["files", "Files"]].filter(Boolean)
+      ? [w.gallery ? ["gallery", "Gallery"] : null, w.camera ? ["camera", "Camera"] : null, ["files", "Files"]].filter(Boolean)
       : [["computer", "Choose from this computer"]];
     const tile = (k, l) => `<button type="button" class="ea-tile" data-ea="${k}">${icon(k)}<span>${esc(l)}</span></button>`;
     root.querySelector(".ea-body").innerHTML = `<div class="ea-grid${touch() ? "" : " ea-wide"}">${dev.map(([k, l]) => tile(k, l)).join("")}</div><div class="ea-more" hidden><p class="ea-label">Connected</p><div class="ea-grid ea-src"></div></div>`;
