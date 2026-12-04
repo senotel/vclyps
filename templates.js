@@ -122,46 +122,157 @@
       return Object.assign({ speed: 1, volume: 1, filter: "none", fadeIn: 0, fadeOut: 0 }, look,
         { id: nextId(), mediaId: m.id, in: inAt, out: Math.max(inAt + 0.2, out), muted: true });
     });
-    return { clips: clips, talk: { mediaId: talk.id, need: need, min: t.talk && t.talk.minSpeech || need, rule: talkRule(t) } };
+    // 0.106.3: a talking video filmed upright (a phone held the usual way) makes the whole edit upright, so the person
+    // is never cropped to a band across their face; the texts keep their share of the frame's width
+    const upright = !t.vertical && talk.w > 0 && talk.h > talk.w * 1.05;
+    return { clips: clips, upright: upright, talk: { mediaId: talk.id, need: need, min: t.talk && t.talk.minSpeech || need, rule: talkRule(t) } };
   }
 
-  /* After the talking video is transcribed: each talk part is moved to the earliest place, from just before the next
-     word on, where neither its start nor its fixed-length end falls inside a word (and with no more than 0.35 s of
-     silence before the talking begins). The parts stay in order and never overlap, so nothing is said twice.
-       clips: the edit's clips (talk parts have talk: true); words: [{start, end}] in the talking video's seconds
-     Returns { need, covered, missing }: seconds the talk parts last, seconds of them that hold speech, and how many
-     talk parts have no word in them at all (the video ran out of talking). */
-  function fitTalk(clips, words, duration) {
+  /* After the talking video is transcribed (0.106.3, rewritten): a person does not talk in the template's lengths. A real
+     take has breaths, restarts and long pauses, and more to say than the template has room for. So the talking parts are
+     chosen, not read off in a row:
+       - a talking SCENE is the talk slots that stand next to each other (the reference cuts between two cameras inside
+         a scene), and it keeps its exact length on the timeline, so every cut after it still lands on the music;
+       - each scene takes a run of the person's words that starts at the beginning of a sentence and ends at the end of
+         one where it can (after a comma or a pause otherwise, in the middle of a phrase only as a last resort), the
+         scenes in order and never the same words twice;
+       - inside a scene every pause longer than 0.35 s is cut out (a jump cut, with the punch-in alternating across it,
+         the way the reference changes camera), and the scene is played between 0.9x and 1.12x, pitch kept, so the words
+         fill it exactly; a scene with too few words lets the take run on after the last word.
+       clips: the edit's clips, changed in place (a scene's clips are replaced by its pieces); words: [{text, start, end}]
+       in the talking video's seconds; duration: its length; nextId: hands out ids for the new pieces
+     Returns { need, covered, missing, scenes }: seconds the talking scenes last, seconds of them that hold speech, how
+     many scenes hold no word, and for each scene the words it says. */
+  const PAUSE = 0.35, PUNCH = { s0: 1.18, s1: 1.18, x0: 0, x1: 0, y0: -0.03, y1: -0.03 };
+  function fitTalk(clips, words, duration, nextId) {
     const ws = (words || []).filter((w) => w && w.end > w.start).slice().sort((a, b) => a.start - b.start);
-    const parts = clips.filter((c) => c.talk);
-    let cursor = 0, need = 0, covered = 0, missing = 0;
-    parts.forEach((c) => {
-      const L = c.out - c.in;
-      need += L / (c.speed || 1);
-      if (!ws.length) return;
-      const first = ws.find((w) => w.start >= cursor - 0.01);
-      let inAt = first ? Math.max(cursor, first.start - 0.12) : cursor;
-      if (first) {
-        // the earliest start, from a little before the first word on, where neither the start nor the end of the
-        // part falls inside a word, and that has no more than 0.35 s of silence before the talking begins
-        const inside = (y) => ws.some((w) => y > w.start + 0.02 && y < w.end - 0.02);
-        const lo = Math.max(cursor, first.start - 0.12), hi = first.start + 3;
-        for (let x = lo; x <= hi; x += 0.01) {
-          const next = ws.find((w) => w.end > x + 0.02);
-          if (!next || next.start - x > 0.35) continue;
-          if (!inside(x) && !inside(x + L)) { inAt = x; break; }
+    const dur = (c) => (c.out - c.in) / (c.speed || 1);
+    // the scenes: runs of talk clips that stand next to each other
+    const scenes = [];
+    clips.forEach((c, i) => {
+      if (!c.talk) return;
+      const last = scenes[scenes.length - 1];
+      if (last && last.to === i) { last.to = i + 1; last.len += dur(c); last.parts.push(c); }
+      else scenes.push({ from: i, to: i + 1, len: dur(c), parts: [c] });
+    });
+    const need = +scenes.reduce((a, sc) => a + sc.len, 0).toFixed(3);
+    const N = ws.length;
+    if (!scenes.length) return { need: 0, covered: 0, missing: 0, scenes: [] };
+    if (!N) return { need: need, covered: 0, missing: scenes.length, scenes: scenes.map(() => "") };
+
+    // how good a place to cut is the gap BEFORE word i (i = N: after the last word): 0 a sentence, 1 a phrase, 2 mid-phrase
+    const gapQ = (i) => {
+      if (i <= 0 || i >= N) return 0;
+      const prev = ws[i - 1], gap = ws[i].start - prev.end, txt = String(prev.text || "");
+      if (/[.!?…]["')\]]?$/.test(txt) || gap >= 0.6) return 0;
+      if (/[,;:—-]["')\]]?$/.test(txt) || gap >= 0.22) return 1;
+      return 2;
+    };
+    const Q = []; for (let i = 0; i <= N; i++) Q.push(gapQ(i));
+    const QCOST = [0, 0.7, 3];
+    // seconds words a..b-1 take once the pauses are cut out (each piece keeps a little air around it)
+    const tight = (a, b) => {
+      let d = 0.2;
+      for (let i = a; i < b; i++) {
+        d += ws[i].end - ws[i].start;
+        if (i + 1 < b) { const g = ws[i + 1].start - ws[i].end; d += g > PAUSE ? 0.16 : Math.max(0, g); }
+      }
+      return d;
+    };
+    const fitCost = (D, L) => {
+      const r = D / L;
+      if (r > 1.12) return Infinity;
+      if (r >= 0.9) return Math.abs(r - 1) * 2;
+      return 0.2 + (L - D / 0.9) * 0.8;   // too few words: the scene runs on after them
+    };
+    // best[k][p]: the least cost of filling scenes 0..k-1 with words before p
+    const K = scenes.length;
+    const best = [], from = [];
+    for (let k = 0; k <= K; k++) { best.push(new Array(N + 1).fill(Infinity)); from.push(new Array(N + 1).fill(null)); }
+    for (let p = 0; p <= N; p++) best[0][p] = (p ? ws[p - 1].end - ws[0].start : 0) * 0.12 + (p ? 0.2 : 0);   // the opening is the hook: starting later costs
+    for (let k = 1; k <= K; k++) {
+      const L = scenes[k - 1].len;
+      // the cheapest way to have done k-1 scenes by word a (they may stop earlier: what lies between is left out)
+      let run = Infinity, runAt = -1;
+      const upTo = [], upAt = [];
+      for (let a = 0; a <= N; a++) {
+        if (k === 1) { upTo.push(best[0][a]); upAt.push(a); continue; }   // the first scene pays for what it skips
+        if (best[k - 1][a] < run) { run = best[k - 1][a]; runAt = a; }
+        upTo.push(run); upAt.push(runAt);
+      }
+      for (let a = 0; a < N; a++) {
+        if (upTo[a] === Infinity) continue;
+        for (let b = a + 1; b <= N; b++) {
+          const D = tight(a, b);
+          if (D > L * 1.12) break;
+          const c = upTo[a] + QCOST[Q[a]] + QCOST[Q[b]] + fitCost(D, L) + (k === K ? (ws[N - 1].end - ws[b - 1].end) * 0.06 : 0);   // and the ending is the point: stopping before it costs
+          if (c < best[k][b]) { best[k][b] = c; from[k][b] = { a: a, prev: upAt[a] }; }
         }
       }
-      if (duration) inAt = Math.max(0, Math.min(inAt, duration - L));
-      c.in = +inAt.toFixed(3);
-      c.out = +(inAt + L).toFixed(3);
-      cursor = c.out;
-      let said = 0;
-      ws.forEach((w) => { said += Math.max(0, Math.min(w.end, c.out) - Math.max(w.start, c.in)); });
-      if (!said) missing++;
-      covered += said / (c.speed || 1);
-    });
-    return { need: +need.toFixed(3), covered: +covered.toFixed(3), missing: missing };
+    }
+    let end = -1, cost = Infinity;
+    for (let p = 0; p <= N; p++) if (best[K][p] < cost) { cost = best[K][p]; end = p; }
+    const runs = [];
+    if (end >= 0) for (let k = K, p = end; k >= 1; k--) { const f = from[k][p]; runs.unshift([f.a, p]); p = f.prev; }
+    else {
+      // not enough words for every scene: the scenes take what there is, in order, the rest stay empty
+      let a = 0;
+      scenes.forEach((sc) => { let b = a; while (b < N && tight(a, b + 1) <= sc.len * 1.12) b++; runs.push([a, b]); a = b; });
+    }
+
+    let covered = 0, missing = 0;
+    const said = [];
+    const id = nextId || (() => undefined);
+    // from the last scene back, so the indexes of the earlier ones stay true
+    for (let k = K - 1; k >= 0; k--) {
+      const sc = scenes[k], a = runs[k][0], b = runs[k][1], L = sc.len;
+      said[k] = ws.slice(a, b).map((w) => w.text || "").join(" ");
+      if (b <= a) { missing++; continue; }
+      // the pieces: the run, split at every pause
+      const pieces = [];
+      let s0 = a;
+      for (let i = a; i < b; i++) {
+        if (i + 1 === b || ws[i + 1].start - ws[i].end > PAUSE) { pieces.push([s0, i + 1]); s0 = i + 1; }
+      }
+      const lo = a > 0 ? ws[a - 1].end : 0, hi = b < N ? ws[b].start : (duration || ws[N - 1].end + 0.5);
+      let src = pieces.map((pc, j) => {
+        const first = ws[pc[0]], lastW = ws[pc[1] - 1];
+        const before = j ? ws[pc[0] - 1].end : lo, after = j + 1 < pieces.length ? ws[pc[1]].start : hi;
+        return [Math.max(first.start - 0.08, (before + first.start) / 2, 0), Math.min(lastW.end + 0.08, (lastW.end + after) / 2)];
+      });
+      let S0 = src.reduce((x, p) => x + (p[1] - p[0]), 0);
+      const speed = Math.max(0.9, Math.min(1.12, +(S0 / L).toFixed(3)));
+      // what the scene still has room for (or has too much of) goes on the end of the last piece
+      const lastP = src[src.length - 1];
+      lastP[1] += L * speed - S0;
+      if (duration) lastP[1] = Math.min(lastP[1], duration);
+      if (lastP[1] < lastP[0] + 0.1) lastP[1] = lastP[0] + 0.1;
+      S0 = src.reduce((x, p) => x + (p[1] - p[0]), 0);
+      if (S0 < L * speed - 1e-6) src[0][0] = Math.max(0, src[0][0] - (L * speed - S0));   // the video ended: start earlier instead
+      // one piece where the template has a camera change: cut it there too, on the nearest gap between words
+      const looks = sc.parts.map((c) => c);
+      if (src.length === 1 && sc.parts.length > 1) {
+        const at = src[0][0] + dur(sc.parts[0]) * speed;
+        let cut = at, bestD = 0.45;
+        for (let i = a; i + 1 < b; i++) { const g = (ws[i].end + ws[i + 1].start) / 2, d = Math.abs(g - at); if (d < bestD) { bestD = d; cut = g; } }
+        if (cut > src[0][0] + 0.3 && cut < src[0][1] - 0.3) src = [[src[0][0], cut], [cut, src[0][1]]];
+      }
+      const plain = looks[0], punch = looks.find((c) => c.kb && (c.kb.s0 > 1.01 || c.kb.s1 > 1.01));
+      const made = src.map((p, j) => {
+        const base = Object.assign({}, plain);
+        delete base.kb;
+        if (j % 2) base.kb = JSON.parse(JSON.stringify(punch ? punch.kb : PUNCH));
+        const c = Object.assign(base, { in: +p[0].toFixed(4), out: +p[1].toFixed(4), speed: speed, talk: true, muted: false });
+        if (j) c.id = id();
+        return c;
+      });
+      // the scene keeps its length to the millisecond
+      const got = made.reduce((x, c) => x + dur(c), 0);
+      made[made.length - 1].out = +(made[made.length - 1].out + (L - got) * speed).toFixed(4);
+      clips.splice(sc.from, sc.to - sc.from, ...made);
+      ws.slice(a, b).forEach((w) => { covered += (w.end - w.start) / speed; });
+    }
+    return { need: need, covered: +covered.toFixed(3), missing: missing, scenes: said };
   }
 
   function build(t, media, nextId) {
@@ -170,9 +281,18 @@
     if (t.slots.some((s) => s.kind === "talk")) {
       const b = buildTalk(t, media, nextId);
       const ids = (list) => (list || []).map((x) => Object.assign(clone(x), { id: nextId() }));
+      const texts = ids(t.texts);
+      if (b.upright) {
+        // a text's size is a share of the frame's height, and upright the frame is 3.16 times as tall for its width: 0.42 keeps the lyric a little wider than in the landscape frame, as upright edits do
+        const k = 0.42, small = (x) => { if (x && x.size) x.size = +(x.size * k).toFixed(2); };
+        texts.forEach((x) => { small(x); if (x.flicker && x.flicker.looks) x.flicker.looks.forEach(small); });
+      }
       return {
-        clips: b.clips, talk: b.talk, texts: ids(t.texts), effects: ids(t.effects), sfx: ids(t.sfx),
-        capOpts: clone(t.capOpts), music: clone(t.music), vertical: !!t.vertical, aspect: t.aspect || null, mode: t.mode || "entertainment"
+        clips: b.clips, talk: b.talk, texts: texts, effects: ids(t.effects), sfx: ids(t.sfx),
+        // upright, a caption has half the width: fewer words at a time, a little smaller, so every caption is the same size
+        capOpts: b.upright && t.capOpts ? Object.assign(clone(t.capOpts), { words: Math.min(3, t.capOpts.words || 3), scale: 0.8 }) : clone(t.capOpts),
+        music: clone(t.music), vertical: b.upright || !!t.vertical, aspect: b.upright ? "9:16" : t.aspect || null,
+        mode: t.mode || "entertainment"
       };
     }
     const pickFor = t.slots.some((s) => s.role === "drop") ? assign(t, media.length) : t.slots.map((s, i) => i % media.length);

@@ -8348,13 +8348,13 @@
     setCapBusy(true);
     try {
       await C.transcribeCaptions(m, { lang: S.capOpts.lang, tier: S.capOpts.tier || C.defaultTier() }, (msg) => capSay(msg, true));
-      const r = TP.fitTalk(S.clips, m.capWords || [], m.duration);
+      const r = TP.fitTalk(S.clips, m.capWords || [], m.duration, () => nextId++);
       if (m.capLang) S.capLang = m.capLang;
       remapCaptions();
       commit(); syncOverlays(); renderAll();
       if (r.missing || r.covered < r.need * 0.6) {
         toast("Not enough talking: " + r.missing + " of the talking parts have no words. " + talk.rule, 9000);
-      } else toast("Done: your talking parts are cut on your words and captioned", 6000);
+      } else toast("Done: your best sentences are in the talking parts, the pauses cut out, and captioned", 6000);
     } catch (e) {
       toast("The captions couldn't be made: " + ((e && e.message) || e) + ". Open Captions to try again", 7000);
     } finally {
@@ -9839,6 +9839,20 @@
     const m = mediaById(clip.mediaId);
     if (!m) return;
 
+    if (quickPool.length || quickClip(clip)) quickPlan();   // the quick cuts coming up get their players ready, also while someone talks
+    if (m.type === "video" && quickClip(clip)) {
+      // 0.106.3: a quick cut plays from a spare player (quickSrc); the main player waits, silent, at the start of the
+      // next clip that is its own (the next talking part), so that one starts on its frame too
+      if (!pv.paused) pv.pause();
+      const at = S.clips.indexOf(clip);
+      const next = S.clips.slice(at + 1).find((c) => !quickClip(c));
+      const nm = next && mediaById(next.mediaId);
+      if (nm && nm.type === "video") {
+        if (pv.dataset.mid !== String(nm.id)) { pv.src = nm.url; pv.dataset.mid = String(nm.id); }
+        else if (!pv.seeking && pv.readyState >= 1 && Math.abs(pv.currentTime - next.in) > 0.05) { try { pv.currentTime = next.in; } catch (e) {} }
+      }
+      return;
+    }
     if (m.type === "video") {
       if (pv.dataset.mid !== String(m.id)) {
         pv.src = m.url;
@@ -11475,7 +11489,9 @@
           const p = clamp(local / Math.max(dispDur(clip), 0.01), 0, 1);
           const zs = k.s0 + (k.s1 - k.s0) * p;
           ctx.save();
-          ctx.translate(W / 2 + (k.x0 + (k.x1 - k.x0) * p) * dw, H / 2 + (k.y0 + (k.y1 - k.y0) * p) * dh);
+          // 0.106.3: a zoom that names no place stays centred (a missing x or y used to make the canvas skip this move, and the picture sat half a frame off)
+          const kx0 = k.x0 || 0, ky0 = k.y0 || 0, kx1 = k.x1 == null ? kx0 : k.x1, ky1 = k.y1 == null ? ky0 : k.y1;
+          ctx.translate(W / 2 + (kx0 + (kx1 - kx0) * p) * dw, H / 2 + (ky0 + (ky1 - ky0) * p) * dh);
           ctx.scale(zs, zs);
           ctx.translate(-W / 2, -H / 2);
           drawOrientedSrc(ctx, el, s, dx, dy, dw, dh, clip, st, src.w, src.h);
@@ -11698,6 +11714,77 @@
     return im.complete && im.naturalWidth ? { el: im, w: im.naturalWidth, h: im.naturalHeight, stand: true } : null;
   }
   function scrubbing() { return !S.playing && (pv.seeking || pv.readyState < 2); }
+  /* 0.106.3 quick cuts. A montage of cuts a few frames long (a template's b-roll: 7 frames each) cannot be played by one
+     player that loads a new file and jumps at every cut: the picture arrives after the cut is over, so the preview and the
+     real-time export showed black or the clip before. So short, muted video clips are played from three spare players
+     instead: each is given a clip that is about to come up, loaded and jumped to its first frame while the cuts before it
+     play, and so is ready when its cut arrives. The main player stays on the footage with sound (a talking video), waiting
+     at the start of its next part. */
+  const QUICK_MAX = 0.75, quickPool = [];
+  function quickClip(c) {
+    if (!c || !c.muted || hasCurve(c) || dispDur(c) > QUICK_MAX) return false;
+    const m = mediaById(c.mediaId);
+    return !!m && m.type === "video";
+  }
+  function quickEls() {
+    while (quickPool.length < 3) {
+      const v = document.createElement("video");
+      v.muted = true; v.playsInline = true; v.preload = "auto";
+      v.setAttribute("playsinline", ""); v.setAttribute("muted", "");
+      quickPool.push({ el: v, mid: null, clipId: null });
+    }
+    return quickPool;
+  }
+  // the clip under the playhead and the next quick clips after it, each on a spare player
+  function quickPlan() {
+    const tt = Math.min(S.time, Math.max(total() - 0.001, 0));
+    const want = [];
+    let acc = 0;
+    for (const c of S.clips) {
+      const d = dispDur(c);
+      if (acc + d > tt && acc < tt + 1.4 && quickClip(c)) { want.push(c); if (want.length >= 3) break; }
+      acc += d;
+      if (acc >= tt + 1.4) break;
+    }
+    if (!want.length) { quickPool.forEach((p) => { if (!p.el.paused) p.el.pause(); }); return; }
+    const pool = quickEls();
+    want.forEach((c) => {
+      if (pool.some((p) => p.clipId === c.id)) return;
+      const free = pool.filter((p) => !want.some((w) => w.id === p.clipId));
+      if (!free.length) return;
+      const p = free.find((x) => x.mid === c.mediaId) || free[0];
+      const m = mediaById(c.mediaId);
+      if (p.mid !== c.mediaId) { p.el.src = m.url; p.mid = c.mediaId; }
+      p.clipId = c.id;
+      if (!p.el.paused) p.el.pause();
+      const go = () => { try { p.el.currentTime = c.in; } catch (e) {} };
+      if (p.el.readyState >= 1) go(); else p.el.addEventListener("loadedmetadata", () => { if (p.clipId === c.id) go(); }, { once: true });
+    });
+  }
+  function quickSrc(item, srcT) {
+    quickPlan();
+    const p = quickPool.find((x) => x.clipId === item.id);
+    const m = mediaById(item.mediaId);
+    if (p && p.el.readyState >= 2 && !p.el.seeking) {
+      const v = p.el;
+      if (S.playing) {
+        const rate = clamp(item.speed || 1, 0.0625, 16);
+        if (Math.abs(v.playbackRate - rate) > 0.01) v.playbackRate = rate;
+        if (v.paused) v.play().catch(() => {});
+        if (Math.abs(v.currentTime - srcT) > 0.2) { try { v.currentTime = srcT; } catch (e) {} }
+      } else {
+        if (!v.paused) v.pause();
+        if (Math.abs(v.currentTime - srcT) > 0.04) { try { v.currentTime = srcT; } catch (e) {} }
+      }
+      return vidSrc(v);
+    }
+    // not there yet: the nearest thumbnail of that footage stands in, never black
+    return thumbFor(m, srcT);
+  }
+  function quickReady(item) {
+    const p = quickPool.find((x) => x.clipId === item.id);
+    return !!(p && p.el.readyState >= 2 && !p.el.seeking);
+  }
   let pvTUsed = false;
   function previewSrc(item, srcT) {
     const m = mediaById(item.mediaId);
@@ -11705,6 +11792,7 @@
     if (m.type !== "video") return imageOf(m);
     if (S.broll.indexOf(item) >= 0) return overlayPreviewSrc(item);
     const main = clipAt(Math.min(S.time, Math.max(total() - 0.001, 0)));
+    if (main && main.clip === item && quickClip(item)) return quickSrc(item, srcT);
     if (main && main.clip === item && pv.dataset.mid === String(m.id)) { const st = scrubbing() && thumbFor(m, srcT); if (st) { pvStood = true; return st; } return vidSrc(pv); }
     pvTUsed = true;
     if (pvT.dataset.mid !== String(m.id)) { pvT.src = m.url; pvT.dataset.mid = String(m.id); }
@@ -11732,6 +11820,7 @@
     const info = clipAt(Math.min(S.time, Math.max(total() - 0.001, 0)));
     const m = info && mediaById(info.clip.mediaId);
     if (!m || m.type !== "video" || transitionAt(S.time)) return false;
+    if (quickClip(info.clip)) return !quickReady(info.clip) && !thumbFor(m, info.clip.in + srcOff(info.clip, info.offset));
     if (!(pv.dataset.mid !== String(m.id) || pv.readyState < 2)) return false;
     return !thumbFor(m, info.clip.in + srcOff(info.clip, info.offset));   // a thumbnail can stand in: draw it
   }
