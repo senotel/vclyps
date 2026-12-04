@@ -35,39 +35,36 @@
     font-family:"Switzer",-apple-system,"Segoe UI",Roboto,sans-serif;-webkit-font-smoothing:antialiased;
     opacity:0;transform:translateY(24px);transition:opacity 200ms ease,transform 340ms cubic-bezier(0.2,0,0,1)}
   .pk.in{opacity:1;transform:none}
-  .pk-top{flex:0 0 auto;display:grid;grid-template-columns:44px 1fr 44px;align-items:center;gap:4px;padding:max(6px,env(safe-area-inset-top)) 8px 0}
+  .pk-top{flex:0 0 auto;display:grid;grid-template-columns:44px 1fr auto;align-items:center;gap:6px;padding:max(6px,env(safe-area-inset-top)) 8px 0}
+  .pk-ib svg{width:24px;height:24px}
   .pk-ib{width:44px;height:44px;display:grid;place-items:center;padding:0;border:0;border-radius:999px;background:transparent;color:var(--pk-ink);cursor:pointer;transition:background 140ms ease,scale 240ms cubic-bezier(0.34,1.56,0.64,1)}
   .pk-ib:hover{background:var(--pk-s2)}
   .pk-ib:active{scale:0.9}
-  .pk-title{min-width:0;text-align:center;line-height:1.2}
-  .pk-title b{display:block;font-size:16px;font-weight:600;letter-spacing:-0.015em;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .pk-title{min-width:0;text-align:left;line-height:1.2}
+  .pk-acts{display:flex;gap:2px}
+  .pk-title b{display:block;font-size:17px;font-weight:600;letter-spacing:-0.015em;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
   .pk-title span{display:block;margin-top:2px;font-size:12px;color:var(--pk-t2);font-variant-numeric:tabular-nums}
-  .pk-tabs{flex:0 0 auto;display:flex;gap:22px;padding:2px 16px 0;border-bottom:1px solid var(--pk-hair)}
-  .pk-tabs button{position:relative;min-width:44px;height:44px;padding:0;border:0;background:none;color:var(--pk-t2);font:inherit;font-size:15px;font-weight:600;cursor:pointer;transition:color 140ms ease}
-  .pk-tabs button[aria-pressed="true"]{color:var(--pk-ink)}
-  .pk-tabs button[aria-pressed="true"]::after{content:"";position:absolute;left:50%;bottom:-1px;width:18px;height:3px;margin-left:-9px;border-radius:2px;background:var(--pk-ink)}
+  .pk-tabs{flex:0 0 auto;display:flex;border-bottom:1px solid var(--pk-hair)}
+  .pk-tabs button{position:relative;flex:1 1 0;min-width:44px;height:48px;padding:0;border:0;background:none;color:var(--pk-t2);font:inherit;font-size:15px;font-weight:600;cursor:pointer;transition:color 140ms ease}
+  .pk-tabs button[aria-pressed="true"]{color:var(--pk-acc)}
+  .pk-tabs button[aria-pressed="true"]::after{content:"";position:absolute;left:0;right:0;bottom:-1px;height:3px;background:var(--pk-acc)}
   .pk-shelf{flex:1 1 auto;min-height:0;overflow-y:auto;-webkit-overflow-scrolling:touch;overscroll-behavior:contain;padding:2px 0 12px}
-  .pk-grid{display:grid;grid-template-columns:repeat(4,1fr);gap:2px}
-  @media (max-width:340px){.pk-grid{grid-template-columns:repeat(3,1fr)}}
-  @media (min-width:700px){.pk-grid{grid-template-columns:repeat(6,1fr)}}
-  @media (min-width:1100px){.pk-grid{grid-template-columns:repeat(8,1fr)}}
+  .pk-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:3px}
+  @media (min-width:700px){.pk-grid{grid-template-columns:repeat(5,1fr)}}
+  @media (min-width:1100px){.pk-grid{grid-template-columns:repeat(7,1fr)}}
   .pk-tile{position:relative;aspect-ratio:1;overflow:hidden;background:var(--pk-s1);cursor:pointer;transition:opacity 160ms ease}
   .pk-tile > img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;display:block;transition:scale 260ms cubic-bezier(0.34,1.56,0.64,1)}
   .pk-tile:active > img{scale:0.95}
   .pk-hit{position:absolute;inset:0;width:100%;height:100%;padding:0;border:0;background:none;cursor:pointer}
   .pk-tile.is-off{opacity:0.3}
   .pk-tile.is-used::after{content:"";position:absolute;inset:0;background:rgba(0,0,0,0.28);box-shadow:inset 0 0 0 2px var(--pk-acc);pointer-events:none}
-  .pk-len{position:absolute;right:6px;bottom:5px;color:#fff;font-size:11px;font-weight:600;letter-spacing:0.01em;font-variant-numeric:tabular-nums;text-shadow:0 1px 3px rgba(0,0,0,0.7);pointer-events:none}
-  .pk-mark{position:absolute;top:6px;right:6px;width:22px;height:22px;display:grid;place-items:center;border:1.5px solid rgba(255,255,255,0.9);border-radius:999px;background:rgba(0,0,0,0.18);color:#fff;font-size:12px;font-weight:700;font-variant-numeric:tabular-nums;box-shadow:0 1px 3px rgba(0,0,0,0.35);pointer-events:none;transition:background 140ms ease,border-color 140ms ease,scale 240ms cubic-bezier(0.34,1.56,0.64,1)}
+  .pk-len{position:absolute;right:10px;bottom:8px;color:#fff;font-size:16px;font-weight:500;letter-spacing:0.01em;font-variant-numeric:tabular-nums;text-shadow:0 1px 3px rgba(0,0,0,0.7);pointer-events:none}
+  .pk-mark{position:absolute;top:10px;right:10px;width:26px;height:26px;display:grid;place-items:center;border:2px solid #fff;border-radius:999px;background:rgba(0,0,0,0.12);color:#fff;font-size:13px;font-weight:700;font-variant-numeric:tabular-nums;box-shadow:0 1px 3px rgba(0,0,0,0.35);pointer-events:none;transition:background 140ms ease,border-color 140ms ease,scale 240ms cubic-bezier(0.34,1.56,0.64,1)}
   .pk-tile.is-used .pk-mark{border-color:var(--pk-acc);background:var(--pk-acc);z-index:1}
   .pk-tile.pop .pk-mark{scale:1.25}
-  .pk-more{position:absolute;top:30px;right:6px;z-index:1;min-width:22px;padding:0 4px;border-radius:999px;background:rgba(0,0,0,0.6);color:#fff;font-size:10px;font-weight:700;line-height:16px;text-align:center;pointer-events:none}
-  .pk-zoom{position:absolute;left:0;bottom:0;z-index:1;width:44px;height:44px;display:grid;place-items:end start;padding:0 0 5px 6px;border:0;background:none;color:#fff;cursor:pointer}
-  .pk-zoom svg{width:16px;height:16px;filter:drop-shadow(0 1px 2px rgba(0,0,0,0.7))}
+  .pk-more{position:absolute;top:40px;right:10px;z-index:1;min-width:22px;padding:0 4px;border-radius:999px;background:rgba(0,0,0,0.6);color:#fff;font-size:10px;font-weight:700;line-height:16px;text-align:center;pointer-events:none}
   .pk-wait{position:absolute;inset:0;display:grid;place-items:center;color:var(--pk-t2)}
   .pk-wait svg{width:22px;height:22px}
-  .pk-add{display:grid;place-items:center;align-content:center;gap:4px;background:var(--pk-s2);color:var(--pk-ink);font-size:12px;font-weight:600}
-  .pk-add svg{width:26px;height:26px;color:var(--pk-acc)}
   .pk-empty{min-height:100%;display:grid;place-items:center;align-content:center;gap:12px;padding:32px 24px;text-align:center}
   .pk-empty-art{display:grid;grid-template-columns:repeat(3,44px);gap:4px;margin-bottom:8px}
   .pk-empty-art i{height:56px;border-radius:6px;background:var(--pk-s2)}
@@ -235,7 +232,7 @@
         ${st.onMore ? '<button type="button" class="pk-other" data-pk="more">Camera, files or cloud</button>' : ""}</div>`;
       return;
     }
-    box.innerHTML = `<div class="pk-grid"><button type="button" class="pk-tile pk-add" data-pk="gallery" aria-label="Add more from your gallery">${ICON.plus}<span>Gallery</span></button>` +
+    box.innerHTML = `<div class="pk-grid">` +
       list.map((it) => `<div class="pk-tile" data-id="${it.id}"></div>`).join("") + `</div>`;
     list.forEach(paintTile);
     paintMarks();
@@ -248,8 +245,7 @@
     el.innerHTML = (it.thumb ? `<img src="${esc(it.thumb)}" alt="" draggable="false">` : `<span class="pk-wait">${ICON.film}</span>`) +
       `<button type="button" class="pk-hit" aria-label="${esc(what)}"></button>` +
       (it.kind === "video" && it.duration ? `<span class="pk-len">${clock(it.duration)}</span>` : "") +
-      `<span class="pk-mark" aria-hidden="true"></span><span class="pk-more" hidden></span>` +
-      `<button type="button" class="pk-zoom" data-look="${it.id}" aria-label="Look at this ${it.kind === "video" ? "video" : "photo"} full screen">${ICON.zoom}</button>`;
+      `<span class="pk-mark" aria-hidden="true"></span><span class="pk-more" hidden></span>`;
     mark(el, it);
   }
   function mark(el, it) {
@@ -394,7 +390,7 @@
     root.innerHTML = `
       <div class="pk-top"><button type="button" class="pk-ib" data-pk="close" aria-label="Close">${ICON.x}</button>
         <div class="pk-title"><b>${esc(o.name || "Template")}</b><span>${spots.length} ${spots.length === 1 ? "clip" : "clips"}${len ? " · " + clock(len) : ""}</span></div>
-        ${o.onMore ? `<button type="button" class="pk-ib" data-pk="more" aria-label="Camera, files or cloud">${ICON.more}</button>` : "<span></span>"}</div>
+        <div class="pk-acts"><button type="button" class="pk-ib" data-pk="gallery" aria-label="Add more from your gallery">${ICON.plus}</button>${o.onMore ? `<button type="button" class="pk-ib" data-pk="more" aria-label="Camera, files or cloud">${ICON.more}</button>` : ""}</div></div>
       <div class="pk-tabs" role="group" aria-label="Show">
         <button type="button" data-f="all" aria-pressed="true">All</button>${st.only === "video" ? "" : '<button type="button" data-f="video" aria-pressed="false">Videos</button><button type="button" data-f="image" aria-pressed="false">Photos</button>'}</div>
       <div class="pk-shelf"></div>
@@ -419,9 +415,20 @@
         return;
       }
       const tile = e.target.closest(".pk-tile[data-id]");
+      if (tile && heldAt === tile) { heldAt = null; return; }
       if (tile) { const it = byId(+tile.dataset.id); if (it) place(it, tile); return; }
       if (e.target.closest(".pk-next")) done();
     });
+    let held = null, heldAt = null;
+    root.addEventListener("pointerdown", (e) => {
+      const tile = e.target.closest && e.target.closest(".pk-tile[data-id]");
+      if (!tile) return;
+      heldAt = null;
+      held = setTimeout(() => { heldAt = tile; const it = byId(+tile.dataset.id); if (it) lookAt(it); }, 450);
+    });
+    ["pointerup", "pointercancel", "pointerleave"].forEach((k) => root.addEventListener(k, () => clearTimeout(held)));
+    root.addEventListener("scroll", () => clearTimeout(held), true);
+    root.addEventListener("contextmenu", (e) => { const tile = e.target.closest(".pk-tile[data-id]"); if (!tile) return; e.preventDefault(); clearTimeout(held); if (heldAt !== tile) { const it = byId(+tile.dataset.id); if (it) lookAt(it); } heldAt = null; });
     root.addEventListener("keydown", (e) => { if ((e.key === "Enter" || e.key === " ") && e.target.matches && e.target.matches("[data-spot]")) { e.preventDefault(); e.target.click(); } });
     document.addEventListener("keydown", onKey);
     // footage dropped on the page (a computer)
