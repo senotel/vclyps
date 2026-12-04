@@ -145,7 +145,7 @@
       busy = false;
       // now that its length is known: a talking video that is too short leaves its spot, and the person is told why
       let why = null;
-      if (st) st.fill.forEach((id, i) => { if (id === it.id && st.spots[i].role === "talk") { const ok = fits(it, i); if (ok !== true) { st.fill[i] = null; why = ok; } } });
+      if (st) st.fill.forEach((id, i) => { if (id === it.id && st.spots[i] && st.spots[i].role === "talk") { const ok = fits(it, i); if (ok !== true) { st.fill[i] = null; why = ok; } } });
       paintTile(it); paintSpots(); if (st) { paintMarks(); if (why) st.warn = why; say(st.warn); }
       probe();
     };
@@ -285,7 +285,8 @@
     if (!st) return;
     if (fresh.length && st.filter !== "all" && fresh.every((x) => x.kind !== st.filter)) setFilter("all");
     paintShelf();
-    if (!st.touched) fresh.forEach((it) => { const i = nextEmpty(); if (i >= 0 && fits(it, i) === true) st.fill[i] = it.id; });
+    if (st.free) fresh.forEach((it) => { if (!it.lazy && !(st.only === "video" && it.kind !== "video")) st.fill.push(it.id); });
+    else if (!st.touched) fresh.forEach((it) => { const i = nextEmpty(); if (i >= 0 && fits(it, i) === true) st.fill[i] = it.id; });
     paintSpots(); paintMarks(); say();
   }
 
@@ -328,7 +329,7 @@
         <h3>${again ? "Open your gallery" : "Let Ethlenos see your gallery"}</h3>
         <p>${dev.state === "denied" ? "Without access your videos and photos cannot show here. Tap Allow access to try again."
           : again ? "One tap and your videos and photos are here again, newest first."
-          : "One tap, then choose your Camera folder when your phone asks. Your videos and photos show up here with how long each one is. Nothing leaves your phone until you use it."}</p>
+          : "Your phone shows its folders once. Choose DCIM, then Camera, tap Use this folder, then Allow. If it opens in Drive or Downloads, tap the menu at the top left and pick your phone first. After that your gallery opens here every time."}</p>
         <button type="button" class="pk-open" data-pk="allow">${again ? "Open gallery" : "Allow access"}</button>
         ${st.onMore ? '<button type="button" class="pk-other" data-pk="more">Camera, files or cloud</button>' : ""}</div>`;
       return;
@@ -371,7 +372,7 @@
     st.fill.forEach((id, i) => { if (id === it.id) at.push(i + 1); });
     el.classList.toggle("is-used", at.length > 0);
     const t = target();
-    el.classList.toggle("is-off", t >= 0 && fits(it, t) !== true);
+    el.classList.toggle("is-off", st.free ? st.only === "video" && it.kind !== "video" : t >= 0 && fits(it, t) !== true);
     const m = el.querySelector(".pk-mark"), more = el.querySelector(".pk-more");
     if (m) m.textContent = at.length ? String(at[0]) : "";
     if (more) { more.hidden = at.length < 2; more.textContent = "+" + (at.length - 1); }
@@ -382,6 +383,7 @@
   function paintSpots() {
     if (!root) return;
     const row = root.querySelector(".pk-spots");
+    if (st.free) { row.hidden = true; return; }   // a gallery with no template: there are no clips to fill
     const t = target();
     row.innerHTML = st.spots.map((sp, i) => {
       const it = st.fill[i] != null ? byId(st.fill[i]) : null;
@@ -397,6 +399,15 @@
   function say(warn) {
     if (!root) return;
     const p = root.querySelector(".pk-say p"), next = root.querySelector(".pk-next");
+    if (st.free) {
+      const k = st.fill.length;
+      next.disabled = !k;
+      next.textContent = k ? "Add (" + k + ")" : "Add";
+      p.classList.toggle("is-warn", !!warn);
+      if (warn) p.textContent = warn;
+      else p.innerHTML = k ? "<b>" + k + " selected.</b> They are added in this order." : st.only === "video" ? "Tap the videos you want." : "Tap the videos and photos you want.";
+      return;
+    }
     const filled = st.fill.filter((x) => x != null).length, n = st.spots.length, t = target();
     const talk = st.spots[0] && st.spots[0].role === "talk";
     let ok = filled > 0;
@@ -428,8 +439,19 @@
     g.animate([{ transform: "none", opacity: 1 }, { transform: `translate(${dx}px,${dy}px) scale(${k})`, opacity: 0.9 }], { duration: 300, easing: "cubic-bezier(0.2,0,0,1)" }).onfinish = () => g.remove();
     setTimeout(() => { if (g.parentNode) g.remove(); }, 600);
   }
+  // a gallery with no template (0.107.7): a tap picks a clip, a second tap lets it go; the number is the order they are added in
+  function toggleFree(it, tile) {
+    if (st.only === "video" && it.kind !== "video") { say("Only videos can be added here"); return; }
+    const at = st.fill.indexOf(it.id);
+    if (at >= 0) st.fill.splice(at, 1); else st.fill.push(it.id);
+    st.touched = true;
+    paintMarks();
+    if (!calm() && tile && at < 0) { tile.classList.add("pop"); setTimeout(() => tile.classList.remove("pop"), 180); }
+    say();
+  }
   function place(it, tile) {
     wake(it);
+    if (st.free) { toggleFree(it, tile); return; }
     const i = target();
     if (i < 0) { say("Every clip is picked. Tap a box below first to change it"); return; }
     const ok = fits(it, i);
@@ -459,7 +481,7 @@
     const t = target();
     look.innerHTML = `<div class="pk-look-top"><button type="button" class="pk-ib" data-lk="x" aria-label="Back to the gallery" style="color:#fff">${ICON.x}</button><span>${it.kind === "video" && it.duration ? clock(it.duration) : ""}</span><span style="width:44px"></span></div>
       <div class="pk-look-media">${it.kind === "video" ? `<video src="${esc(it.url)}" playsinline autoplay muted loop controls></video>` : `<img src="${esc(it.url)}" alt="">`}</div>
-      <div class="pk-look-bar"><button type="button" class="pk-next" data-lk="use"${t < 0 ? " disabled" : ""}>${t < 0 ? "All clips picked" : "Use for clip " + (t + 1)}</button></div>`;
+      <div class="pk-look-bar"><button type="button" class="pk-next" data-lk="use"${!st.free && t < 0 ? " disabled" : ""}>${st.free ? (st.fill.indexOf(it.id) >= 0 ? "Remove" : "Add this") : t < 0 ? "All clips picked" : "Use for clip " + (t + 1)}</button></div>`;
     (root || document.body).appendChild(look);
     const shut = () => { if (!look) return; const v = look.querySelector("video"); if (v) v.pause(); look.remove(); look = null; };
     look.addEventListener("click", (e) => {
@@ -501,7 +523,7 @@
     if (root) close();
     if (!document.getElementById("pkStyle")) { const s = document.createElement("style"); s.id = "pkStyle"; s.textContent = CSS; document.head.appendChild(s); }
     const spots = (o.spots || []).slice();
-    st = { spots: spots, fill: spots.map(() => null), aim: null, touched: false, filter: "all", only: o.only || null, onDone: o.onDone || (() => {}), onMore: o.onMore || null };
+    st = { spots: spots, fill: spots.map(() => null), aim: null, touched: false, filter: "all", only: o.only || null, onDone: o.onDone || (() => {}), onMore: o.onMore || null, free: !!o.free };
     const total = spots.reduce((a, s) => a + (s.role === "talk" ? 0 : s.len), 0);
     const len = o.length || total;
     root = document.createElement("div");
@@ -510,7 +532,7 @@
     root.setAttribute("aria-label", "Choose clips for " + (o.name || "the template"));
     root.innerHTML = `
       <div class="pk-top"><button type="button" class="pk-ib" data-pk="close" aria-label="Close">${ICON.x}</button>
-        <div class="pk-title"><b>${esc(o.name || "Template")}</b><span>${spots.length} ${spots.length === 1 ? "clip" : "clips"}${len ? " · " + clock(len) : ""}</span></div>
+        <div class="pk-title"><b>${esc(o.name || "Template")}</b><span>${o.free ? (o.only === "video" ? "Your videos" : "Your videos and photos") : spots.length + (spots.length === 1 ? " clip" : " clips") + (len ? " · " + clock(len) : "")}</span></div>
         <div class="pk-acts"><button type="button" class="pk-ib" data-pk="gallery" aria-label="Add more from your gallery">${ICON.plus}</button>${o.onMore ? `<button type="button" class="pk-ib" data-pk="more" aria-label="Camera, files or cloud">${ICON.more}</button>` : ""}</div></div>
       <div class="pk-tabs" role="group" aria-label="Show">
         <button type="button" data-f="all" aria-pressed="true">All</button>${st.only === "video" ? "" : '<button type="button" data-f="video" aria-pressed="false">Videos</button><button type="button" data-f="image" aria-pressed="false">Photos</button>'}</div>

@@ -107,6 +107,14 @@
   function gallery(o) {
     if (o) opts = Object.assign({ onFiles: () => {} }, o);
     const accept = galleryAccept((o && o.accept) || "image/*,video/*");
+    /* 0.106.15 (owner: "always take the user to gallery not google photos not google drive", in the app's own
+       gallery): where the page can ask for the device gallery, every Gallery button opens it in the picker. */
+    if (window.EthPick && window.EthPick.device && window.EthPick.device().canAsk) {
+      const t = opts;
+      close();
+      window.EthPick.open({ name: t.title || "Add videos", free: true, autoGallery: true, only: /image/.test(accept) ? null : "video", onDone: (files) => t.onFiles(files) });
+      return;
+    }
     if (!gpOn && window.ETH_PUBLIC) { close(); return picker(accept); }
     ensure();
     root.querySelector("#eaTitle").textContent = "Choose from";
