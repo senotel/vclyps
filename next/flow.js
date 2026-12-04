@@ -299,9 +299,13 @@
     pg.querySelector(".tpl-page-x").addEventListener("click", close);
     pg.addEventListener("click", (e) => { if (e.target === pg) close(); });
     requestAnimationFrame(() => pg.classList.add("in"));
+    // 0.107.3: the recipe is fetched while the preview plays, so Use template can open the gallery inside the same tap
+    let ready = null;
+    const fetchRecipe = () => (ready = ready || window.SenotelTemplates.load(LIB + t.file).then((r) => (ready.value = r)).catch((e) => { ready = null; throw e; }));
+    fetchRecipe().catch(() => {});
     pg.querySelector(".tpl-page-use").addEventListener("click", async () => {
-      let recipe;
-      try { recipe = await window.SenotelTemplates.load(LIB + t.file); }
+      let recipe = ready && ready.value;
+      if (!recipe) try { recipe = await fetchRecipe(); }
       catch (e) { say("<p>That template could not be opened. Check the connection and try again.</p>"); return; }
       const go = (files) => {
         if (!files || !files.length) return;
@@ -318,6 +322,7 @@
           name: t.name, length: t.length, spots: TP.spots(recipe, t.talk ? Math.min(t.media.max, t.media.best || t.media.max) : t.media.max),   // a talking template asks for its best number of b-roll clips, not every cut
           only: recipe.slots.every((s) => s.kind === "video" || s.kind === "talk") ? "video" : null,
           onMore: window.EthAdd ? sheet : null,
+          autoGallery: true,   // as in CapCut: Use template goes straight to the gallery
           onDone: (files, order) => { close(); leave(); window.vcFlow.useTemplate(recipe, files, order); }
         });
       } else sheet(go);
