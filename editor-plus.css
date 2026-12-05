@@ -1,0 +1,123 @@
+/* editor-plus.css (0.106.0): the timeline's own switches (snap, marker, fit, loop, shortcuts), markers on the ruler,
+   the track switches (mute, hide, lock), hidden items, the right-click menu, the shortcut list and the drop target. */
+
+/* ── timeline tools ── */
+.tl-tools { display: flex; align-items: center; gap: 2px; flex: 0 0 auto; }
+.tl-tool { position: relative; display: grid; place-items: center; width: 34px; height: 34px; padding: 0; border: 0; border-radius: 9px; background: none; color: var(--t2); cursor: pointer;
+  transition: background-color 140ms ease, color 140ms ease, scale 220ms cubic-bezier(0.34, 1.56, 0.64, 1); -webkit-tap-highlight-color: transparent; }
+.tl-tool:hover { background: var(--bg2); color: var(--text); }
+.tl-tool:active { scale: 0.92; }
+.tl-tool:focus-visible { outline: 2px solid var(--acc); outline-offset: 1px; }
+.tl-tool[role="switch"].on { color: var(--acc); background: color-mix(in srgb, var(--acc) 12%, transparent); }
+.tl-tool.tl-desk { display: none; }
+@media (hover: hover) and (pointer: fine) { .tl-tool.tl-desk { display: grid; } }
+@media (pointer: coarse) { .tl-tool { width: 40px; height: 40px; } .tl-tool::before { content: ""; position: absolute; inset: -2px; } }
+
+/* ── markers ── */
+.tl-mark { position: absolute; top: 0; bottom: 0; width: 22px; margin-left: -11px; padding: 0; border: 0; background: none; cursor: pointer; z-index: 3; -webkit-tap-highlight-color: transparent; }
+.tl-mark::before { content: ""; position: absolute; left: 50%; top: 3px; width: 10px; height: 12px; margin-left: -5px; background: #1f9d6b;
+  clip-path: polygon(0 0, 100% 0, 100% 62%, 50% 100%, 0 62%); transition: scale 200ms cubic-bezier(0.34, 1.56, 0.64, 1); transform-origin: 50% 100%; }
+.tl-mark::after { content: ""; position: absolute; left: 50%; top: 14px; width: 1px; height: 600px; margin-left: -0.5px; background: #1f9d6b; opacity: 0.45; pointer-events: none; }
+.tl-mark:hover::before, .tl-mark:focus-visible::before { scale: 1.3; }
+.tl-mark:focus-visible { outline: 0; }
+.ruler { overflow: visible; }
+
+/* ── track switches ── */
+.tr-head { position: absolute; right: 100%; top: 50%; translate: 0 -50%; margin-right: 22px; display: flex; gap: 2px; z-index: 6; pointer-events: auto; }
+.tr-sw { display: grid; place-items: center; width: 28px; height: 26px; padding: 0; border: 0; border-radius: 7px; background: var(--bg2); color: var(--t2); cursor: pointer;
+  transition: background-color 140ms ease, color 140ms ease, scale 200ms cubic-bezier(0.34, 1.56, 0.64, 1); -webkit-tap-highlight-color: transparent; }
+.tr-sw:hover { color: var(--text); }
+.tr-sw:active { scale: 0.9; }
+.tr-sw.on { background: var(--text); color: var(--bg0); }
+.tr-sw:focus-visible { outline: 2px solid var(--acc); outline-offset: 1px; }
+@media (pointer: coarse) { .tr-sw { width: 34px; height: 30px; } .tr-head { gap: 4px; } }
+/* a locked track: nothing on it answers the pointer, and it reads as set aside */
+.track.tr-locked > *:not(.tr-head) { pointer-events: none !important; }
+.track.tr-locked { background-image: repeating-linear-gradient(135deg, transparent 0 7px, color-mix(in srgb, var(--t2) 16%, transparent) 7px 8px); }
+.track.tr-hidden > *:not(.tr-head), .track.tr-muted > *:not(.tr-head) { opacity: 0.42; }
+/* one item switched off (V) */
+.clip.is-off, .tclip.is-off, .oclip.is-off { opacity: 0.4; }
+.clip.is-off::after, .tclip.is-off::after, .oclip.is-off::after { content: ""; position: absolute; inset: 0; border-radius: inherit; pointer-events: none;
+  background: repeating-linear-gradient(135deg, transparent 0 6px, rgba(0, 0, 0, 0.45) 6px 8px); }
+
+/* ── right-click menu ── */
+.ctx-menu { min-width: 250px; transform-origin: top left; z-index: 4000; }
+.ctx-item { justify-content: space-between; gap: 24px; min-height: 34px; font-size: 14px; }
+.ctx-item.is-danger { color: var(--acc); }
+.ctx-k { font-size: 12px; color: var(--t2); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.ctx-sep { height: 1px; margin: 5px 8px; background: var(--line); }
+
+/* ── shortcut list ── */
+.keys-pop { position: fixed; inset: 0; z-index: 4500; display: grid; place-items: center; padding: 20px; background: rgba(0, 0, 0, 0.42); animation: keysIn 160ms ease; }
+@keyframes keysIn { from { opacity: 0; } }
+.keys-box { width: min(880px, 100%); max-height: min(86vh, 760px); overflow: auto; padding: 20px 24px 24px; border-radius: 20px; background: var(--bg0); color: var(--text); box-shadow: 0 24px 60px rgba(0, 0, 0, 0.3); }
+.keys-head { display: flex; align-items: center; justify-content: space-between; margin-bottom: 14px; }
+.keys-head h3 { margin: 0; font-size: 20px; font-weight: 650; letter-spacing: -0.02em; }
+.keys-x { height: 36px; padding: 0 14px; border: 0; border-radius: 10px; background: var(--bg2); color: var(--text); font: inherit; font-size: 14px; font-weight: 600; cursor: pointer; }
+.keys-x:focus-visible { outline: 2px solid var(--acc); outline-offset: 2px; }
+.keys-cols { columns: 2; column-gap: 36px; }
+@media (max-width: 720px) { .keys-cols { columns: 1; } }
+.keys-sec { break-inside: avoid; margin-bottom: 18px; }
+.keys-sec h4 { margin: 0 0 6px; font-size: 12px; font-weight: 650; letter-spacing: 0.06em; text-transform: uppercase; color: var(--t2); }
+.keys-row { display: flex; align-items: center; justify-content: space-between; gap: 16px; min-height: 32px; border-bottom: 1px solid var(--line); font-size: 14px; }
+.keys-k { display: flex; gap: 4px; flex: none; }
+.keys-k kbd { min-width: 24px; padding: 2px 7px; border-radius: 6px; border: 1px solid var(--line); border-bottom-width: 2px; background: var(--bg1); font: inherit; font-size: 12px; font-weight: 600; text-align: center; }
+
+/* ── files dragged over the editor ── */
+#screen-editor.drop-on::after { content: "Drop to add to this project"; position: fixed; inset: 10px; z-index: 3500; display: grid; place-items: center; border: 2px dashed var(--acc); border-radius: 22px;
+  background: color-mix(in srgb, var(--bg0) 86%, transparent); color: var(--text); font-size: 22px; font-weight: 650; letter-spacing: -0.02em; pointer-events: none; }
+
+@media (prefers-reduced-motion: reduce) { .tl-tool, .tr-sw, .tl-mark::before { transition: none; } .keys-pop { animation: none; } }
+
+/* ── Captions → Edit ── */
+.cap-find { display: flex; flex-wrap: wrap; gap: 8px; margin: 0 0 8px; }
+.cap-find input { flex: 1 1 130px; min-width: 0; height: 44px; padding: 0 12px; border: 1px solid var(--line); border-radius: 10px; background: var(--bg0); color: var(--text); font: inherit; font-size: 16px; }
+.cap-find input:focus { outline: 2px solid var(--text); outline-offset: -1px; }
+.cap-find .secondary-btn { flex: 0 0 auto; height: 44px; }
+.cap-lines { display: flex; flex-direction: column; gap: 6px; margin-top: 10px; }
+.cap-line { display: flex; align-items: center; gap: 6px; }
+.cap-at { flex: 0 0 auto; min-width: 62px; height: 44px; padding: 0 8px; border: 0; border-radius: 10px; background: var(--bg2); color: var(--t2); font: inherit; font-size: 13px; font-weight: 600; font-variant-numeric: tabular-nums; cursor: pointer; }
+.cap-at:hover { color: var(--text); }
+.cap-in { flex: 1 1 auto; min-width: 0; height: 44px; padding: 0 12px; border: 1px solid transparent; border-radius: 10px; background: var(--bg1); color: var(--text); font: inherit; font-size: 16px; }
+.cap-in:focus { outline: 0; border-color: var(--text); background: var(--bg0); }
+.cap-in:disabled { color: var(--t2); }
+.cap-del { flex: 0 0 auto; display: grid; place-items: center; width: 44px; height: 44px; border: 0; border-radius: 10px; background: none; color: var(--t2); cursor: pointer; }
+.cap-del:hover:not(:disabled) { background: var(--bg2); color: var(--acc); }
+.cap-del:disabled { opacity: 0.35; cursor: default; }
+.cap-del svg { width: 18px; height: 18px; }
+.cap-at:focus-visible, .cap-del:focus-visible { outline: 2px solid var(--acc); outline-offset: 1px; }
+
+/* ── export sheet extras ── */
+#exportSheet .ex-frame { width: 100%; margin-top: 10px; min-height: 46px; }
+#exportSheet .cap-field.hidden { display: none; }
+
+/* ── undo / redo at the end of their list ── */
+#undoBtn.is-dim, #redoBtn.is-dim { opacity: 0.35; }
+
+/* ── carrying a clip to a new place: it lifts, and the clips it passes step aside ── */
+.clip.dragging { opacity: 0.94; scale: 1.05; z-index: 9; box-shadow: 0 10px 24px rgba(0, 0, 0, 0.35); transition: scale 160ms cubic-bezier(0.34, 1.56, 0.64, 1), box-shadow 160ms ease; }
+.track.reordering .clip:not(.dragging) { transition: transform 180ms cubic-bezier(0.2, 0.8, 0.2, 1); }
+.track.reordering .cut-btn, .track.reordering .clip-add { opacity: 0; pointer-events: none; }
+/* ── a mouse can trim a clip that is not selected: its edges light up under the pointer ── */
+.clip > .handle.hov { width: 8px; background: transparent; cursor: ew-resize; border-radius: 0; z-index: 2; }
+.clip > .handle.hov::after, .clip > .handle.hov::before { display: none; }
+.clip:hover > .handle.hov { background: color-mix(in srgb, var(--acc) 70%, transparent); }
+@media (prefers-reduced-motion: reduce) { .clip.dragging, .track.reordering .clip:not(.dragging) { transition: none; } }
+@media (hover: hover) and (pointer: fine) { .cut-btn::before { top: 0; bottom: 0; } }
+
+/* ── lanes with nothing on them take no room: the tracks that are in use fit without scrolling ── */
+#effectTrack.tr-empty, #overlayTrack.tr-empty { display: none; }
+
+/* ── the tool bar, wider than its room (a small laptop, a phone on its side): centred tools used to hang off
+   both ends where no scroll could reach the first ones. Centred while they fit, scrollable from the first when not. ── */
+@media (min-width: 761px) and (max-width: 1199px) {
+  .ab-strip { justify-content: flex-start; }
+  .ab-strip > :first-child { margin-left: auto; }
+  .ab-strip > :last-child { margin-right: auto; }
+}
+
+/* ── undo, redo and the other small transport buttons: a full fingertip on a phone ── */
+@media (pointer: coarse) {
+  #undoBtn, #redoBtn { position: relative; }
+  #undoBtn::before, #redoBtn::before { content: ""; position: absolute; inset: -4px -4px; }
+}

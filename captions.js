@@ -61,7 +61,9 @@
   function cleanWord(w) {
     return {
       text: String(w.text || "").trim(), raw: w.raw != null ? String(w.raw).trim() : String(w.text || "").trim(),
-      start: +w.start, end: +w.end, sp: w.sp !== false, spk: w.spk
+      start: +w.start, end: +w.end, sp: w.sp !== false, spk: w.spk,
+      // 0.106.0: which transcribed word this is (media id, index), so a caption edited by hand changes its source
+      mid: w.mid, si: w.si
     };
   }
 
@@ -491,13 +493,14 @@
       // footage seconds past the in point → timeline seconds into the clip (a speed curve passes its own, ccl12)
       var toLine = typeof clip.map === "function" ? clip.map : function (x) { return x / rate; };
       var visible = words
+        .map(function (w, i) { w._i = i; return w; })
         .filter(function (w) { return !w.hide && w.end > inPoint && w.start < outPoint; })
         .map(function (w) {
           /* Clamp to the trim so a word cut in half still shows for the part
              that survives, rather than vanishing or overhanging. */
           var s = Math.max(w.start, inPoint), e = Math.min(w.end, outPoint);
           return {
-            text: w.text, raw: w.raw, sp: w.sp, spk: w.spk,
+            text: w.text, raw: w.raw, sp: w.sp, spk: w.spk, mid: clip.mid, si: w._i,
             start: atTimeline + toLine(s - inPoint),
             end: atTimeline + toLine(e - inPoint)
           };

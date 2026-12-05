@@ -436,7 +436,11 @@
     const curve = (k) => (cv && cv[k] && cv[k].length >= 2 ? smoothCurve(cv[k]) : null);
     const cm = curve("m"), cr = curve("r"), cg = curve("g"), cb = curve("b");
     const wh = adj.wheels && Object.keys(adj.wheels).some((k) => adj.wheels[k] && (adj.wheels[k][0] || adj.wheels[k][1])) ? adj.wheels : null;
-    if (!hsl && !cm && !cr && !cg && !cb && !wh) return null;
+    // 0.106.0 tone: exposure, highlights, shadows, tint and fade (each -100..100, fade 0..100)
+    const ex = adj.expo || 0, hi = adj.hl || 0, lo = adj.shd || 0, ti = adj.tint || 0, fa = adj.fade || 0;
+    const tone = !!(ex || hi || lo || ti || fa);
+    if (!hsl && !cm && !cr && !cg && !cb && !wh && !tone) return null;
+    const exK = Math.pow(2, ex / 100), sm = (a, b, x) => { const t = clamp01((x - a) / (b - a)); return t * t * (3 - 2 * t); };
     const bands = hsl ? HSL_COLOURS.filter(([name]) => hsl[name]).map(([name, hue]) => [hue, hsl[name]]) : [];
     const tint = (w) => {
       if (!w || (!w[0] && !w[1])) return null;
@@ -447,6 +451,17 @@
     };
     const tSh = wh && tint(wh.sh), tMid = wh && tint(wh.mid), tHi = wh && tint(wh.hi);
     return (r, g, b) => {
+      if (tone) {
+        if (ex) { r *= exK; g *= exK; b *= exK; }
+        if (hi || lo) {
+          const y = clamp01(0.2126 * r + 0.7152 * g + 0.0722 * b);
+          const d = (hi / 100) * 0.28 * sm(0.45, 1, y) + (lo / 100) * 0.28 * (1 - sm(0, 0.55, y));
+          r += d; g += d; b += d;
+        }
+        if (ti) { const k = ti / 100; r += k * 0.06; g -= k * 0.11; b += k * 0.06; }
+        if (fa) { const k = fa / 100; r = r * (1 - 0.3 * k) + 0.2 * k; g = g * (1 - 0.3 * k) + 0.2 * k; b = b * (1 - 0.3 * k) + 0.2 * k; }
+        r = clamp01(r); g = clamp01(g); b = clamp01(b);
+      }
       if (bands.length) {
         let [h, s, l] = rgbToHsl(r, g, b);
         if (s > 0.02) {
@@ -489,7 +504,8 @@
     if (!g && !f) return null;
     const a = amount == null ? 1 : Math.max(0, Math.min(1, amount));
     if (!g) return { filterOnly: true, id: filterId, amount: a };
-    const key = (f ? filterId + "@" + a.toFixed(2) : "-") + "|" + JSON.stringify({ h: adj.hsl || null, c: adj.curves || null, w: adj.wheels || null });
+    const key = (f ? filterId + "@" + a.toFixed(2) : "-") + "|" + JSON.stringify({ h: adj.hsl || null, c: adj.curves || null, w: adj.wheels || null,
+      t: [adj.expo || 0, adj.hl || 0, adj.shd || 0, adj.tint || 0, adj.fade || 0] });
     const fn = (r, gg, b) => {
       const x = g(r, gg, b);
       if (!f) return x;

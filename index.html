@@ -42,9 +42,10 @@
   <link rel="icon" type="image/svg+xml" href="brand/favicon.svg?v=0.91.2" />
   <link rel="manifest" href="manifest.webmanifest?v=0.91.2" />
   <link rel="apple-touch-icon" href="brand/icon-180.png?v=0.91.2" />
-  <link rel="stylesheet" href="styles.css?v=0.106.17" />
+  <link rel="stylesheet" href="styles.css?v=0.108.0" />
   <link rel="stylesheet" href="landing.css" />
-  <link rel="stylesheet" href="public.css?v=0.106.17" />
+  <link rel="stylesheet" href="public.css?v=0.108.0" />
+  <link rel="stylesheet" href="editor-plus.css?v=0.108.0" />
   <link rel="stylesheet" href="next/flow.css" />
   <link rel="stylesheet" href="next/auth.css" />
   <link rel="stylesheet" href="next/shell.css" />
@@ -560,6 +561,14 @@
             <button class="lock-pop-ok" id="lockPopOk" type="button">Got it</button>
           </div>
         </div>
+        <!-- 0.106.0 the timeline's own switches, as CapCut keeps them above its timeline: snap, marker, fit, loop, shortcuts -->
+        <div class="tl-tools" role="group" aria-label="Timeline tools">
+          <button class="tl-tool on" id="tlSnap" type="button" role="switch" aria-checked="true" aria-label="Snap" title="Snap (N)"><svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 4v7a6 6 0 0 0 12 0V4"></path><line x1="3.5" y1="8" x2="8.5" y2="8"></line><line x1="15.5" y1="8" x2="20.5" y2="8"></line><path d="M6 4h0M18 4h0"></path></svg></button>
+          <button class="tl-tool" id="tlMark" type="button" aria-label="Add a marker at the playhead" title="Marker (M)"><svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 21V4"></path><path d="M6 4h11l-2.5 4L17 12H6"></path></svg></button>
+          <button class="tl-tool" id="tlFit" type="button" aria-label="Fit the whole video in the timeline" title="Fit the whole video (Shift+Z)"><svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="8 8 4 12 8 16"></polyline><polyline points="16 8 20 12 16 16"></polyline><line x1="4" y1="12" x2="20" y2="12"></line><line x1="2" y1="5" x2="2" y2="19"></line><line x1="22" y1="5" x2="22" y2="19"></line></svg></button>
+          <button class="tl-tool" id="tlLoop" type="button" role="switch" aria-checked="false" aria-label="Loop" title="Loop"><svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="17 2 21 6 17 10"></polyline><path d="M3 11V9a3 3 0 0 1 3-3h15"></path><polyline points="7 22 3 18 7 14"></polyline><path d="M21 13v2a3 3 0 0 1-3 3H3"></path></svg></button>
+          <button class="tl-tool tl-desk" id="tlKeys" type="button" aria-label="Keyboard shortcuts" title="Keyboard shortcuts (?)"><svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2" y="6" width="20" height="12" rx="2"></rect><path d="M6 10h0M10 10h0M14 10h0M18 10h0M7 14h10"></path></svg></button>
+        </div>
         <div class="tl-zoom" data-min="2">
           <svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="1.75"><circle cx="11" cy="11" r="8"></circle><line x1="21" y1="21" x2="16.65" y2="16.65"></line></svg>
           <input type="range" id="zoomSlider" min="4" max="160" value="40" aria-label="Timeline zoom" />
@@ -754,15 +763,20 @@
         <label for="projectName">Name</label>
         <input id="projectName" class="panel-input ex-name" type="text" value="Untitled" spellcheck="false" maxlength="80" />
       </div>
+      <!-- 0.106.0: what to save: the video, or only its sound (a WAV of the finished mix) -->
       <div class="cap-field">
-        <label>Resolution</label>
-        <div class="ins-seg cap-seg" id="exRes"><button data-v="720">720p</button><button data-v="1080">1080p</button><button data-v="1440">2K</button></div>
+        <label>Export</label>
+        <div class="ins-seg cap-seg" id="exKind"><button data-v="video">Video</button><button data-v="audio">Sound only</button></div>
       </div>
-      <div class="cap-field">
+      <div class="cap-field ex-video">
+        <label>Resolution</label>
+        <div class="ins-seg cap-seg" id="exRes"><button data-v="720">720p</button><button data-v="1080">1080p</button><button data-v="1440">2K</button><button data-v="2160">4K</button></div>
+      </div>
+      <div class="cap-field ex-video">
         <label>Frame rate</label>
         <div class="ins-seg cap-seg" id="exFps"><button data-v="24">24</button><button data-v="25">25</button><button data-v="30">30</button><button data-v="50">50</button><button data-v="60">60</button></div>
       </div>
-      <div class="cap-field">
+      <div class="cap-field ex-video">
         <label>Quality</label>
         <div class="ins-seg cap-seg" id="exQ"><button data-v="low">Smaller file</button><button data-v="rec">Recommended</button><button data-v="high">Higher</button></div>
       </div>
@@ -773,6 +787,7 @@
       </div>
       <p class="set-note" id="exNote"></p>
       <button class="primary-btn" id="exGo" type="button">Export</button>
+      <button class="secondary-btn ex-frame" id="exFrame" type="button">Save this frame as a picture</button>
     </div>
 
     <div class="sheet hidden" id="soundSheet">
@@ -950,6 +965,7 @@
       <div class="aud-tabs" role="tablist" aria-label="Caption settings">
         <button class="aud-tab active" data-cap="style" role="tab" aria-selected="true">Style</button>
         <button class="aud-tab" data-cap="text" role="tab" aria-selected="false">Text</button>
+        <button class="aud-tab" data-cap="edit" role="tab" aria-selected="false">Edit</button>
         <button class="aud-tab" data-cap="lang" role="tab" aria-selected="false">Language</button>
       </div>
 
@@ -1019,6 +1035,17 @@
           <textarea id="capVocab" rows="3" placeholder="One per line, for example: Ethlenos, Chiang Mai, PromptPay"></textarea>
           <p class="set-note">Words in the captions that look or sound like these are written exactly as you typed them.</p>
         </div>
+      </div>
+
+      <!-- EDIT (0.106.0): every caption line, to correct by hand; find and replace across all of them -->
+      <div class="cap-pane hidden" id="capEditPane" role="tabpanel">
+        <div class="cap-find">
+          <input type="text" id="capFind" placeholder="Find" aria-label="Find in captions" autocomplete="off" />
+          <input type="text" id="capReplace" placeholder="Replace with" aria-label="Replace with" autocomplete="off" />
+          <button class="secondary-btn" id="capReplaceGo" type="button">Replace all</button>
+        </div>
+        <p class="set-note" id="capEditNote"></p>
+        <div class="cap-lines" id="capLines"></div>
       </div>
 
       <!-- LANGUAGE: what is heard, what is shown -->
@@ -1201,8 +1228,8 @@
   <script defer src="clips.js"></script>
   <script defer src="sources.js"></script>
   <script defer src="addsheet.js"></script>
-  <script defer src="press.js?v=0.106.17"></script>
-  <script defer src="menu.js?v=0.106.17"></script>
+  <script defer src="press.js?v=0.108.0"></script>
+  <script defer src="menu.js?v=0.108.0"></script>
   <script defer src="public.js"></script>
   <script defer src="audio-out.js"></script>
   <script defer src="notifications.js"></script>
