@@ -1855,6 +1855,7 @@
   }
 
   function renderAll() {
+    try { syncProjTitle(); } catch (e) {}
     renderStrips();
     renderLibrary();
     refreshFindSrc();
@@ -16180,6 +16181,19 @@
     saveSession();
   });
   $("projectName").addEventListener("input", saveSession);
+  /* 0.108.1: the project's name is in the editor's top bar (where CapCut's desktop editor keeps it), not only in
+     the export sheet: tap it to rename. It is the same name; the two fields follow each other. */
+  function syncProjTitle() { const t = $("projTitle"); if (t && document.activeElement !== t && t.value !== $("projectName").value) t.value = $("projectName").value; }
+  (function wireProjTitle() {
+    const t = $("projTitle");
+    if (!t) return;
+    t.addEventListener("input", () => { $("projectName").value = t.value; saveSession(); });
+    t.addEventListener("keydown", (e) => { e.stopPropagation(); if (e.key === "Enter" || e.key === "Escape") t.blur(); });
+    t.addEventListener("focus", () => { try { t.select(); } catch (e) {} });
+    t.addEventListener("blur", () => { if (!t.value.trim()) { t.value = "Untitled"; $("projectName").value = "Untitled"; } t.scrollLeft = 0; saveSession(); });
+    $("projectName").addEventListener("input", syncProjTitle);
+    $("projectName").addEventListener("blur", syncProjTitle);
+  })();
 
   /* ═══════════ EDITING THE CAPCUT WAY: clipboard, trim to the playhead, markers, snap, loop,
      right-click menu, shortcut list, dropping files (0.106.0) ═══════════
@@ -17295,8 +17309,57 @@
     historyForget(pid);
     return true;
   }
+  /* 0.108.1: a project can be named and copied from the Work page, not only deleted.
+     Rename: the open project's name is the field in the editor (the session and the row follow it); a kept
+     project's name is written to its row and its snapshot. Duplicate: a second project with the same edit and
+     its own copy of the footage; the original is untouched and stays open if it was. */
+  async function projectRename(pid, name) {
+    name = String(name || "").trim().slice(0, 80) || "Untitled";
+    try {
+      if (pid === projectId && S.media.length) { $("projectName").value = name; syncProjTitle(); saveSession(); }
+      else {
+        const snap = await pjDo("snap", "readonly", (st) => st.get(pid));
+        if (snap) { snap.name = name; await pjDo("snap", "readwrite", (st) => st.put(snap, pid)); }
+      }
+      const meta = await pjDo("meta", "readonly", (st) => st.get(pid));
+      if (meta) { meta.name = name; await pjDo("meta", "readwrite", (st) => st.put(meta, pid)); }
+      return true;
+    } catch (e) { toast("That name couldn't be saved on this device."); return false; }
+  }
+  async function projectDuplicate(pid) {
+    const open = pid === projectId && S.media.length > 0;
+    const npid = newProjectId();
+    let snap = null, meta = null;
+    try {
+      if (open) { snap = JSON.parse(JSON.stringify(snapshotNow())); meta = projectMeta(); meta.thumb = await projectThumb().catch(() => null); }
+      else { snap = await pjDo("snap", "readonly", (st) => st.get(pid)); meta = await pjDo("meta", "readonly", (st) => st.get(pid)); }
+    } catch (e) {}
+    if (!snap || !meta) { toast("That project couldn't be copied on this device."); return false; }
+    const name = ((meta.name || "Untitled") + " copy").slice(0, 80);
+    snap = Object.assign({}, snap, { pid: npid, name: name });
+    meta = Object.assign({}, meta, { pid: npid, name: name, at: Date.now() });
+    const put = [];
+    try {
+      for (const m of snap.media || []) {
+        const live = open ? S.media.find((x) => x.id === m.id) : null;
+        const f = open ? ((live && live.file) || (await idbGet("m" + m.id).catch(() => null))) : await pjDo("files", "readonly", (st) => st.get(pid + ":m" + m.id));
+        const l = open ? await idbGet("l" + m.id).catch(() => null) : await pjDo("files", "readonly", (st) => st.get(pid + ":l" + m.id)).catch(() => null);
+        if (f) { await pjDo("files", "readwrite", (st) => st.put(f, npid + ":m" + m.id)); put.push(npid + ":m" + m.id); }
+        if (l) { await pjDo("files", "readwrite", (st) => st.put(l, npid + ":l" + m.id)); put.push(npid + ":l" + m.id); }
+      }
+      await pjDo("snap", "readwrite", (st) => st.put(snap, npid));
+      await pjDo("meta", "readwrite", (st) => st.put(meta, npid));
+    } catch (e) {
+      // no room for a second copy of the footage: take back what was written, keep the original as it is
+      pjDo("files", "readwrite", (st) => { put.forEach((k) => st.delete(k)); }).catch(() => {});
+      pjDo("snap", "readwrite", (st) => st.delete(npid)).catch(() => {});
+      toast("There isn't room on this device for a copy of that project.");
+      return false;
+    }
+    return npid;
+  }
   window.vcProjects = {
-    list: projectList, open: projectOpen, remove: projectDelete,
+    list: projectList, open: projectOpen, remove: projectDelete, rename: projectRename, duplicate: projectDuplicate,
     current: () => (S.media.length ? projectId : null),
     working: () => !!generating,
     /* 0.106.4 (admin: "pressing create makes a new project, the only way to go back to old projects is the

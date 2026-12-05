@@ -638,9 +638,90 @@
      (Auto clip, Template, Captions, Manual), the date right of a hairline. o.limit shows that many with a More
      button under them; o.onOpen runs once a project has opened. Resolves to how many projects there are. */
   const WK_KIND = { auto: "Auto clip", template: "Template", captions: "Captions", designer: "Template designer", manual: "Manual" };
-  const wkWhen = (t) => { const d = new Date(t), now = new Date(); return d.toDateString() === now.toDateString() ? d.toLocaleTimeString([], { hour: "numeric", minute: "2-digit" }) : d.toLocaleDateString([], { day: "numeric", month: "short", year: d.getFullYear() === now.getFullYear() ? undefined : "2-digit" }); };
+  /* 0.108.1: when a project was last touched, the way people say it: Just now, 5 min ago, today's time,
+     Yesterday, then the date. (It was a bare clock time, which says nothing about which day.) */
+  const wkWhen = (t) => {
+    const d = new Date(t), now = new Date(), mins = Math.floor((now - d) / 60000);
+    if (mins < 1) return "Just now";
+    if (mins < 60) return mins + " min ago";
+    if (d.toDateString() === now.toDateString()) return d.toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
+    const y = new Date(now); y.setDate(now.getDate() - 1);
+    if (d.toDateString() === y.toDateString()) return "Yesterday";
+    return d.toLocaleDateString([], { day: "numeric", month: "short", year: d.getFullYear() === now.getFullYear() ? undefined : "2-digit" });
+  };
+  const wkLen = (sec) => { sec = Math.max(0, Math.round(sec || 0)); return Math.floor(sec / 60) + ":" + String(sec % 60).padStart(2, "0"); };
+  const WK_DOTS = '<svg viewBox="0 0 24 24" width="20" height="20" fill="currentColor" aria-hidden="true"><circle cx="5" cy="12" r="1.7"/><circle cx="12" cy="12" r="1.7"/><circle cx="19" cy="12" r="1.7"/></svg>';
+  /* The row's own menu (0.108.1): Rename, Duplicate, Delete, on the three dots at the end of every project.
+     Delete asks once more inside the menu. Closed by a tap anywhere else, Escape, or a scroll. */
+  let wkMenuEl = null;
+  function wkMenuClose() {
+    if (!wkMenuEl) return;
+    const m = wkMenuEl; wkMenuEl = null;
+    m.remove();
+    document.removeEventListener("pointerdown", wkMenuOut, true);
+    document.removeEventListener("keydown", wkMenuKey, true);
+    window.removeEventListener("scroll", wkMenuClose, true);
+    if (m._from && m._from.isConnected) { m._from.setAttribute("aria-expanded", "false"); }
+  }
+  function wkMenuOut(e) { if (wkMenuEl && !wkMenuEl.contains(e.target)) wkMenuClose(); }
+  function wkMenuKey(e) {
+    if (!wkMenuEl) return;
+    if (e.key === "Escape") { e.stopPropagation(); const f = wkMenuEl._from; wkMenuClose(); if (f && f.isConnected) f.focus(); return; }
+    if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+      e.preventDefault();
+      const items = Array.from(wkMenuEl.querySelectorAll("button")), i = items.indexOf(document.activeElement);
+      items[(i + (e.key === "ArrowDown" ? 1 : items.length - 1)) % items.length].focus();
+    }
+  }
+  function wkMenu(from, items) {
+    wkMenuClose();
+    const m = document.createElement("div");
+    m.className = "wk-menu"; m.setAttribute("role", "menu"); m._from = from;
+    items.forEach((it) => {
+      const b = document.createElement("button");
+      b.type = "button"; b.className = "wk-mi" + (it.danger ? " is-danger" : ""); b.setAttribute("role", "menuitem"); b.textContent = it.label;
+      b.addEventListener("click", () => {
+        if (it.confirm && !b.classList.contains("sure")) { b.classList.add("sure"); b.textContent = it.confirm; return; }
+        wkMenuClose(); it.run();
+      });
+      m.appendChild(b);
+    });
+    document.body.appendChild(m);
+    const r = from.getBoundingClientRect(), w = m.offsetWidth, h = m.offsetHeight;
+    m.style.left = Math.max(8, Math.min(window.innerWidth - w - 8, r.right - w)) + "px";
+    m.style.top = (r.bottom + h + 8 > window.innerHeight ? Math.max(8, r.top - h - 4) : r.bottom + 4) + "px";
+    from.setAttribute("aria-expanded", "true");
+    wkMenuEl = m;
+    setTimeout(() => {
+      if (wkMenuEl !== m) return;
+      document.addEventListener("pointerdown", wkMenuOut, true);
+      document.addEventListener("keydown", wkMenuKey, true);
+      window.addEventListener("scroll", wkMenuClose, true);
+      const first = m.querySelector("button"); if (first) first.focus({ preventScroll: true });
+    }, 0);
+  }
+  // a small box that asks for the project's new name
+  function wkAskName(cur) {
+    return new Promise((resolve) => {
+      const w = document.createElement("div");
+      w.className = "wk-ask";
+      w.innerHTML = `<form class="wk-ask-box" role="dialog" aria-modal="true" aria-label="Rename project"><h3>Rename project</h3>
+        <input type="text" class="wk-ask-in" maxlength="80" spellcheck="false" autocomplete="off" aria-label="Project name">
+        <div class="wk-ask-row"><button type="button" class="wk-ask-btn" data-no>Cancel</button><button type="submit" class="wk-ask-btn is-main">Save</button></div></form>`;
+      const inp = w.querySelector("input");
+      inp.value = cur || "";
+      const done = (v) => { document.removeEventListener("keydown", key, true); w.remove(); resolve(v); };
+      const key = (e) => { if (e.key === "Escape") { e.stopPropagation(); done(null); } };
+      w.addEventListener("pointerdown", (e) => { if (e.target === w) done(null); });
+      w.querySelector("[data-no]").addEventListener("click", () => done(null));
+      w.querySelector("form").addEventListener("submit", (e) => { e.preventDefault(); done(inp.value.trim() || "Untitled"); });
+      document.addEventListener("keydown", key, true);
+      document.body.appendChild(w);
+      requestAnimationFrame(() => { w.classList.add("in"); inp.focus(); inp.select(); });
+    });
+  }
   const wkRow = (o) => `<button type="button" class="wk-row" ${o.attr}><span class="wk-pic">${o.pic ? `<img src="${o.pic}" alt="" loading="lazy">` : IC.work}${o.live ? '<span class="wk-live" aria-hidden="true"></span>' : ""}</span>
-      <span class="wk-tx"><b>${esc(o.name)}</b><i>${o.meta}</i></span><span class="wk-when">${esc(o.right)}</span></button>`;
+      <span class="wk-tx"><b>${esc(o.name)}</b><i>${o.meta}</i>${o.under ? `<i class="wk-under">${esc(o.right)}</i>` : ""}</span><span class="wk-when">${esc(o.right)}</span></button>`;
   const wkMore = (n) => `<button type="button" class="wk-more" data-w-more><svg viewBox="0 0 24 24" width="18" height="18" fill="currentColor" aria-hidden="true"><circle cx="6" cy="12" r="1.5"/><circle cx="12" cy="12" r="1.5"/><circle cx="18" cy="12" r="1.5"/></svg><span>More</span><i>${n}</i></button>`;
   function paintProjects(box, o) {
     o = o || {};
@@ -666,12 +747,28 @@
       box.classList.toggle("is-editing", editing);
       box.innerHTML = list.length ? show.map((x) => {
         const live = busy && x.pid === cur;
-        const meta = live ? '<span class="wk-now">AI is editing</span>' : esc(WK_KIND[x.kind] || (x.auto ? WK_KIND.auto : WK_KIND.manual));
+        // what it is, how many clips, how long: enough to tell two projects apart without opening them
+        const facts = [WK_KIND[x.kind] || (x.auto ? WK_KIND.auto : WK_KIND.manual)];
+        if (x.clips > 0) facts.push(x.clips + (x.clips === 1 ? " clip" : " clips"));
+        if (x.seconds > 0.5) facts.push(wkLen(x.seconds));
+        const meta = live ? '<span class="wk-now">AI is editing</span>' : esc(facts.join(" · "));
         if (editing) return `<div class="wk-row is-edit"><span class="wk-pic">${x.thumb ? `<img src="${x.thumb}" alt="" loading="lazy">` : IC.work}</span>
           <span class="wk-tx"><b>${esc(x.name || "Untitled")}</b><i>${meta}</i></span>${live ? '<span class="wk-when">Working</span>' : `<button type="button" class="wk-del" data-w-del="${esc(x.pid)}" aria-label="Delete ${esc(x.name || "Untitled")}">Delete</button>`}</div>`;
-        return wkRow({ attr: `data-w-pid="${esc(x.pid)}"`, pic: x.thumb, name: x.name || "Untitled", live, meta, right: wkWhen(x.at) });
+        return `<div class="wk-item">` + wkRow({ attr: `data-w-pid="${esc(x.pid)}"`, pic: x.thumb, name: x.name || "Untitled", live, meta, right: wkWhen(x.at), under: true }) +
+          `<button type="button" class="wk-dots" data-w-menu="${esc(x.pid)}" data-name="${esc(x.name || "Untitled")}" aria-haspopup="menu" aria-expanded="false" aria-label="More for ${esc(x.name || "Untitled")}"${live ? " disabled" : ""}>${WK_DOTS}</button></div>`;
       }).join("") + (show.length < list.length ? wkMore(list.length - show.length) : "") : none;
       box.querySelectorAll("[data-w-pid]").forEach((b) => b.addEventListener("click", () => { Promise.resolve(vcProjects.open(b.dataset.wPid)).then((ok) => { if (!ok) return; if (o.onOpen) o.onOpen(ok); if (window.vcWatch && vcProjects.working()) vcWatch.enter(); }); }));   // an edit the AI is still making opens on the watch page
+      const again = () => paintProjects(box, o).then((n) => { if (o.onCount) o.onCount(n); });
+      box.querySelectorAll("[data-w-menu]").forEach((b) => b.addEventListener("click", (e) => {
+        e.stopPropagation();
+        if (wkMenuEl && wkMenuEl._from === b) { wkMenuClose(); return; }
+        const pid = b.dataset.wMenu, row = b.closest(".wk-item");
+        wkMenu(b, [
+          { label: "Rename", run: () => wkAskName(b.dataset.name).then((name) => { if (name == null || name === b.dataset.name) return; Promise.resolve(vcProjects.rename(pid, name)).then(again); }) },
+          { label: "Duplicate", run: () => { if (row) row.classList.add("busy"); Promise.resolve(vcProjects.duplicate(pid)).then((ok) => { if (ok && box._all !== true && o.limit) box._all = box._all || false; again(); }); } },
+          { label: "Delete", danger: true, confirm: "Delete for good?", run: () => { if (row) row.classList.add("going"); Promise.resolve(vcProjects.remove(pid)).then((ok) => { if (!ok && row) row.classList.remove("going"); setTimeout(again, ok ? 220 : 0); }); } }
+        ]);
+      }));
       box.querySelectorAll("[data-w-del]").forEach((b) => b.addEventListener("click", () => {
         if (!b.classList.contains("sure")) { box.querySelectorAll(".wk-del.sure").forEach((k) => { k.classList.remove("sure"); k.textContent = "Delete"; }); b.classList.add("sure"); b.textContent = "Delete?"; return; }
         b.disabled = true;
@@ -706,7 +803,7 @@
       <div class="wk-dock"><p class="wk-hello" data-w-hi>&nbsp;</p>
         <button type="button" class="wk-plus" data-w-new aria-label="Edit a video">${IC.plus}</button></div>`;
     greeting().then((g) => { const h = p.querySelector("[data-w-hi]"); if (h) h.textContent = g.open; });
-    paintProjects(p.querySelector("[data-w-projects]"), { limit: 2, empty: true });
+    paintProjects(p.querySelector("[data-w-projects]"), { limit: 4, empty: true });   // 0.108.1: four before More (two hid most people's work)
     templates().then((list) => {
       const box = p.querySelector("[data-w-tpls]");
       if (!box) return;

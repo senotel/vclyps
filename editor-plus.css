@@ -121,3 +121,11 @@
   #undoBtn, #redoBtn { position: relative; }
   #undoBtn::before, #redoBtn::before { content: ""; position: absolute; inset: -4px -4px; }
 }
+
+/* ── the project's name in the editor's top bar: reads as a title, becomes a field when tapped ── */
+.proj-title { display: none; flex: 0 1 240px; min-width: 0; width: 100%; height: 36px; padding: 0 8px; border: 0; border-radius: 9px; background: none; color: var(--text, #111210);
+  font: inherit; font-size: 15px; font-weight: 600; text-overflow: ellipsis; }
+body[data-screen="editor"] .proj-title { display: block; }
+.proj-title:hover { background: var(--bg1, rgba(0, 0, 0, 0.06)); }
+.proj-title:focus { outline: 2px solid var(--text, #111210); background: var(--bg0, #fff); }
+@media (max-width: 720px) { .proj-title { font-size: 16px; flex-basis: 130px; padding: 0 4px; } }

@@ -330,3 +330,44 @@ html.sh-work-on .sh-new { background: var(--s-ink); color: var(--s-bg); }
 .pf-crop-frame img { position: absolute; left: 0; top: 0; max-width: none; transform-origin: 0 0; user-select: none; -webkit-user-drag: none; pointer-events: none; }
 .pf-crop-zoom { display: flex; align-items: center; gap: 14px; width: min(100% - 48px, 420px); margin: 0 auto; padding: 8px 0 calc(24px + env(safe-area-inset-bottom)); color: rgba(242, 239, 232, 0.7); }
 .pf-crop-zoom input { flex: 1; height: 44px; accent-color: #fff; background: none; }
+
+/* ── 0.108.1: a project row's own menu (Rename, Duplicate, Delete) and the rename box ── */
+.wk-item { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 2px; }
+.wk-item.going { opacity: 0; scale: 0.96; transition: opacity 200ms ease, scale 200ms ease; }
+.wk-item.busy { opacity: 0.55; pointer-events: none; }
+.wk-dots { display: grid; place-items: center; width: 44px; height: 44px; padding: 0; border: 0; border-radius: 12px; background: none; color: var(--s-t2); cursor: pointer; -webkit-tap-highlight-color: transparent;
+  transition: background-color 140ms ease, color 140ms ease, scale 220ms cubic-bezier(0.34, 1.56, 0.64, 1); }
+.wk-dots:active { scale: 0.9; }
+.wk-dots[aria-expanded="true"] { background: var(--s-bg2); color: var(--s-ink); }
+.wk-dots:disabled { opacity: 0.3; cursor: default; }
+.wk-dots:focus-visible { outline: 2px solid var(--s-ink); outline-offset: -2px; }
+@media (hover: hover) { .wk-dots:hover:not(:disabled) { background: var(--s-bg2); color: var(--s-ink); } }
+.wk-item .wk-when { min-width: 0; padding-right: 2px; }
+.wk-menu { position: fixed; z-index: 6000; min-width: 190px; padding: 6px; border-radius: 16px; background: var(--s-bg, #fff); border: 1px solid var(--s-line, #e4e1da); box-shadow: 0 14px 36px rgba(0, 0, 0, 0.18);
+  font-family: inherit; transform-origin: top right; animation: wkMenuIn 160ms cubic-bezier(0.2, 0.9, 0.3, 1.15); }
+@keyframes wkMenuIn { from { opacity: 0; transform: scale(0.94); } }
+.wk-mi { display: flex; align-items: center; width: 100%; min-height: 46px; padding: 0 14px; border: 0; border-radius: 10px; background: none; color: var(--s-ink, #111210); font: inherit; font-size: 16px; font-weight: 500; text-align: left; cursor: pointer; }
+.wk-mi:hover, .wk-mi:focus-visible { background: var(--s-bg2, #f4f2ed); outline: 0; }
+.wk-mi.is-danger { color: #dc143c; }
+.wk-mi.sure { background: #dc143c; color: #fff; }
+.wk-ask { position: fixed; inset: 0; z-index: 6100; display: grid; place-items: center; padding: 20px; background: rgba(0, 0, 0, 0.42); opacity: 0; transition: opacity 180ms ease; }
+.wk-ask.in { opacity: 1; }
+.wk-ask-box { width: min(380px, 100%); padding: 22px 20px 18px; border-radius: 22px; background: var(--s-bg, #fff); color: var(--s-ink, #111210); scale: 0.96; transition: scale 220ms cubic-bezier(0.2, 0.9, 0.3, 1.15); }
+.wk-ask.in .wk-ask-box { scale: 1; }
+.wk-ask-box h3 { margin: 0 0 14px; font-size: 19px; font-weight: 650; letter-spacing: -0.02em; }
+.wk-ask-in { width: 100%; height: 50px; box-sizing: border-box; padding: 0 14px; border: 1px solid var(--s-line, #e4e1da); border-radius: 13px; background: var(--s-bg, #fff); color: inherit; font: inherit; font-size: 16px; }
+.wk-ask-in:focus { outline: 2px solid var(--s-ink, #111210); outline-offset: -1px; }
+.wk-ask-row { display: flex; gap: 10px; margin-top: 16px; }
+.wk-ask-btn { flex: 1; min-height: 48px; border: 0; border-radius: 13px; background: var(--s-bg2, #f4f2ed); color: inherit; font: inherit; font-size: 16px; font-weight: 600; cursor: pointer; }
+.wk-ask-btn.is-main { background: var(--s-ink, #111210); color: var(--s-bg, #fff); }
+.wk-ask-btn:focus-visible { outline: 2px solid var(--s-ink, #111210); outline-offset: 2px; }
+@media (prefers-reduced-motion: reduce) { .wk-menu { animation: none; } .wk-ask, .wk-ask-box, .wk-dots, .wk-item.going { transition: none; } }
+.wk-menu, .wk-ask { --s-bg: #ffffff; --s-bg2: #f4f2ed; --s-ink: #111210; --s-t2: #77746b; --s-line: #e4e1da; font-family: "Switzer", -apple-system, "Segoe UI", Roboto, sans-serif; }
+body.dark .wk-menu, body.dark .wk-ask { --s-bg: #0e0d0c; --s-bg2: #1b1a17; --s-ink: #f2efe8; --s-t2: #8d897f; --s-line: #2b2925; }
+/* on a phone the date sits under the details, so "Manual · 2 clips · 0:20" is not cut short by it */
+.wk-under { display: none; }
+@media (max-width: 520px) {
+  .wk-item .wk-when { display: none; }
+  .wk-item .wk-under { display: block; font-size: 12.5px; }
+  .wk-item .wk-row { grid-template-columns: 96px minmax(0, 1fr); }
+}

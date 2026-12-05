@@ -1007,7 +1007,15 @@
     window.vcStartAuto = (files) => openAutocut(files);
     // the app's own back button leads home through the flow
     const back = $("backBtn");
-    if (back) back.addEventListener("click", (e) => { if (document.body.dataset.screen === "editor" || document.body.dataset.screen === "modes") { e.stopImmediatePropagation(); show("start"); } }, true);
+    /* 0.108.1: leaving the editor lands on Work, where the project just edited is the first row. It used to
+       reopen the New project chooser, as if nothing had been made, and the project had to be found again. */
+    if (back) back.addEventListener("click", (e) => {
+      const at = document.body.dataset.screen;
+      if (at !== "editor" && at !== "modes") return;
+      e.stopImmediatePropagation();
+      if (at === "editor" && window.ethShell && window.ethShell.openTab) { window.ethBackTo = null; leave(); if (window.vcFlow) window.vcFlow.home(); window.ethShell.openTab("work"); }
+      else show("start");
+    }, true);
     if (/[?&]flow=(start|library|agent)/.test(location.search)) show(location.search.match(/flow=(\w+)/)[1] === "agent" ? (openAgent(null), "agent") : location.search.match(/flow=(\w+)/)[1]);
   }
   if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", start); else start();
