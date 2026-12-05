@@ -7322,6 +7322,9 @@
         add(group("Colour", colorIn(t.color, (v) => { t.color = v; })));
         add(group("Opacity", slider(0, 1, 0.05, k.opacity, (v) => { t.opacity = v; live(); }, save, pct)));
         add(group("Align", chips([["left", "Left"], ["center", "Centre"], ["right", "Right"]], k.align, (v) => { t.align = v; })));
+        add(group("Underline", onOff(!!t.underline, (v) => { if (v) t.underline = true; else delete t.underline; })));
+        add(group("Gradient", onOff(!!t.grad, (v) => { if (v) t.grad = t.grad || "#dc143c"; else delete t.grad; })));
+        if (t.grad) add(group("Runs down to", colorIn(t.grad, (v) => { t.grad = v; })));
       }
       if (styleSub === "outline") {
         add(group("Colour", colorIn(k.strokeColor, (v) => { t.strokeColor = v; })));
@@ -7871,7 +7874,7 @@
   const ADJ = [
     ["bright", "Brightness", -100, 100], ["contrast", "Contrast", -100, 100], ["sat", "Saturation", -100, 100],
     ["expo", "Exposure", -100, 100], ["hl", "Highlights", -100, 100], ["shd", "Shadows", -100, 100],
-    ["warmth", "Warmth", -100, 100], ["tint", "Tint", -100, 100], ["fade", "Fade", 0, 100], ["vignette", "Vignette", 0, 100]
+    ["warmth", "Warmth", -100, 100], ["tint", "Tint", -100, 100], ["fade", "Fade", 0, 100], ["vignette", "Vignette", 0, 100], ["grain", "Grain", 0, 100]
   ];
   /* ═══════════ ADJUST: Basic, HSL, Curves, Wheels (ccl7, 0.37.0) ═══════════
      CapCut's Adjust tabs. Basic is the five sliders it always had, plus
@@ -10221,9 +10224,44 @@
     const v = (c && c.adj && c.adj.vignette) || 0;
     return v ? (v / 100) * 0.8 : 0;
   }
-  // the same two layers on the export canvas, over the frame f
+  /* 0.108.2 Grain (CapCut's Adjust has it): film grain laid over the picture. One small tile of grey noise,
+     made once, drawn as a pattern in "overlay" (so it lightens and darkens without tinting) and shifted on
+     every draw so it moves like grain does. Scaled with the frame, so it looks the same in the preview and
+     in a 4K export. */
+  let grainCv = null, grainTick = 0;
+  function grainTile() {
+    if (grainCv) return grainCv;
+    grainCv = document.createElement("canvas");
+    grainCv.width = grainCv.height = 128;
+    const g = grainCv.getContext("2d"), im = g.createImageData(128, 128);
+    let seed = 1234567;
+    for (let i = 0; i < im.data.length; i += 4) {
+      seed = (seed * 1103515245 + 12345) & 0x7fffffff;
+      const v = 128 + (((seed >> 8) & 255) - 128) * 0.9;
+      im.data[i] = im.data[i + 1] = im.data[i + 2] = v; im.data[i + 3] = 255;
+    }
+    g.putImageData(im, 0, 0);
+    return grainCv;
+  }
+  // the same layers on the export canvas, over the frame f
   function drawAdjustVeils(ctx, c, f) {
     const warm = warmthOf(c), vig = vignetteOf(c);
+    const grain = (c && c.adj && c.adj.grain) || 0;
+    if (grain > 0) {
+      try {
+        const sc = Math.max(0.5, f.w / 540);
+        ctx.save();
+        ctx.beginPath(); ctx.rect(f.x, f.y, f.w, f.h); ctx.clip();
+        ctx.globalCompositeOperation = "overlay";
+        ctx.globalAlpha = Math.min(1, (grain / 100) * 0.6);
+        grainTick = (grainTick + 1) % 4096;
+        ctx.translate(f.x - ((grainTick * 37) % 128) * sc, f.y - ((grainTick * 91) % 128) * sc);
+        ctx.scale(sc, sc);
+        ctx.fillStyle = ctx.createPattern(grainTile(), "repeat");
+        ctx.fillRect(0, 0, f.w / sc + 128, f.h / sc + 128);
+        ctx.restore();
+      } catch (e) { try { ctx.restore(); } catch (e2) {} }
+    }
     if (warm) {
       ctx.save();
       ctx.globalCompositeOperation = "soft-light";
@@ -10573,7 +10611,27 @@
       ctx.restore();
     }
     if (stroked) all("stroke");
+    /* 0.108.2, two of CapCut's text looks: a second colour the fill runs down to (Gradient), and Underline.
+       The underline is drawn under each straight line as far as its letters are shown (so it types on with
+       the typewriter); a curved text has none. */
+    if (t.grad) {
+      const gr = ctx.createLinearGradient(0, -blockH / 2, 0, blockH / 2);
+      gr.addColorStop(0, t.color || "#ffffff"); gr.addColorStop(1, t.grad);
+      ctx.fillStyle = gr;
+    }
     all("fill");
+    if (t.underline && !bend) {
+      let left = showN;
+      const th = Math.max(1, size * 0.065);
+      lines.forEach((l, i) => {
+        const cs = lineChars[i];
+        if (left > 0) {
+          const w = left >= cs.length ? widths[i] : widths[i] * (left / Math.max(1, cs.length));
+          ctx.fillRect(xFor(widths[i]), -blockH / 2 + lineH / 2 + i * lineH + size * 0.46, w, th);
+        }
+        left -= cs.length;
+      });
+    }
 
     // the selected text wears a plain frame in the preview (never in the export)
     if (hits && S.sel && S.sel.type === "text" && S.sel.id === t.id) {
