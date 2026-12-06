@@ -406,6 +406,13 @@
     pop.addEventListener("keydown", (e) => { if (e.key === "Escape") { e.stopPropagation(); show(false); info.focus(); } });
     document.addEventListener("click", () => { if (!pop.classList.contains("hidden")) show(false); });
   })();
+  /* 0.108.5 learning data (next/data.js): small facts about how an edit is made, never the footage.
+     Every call is guarded, so a missing or failing collector cannot touch the editor. */
+  function dataShape() {
+    return { c: S.clips.length, t: S.texts.length, b: S.broll.length, s: S.sfx.length, a: S.audio.length, e: S.effects.length,
+      m: S.music ? 1 : 0, cap: Array.isArray(S.captions) ? (S.captions.length ? 1 : 0) : (S.captions ? 1 : 0), d: +total().toFixed(1) };
+  }
+  function dataStep(name) { try { if (window.EthData) window.EthData.step(name, dataShape(), !!S.autoMade, projectId); } catch (e) {} }
   function commit(name) {
     try { window.ethWake(); } catch (e) {}
     try { lockFollow(); } catch (e) {}
@@ -429,6 +436,7 @@
     hist.push(JSON.stringify({ media: S.media.map((m) => m.id), c: S.clips, t: S.texts, cap: S.captions, co: S.capOpts, b: S.broll, s: S.sfx, m: S.music, a: S.audio, e: S.effects, mk: S.marks, tr: S.tr }));
     if (hist.length > 80) { hist.shift(); histMedia.shift(); histNames.shift(); }
     histIdx = hist.length - 1;
+    try { dataStep(histNames[histIdx]); } catch (e) {}   // 0.108.5 learning data; never in the way of the edit
     try { paintUndoButtons(); } catch (e) {}
     try { lockTake(); } catch (e) {}
     if (removeMedia.collect) removeMedia.collect();
@@ -527,6 +535,7 @@
       restore(hist[histIdx]);
       try { lockTake(); } catch (e) {}
       toast(name ? "Undid: " + name : "Undone");
+      try { dataStep("Undo: " + (name || "")); } catch (e) {}   // 0.108.5 learning data; never in the way of the edit
       try { paintUndoButtons(); } catch (e) {}
     }
     else toast("Nothing to undo");
@@ -537,6 +546,7 @@
       restore(hist[histIdx]);
       try { lockTake(); } catch (e) {}
       toast(histNames[histIdx] ? "Redid: " + histNames[histIdx] : "Redone");
+      try { dataStep("Redo: " + (histNames[histIdx] || "")); } catch (e) {}   // 0.108.5 learning data; never in the way of the edit
       try { paintUndoButtons(); } catch (e) {}
     }
     else toast("Nothing to redo");
@@ -13811,6 +13821,11 @@
       if (opts.signal && opts.signal.aborted) throw new Error("Stopped.");
     };
     let appliedAt = null;   // the history step before the AI cut, to roll back to on Stop
+    let dataRun = null;     // 0.108.5: this run in the learning data (prompt, level, what came back)
+    try {
+      if (window.EthData) dataRun = window.EthData.runStart({ project: projectId, prompt: opts.prompt || "", level: opts.level || "", fast: !!opts.fast, rerun: !!S.autoMade, mode: S.mode || "",
+        media: (opts.media || S.media).filter((m) => m.type !== "audio").slice(0, 40).map((m) => ({ y: m.type, d: Math.round(m.duration || 0) })), before: dataShape() });
+    } catch (e) {}
     let musicEarly = null;  // 0.106.7 Fast: the music search running beside the cutaways
     progress("Getting started…");
 
@@ -13904,12 +13919,17 @@
         ? "Your draft is ready. Some finishing touches were unavailable."
         : "Your timeline is ready to review and export.", "edit");
       renderAiStatus(g.summary);
+      try {
+        if (window.EthData) window.EthData.runEnd(dataRun, { ok: 1, ms: Date.now() - elapsed0, after: dataShape(), vertical: !!g.vertical,
+          summary: String(g.summary || "").slice(0, 400), clips: g.clips.slice(0, 100).map((c) => [+dispDur(c).toFixed(2), +(c.speed || 1)]) });
+      } catch (e) {}
       if (!document.hidden) play();
     } catch (e) {
       const message = "Couldn't finish the edit. " + ((e && e.message) || "Please try again.");
       line.textContent = message;
       line.classList.remove("hidden", "working");
       if (musicEarly) await musicEarly;   // a music search still out must land before the roll back, not after it
+      try { if (window.EthData) window.EthData.runEnd(dataRun, { ok: 0, ms: Date.now() - elapsed0, stopped: !!(opts.signal && opts.signal.aborted), why: String((e && e.message) || "").slice(0, 200) }); } catch (e2) {}
       // stopped after the cut landed: the timeline goes back to how it was
       if (opts.signal && opts.signal.aborted && appliedAt != null && hist[appliedAt]) { histIdx = appliedAt; restore(hist[histIdx]); }
       if (opts.onFail) opts.onFail(opts.signal && opts.signal.aborted ? "Stopped." : message); else toast(message, 6000);
@@ -15786,6 +15806,7 @@
   /* The finished file, however it was made: offered to save, kept for
      Settings, announced, and recorded as an approved edit. */
   function deliverExport(blob, ext) {
+    try { if (window.EthData) window.EthData.exported({ project: projectId, auto: !!S.autoMade, ext: String(ext || ""), mb: +((blob && blob.size || 0) / 1048576).toFixed(1), shape: dataShape(), vertical: !!S.vertical }); } catch (e) {}
     letItSleep("export");
     EXP.starting = false;
     EXP.suspended = false;
@@ -17572,6 +17593,7 @@
 
   function resetProject() {
     if (generating) { toast("Let your edit finish before starting a new project."); return false; }
+    try { if (window.EthData && !EXP.active && !EXP.starting && (S.clips.length || S.texts.length)) window.EthData.log("project_reset", { project: projectId, auto: !!S.autoMade, shape: dataShape() }); } catch (e) {}
     // 0.106.2: the project being left is kept in the library (Work, Projects), with its own history
     if (!EXP.active && !EXP.starting && !generating) { shelving = projectShelve(); projectId = newProjectId(); }
     /* Refuse mid-export rather than pulling the footage out from under a

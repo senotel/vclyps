@@ -169,6 +169,7 @@
         const it = e.target.closest(".fl-item");
         if (!it) return;
         const f = FLICKS[+it.dataset.i], b = e.target.closest("button");
+        if (b && window.EthData) { const act = ["like", "save", "com", "share", "prof", "tpl", "sound"].find((k) => b.matches("[data-fl-" + k + "]")); if (act) window.EthData.flickAct(act); }
         if (!b) { const v = it.querySelector("video"); if (v.paused) v.play().catch(() => {}); else v.pause(); return; }
         if (b.matches("[data-fl-sound]")) { muted = !muted; p.querySelectorAll("video").forEach((v) => { v.muted = muted; }); p.querySelectorAll("[data-fl-sound]").forEach((x) => { x.innerHTML = muted ? IC.mute : IC.sound; }); }
         else if (b.matches("[data-fl-prof]")) openProfile(f.by);
@@ -191,7 +192,8 @@
         if (e.isIntersecting && e.intersectionRatio > 0.6) {
           p.querySelectorAll(".fl-item").forEach((o) => { const j = +o.dataset.i, ov = o.querySelector("video"); if (Math.abs(j - i) <= 1) { if (!ov.getAttribute("src")) ov.src = ov.dataset.src; } else if (ov.getAttribute("src")) { ov.pause(); ov.removeAttribute("src"); ov.load(); } });
           v.muted = muted; v.play().catch(() => {});
-        } else v.pause();
+          if (window.EthData) window.EthData.flickStart(FLICKS[i].id, v, { i: i, tpl: FLICKS[i].tpl ? 1 : 0, wait: p.classList.contains("is-waiting") ? 1 : 0 });   // 0.108.5 learning data: one view
+        } else { v.pause(); if (window.EthData && window.EthData._peek().view && window.EthData._peek().view.video === v) window.EthData.flickEnd(); }
       }), { threshold: [0, 0.6, 1] });
       p.querySelectorAll(".fl-item").forEach((it) => flickIO.observe(it));
       loadStats();
@@ -349,7 +351,7 @@
     load();
   }
 
-  function pauseFlicks() { if (pages.flicks) pages.flicks.querySelectorAll("video").forEach((v) => v.pause()); }
+  function pauseFlicks() { if (pages.flicks) pages.flicks.querySelectorAll("video").forEach((v) => v.pause()); if (window.EthData) window.EthData.flickEnd(); }
   // while an Auto clip edit runs, Flicks shows its progress at the top; Back returns to the edit
   function paintWaiting() {
     const p = pages.flicks;
