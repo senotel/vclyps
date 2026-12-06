@@ -7654,6 +7654,49 @@
   /* The overlay on the picture can be held like a text: it is registered
      for touch (in textHits, as "b" + id, under any text) and, when selected,
      wears the same plain frame a selected text does. Preview only. */
+  /* 0.108.4: the frame round whatever is selected on the picture, one drawing for texts,
+     stickers and overlays: a fine white line that reads on any footage (a soft dark edge
+     under it) and round handles with a shadow, in place of hard little squares.
+     Drawn about the origin; lw is one screen line in the current transform. */
+  function selFrame(ctx, w, h, lw, corners) {
+    ctx.save();
+    ctx.setLineDash([]);
+    ctx.shadowColor = "rgba(0, 0, 0, 0.45)";
+    ctx.shadowBlur = lw * 4;
+    ctx.shadowOffsetX = 0; ctx.shadowOffsetY = 0;
+    ctx.strokeStyle = "#ffffff";
+    ctx.lineWidth = lw * 1.5;
+    ctx.strokeRect(-w / 2, -h / 2, w, h);
+    if (corners !== false) {
+      const r = lw * (corners === "tools" ? 11 : 5.5);
+      [[-1, -1, "lt"], [1, -1, "rt"], [-1, 1, "lb"], [1, 1, "rb"]].forEach(([sx, sy, which]) => {
+        ctx.save();
+        ctx.translate(sx * w / 2, sy * h / 2);
+        ctx.beginPath();
+        ctx.arc(0, 0, r, 0, Math.PI * 2);
+        ctx.fillStyle = "#ffffff";
+        ctx.shadowColor = "rgba(0, 0, 0, 0.5)";
+        ctx.shadowBlur = lw * 5;
+        ctx.shadowOffsetY = lw;
+        ctx.fill();
+        if (corners === "tools") {
+          // what each corner does, drawn small in ink: delete, edit, duplicate, size and turn
+          ctx.shadowColor = "transparent";
+          ctx.scale(lw, lw);
+          ctx.strokeStyle = which === "lt" ? "#dc143c" : "#111210";
+          ctx.lineWidth = 1.7; ctx.lineCap = "round"; ctx.lineJoin = "round";
+          ctx.beginPath();
+          if (which === "lt") { ctx.moveTo(-3.6, -3.6); ctx.lineTo(3.6, 3.6); ctx.moveTo(3.6, -3.6); ctx.lineTo(-3.6, 3.6); }
+          else if (which === "rt") { ctx.moveTo(-4.4, 4.4); ctx.lineTo(-3.6, 1.2); ctx.lineTo(1.8, -4.2); ctx.lineTo(4.2, -1.8); ctx.lineTo(-1.2, 3.6); ctx.closePath(); }
+          else if (which === "lb") { ctx.rect(-1.6, -1.6, 6, 6); ctx.moveTo(-1.6, 1.6); ctx.lineTo(-4.4, 1.6); ctx.lineTo(-4.4, -4.4); ctx.lineTo(1.6, -4.4); ctx.lineTo(1.6, -1.6); }
+          else { ctx.moveTo(-3.8, -3.8); ctx.lineTo(3.8, 3.8); ctx.moveTo(-3.8, -0.6); ctx.lineTo(-3.8, -3.8); ctx.lineTo(-0.6, -3.8); ctx.moveTo(3.8, 0.6); ctx.lineTo(3.8, 3.8); ctx.lineTo(0.6, 3.8); }
+          ctx.stroke();
+        }
+        ctx.restore();
+      });
+    }
+    ctx.restore();
+  }
   function drawOverlayHandle(ctx, box) {
     brollAt(S.time).forEach((b) => drawOneOverlayHandle(ctx, box, b));
   }
@@ -7665,11 +7708,7 @@
     ctx.save();
     ctx.translate(g.cx, g.cy);
     if (g.rot) ctx.rotate((g.rot * Math.PI) / 180);
-    ctx.strokeStyle = "#ffffff";
-    ctx.lineWidth = 1.5;
-    ctx.strokeRect(-g.w / 2, -g.h / 2, g.w, g.h);
-    ctx.fillStyle = "#ffffff";
-    [[-1, -1], [1, -1], [-1, 1], [1, 1]].forEach(([sx, sy]) => ctx.fillRect(sx * g.w / 2 - 3, sy * g.h / 2 - 3, 6, 6));
+    selFrame(ctx, g.w, g.h, 1);
     ctx.restore();
   }
 
@@ -7778,7 +7817,13 @@
           const r = (-(sh.rot || 0) * Math.PI) / 180, dx = p.x - sh.x, dy = p.y - sh.y;
           const lx = dx * Math.cos(r) - dy * Math.sin(r), ly = dx * Math.sin(r) + dy * Math.cos(r);
           const reach = e.pointerType === "touch" ? 22 : 12;
-          if (Math.abs(Math.abs(lx) - sh.w / 2) <= reach && Math.abs(Math.abs(ly) - sh.h / 2) <= reach) corner = { cx: sh.x, cy: sh.y, d0: Math.max(8, Math.hypot(dx, dy)) };
+          if (Math.abs(Math.abs(lx) - sh.w / 2) <= reach && Math.abs(Math.abs(ly) - sh.h / 2) <= reach) {
+            corner = { cx: sh.x, cy: sh.y, d0: Math.max(8, Math.hypot(dx, dy)), a0: Math.atan2(dy, dx), which: (lx < 0 ? "l" : "r") + (ly < 0 ? "t" : "b"), px: p.x, py: p.y };
+            /* 0.108.4: a selected text's corners are CapCut's four: delete, edit, duplicate, and one
+               to drag that sizes and turns it. An overlay's corners all still size it. */
+            corner.btn = S.sel.type === "text" && corner.which !== "rb" ? corner.which : null;
+            corner.turn = S.sel.type === "text" && corner.which === "rb";
+          }
         }
         let it = holdable(corner ? selKey : hitAt(p));
         if (!it) corner = null;
@@ -7827,7 +7872,20 @@
       } else {
         const p = pts.get(e.pointerId), p0 = g.p0.get(e.pointerId);
         if (!p0) return;
-        if (g.corner) { textGuides = null; const nv = g.size0 * (Math.max(4, Math.hypot(p.x - g.corner.cx, p.y - g.corner.cy)) / g.corner.d0); it.setSize(it.kind === "text" ? Math.round(nv) : Math.round(nv * 1000) / 1000); }
+        if (g.corner && g.corner.btn) { textGuides = null; }   // a button, not a handle: nothing moves under the finger
+        else if (g.corner) {
+          textGuides = null;
+          const nv = g.size0 * (Math.max(4, Math.hypot(p.x - g.corner.cx, p.y - g.corner.cy)) / g.corner.d0);
+          it.setSize(it.kind === "text" ? Math.round(nv) : Math.round(nv * 1000) / 1000);
+          if (g.corner.turn) {
+            let rot = g.rot0 + ((Math.atan2(p.y - g.corner.cy, p.x - g.corner.cx) - g.corner.a0) * 180) / Math.PI;
+            rot = ((rot + 540) % 360) - 180;
+            const near = Math.round(rot / 90) * 90;
+            if (Math.abs(rot - near) < 4) rot = near === -180 ? 180 : near;   // level and upright are easy to land on
+            if (rot % 90 === 0 && it.rot() !== rot) buzz("light");
+            it.setRot(Math.round(rot));
+          }
+        }
         else if (it.kind === "clip") it.setXY(clamp(g.x0 + (p.x - p0.x) / box.w, -0.5, 1.5), clamp(g.y0 + (p.y - p0.y) / box.h, -0.5, 1.5));
         else { const al = alignText(it.key, g.x0 + (p.x - p0.x) / box.w, g.y0 + (p.y - p0.y) / box.h, box); it.setXY(clamp(al.x, 0, 1), clamp(al.y, 0, 1)); }
         // the bin: shown while dragging, "over" when the finger reaches it
@@ -7847,6 +7905,19 @@
       if (!g || !pts.has(e.pointerId)) return;
       pts.delete(e.pointerId);
       if (pts.size) { startFrom(); return; }   // one finger lifted from a pinch: carry on dragging with the other
+      if (g.corner && g.corner.btn) {
+        const c = g.corner, q = local(e), tapped = e.type === "pointerup" && Math.hypot(q.x - c.px, q.y - c.py) < 14;
+        g = null;
+        textGuides = null;
+        if (tapped) {
+          buzz("light");
+          if (c.btn === "lt") deleteSelection();
+          else if (c.btn === "lb") duplicateSelection();
+          else { const tx = S.sel && S.sel.type === "text" ? textById(S.sel.id) : null; pendingTool = tx && tx.sticker ? "stk" : "edit"; lastSelKey = ""; renderInspector(); }
+        }
+        syncOverlays();
+        return;
+      }
       const dropped = binHover === g.it.key;
       binHover = null;
       binShow(false);
@@ -10699,12 +10770,7 @@
       ctx.globalAlpha = 1;
       if (canBlur) ctx.filter = "none";
       ctx.shadowColor = "transparent";
-      ctx.strokeStyle = "#ffffff";
-      ctx.lineWidth = 1.5 / (px / (window.devicePixelRatio > 1 ? Math.min(2, window.devicePixelRatio) : 1));
-      ctx.strokeRect(-fw / 2, -fh / 2, fw, fh);
-      const hs = ctx.lineWidth * 4;
-      ctx.fillStyle = "#ffffff";
-      [[-1, -1], [1, -1], [-1, 1], [1, 1]].forEach(([sx, sy]) => ctx.fillRect(sx * fw / 2 - hs / 2, sy * fh / 2 - hs / 2, hs, hs));
+      selFrame(ctx, fw, fh, 1 / (px / (window.devicePixelRatio > 1 ? Math.min(2, window.devicePixelRatio) : 1)), "tools");
     }
     ctx.restore();
   }
@@ -11468,9 +11534,7 @@
     ctx.shadowColor = "transparent";
     if (hits && S.sel && S.sel.type === "text" && S.sel.id === t.id) {
       ctx.globalAlpha = 1;
-      ctx.strokeStyle = "#ffffff";
-      ctx.lineWidth = 1.5 / (px / (window.devicePixelRatio > 1 ? Math.min(2, window.devicePixelRatio) : 1));
-      ctx.strokeRect(-w / 2, -h / 2, w, h);
+      selFrame(ctx, w, h, 1 / (px / (window.devicePixelRatio > 1 ? Math.min(2, window.devicePixelRatio) : 1)), "tools");
     }
     ctx.restore();
   }
