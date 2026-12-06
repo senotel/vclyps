@@ -6264,12 +6264,36 @@
     return g;
   }
 
+  /* 0.108.3: the sliders written into the page (captions, export) fill their track like the panel ones */
+  function paintRange(r) {
+    const lo = +r.min || 0, hi = r.max === "" ? 100 : +r.max, at = hi > lo ? ((+r.value - lo) / (hi - lo)) * 100 : 0;
+    const zero = lo < 0 && hi > 0 ? (-lo / (hi - lo)) * 100 : 0;
+    r.style.setProperty("--a", Math.min(at, zero).toFixed(2) + "%");
+    r.style.setProperty("--p", Math.max(at, zero).toFixed(2) + "%");
+  }
+  function paintRanges() { document.querySelectorAll('.sheet:not(.hidden) input[type="range"]').forEach(paintRange); }
+  if (typeof document !== "undefined" && document.addEventListener) {
+    document.addEventListener("input", (e) => { const r = e.target; if (r && r.type === "range" && r.closest && r.closest(".sheet")) paintRange(r); }, true);
+    // a tap in a sheet can move its sliders (a style picked, Reset), and opening one shows them
+    document.addEventListener("click", () => { setTimeout(paintRanges, 60); setTimeout(paintRanges, 400); }, true);
+  }
+
   function slider(min, max, step, val, oninput, onchange, fmtOut) {
     const wrap = mk("span", "ins-group");
     const r = document.createElement("input");
     r.type = "range"; r.min = min; r.max = max; r.step = step; r.value = val;
     const o = mk("output", null, fmtOut(val));
-    r.addEventListener("input", () => { oninput(+r.value); o.textContent = fmtOut(+r.value); });
+    // 0.108.3: the track fills up to the thumb (panel-kit.css reads --p)
+    // a slider that runs either side of nought fills out from the middle
+    const fill = () => {
+      const lo = +r.min, hi = +r.max, at = hi > lo ? ((+r.value - lo) / (hi - lo)) * 100 : 0;
+      const zero = lo < 0 && hi > 0 ? (-lo / (hi - lo)) * 100 : 0;
+      r.style.setProperty("--a", Math.min(at, zero).toFixed(2) + "%");
+      r.style.setProperty("--p", Math.max(at, zero).toFixed(2) + "%");
+    };
+    fill();
+    wrap.classList.add("ins-slide");
+    r.addEventListener("input", () => { oninput(+r.value); o.textContent = fmtOut(+r.value); fill(); });
     r.addEventListener("change", () => onchange && onchange(+r.value));
     wrap.appendChild(r);
     wrap.appendChild(o);
@@ -6533,10 +6557,12 @@
   }
   /* 0.103.2: colours as round dots: four ready ones and one that opens the full picker */
   const SWATCHES = [["#ffffff", "White"], ["#111210", "Black"], ["#dc143c", "Red"], ["#ffd400", "Yellow"]];
-  function swatches(val, set) {
+  const SWATCHES_WIDE = SWATCHES.concat([["#ff7a1a", "Orange"], ["#2fd16b", "Green"], ["#2f7bff", "Blue"], ["#ff5fa2", "Pink"]]);
+  function swatches(val, set, list) {
     const row = mk("div", "sw-row");
     const cur = String(val || "").toLowerCase();
-    SWATCHES.forEach(([c, name]) => {
+    const SW = list || SWATCHES;
+    SW.forEach(([c, name]) => {
       const b = mk("button", "sw-dot" + (cur === c ? " on" : ""));
       b.type = "button";
       b.style.background = c;
@@ -6546,7 +6572,7 @@
       row.appendChild(b);
     });
     // any other colour: a + on a dashed ring, or the chosen colour once one is picked (a label, so a tap opens the picker)
-    const custom = !SWATCHES.some(([c]) => c === cur) && /^#[0-9a-f]{6}$/i.test(val || "");
+    const custom = !SW.some(([c]) => c === cur) && /^#[0-9a-f]{6}$/i.test(val || "");
     const wrap = mk("label", "sw-pick" + (custom ? " on" : ""));
     wrap.title = "Any colour";
     if (custom) wrap.style.background = val;
@@ -6562,15 +6588,27 @@
     row.appendChild(wrap);
     return row;
   }
-  function colorPick(val, set) {
-    const c = document.createElement("input");
-    c.type = "color";
-    c.value = /^#[0-9a-f]{6}$/i.test(val || "") ? val : "#ffffff";
-    c.addEventListener("input", () => { set(c.value); syncOverlays(); });
-    c.addEventListener("change", () => commit());
-    return c;
-  }
+  /* 0.108.3: every colour in a panel is a row of dots with one that opens the full picker
+     (it was the browser's own grey colour box) */
+  function colorPick(val, set) { return swatches(val, set, SWATCHES_WIDE); }
   const pct = (v) => Math.round(v * 100) + "%";
+  /* 0.108.3: on and off is one switch (it was two buttons reading On and Off) */
+  function switchIn(on, set, after) {
+    const b = mk("button", "ins-switch" + (on ? " on" : ""));
+    b.type = "button";
+    b.setAttribute("role", "switch");
+    b.setAttribute("aria-checked", on ? "true" : "false");
+    b.appendChild(mk("span", "ins-switch-knob"));
+    b.addEventListener("click", () => {
+      const v = !b.classList.contains("on");
+      b.classList.toggle("on", v);
+      b.setAttribute("aria-checked", v ? "true" : "false");
+      set(v);
+      // the knob finishes its slide before the panel is drawn again
+      setTimeout(after || redrawPanel, 170);
+    });
+    return b;
+  }
 
   /* The tools for whatever is selected, CapCut's order: the most used first
      (Split, Speed, Volume, Animation), Delete last. */
@@ -6805,7 +6843,7 @@
           box.appendChild(group("Fade out", slider(0, 8, 0.1, typeof S.music.fadeOut === "number" ? S.music.fadeOut : 1.5, (v) => { S.music.fadeOut = v; applyMusicGain(); }, () => commit(), (v) => v.toFixed(1) + "s")));
         }),
         tool("beats", "Beats", ICON.beats, (box) => beatsPanel(box)),
-        tool("duck", "Lower for voices", ICON.duck, (box) => box.appendChild(group("Lower the music while someone talks", chipsRow([[true, "On"], [false, "Off"]], S.music.duck !== false, (v) => { S.music.duck = v; })))),
+        tool("duck", "Lower for voices", ICON.duck, (box) => box.appendChild(group("Lower the music while someone talks", switchIn(S.music.duck !== false, (v) => { S.music.duck = v; })))),
         act("replace", "Replace", ICON.replace, change),
         act("delete", "Delete", ICON.trash, deleteSelection)
       ];
@@ -7160,6 +7198,8 @@
     const body = mk("div", "panel-body");
     ins.appendChild(body);
     t.panel(body);
+    // 0.108.3: another tool starts at its top (it opened part way down, where the last one was left)
+    if (!keepScroll) ins.scrollTop = 0;
   }
 
   /* The text and sticker panels: one tool each (Edit, Font, Style,
@@ -7175,7 +7215,7 @@
     const redo = redrawPanel;
     const colorIn = colorPick;
     const chips = (items, cur, pick) => chipsRow(items, cur, pick);
-    const onOff = (on, set) => chips([[true, "On"], [false, "Off"]], !!on, set);
+    const onOff = (on, set) => switchIn(!!on, set);
     const row = (...els) => { const r = mk("div", "ins-row"); els.forEach((e) => r.appendChild(e)); return r; };
 
     if (textTab === "stk" && sticker) {
@@ -7255,26 +7295,46 @@
     if (textTab === "font") {
       const SF = window.SenotelFonts;
       const fam = t.font || (heading ? "Anton" : "");
-      const fb = mk("button", "font-btn");
-      fb.type = "button";
-      const fname = mk("span", "font-btn-name", "");
-      fname.textContent = fam || "Ethlenos's own";
-      if (fam) fname.style.fontFamily = "'" + fam + "', system-ui, sans-serif";
-      fb.appendChild(fname);
-      fb.appendChild(mk("span", "font-btn-more", SF ? SF.TEXT.length + " fonts" : ""));
-      fb.addEventListener("click", () => {
-        if (!SF) return;
-        const extra = [{ value: "", label: heading ? "Anton (the original)" : "Ethlenos's own", family: heading ? "Anton" : null, note: "What texts used before fonts could be picked" }];
-        SF.openPicker({
-          kind: "text", value: t.font || "", extra: extra,
-          onPick: (v) => {
-            if (v) { t.font = v; t.weight = SF.pick(v, heading ? 700 : 400); SF.load(v, t.weight, t.italic); }
-            else { delete t.font; delete t.weight; }
-            redo();
-          }
+      /* 0.108.3: the fonts are in the panel, each in its own face, like CapCut's;
+         it was one button that opened another sheet. Browse all still opens the full list with search. */
+      const setFont = (v) => {
+        if (v) { t.font = v; t.weight = SF.pick(v, heading ? 700 : 400); SF.load(v, t.weight, t.italic); }
+        else { delete t.font; delete t.weight; }
+        redo();
+      };
+      const fgrid = mk("div", "font-grid");
+      const ftile = (value, label, family, on) => {
+        const b = mk("button", "font-tile" + (on ? " selected" : ""));
+        b.type = "button";
+        b.setAttribute("aria-pressed", on ? "true" : "false");
+        const nm = mk("span", "font-tile-name", "");
+        nm.textContent = label;
+        if (family) nm.style.fontFamily = family;
+        b.appendChild(nm);
+        b.addEventListener("click", () => setFont(value));
+        fgrid.appendChild(b);
+      };
+      ftile("", heading ? "Anton" : "Ethlenos", heading ? "'Anton', system-ui, sans-serif" : "", !t.font);
+      if (SF) {
+        // two from every group, so the first screen shows the range; the chosen one always shows
+        const seen = {}, short = [];
+        SF.TEXT.forEach((r) => { seen[r[1]] = (seen[r[1]] || 0) + 1; if (seen[r[1]] <= 2 && short.length < 12) short.push(r[0]); });
+        if (t.font && short.indexOf(t.font) < 0) short.unshift(t.font);
+        short.slice(0, 13).forEach((f) => ftile(f, f, "'" + SF.previewFamily(f) + "', '" + f + "', system-ui, sans-serif", t.font === f));
+        if (SF.preview) SF.preview(short);
+      }
+      ins.appendChild(group("Font", fgrid));
+      if (SF) {
+        const all = mk("button", "ins-link", "");
+        all.type = "button";
+        all.innerHTML = '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="7"></circle><line x1="20" y1="20" x2="16.2" y2="16.2"></line></svg><span></span><svg class="ins-link-go" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="9 6 15 12 9 18"></polyline></svg>';
+        all.querySelector("span").textContent = "Browse all " + SF.TEXT.length + " fonts";
+        all.addEventListener("click", () => {
+          const extra = [{ value: "", label: heading ? "Anton (the original)" : "Ethlenos's own", family: heading ? "Anton" : null, note: "What texts used before fonts could be picked" }];
+          SF.openPicker({ kind: "text", value: t.font || "", extra: extra, onPick: setFont });
         });
-      });
-      ins.appendChild(group("Font", fb));
+        ins.appendChild(all);
+      }
       const info = t.font && SF ? SF.info(t.font) : null;
       if (info && info.weights.length > 1) {
         const NAMES = { 100: "Thin", 200: "Extra light", 300: "Light", 400: "Regular", 500: "Medium", 600: "Semibold", 700: "Bold", 800: "Extra bold", 900: "Black" };
@@ -9476,7 +9536,7 @@
       box.appendChild(stop);
       return;
     }
-    box.appendChild(group("Auto reframe", chipsRow([[true, "On"], [false, "Off"]], !!c.reframe, (v) => {
+    box.appendChild(group("Auto reframe", switchIn(!!c.reframe, (v) => {
       if (v) { if (!c.reframe) setTimeout(() => reframeClip(c), 0); } else delete c.reframe;
     })));
     box.appendChild(mk("p", "panel-note", c.reframe
@@ -9627,7 +9687,7 @@
         const busy = smoothing && smoothing.clipId === c.id;
         box.appendChild(group("Smooth slow motion", busy
           ? mk("span", "panel-note", "Making it smooth… " + Math.round(smoothing.p * 100) + "%")
-          : chipsRow([[true, "On"], [false, "Off"]], !!c.smooth, (v) => { if (v !== !!c.smooth) setTimeout(() => smoothClip(c), 0); }, () => {})));
+          : switchIn(!!c.smooth, (v) => { if (v !== !!c.smooth) setTimeout(() => smoothClip(c), 0); }, () => {})));
         if (!busy) box.appendChild(mk("p", "panel-note", c.smooth ? "Smooth at " + c.smooth.speed.toFixed(2) + "×. Turn it off to change the speed."
           : "Slow motion shows each frame two or more times; this blends new frames in between so it glides. Made once on your device."));
       }
@@ -9895,7 +9955,7 @@
      the export through the same chain as the voice effects. */
   function enhancePanel(box, item) {
     const on = item.enhance > 0;
-    box.appendChild(group("Enhance voice", chipsRow([[true, "On"], [false, "Off"]], on, (v) => {
+    box.appendChild(group("Enhance voice", switchIn(on, (v) => {
       if (v) item.enhance = item.enhance > 0 ? item.enhance : 0.6; else delete item.enhance;
       recordEdit("enhance", { on: v });
     })));
@@ -10966,7 +11026,7 @@
         (v) => { c.tDur = v; syncOverlays(); },
         () => { commit(); previewSpan(clipStartOf(c) - transDur(c) / 2 - 0.4, transDur(c) + 0.8); }, (v) => v.toFixed(2) + "s")));
       // ccl1: the sound blends across the transition too, unless switched off
-      ins.appendChild(group("Blend sound", chipsRow([[true, "On"], [false, "Off"]], c.tAudio !== false, (v) => { if (v) delete c.tAudio; else c.tAudio = false; }, redo)));
+      ins.appendChild(group("Blend sound", switchIn(c.tAudio !== false, (v) => { if (v) delete c.tAudio; else c.tAudio = false; }, redo)));
       const all = mk("button", "fchip", "Use on every cut");
       all.addEventListener("click", () => {
         S.clips.forEach((x, i) => { if (i > 0) { x.tIn = c.tIn; if (c.tDur != null) x.tDur = c.tDur; else delete x.tDur; if (c.tAudio === false) x.tAudio = false; else delete x.tAudio; } });
