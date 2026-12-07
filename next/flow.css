@@ -686,3 +686,66 @@ html.ai-watch .ac-live { display: none; }
   .flow-head [data-theme-flow] { display: none; }
 }
 @media (max-width: 360px) { .flow-head .flow-preview { display: none; } }
+
+/* ═══ 0.109.0 Auto templates (next/flow.js AT, next/autotemplates.js) ═══
+   The Auto clip page's frame, with more on it: a picker of formats (each card a small moving picture of the
+   format), then a format's own page: the picture big, how it works, what the footage needs (ticked as it is
+   added), the footage, a caption style, and one red button. */
+.at-lead { margin: 6px 0 16px; font-size: 15px; line-height: 1.45; color: var(--s-t2); }
+.at-lanes { display: flex; gap: 8px; overflow-x: auto; margin: 0 -20px 18px; padding: 0 20px 2px; scrollbar-width: none; }
+.at-lanes::-webkit-scrollbar { display: none; }
+.at-lane { flex: none; min-height: 36px; padding: 0 14px; border: 1px solid var(--s-line); border-radius: 999px; background: var(--s-bg); color: var(--s-ink); font: inherit; font-size: 14px; font-weight: 600; cursor: pointer; transition: background-color 200ms ease, color 200ms ease, scale 240ms cubic-bezier(0.34, 1.56, 0.64, 1); -webkit-tap-highlight-color: transparent; }
+.at-lane:active { scale: 0.95; }
+.at-lane.on { background: var(--s-ink); color: var(--s-bg); border-color: var(--s-ink); }
+.at-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 14px; }
+.at-card { display: flex; flex-direction: column; gap: 10px; padding: 0; border: 0; background: none; color: var(--s-ink); font: inherit; text-align: left; cursor: pointer; -webkit-tap-highlight-color: transparent; transition: scale 260ms cubic-bezier(0.34, 1.56, 0.64, 1); }
+.at-card:active { scale: 0.97; }
+.at-card-tx { display: flex; flex-direction: column; gap: 3px; padding: 0 2px; }
+.at-card-tx b { font-size: 15px; font-weight: 650; letter-spacing: -0.01em; }
+.at-card-tx span { font-size: 13px; line-height: 1.35; color: var(--s-t2); display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.at-card-tx em { font-style: normal; font-size: 12px; font-weight: 600; color: var(--s-t2); opacity: 0.8; }
+.at-more { margin: 22px 0 4px; text-align: center; font-size: 13px; color: var(--s-t2); }
+.at-about { margin: 16px 0 4px; font-size: 16px; line-height: 1.45; }
+.at-steps { margin: 0; padding: 0; list-style: none; counter-reset: at; display: grid; gap: 10px; }
+.at-steps li { counter-increment: at; display: flex; gap: 12px; align-items: flex-start; font-size: 15px; line-height: 1.4; }
+.at-steps li::before { content: counter(at); flex: none; display: grid; place-items: center; width: 24px; height: 24px; border-radius: 50%; background: var(--s-bg2); font-size: 13px; font-weight: 700; }
+.at-needs { margin: 0; padding: 0; list-style: none; display: grid; gap: 8px; }
+.at-needs li { display: flex; gap: 10px; align-items: center; min-height: 40px; padding: 8px 12px; border-radius: 12px; background: var(--s-bg2); font-size: 14px; line-height: 1.35; transition: background-color 240ms ease; }
+.at-need-ic { flex: none; display: grid; place-items: center; width: 24px; height: 24px; border-radius: 50%; background: var(--s-bg); color: var(--s-t2); }
+.at-needs li.is-ok .at-need-ic { background: #1f9d55; color: #fff; }
+.at-needs li.is-no { background: rgba(220, 20, 60, 0.08); }
+.at-needs li.is-no .at-need-ic { background: var(--s-acc); color: #fff; }
+.at-needs li.is-soft .at-need-ic { background: #e8a317; color: #fff; }
+.at-needs li.is-tip { color: var(--s-t2); }
+.at-caps { margin-bottom: 4px; }
+.at-foot { gap: 10px; }
+.at-foot[hidden] { display: none; }
+.at-cost { margin: 0; font-size: 14px; font-weight: 600; color: var(--s-t2); text-align: center; font-variant-numeric: tabular-nums; }
+/* the moving picture of a format */
+.at-mock { position: relative; display: block; width: 100%; aspect-ratio: 9 / 14; border-radius: 16px; overflow: hidden; background: #16161a; box-shadow: 0 1px 2px rgba(0, 0, 0, 0.08), 0 8px 24px rgba(0, 0, 0, 0.08); }
+.at-mock.big { max-width: 260px; margin: 6px auto 0; border-radius: 22px; }
+.at-mock-rank .atm-top { position: absolute; left: 0; right: 0; top: 0; height: 50%; background: radial-gradient(120% 90% at 50% 30%, #6b5a4e, #2b2420 70%); }
+.atm-face { position: absolute; left: 50%; top: 22%; width: 34%; aspect-ratio: 1 / 1.2; translate: -50% 0; border-radius: 50% 50% 46% 46%; background: linear-gradient(#d9a98a, #b98468); }
+.atm-face::after { content: ""; position: absolute; left: -40%; right: -40%; top: 92%; height: 90%; border-radius: 50% 50% 0 0; background: #3c3a44; }
+.atm-title { position: absolute; z-index: 1; left: 0; right: 0; top: 7%; text-align: center; font-size: 11px; font-weight: 800; color: #fff; text-shadow: 0 0 2px #000, 0 0 2px #000; }
+.big .atm-title { font-size: 17px; }
+.atm-cap { position: absolute; z-index: 1; left: 0; right: 0; bottom: 9%; text-align: center; font-size: 10px; font-weight: 800; color: #fff; text-shadow: 0 0 2px #000, 0 0 2px #000; text-transform: uppercase; }
+.atm-cap u { text-decoration: none; color: #ffe14d; }
+.big .atm-cap { font-size: 15px; }
+.atm-board { position: absolute; left: 0; right: 0; bottom: 0; height: 50%; display: flex; flex-direction: column; background: #1a1a1d; }
+.atm-row { flex: 1; display: flex; border-bottom: 2px solid #0d0d0f; }
+.atm-row b { flex: none; display: grid; place-items: center; width: 23%; font-size: 11px; font-weight: 800; color: #111; }
+.big .atm-row b { font-size: 18px; }
+.atm-row i { flex: 1; background: #202024; }
+.atm-tile { position: absolute; width: 22%; height: 15%; border-radius: 4px; background: #fff; box-shadow: 0 1px 3px rgba(0, 0, 0, 0.4); left: 30%; top: 35%; opacity: 0; animation: atmDrop 4.8s cubic-bezier(0.55, 0, 0.75, 0.2) infinite; }
+.atm-tile.t1 { --x: -14%; --y: -200%; animation-delay: 0.2s; }
+.atm-tile.t2 { --x: 100%; --y: 133%; animation-delay: 1.4s; }
+.atm-tile.t3 { --x: -14%; --y: 300%; animation-delay: 2.6s; }
+@keyframes atmDrop {
+  0% { opacity: 0; transform: translate(70%, 40%) scale(0.6); }
+  6% { opacity: 1; transform: translate(70%, 40%) scale(1.05); }
+  10%, 18% { opacity: 1; transform: translate(70%, 40%) scale(1); }
+  26%, 88% { opacity: 1; transform: translate(var(--x), var(--y)) scale(1); }
+  96%, 100% { opacity: 0; transform: translate(var(--x), var(--y)) scale(1); }
+}
+@media (prefers-reduced-motion: reduce) { .atm-tile { animation: none; opacity: 1; transform: translate(var(--x), var(--y)); } }

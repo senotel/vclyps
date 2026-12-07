@@ -639,7 +639,7 @@
   /* Project rows (0.106.4), shared by Work and New project: picture, name, how the project was started
      (Auto clip, Template, Captions, Manual), the date right of a hairline. o.limit shows that many with a More
      button under them; o.onOpen runs once a project has opened. Resolves to how many projects there are. */
-  const WK_KIND = { auto: "Auto clip", template: "Template", captions: "Captions", designer: "Template designer", manual: "Manual" };
+  const WK_KIND = { auto: "Auto clip", autotpl: "Auto template", template: "Template", captions: "Captions", designer: "Template designer", manual: "Manual" };
   /* 0.108.1: when a project was last touched, the way people say it: Just now, 5 min ago, today's time,
      Yesterday, then the date. (It was a bare clock time, which says nothing about which day.) */
   const wkWhen = (t) => {

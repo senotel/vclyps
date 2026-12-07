@@ -649,14 +649,16 @@
   window.vcFlow = {
     addFiles: (files) => addFiles(files, "editor"),
     removeMedia: (id) => removeMedia(id),
-    media: () => S.media.map((m) => ({ id: m.id, type: m.type, name: m.name, duration: m.duration || 0, thumb: m.thumb || null })),
+    media: () => S.media.filter((m) => m.madeBy !== "template").map((m) => ({ id: m.id, type: m.type, name: m.name, duration: m.duration || 0, thumb: m.thumb || null, w: m.w || 0, h: m.h || 0 })),
     setMode: (mode) => { S.mode = mode || "entertainment"; applyModeUI(); },
     runEdit: (o) => runEdit(o || {}),
+    runTemplate: (o) => runAutoTemplate(o || {}),   // 0.109.0 Auto templates (next/autotemplates.js)
     mountPreview: (el) => mountPreview(el),
     // the player goes home to the editor before a card that borrowed it is cleared
     returnPreview: () => { const st = $("editorStage"); if (st) mountPreview(st); },
     state: () => ({ clips: S.clips.length, seconds: total(), mode: S.mode, auto: !!S.autoMade }),
     play: () => play(), pause: () => pause(),
+    seek: (t) => { pause(); S.time = clamp(+t || 0, 0, Math.max(0, total() - 0.01)); renderTimeline(); syncNow(); },   // 0.109.0 tests
     openEditor: () => { setFocus(null); enterEditor(); },
     /* 0.104.0 (admin: "the user can watch its every move on the timeline"): once an AI edit has landed, it is
        played back onto the timeline move by move (each cut, the music, each text, overlay, effect and sound,
@@ -6521,9 +6523,8 @@
       { id: "ratio", label: "Ratio", icon: ICON.ratio, run: (b) => openRatioMenu(b) },
       { id: "tidy", label: "Tidy", icon: ICON.tidy, run: () => $("tbTidy").click() },
       { id: "post", label: "Post", icon: ICON.post, run: () => $("tbPost").click() },
-      { id: "add", label: "Add", icon: ICON.add, run: () => $("tbAdd").click() },
-      // ccl20: this edit, kept as a template for new projects (and shared as a file)
-      { id: "template", label: "Save as template", icon: ICON.template, run: () => openTemplateSave() }
+      { id: "add", label: "Add", icon: ICON.add, run: () => $("tbAdd").click() }
+      // 0.109.0: Save as template is gone with the old templates; Auto templates (New project) replace them
     ];
   }
   function groupTools(g) {
@@ -13941,6 +13942,82 @@
       letItSleep("generate");
       btn.disabled = false;
       btn.textContent = btnLabel;
+    }
+  }
+
+  /* ═══════════ AUTO TEMPLATES (0.109.0, next/autotemplates.js) ═══════════
+     A template is filled, not directed: the recording is heard (the caption model), one cheap AI call reads the
+     words and fills the template's blanks, and the template's own code builds the edit out of ordinary pieces
+     (the clip, texts with keyframes, an overlay, sounds, captions) so all of it stays editable. Stop at any
+     step puts the project back as it was. o: {tpl, opt, fast, signal, live, onProgress}. */
+  async function runAutoTemplate(o) {
+    const tpl = o.tpl, sig = o.signal;
+    const stopped = () => !!(sig && sig.aborted);
+    const progress = (st) => {
+      const t = String(st).replace(/…$/, "");
+      if (o.onProgress) o.onProgress(t);
+      if (o.live && !stopped()) AIC.step(t);
+      if (stopped()) throw new Error("Stopped.");
+    };
+    const before = histIdx;
+    if (o.live) { S.kind = "autotpl"; AIC.start(); if (sig) sig.addEventListener("abort", () => AIC.hide(), { once: true }); }
+    try {
+      progress("Getting started…");
+      const m = S.clips.map((c) => mediaById(c.mediaId)).find((x) => x && x.type === "video") || S.media.find((x) => x.type === "video");
+      if (!m) throw new Error("Add a video first.");
+      await mediaDuration(m);
+      if (window.IntelligenceEngine && IntelligenceEngine.checkAccess) await IntelligenceEngine.checkAccess();
+      // the whole recording, once, as the only clip
+      let clip = S.clips.find((c) => c.mediaId === m.id);
+      if (!clip) { appendClip(m, false); clip = S.clips[S.clips.length - 1]; }
+      clip.in = 0; clip.out = m.duration; clip.speed = 1;
+      S.clips = [clip];
+      S.texts = []; S.broll = []; S.sfx = []; S.effects = []; S.captions = []; S.audio = [];
+      if (S.music && S.music.by === "director") S.music = null;
+      progress("Transcribing what is said…");
+      const C = global_SenotelCaptions();
+      if (!C) throw new Error("The speech model didn't load. Reload the app and try again.");
+      await C.transcribeCaptions(m, { lang: S.capOpts.lang, tier: S.capOpts.tier || C.defaultTier() }, (msg) => { if (o.onProgress && !stopped()) o.onProgress(String(msg).replace(/…$/, "")); });
+      if (stopped()) throw new Error("Stopped.");
+      const words = (m.capWords || []).map((w, i) => ({ i: i, s: +w.start, e: +w.end, w: String(w.text || "") })).filter((w) => w.w);
+      if (words.length < 6) throw new Error("No speech was heard. This template needs you talking.");
+      progress("Planning the template…");
+      const X = sfxEngine();
+      const sounds = X && X.names ? [].concat(X.names).map((n) => { const f = X.info(n); return n + " (" + String((f && f.about) || "").replace(/\.$/, "") + ")"; }) : [];
+      const answer = await IntelligenceEngine.askTemplate(tpl.prompt(words, Object.assign({ sounds: sounds }, o.opt || {})), { fast: !!o.fast });
+      if (stopped()) throw new Error("Stopped.");
+      progress("Building the template…");
+      const ed = { length: m.duration, hasSound: (n) => !!(X && X.has && X.has(n)) };
+      const out = await tpl.build(answer, words, ed);
+      if (stopped()) throw new Error("Stopped.");
+      Object.assign(clip, out.clip || {});
+      if (out.board) {
+        const blob = await new Promise((res) => out.board.toBlob(res, "image/png"));
+        const file = new File([blob], tpl.name + " board.png", { type: "image/png" });
+        const url = URL.createObjectURL(file);
+        const item = { id: nextId++, url: url, type: "image", name: tpl.name + " board", duration: IMG_DUR, thumb: url, file: file, w: out.board.width, h: out.board.height, madeBy: "template" };
+        S.media.push(item); keepFile(item, file);
+        S.broll.push({ id: nextId++, mediaId: item.id, start: 0, dur: m.duration, x: 0.5, y: 0.75, scale: 1, shape: "original", by: "director", name: "the board" });
+      }
+      (out.texts || []).forEach((t) => S.texts.push(Object.assign({ id: nextId++, by: "director" }, t)));
+      (out.sfx || []).forEach((x) => { if (!X || !X.has || X.has(x.name)) S.sfx.push({ id: nextId++, name: x.name, start: Math.max(0, x.start), gain: x.gain || 0.8, by: "director" }); });
+      if (out.captions) {
+        S.capOpts.style = out.captions.style || S.capOpts.style;
+        if (out.captions.y != null) S.capOpts.y = out.captions.y;
+        remapCaptions();
+        S.captions.forEach((c) => { c.by = "director"; });
+      }
+      S.autoMade = true;
+      commit("auto template");
+      renderTimeline(); syncOverlays();
+      writeSession();
+      return { summary: out.summary || "" };
+    } catch (e) {
+      // anything that failed or was stopped leaves the project as it was
+      if (hist[before]) { histIdx = before; restore(hist[histIdx]); renderTimeline(); syncOverlays(); }
+      throw e;
+    } finally {
+      if (o.live) { AIC.stopSweep(); if (stopped()) AIC.hide(); }
     }
   }
 

@@ -28,7 +28,7 @@
         ? ''
         // the developer site: every mode is live (Auto clip and Templates open the AI chat and the template library)
         : '<button class="pub-opt pub-opt-auto pub-live" type="button" data-live="auto"><span class="pub-opt-ic">' + I.auto + '</span><span class="pub-opt-tx"><b>Auto clip</b><span>Drop in your footage. Ethlenos edits it for you.</span></span>' + I.chev + '</button>' +
-          '<button class="pub-opt pub-opt-tpl pub-live" type="button" data-live="templates"><span class="pub-opt-ic">' + I.tpl + '</span><span class="pub-opt-tx"><b>Templates</b><span>Pick a style, add your footage</span></span>' + I.chev + '</button>') +
+          '<button class="pub-opt pub-opt-tpl pub-live" type="button" data-live="templates"><span class="pub-opt-ic">' + I.tpl + '</span><span class="pub-opt-tx"><b>Auto templates</b><span>Pick a format, add your footage. It builds itself</span></span>' + I.chev + '</button>') +
       '<button class="pub-opt pub-opt-main" type="button" data-manual>' +
         '<span class="pub-opt-ic">' + I.manual + '</span><span class="pub-opt-tx"><b>Manual edit</b><span>Edit by hand on a timeline</span></span>' +
         '<span class="pub-tag pub-tag-free">Free</span>' + I.chev + "</button>" +
@@ -39,7 +39,7 @@
       '<div class="pub-projects" data-pub-projects hidden><h2 class="wk-h">Projects</h2><div class="wk-list" data-pub-plist></div></div>' +
       (PUB ? '<p class="pub-now">Coming soon</p>' +
           '<div class="pub-opt pub-opt-auto is-soon" aria-disabled="true"><span class="pub-opt-ic">' + I.auto + '</span><span class="pub-opt-tx"><b>Auto clip</b><span>Drop in your footage. Ethlenos edits it for you.</span></span></div>' +
-          '<div class="pub-opt pub-opt-tpl is-soon" aria-disabled="true"><span class="pub-opt-ic">' + I.tpl + '</span><span class="pub-opt-tx"><b>Templates</b><span>Pick a style, add your footage</span></span></div>' : '') +
+          '<div class="pub-opt pub-opt-tpl is-soon" aria-disabled="true"><span class="pub-opt-ic">' + I.tpl + '</span><span class="pub-opt-tx"><b>Auto templates</b><span>Pick a format, add your footage. It builds itself</span></span></div>' : '') +
     "</div>";
   document.body.appendChild(el);
 
@@ -111,7 +111,8 @@
     // 0.104.0: footage first, then the AutoCut-style screen (next/flow.js vcAutocut)
     pickThen(b, function (files) { closeNew(true); if (window.vcAutocut) window.vcAutocut(files); else { intoEditor(); if (window.vcFlowAuto) window.vcFlowAuto(); if (window.vcFlowAdd) window.vcFlowAdd(files); } }, "Add videos", "auto");
   }
-  function startTemplates() { closeNew(true); intoEditor(); if (window.vcFlowShow) window.vcFlowShow("library"); }
+  // 0.109.0: Templates became Auto templates (next/flow.js): a format, your footage, and it builds itself
+  function startTemplates() { closeNew(true); if (window.vcAutoTemplates) window.vcAutoTemplates(); }
   el.querySelectorAll("[data-live]").forEach(function (b) {
     b.addEventListener("click", function () { if (b.dataset.live === "auto") startAuto(b); else { var go = function () { startTemplates(); }; if (window.ethPress) window.ethPress(b, go); else go(); } });
   });
@@ -131,7 +132,7 @@
   // audit 2: on a phone the main action waits at the bottom once the page's own + has scrolled away
   var dock = document.createElement("div");
   dock.className = "pub-dock"; dock.hidden = true;
-  dock.innerHTML = '<button class="pub-plus" type="button" data-new><span class="pub-plus-sq" aria-hidden="true"><svg viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="currentColor" stroke-width="2.25" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg></span><span class="pub-plus-tx"><b>Create a video</b><span>' + (PUB ? "Manual editing is open now" : "Auto clip, a template or by hand") + '</span></span></button>';
+  dock.innerHTML = '<button class="pub-plus" type="button" data-new><span class="pub-plus-sq" aria-hidden="true"><svg viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="currentColor" stroke-width="2.25" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg></span><span class="pub-plus-tx"><b>Create a video</b><span>' + (PUB ? "Manual editing is open now" : "Auto clip, an auto template or by hand") + '</span></span></button>';
   var home = document.getElementById("screen-home");
   if (home) home.appendChild(dock);
   var seen = new Set();
@@ -145,20 +146,14 @@
   var CAP = '<svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2.5"/><path d="M7 13h4M13 13h4M7 16h7"/></svg>';
   var extra = el.querySelector("#pubExtra"), moreBtn = el.querySelector("[data-more-new]");
   function renderExtra() {
-    var n = window.vcFlow && vcFlow.templateCount ? vcFlow.templateCount() : 0;
     extra.innerHTML =
-      '<button class="pub-opt pub-opt-main" type="button" data-focus="captions"><span class="pub-opt-ic">' + CAP + '</span><span class="pub-opt-tx"><b>Captions</b><span>Add captions to a video</span></span><span class="pub-tag pub-tag-free">Free</span>' + I.chev + '</button>' +
-      // the Template designer is still in development: the developer site only (admin 2026-11-26)
-      (window.ETH_PUBLIC ? '' : '<button class="pub-opt pub-opt-main" type="button" data-focus="template"><span class="pub-opt-ic">' + I.tpl + '</span><span class="pub-opt-tx"><b>Template designer</b><span>Make a template people fill with their own footage</span></span>' + I.chev + '</button>') +
-      (n ? '<button class="pub-opt pub-opt-main" type="button" data-mine><span class="pub-opt-ic">' + I.tpl + '</span><span class="pub-opt-tx"><b>Your templates</b><span>' + n + (n === 1 ? " template" : " templates") + '</span></span>' + I.chev + '</button>' : "");
+      '<button class="pub-opt pub-opt-main" type="button" data-focus="captions"><span class="pub-opt-ic">' + CAP + '</span><span class="pub-opt-tx"><b>Captions</b><span>Add captions to a video</span></span><span class="pub-tag pub-tag-free">Free</span>' + I.chev + '</button>';   // 0.109.0: the old Template designer and Your templates are gone; Auto templates replace them
     extra.querySelectorAll("[data-focus]").forEach(function (b) {
       b.addEventListener("click", function () {
         var k = b.dataset.focus, open = function (files) { closeNew(true); intoEditor(); if (window.vcFlow && vcFlow.openFocus) vcFlow.openFocus(k, files); window.ethBackTo = function () { openNew(null, true); }; };
         pickThen(b, open, k === "captions" ? "Add a video" : "Add clips", k === "captions" ? "captions" : "designer");
       });
     });
-    var mine = extra.querySelector("[data-mine]");
-    if (mine) mine.addEventListener("click", function () { closeNew(); if (window.vcFlow && vcFlow.openTemplates) vcFlow.openTemplates(); });
   }
   function setExtra(open, still) {
     if (open) renderExtra();

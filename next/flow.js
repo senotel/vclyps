@@ -213,6 +213,7 @@
   const hasFiles = (e) => e.dataTransfer && Array.from(e.dataTransfer.types || []).includes("Files");
 
   function show(name) {
+    if (name === "library") { openAT(); return; }   // 0.109.0: the old template library is replaced by Auto templates
     // 0.100.0: New project is the shared chooser (public.js), on both sites
     if (name === "start" && window.ethNew) { leave(); if (window.vcFlow) window.vcFlow.home(); window.ethNew(); return; }
     F.screen = name;
@@ -998,6 +999,158 @@
   }
   window.vcAutocut = (files) => openAutocut(files);
   window.vcLiveBar = { say: liveSay, done: liveDone };   // 0.105.6: lets a test show the bar without an AI run (developer site only)
+
+  /* ═══ 0.109.0 Auto templates (admin: "a new project called auto templates", replacing Templates) ═══
+     New project → Auto templates → a format → its page: what it does, what the footage must be (checked live as it
+     is added), the footage, a caption style, and Make my edit. Then the same editor-with-the-AI-in-it as Auto
+     clip: the watch page, each stage, Stop, and every piece placed on the timeline by the cursor. The formats are
+     next/autotemplates.js (made from real reference videos by the factory chats). */
+  const AT = { el: null, view: "pick", lane: "all", tpl: null, cap: "" };
+  const ATI = { check: '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m5 12.5 4.2 4.2L19 7"/></svg>',
+    dot: '<svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><circle cx="12" cy="12" r="3.2" fill="currentColor"/></svg>',
+    no: '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" aria-hidden="true"><path d="M7 7l10 10M17 7 7 17"/></svg>' };
+  const atList = () => (window.EthAutoTemplates ? EthAutoTemplates.LIST : []);
+  function atMock(t, big) {
+    if (t.look === "rank") {
+      const rows = ["S", "A", "B", "C"], col = ["#ff7f7f", "#ffbf7f", "#ffdf7f", "#bfff7f"];
+      return `<span class="at-mock at-mock-rank${big ? " big" : ""}" aria-hidden="true"><span class="atm-top"><span class="atm-title">Ranking</span><span class="atm-face"></span><span class="atm-cap"><u>this</u> one</span></span>
+        <span class="atm-board">${rows.map((r, i) => `<span class="atm-row"><b style="background:${col[i]}">${r}</b><i></i></span>`).join("")}<span class="atm-tile t1"></span><span class="atm-tile t2"></span><span class="atm-tile t3"></span></span></span>`;
+    }
+    return `<span class="at-mock" aria-hidden="true"></span>`;
+  }
+  function atPage() {
+    if (AT.el) return AT.el;
+    const el = document.createElement("section");
+    el.id = "autotpl"; el.className = "ac-page at-page"; el.hidden = true;
+    el.setAttribute("aria-labelledby", "atTitle");
+    el.innerHTML = `<header class="ac-head"><button class="ac-icon" type="button" data-at-back aria-label="Back">${I.back}</button>
+        <h1 id="atTitle">Auto templates</h1><button class="ac-bal" type="button" data-at-bal></button></header>
+      <div class="ac-body at-body" id="atBody"></div>
+      <div class="ac-foot at-foot" id="atFoot" hidden><p class="at-cost" id="atCost"></p><button class="ac-go" type="button" id="atGo">Make my edit</button></div>`;
+    document.body.appendChild(el);
+    el.querySelector("[data-at-back]").addEventListener("click", () => { if (AT.view === "tpl") { AT.view = "pick"; renderAT(true); } else closeAT(); });
+    el.querySelector("[data-at-bal]").addEventListener("click", () => window.vcAccount && vcAccount.openPlans());
+    $("atGo").addEventListener("click", () => { const go = () => runAT(); if (window.ethPress) window.ethPress($("atGo"), go); else go(); });
+    AT.el = el;
+    return el;
+  }
+  function openAT() {
+    const el = atPage();
+    leave();
+    AT.view = "pick"; AT.tpl = null;
+    el.hidden = false;
+    document.documentElement.classList.add("ac-on");
+    if (!history.state || !history.state.at) history.pushState({ at: 1 }, "");
+    renderAT(true);
+  }
+  function closeAT(fromPop) {
+    if (!AT.el || AT.el.hidden) return;
+    AT.el.hidden = true;
+    document.documentElement.classList.remove("ac-on");
+    if (fromPop !== true && history.state && history.state.at) history.back();
+  }
+  window.addEventListener("popstate", () => { if (AT.el && !AT.el.hidden && !(history.state && history.state.at)) closeAT(true); });
+  // the footage this template has, and each of its needs: ok, not met, waiting for the length, or a tip
+  function atNeeds(t) {
+    const m = window.vcFlow.media().filter((x) => x.type !== "audio");
+    return t.needs.map((n) => {
+      if (n.tip) return { n: n, st: "tip" };
+      if (!m.length) return { n: n, st: "todo" };
+      if (n.wait && n.wait(m)) return { n: n, st: "todo" };
+      return { n: n, st: n.check(m) ? "ok" : n.soft ? "soft" : "no" };
+    });
+  }
+  function renderAT(fresh) {
+    if (!AT.el) return;
+    const body = $("atBody"), acc = window.vcAccount && vcAccount.state();
+    AT.el.querySelector("[data-at-bal]").textContent = acc && acc.signedIn ? (acc.unlimited ? "Unlimited Tokens" : acc.tokens.toLocaleString() + " Tokens") : "Tokens";
+    if (AT.view === "pick") {
+      $("atTitle").textContent = "Auto templates";
+      $("atFoot").hidden = true;
+      const L = window.EthAutoTemplates ? EthAutoTemplates.LANES.filter((l) => atList().some((t) => t.lane === l.id)) : [];
+      const list = atList().filter((t) => AT.lane === "all" || t.lane === AT.lane);
+      body.innerHTML = `<p class="at-lead">Pick a format. Add your footage. Ethlenos builds it, right on your words.</p>
+        <div class="at-lanes" role="tablist" aria-label="Kinds">${[{ id: "all", name: "All" }].concat(L).map((l) => `<button type="button" role="tab" class="at-lane${AT.lane === l.id ? " on" : ""}" aria-selected="${AT.lane === l.id}" data-lane="${l.id}">${esc(l.name)}</button>`).join("")}</div>
+        <div class="at-grid">${list.map((t) => `<button type="button" class="at-card" data-tpl="${t.id}">${atMock(t)}<span class="at-card-tx"><b>${esc(t.name)}</b><span>${esc(t.about)}</span><em>${t.tokens} Tokens · ${esc(t.needs[0].say)}</em></span></button>`).join("")}</div>
+        <p class="at-more">New formats arrive every day.</p>`;
+      body.querySelectorAll("[data-lane]").forEach((b) => b.addEventListener("click", () => { AT.lane = b.dataset.lane; renderAT(); }));
+      body.querySelectorAll("[data-tpl]").forEach((b) => b.addEventListener("click", () => { AT.tpl = EthAutoTemplates.get(b.dataset.tpl); AT.view = "tpl"; AT.cap = ""; renderAT(true); }));
+      if (fresh) body.scrollTop = 0;
+      return;
+    }
+    const t = AT.tpl;
+    $("atTitle").textContent = t.name;
+    const m = window.vcFlow.media().filter((x) => x.type !== "audio");
+    const needs = atNeeds(t);
+    const caps = window.EthAutoTemplates ? Object.keys(EthAutoTemplates.CAPS).slice(0, 7) : [];
+    body.innerHTML = `${atMock(t, true)}
+      <p class="at-about">${esc(t.about)}</p>
+      <p class="ac-kicker">How it works</p>
+      <ol class="at-steps">${t.steps.map((x) => `<li>${esc(x)}</li>`).join("")}</ol>
+      <p class="ac-kicker">What it needs</p>
+      <ul class="at-needs">${needs.map((x) => `<li class="is-${x.st}"><span class="at-need-ic">${x.st === "ok" ? ATI.check : x.st === "no" ? ATI.no : ATI.dot}</span><span>${esc(x.n.say)}</span></li>`).join("")}</ul>
+      <p class="ac-kicker">Your footage</p>
+      <div class="ac-clips" id="atClips">${m.map((x) => `<span class="ac-clip">${x.thumb ? `<img src="${x.thumb}" alt="">` : I.film}<span class="ac-dur">${x.duration ? fmt(x.duration) : ""}</span><button type="button" class="ac-x" data-rm="${x.id}" aria-label="Remove ${esc(x.name)}">${I.x}</button></span>`).join("")}<button type="button" class="ac-add${m.length ? "" : " is-empty"}" data-at-add><span class="ac-add-sq">${I.plus}</span><span>${m.length ? "Add" : "Add your video"}</span></button></div>
+      <p class="ac-kicker">Captions</p>
+      <div class="at-lanes at-caps">${[["", "Let it choose"]].concat(caps.map((k) => [k, k.replace(/-/g, " ").replace(/^./, (c) => c.toUpperCase())])).map(([k, n]) => `<button type="button" class="at-lane${AT.cap === k ? " on" : ""}" data-cap="${k}" aria-pressed="${AT.cap === k}">${esc(n)}</button>`).join("")}</div>`;
+    body.querySelectorAll("[data-rm]").forEach((b) => b.addEventListener("click", () => { window.vcFlow.removeMedia(+b.dataset.rm); renderAT(); }));
+    body.querySelectorAll("[data-cap]").forEach((b) => b.addEventListener("click", () => { AT.cap = b.dataset.cap; renderAT(); }));
+    body.querySelector("[data-at-add]").addEventListener("click", () => {
+      const got = (f) => {
+        if (!f || !f.length) return;
+        // a new template starts a new project; the one that was open waits in Projects
+        if (!m.length && window.vcProjects && vcProjects.fresh && !vcProjects.fresh("autotpl")) return;
+        window.vcFlow.addFiles(f); renderAT(); setTimeout(renderAT, 900); setTimeout(renderAT, 2500);
+      };
+      if (window.EthAdd) EthAdd.open({ title: "Add your video", onFiles: got });
+    });
+    if (fresh) body.scrollTop = 0;
+    const ready = needs.every((x) => x.st === "ok" || x.st === "soft" || x.st === "tip");
+    $("atFoot").hidden = false;
+    $("atCost").textContent = (acc && acc.unlimited ? "Unlimited" : t.tokens + " Tokens") + (ready ? "" : m.length ? " · " + (needs.find((x) => x.st === "no" || x.st === "todo").n.say) : " · add your video first");
+    $("atGo").disabled = !ready || AC.busy;
+  }
+  async function runAT() {
+    const t = AT.tpl;
+    if (!t || AC.busy) return;
+    if (AC.pending) { try { await AC.pending; } catch (e) {} AC.pending = null; }
+    if (window.vcAccount) { const ok = await vcAccount.ready({ reason: "edit", need: t.tokens, low: t.tokens }); if (!ok) return; }
+    AC.busy = true; AC.ctrl = new AbortController();
+    const signal = AC.ctrl.signal;
+    F.chat = { id: Date.now(), title: "Auto template, " + t.name, tpl: t.id, at: Date.now(), items: [] };
+    record("you", "Auto template: " + t.name);
+    closeAT(true); try { history.replaceState({ ethEditor: 1 }, ""); } catch (e) {}
+    window.vcFlow.openEditor();
+    const old = $("acLive"); if (old) old.remove();
+    enterWatch(true);
+    const head = WATCH.el && WATCH.el.querySelector(".aw-top b"); if (head) head.textContent = "Auto template";
+    liveSay("Getting started", t.name);
+    let failed = null, res = null;
+    const stopped = new Promise((r) => signal.addEventListener("abort", () => { if (window.vcFlow.aiCursorHide) window.vcFlow.aiCursorHide(); r(); }, { once: true }));
+    const job = window.vcFlow.runTemplate({ tpl: t, opt: { capStyle: AT.cap || "" }, signal, live: true, onProgress: (st) => { if (!signal.aborted) liveSay(st, t.name); } })
+      .then((r) => { res = r; }).catch((e) => { failed = (e && e.message) || "Stopped."; });
+    AC.pending = job;
+    await Promise.race([job, stopped]);
+    if (signal.aborted || failed) {
+      AC.busy = false;
+      if (head) setTimeout(() => { head.textContent = "Auto clip"; }, 500);
+      record("agent", signal.aborted ? "Stopped. Nothing was charged." : failed + " Nothing was charged.");
+      liveDone(false, signal.aborted ? "Stopped. Nothing was charged" : String(failed).replace(/\.$/, "") + ". Nothing was charged");
+      return;
+    }
+    AC.ctrl = new AbortController();
+    const sk = $("acLive") && $("acLive").querySelector("[data-ac-stop]"); if (sk) { sk.textContent = "Skip"; sk.classList.remove("ac-live-stop"); }
+    if (WATCH.el) { const ws = WATCH.el.querySelector("[data-aw-stop]"); ws.querySelector("span").textContent = "Skip to the end"; ws.classList.add("is-skip"); }
+    await window.vcFlow.reveal((say, n, all) => { if (!AC.ctrl.signal.aborted) liveSay(say, n + " of " + all); }, { seconds: 10, signal: AC.ctrl.signal });
+    const spent = window.vcAccount ? vcAccount.charge(t.tokens, { template: t.id }) : null;
+    const st = window.vcFlow.state();
+    record("agent", "Edit ready: " + fmt(st.seconds) + (res && res.summary ? ", " + res.summary : "") + (spent ? ", " + spent + " Tokens" : ""));
+    AC.busy = false;
+    liveDone(true, "Your edit is ready");
+    if (head) setTimeout(() => { head.textContent = "Auto clip"; }, 500);
+    window.vcFlow.play();
+  }
+  window.vcAutoTemplates = () => openAT();
 
   /* ── entry: the landing's Start buttons open the flow ── */
   function start() {

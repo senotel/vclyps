@@ -1,0 +1,201 @@
+/* ═══════════════════════════════════════════════════════════
+   next/autotemplates.js: the Auto templates (0.109.0)
+   window.EthAutoTemplates
+
+   An auto template is a format made from a real reference video (the factory
+   chats, NO UPLOAD/autotemplate in ethlenos-dev). What it looks like and how it
+   moves is fixed, in code; what changes from video to video is filled in by ONE
+   cheap AI call that reads the creator's timed words. Then code builds the edit
+   out of the editor's own pieces (a clip, texts, an overlay, sounds, captions),
+   so everything it made can be changed by hand afterwards.
+
+   A template:
+     id, name, lane, about       what it is, in a line
+     needs                       what the footage must be, checked when it is added
+     look                        the drawn preview on its card (class name, see flow.css .at-mock-*)
+     tokens                      what one run costs
+     prompt(words, opt)          the request (it must name Ethlenos: the AI proxy checks)
+     build(answer, words, ed)    the edit, as {clip, texts, broll, sfx, captions, summary}
+   ═══════════════════════════════════════════════════════════ */
+(function () {
+  "use strict";
+
+  // the lanes of the ten factory chats, in the order the picker shows them
+  const LANES = [
+    { id: "rank", name: "Rankings" }, { id: "talk", name: "Talking lists" }, { id: "react", name: "Reactions" },
+    { id: "beat", name: "Montages" }, { id: "change", name: "Before and after" }, { id: "story", name: "Stories" },
+    { id: "life", name: "Day in the life" }, { id: "review", name: "Reviews" }, { id: "quiz", name: "Quizzes" }, { id: "meme", name: "Comedy" }
+  ];
+
+  // the caption styles a template may pick from (caption-styles.js ids), with the words the AI reads
+  const CAPS = { "punch": "bold white, the spoken word pops", "one-word": "one big word at a time", "karaoke": "words light up as said",
+    "hustle-green": "bold, the spoken word green", "red-box": "white words, the spoken one in a red box", "yellow-box": "the spoken word in a yellow box",
+    "black-bar": "a black bar behind the line", "minimal": "small and quiet", "neon-cyan": "cyan glow", "marker": "handwritten marker", "classic": "plain subtitle" };
+
+  const norm = (s) => String(s || "").toLowerCase().replace(/[^\p{L}\p{N}+]+/gu, " ").trim();
+  const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
+
+  /* Where a phrase is said: the first run of words, at or after word `from`, that spells it (punctuation and
+     case ignored; "S plus plus" and "s++" both work through the words themselves). -1 if it is not there. */
+  function findSaid(words, phrase, from) {
+    const want = norm(phrase).split(" ").filter(Boolean);
+    if (!want.length) return -1;
+    for (let i = Math.max(0, from || 0); i < words.length; i++) {
+      let ok = true;
+      for (let k = 0; k < want.length; k++) { const w = words[i + k]; if (!w || norm(w.w) !== want[k]) { ok = false; break; } }
+      if (ok) return i;
+    }
+    // one word may hold two ("bench-press"): look for the phrase inside the joined words
+    const flat = want.join(" ");
+    for (let i = Math.max(0, from || 0); i < words.length; i++) {
+      let s = ""; for (let k = i; k < Math.min(words.length, i + 6); k++) { s = (s + " " + norm(words[k].w)).trim(); if (s === flat || s.indexOf(flat) === 0) return i; }
+    }
+    return -1;
+  }
+
+  // ── Ranking board, split screen (from rank-board-split.at.json) ──
+  const LETTERS = ["S", "A", "B", "C", "D", "E", "F"];
+  const TIER_COLORS = ["#ff7f7f", "#ffbf7f", "#ffdf7f", "#ffff7f", "#bfff7f", "#7fff7f", "#7fbfff", "#bf7fff"];
+  const tierKey = (x) => norm(x).replace(/\btier\b/g, " ").replace(/\s+/g, " ").trim();
+  // the creator's own tier names; letter boards get the letters they skipped (S++ … F), anything else stays as said
+  function boardTiers(said) {
+    const seen = new Set(), out = [];
+    (said || []).forEach((t) => { const s = String(t || "").replace(/\s*\btier\b\s*/i, " ").trim(); const k = tierKey(s); if (s && k && !seen.has(k)) { seen.add(k); const c = s.charAt(0).toUpperCase() + s.slice(1); out.push(c.length > 14 ? c.slice(0, 14) : c); } });
+    const letter = (s) => /^[SABCDEF][+-]*$/i.test(s.replace(/\s+/g, ""));
+    if (out.length && out.every(letter)) {
+      const up = out.map((s) => s.replace(/\s+/g, "").toUpperCase());
+      const base = new Set(up.map((s) => s[0]));
+      const all = up.slice();
+      LETTERS.forEach((L) => { if (L !== "E" && !base.has(L)) all.push(L); });
+      const rank = (s) => LETTERS.indexOf(s[0]) * 10 - (s.split("+").length - 1) + (s.split("-").length - 1) * 0.5;
+      return all.sort((a, b) => rank(a) - rank(b));
+    }
+    return out.length ? out : ["Must Have", "Necessary", "Helpful", "Nice to Have", "Unnecessary"];
+  }
+
+  // the board, drawn once as a picture for the bottom half (1080 x 960, the bottom half of a 9:16 frame)
+  function drawBoard(tiers) {
+    const W = 1080, H = 960, n = tiers.length, rh = H / n, lw = 280;
+    const cv = document.createElement("canvas"); cv.width = W; cv.height = H;
+    const g = cv.getContext("2d");
+    g.fillStyle = "#1a1a1d"; g.fillRect(0, 0, W, H);
+    tiers.forEach((t, i) => {
+      const y = i * rh;
+      g.fillStyle = TIER_COLORS[Math.round((i / Math.max(1, n - 1)) * (TIER_COLORS.length - 1))];
+      g.fillRect(0, y, lw, rh);
+      g.fillStyle = i % 2 ? "#232327" : "#1d1d21"; g.fillRect(lw, y, W - lw, rh);
+      g.fillStyle = "#0d0d0f"; g.fillRect(0, y + rh - 4, W, 4);
+      // the label, as big as fits its cell
+      g.fillStyle = "#111111"; g.textAlign = "center"; g.textBaseline = "middle";
+      const font = (s) => "800 " + s + 'px "Bricolage Grotesque", "Inter", system-ui, sans-serif';
+      const fit = (lines, cap) => { let z = cap; g.font = font(z); while (z > 16 && lines.some((l) => g.measureText(l).width > lw - 30)) { z -= 2; g.font = font(z); } return z; };
+      // one line, or two when that lets a long name ("Super goated") stay big
+      let lines = [t], size = fit(lines, Math.min(rh * 0.5, 96));
+      const sp = t.indexOf(" ");
+      if (sp > 0 && size < Math.min(rh * 0.3, 60)) {
+        const two = [t.slice(0, t.lastIndexOf(" ", Math.ceil(t.length / 2) + 2) > 0 ? t.lastIndexOf(" ", Math.ceil(t.length / 2) + 2) : sp), ""];
+        two[1] = t.slice(two[0].length + 1);
+        const z2 = fit(two, Math.min(rh * 0.34, 72));
+        if (z2 > size) { lines = two; size = z2; }
+      }
+      g.font = font(size);
+      lines.forEach((l, k) => g.fillText(l, lw / 2, y + rh / 2 + (k - (lines.length - 1) / 2) * size * 1.02 + size * 0.04));
+    });
+    g.fillStyle = "#0d0d0f"; g.fillRect(lw - 2, 0, 4, H);
+    return { canvas: cv, labelW: lw / W };
+  }
+
+  const RANK = {
+    id: "rank-board-split", name: "Ranking board", lane: "rank", look: "rank",
+    about: "Your face on top, a tier list below. Each thing drops onto its row the moment you say its tier.",
+    steps: ["You talk through your list: name each thing and say its tier", "Ethlenos hears every name and every tier", "The board fills itself in, right on the word"],
+    needs: [
+      { id: "one", say: "One video of you talking to the camera", check: (m) => m.length === 1 && m[0].type === "video" },
+      { id: "len", say: "20 seconds to 4 minutes", check: (m) => m.length === 1 && m[0].duration >= 20 && m[0].duration <= 240, wait: (m) => m.length === 1 && !m[0].duration },
+      { id: "say", say: "Say each tier out loud: S tier, goated, mid… any words you like", tip: true },
+      { id: "up", say: "Filmed upright works best", soft: true, check: (m) => m.length === 1 && (!m[0].w || m[0].h >= m[0].w) }
+    ],
+    tokens: 5,
+    prompt(words, opt) {
+      const said = words.map((w, i) => i + "|" + w.s.toFixed(2) + "|" + w.w).join(" ");
+      return "Ethlenos (formerly vClyps) auto template. You fill in a video template from a creator's timed transcript. Reply with ONE JSON object and nothing else.\n" +
+        "TEMPLATE: \"Ranking board, split screen\". The creator's face fills the top half, a tier-list board the bottom half. Each item appears when the creator names it and slams onto its row on the frame they say its tier (that landing gets a short hit sound by itself). Captions run along the speech.\n" +
+        "TIERS: the board's rows are the creator's own tier names, in their own words, whatever system they use: letters (S++, S, A, F), slang (goated, super goated, mid, trash), plain words (best, good enough, okay, skip). Keep them short and as said (\"S\" not \"S Tier\", \"Goated\" not \"Goated Tier\"), best first. Include every tier they name, even one that gets no item. Never invent a tier they didn't say and never keep a default one. Only for letter tiers does the board add the missing letters itself. Only if they name no tiers at all, use: Must Have, Necessary, Helpful, Nice to Have, Unnecessary.\n" +
+        "JSON to return:\n{\n \"title\": \"list name, max 16 letters\",\n \"items\": [{\"name\": \"as it should read on screen, max 18 letters\", \"say\": \"the transcript word(s) where it is named, copied as written (even misheard)\", \"tier\": \"its tier name, exactly as in tiers\", \"verdict\": \"the transcript word(s) where its tier is said\"}],\n \"tiers\": [\"the creator's tier names, best first\"],\n \"captionStyle\": \"one of the caption styles\",\n \"sfx\": [{\"say\": \"transcript word(s)\", \"sound\": \"from the sounds\", \"why\": \"the joke or beat it lands\"}]  // only where a sound clearly lands a joke or a beat ON that word. An empty list is better than one sound that doesn't fit.\n}\nItems in spoken order.\n" +
+        "Caption styles: " + Object.keys(CAPS).map((k) => k + " (" + CAPS[k] + ")").join("; ") + ".\n" +
+        "Sounds (real recordings): " + (opt.sounds || []).join("; ") + ".\n" +
+        (opt.capStyle ? "The creator chose the caption style " + opt.capStyle + ": use it.\n" : "") +
+        "TRANSCRIPT (index|start seconds|word):\n" + said;
+    },
+    build(A, words, ed) {
+      if (!A || !Array.isArray(A.items) || !A.items.length) throw new Error("No ranked items were heard. Name each thing and say its tier out loud, then try again.");
+      const tiers = boardTiers(A.tiers && A.tiers.length ? A.tiers : A.items.map((x) => x.tier));
+      const row = (name) => { const k = tierKey(name); const i = tiers.findIndex((t) => tierKey(t) === k); return i >= 0 ? i : -1; };
+      const len = ed.length;
+      // where each item comes in and lands
+      let from = 0;
+      const items = [];
+      A.items.forEach((it) => {
+        let r = row(it.tier);
+        if (r < 0) { const k = tierKey(it.tier); r = tiers.findIndex((t) => tierKey(t).indexOf(k) >= 0 || k.indexOf(tierKey(t)) >= 0); }
+        if (r < 0) return;   // a tier that is not on the board: left out rather than put on the wrong row
+        const si = findSaid(words, it.say, from), at = si >= 0 ? si : from;
+        const appear = si >= 0 ? Math.max(0, words[si].s - 0.05) : (items.length ? items[items.length - 1].land + 0.6 : 1);
+        let vi = it.verdict ? findSaid(words, it.verdict, at) : -1;
+        if (vi < 0) vi = findSaid(words, tiers[r], at);
+        if (vi >= 0 && words[vi].s - appear > 25) vi = -1;   // a tier word far away is another item's
+        const land = clamp(vi >= 0 ? words[vi].s + 0.3 : appear + 1.5, appear + 0.9, len - 0.2);
+        if (si >= 0) from = si + 1;
+        items.push({ name: String(it.name || it.say || "").slice(0, 22), row: r, appear: appear, land: land });
+      });
+      if (!items.length) throw new Error("The items and the tiers didn't match up. Say each tier clearly and try again.");
+
+      const B = drawBoard(tiers), n = tiers.length;
+      const rowY = (r) => 0.5 + 0.5 * (r + 0.5) / n;
+      const rowEnd = {};   // where the next tile of a row starts (fraction of the width)
+      // a tile's width, of the frame (measured from the editor's text box: padding plus each letter)
+      const tileW = (name, size) => size * (0.0056 + 0.00194 * name.length);
+      const texts = [];
+      // the title, over the forehead line, the whole video
+      if (A.title) texts.push({ text: String(A.title).slice(0, 24), start: 0, dur: len, size: 26, color: "#ffffff", x: 0.5, y: 0.075,
+        font: "Bricolage Grotesque", weight: 800, strokeColor: "#000000", strokeW: 0.1, shadow: false, animIn: "pop", animInLen: 0.5 });
+      items.forEach((it) => {
+        let size = 14; while (size > 9 && tileW(it.name, size) > 0.68) size--;
+        const w = tileW(it.name, size);
+        const left = rowEnd[it.row] != null ? rowEnd[it.row] : B.labelW + 0.025;
+        rowEnd[it.row] = left + w + 0.015;
+        const slotX = clamp(left + w / 2, B.labelW + w / 2, 0.985 - w / 2), y = rowY(it.row);
+        const hold = Math.max(0.05, it.land - 0.3 - it.appear), drop = it.land - it.appear;
+        texts.push({
+          text: it.name, start: it.appear, dur: Math.max(0.5, len - it.appear), size: size,
+          color: "#111111", font: "Bricolage Grotesque", weight: 800, boxOn: true, boxColor: "#ffffff", boxOpacity: 1, boxRadius: 0.18, shadow: false,
+          animIn: "pop", animInLen: 0.35, x: 0.6, y: 0.5 + 0.5 * 0.5,
+          // it waits over the board, then slams onto its row as the tier is said
+          kf: { x: [[0, 0.6, "linear"], [hold, 0.6, "in"], [drop, slotX, "linear"]], y: [[0, 0.75, "linear"], [hold, 0.75, "in"], [drop, y, "linear"]] }
+        });
+      });
+      // one hit as each one lands, heavier at the top, sadder at the bottom; and the AI's own, only with a reason
+      const hit = (r) => { const p = n > 1 ? r / (n - 1) : 0; return p === 0 ? "boom" : p < 0.4 ? "ding" : p < 0.75 ? "punch" : p < 1 ? "error" : "sadtrombone"; };
+      const sfx = items.map((it) => ({ name: hit(it.row), start: it.land - 0.02, gain: 0.8, why: it.name + " lands in " + tiers[it.row] }));
+      (Array.isArray(A.sfx) ? A.sfx : []).slice(0, 4).forEach((c) => {
+        if (!c || !c.sound || !c.why || !ed.hasSound(c.sound)) return;
+        const i = findSaid(words, c.say, 0); if (i < 0) return;
+        let t = words[i].s;
+        const near = items.find((it) => t >= it.land - 1 && t <= it.land + 1.5);
+        if (near) { const was = sfx.find((s) => Math.abs(s.start - (near.land - 0.02)) < 0.01); if (was) was.name = c.sound; return; }
+        sfx.push({ name: c.sound, start: Math.max(0, t), gain: 0.8, why: c.why });
+      });
+      return {
+        clip: { ty: -0.17 },   // the face up into the top half
+        texts: texts,
+        board: B.canvas,       // the bottom half, an overlay for the whole video
+        sfx: sfx,
+        captions: { style: CAPS[A.captionStyle] ? A.captionStyle : "punch", y: 0.43 },
+        summary: items.length + " ranked on " + n + " tiers: " + tiers.join(", ")
+      };
+    }
+  };
+
+  const LIST = [RANK];
+  window.EthAutoTemplates = { LANES: LANES, LIST: LIST, CAPS: CAPS, get: (id) => LIST.find((t) => t.id === id) || null, _boardTiers: boardTiers, _findSaid: findSaid };
+})();

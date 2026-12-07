@@ -1788,7 +1788,29 @@
     return back.length;
   }
 
+  /* 0.109.0 Auto templates (next/autotemplates.js): one cheap call that fills a template from the transcript.
+     The template's own prompt is the whole request; code builds the video. Same chain as the post text: the
+     main AI (Fast asks the lite model first), then Mistral and Groq. The prompt must name Ethlenos (the proxy). */
+  async function askTemplate(prompt, opts) {
+    if (navigator.onLine === false) throw directorError("You are offline. Reconnect to make this template.");
+    opts = opts || {};
+    const tried = [];
+    if (GeminiProvider.available()) {
+      try { const out = await callWithRetry([{ text: prompt }], opts.maxTokens || 4096, !!opts.fast); if (out && typeof out === "object") return out; tried.push("Main AI: nothing usable"); }
+      catch (e) { tried.push("Main AI: " + ((e && e.message) || e)); }
+    }
+    for (const [path, models] of [["/mistral", MISTRAL_MODELS], ["/groq", GROQ_MODELS]]) {
+      if (!PROXY_URL) break;
+      for (const model of models) {
+        try { const out = await callChat(prompt, opts.maxTokens || 4096, path, model); if (out && typeof out === "object") return out; tried.push(path.slice(1) + ": nothing usable"); break; }
+        catch (e) { const msg = (e && e.message) || String(e); tried.push(path.slice(1) + ": " + msg); if (!MODEL_GONE.test(msg)) break; }
+      }
+    }
+    throw directorError("Couldn't fill the template. " + tried.join(" · "));
+  }
+
   window.IntelligenceEngine = {
+    askTemplate: askTemplate,
     checkAccess: checkAccess,
     plan: plan,
     findClips: findClips,
