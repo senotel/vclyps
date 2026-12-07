@@ -6701,6 +6701,8 @@
       list.push(tool("anim", "Animation", ICON.anim, (box) => clipAnimPanel(box, c, redrawPanel)));
       list.push(tool("mask", "Mask", ICON.mask, (box) => maskPanel(box, c, true)));
       list.push(tool("cutout", "Remove background", ICON.cutout, (box) => cutoutPanel(box, c)));
+      // 0.114.2: CapCut's Chroma key on a main clip too (it was on overlays only)
+      if (window.SenotelChroma) list.push(tool("chroma", "Chroma key", ICON.chroma, (box) => chromaPanel(box, c)));
       if (idx > 0) list.push(tool("trans", "Transition", ICON.trans, (box) => transitionPanel(box, c, S.clips[idx - 1], redrawPanel)));
       list.push(tool("filters", "Filters", ICON.filters, (box) => {
         filterPanel(box, () => c.filter, (k) => { c.filter = k; }, () => (c.filterAmt == null ? 1 : c.filterAmt), (v) => { c.filterAmt = v; }, c);
@@ -7755,6 +7757,7 @@
     };
     stage.addEventListener("pointerdown", (e) => {
       if (inFs() || EXP.active) return;
+      if (chromaPicking) return;   // this touch picks a colour (the Chroma key handler below takes it)
       // setting a crop: the box takes every touch on the picture
       if (cropEdit) {
         cropPointer(e, stage, (ev) => { const q = local(ev), b = cropEdit.view.box; return { x: q.x - b.x, y: q.y - b.y }; });
@@ -8630,7 +8633,7 @@
     maskTracking = job;
     renderInspector();
     const wait = (ev) => new Promise((res) => { const to = setTimeout(res, 4000); v.addEventListener(ev, () => { clearTimeout(to); res(); }, { once: true }); });
-    const plain = Object.assign({}, c, { mask: null, kf: null, filter: "none", adj: null, animIn: null, animOut: null, animLoop: null });
+    const plain = Object.assign({}, c, { mask: null, kf: null, filter: "none", adj: null, chroma: null, animIn: null, animOut: null, animLoop: null });
     const frameAt = async (local) => {
       v.currentTime = srcTimeAt(c, start, start + local);
       await wait("seeked");
@@ -8851,7 +8854,7 @@
   function pictureCacheKey(item, W, H, local) {
     return JSON.stringify([W, H, item.mediaId, item.crop, item.fit, item.rot, item.flipH, item.flipV,
       item.x, item.y, item.scale, item.shape, item.tx, item.ty, item.zoom, item.turn, item.mode, item.layout, item.kb, item.bg,
-      item.filter, item.filterAmt, item.adj, item.cutout, item.retouch,
+      item.filter, item.filterAmt, item.adj, item.cutout, item.retouch, item.chroma,
       clipAnimAt(item, local), item.stab ? stabAt(item, local) : null,
       item.kb ? local / Math.max(dispDur(item), 0.01) : null,
       item.reframe && item.reframe.pts && window.SenotelReframe ? +SenotelReframe.at(item.reframe.pts, (item.in || 0) + srcOff(item, local)).toFixed(3) : null]);
@@ -8961,7 +8964,7 @@
     const loaded = wait(m.type === "video" ? "loadeddata" : "load", () => { el.src = m.url; });
     const cv = document.createElement("canvas"); cv.width = w; cv.height = h;
     const x = cv.getContext("2d", { willReadFrequently: true });
-    const plain = JSON.parse(JSON.stringify(item)); plain.cutout = null;
+    const plain = JSON.parse(JSON.stringify(item)); plain.cutout = null; plain.chroma = null;
     let from = overlay ? (item.in || 0) : item.in;
     let to = m.type === "video" ? (overlay ? from + item.dur : item.out) : from;
     if (overlay && m.duration && to >= m.duration) { from = 0; to = m.duration; }
@@ -9155,7 +9158,7 @@
       if (!sources.has(m.id)) sources.set(m.id, await F.frameSource(m));
       const pic = await sources.get(m.id).frameAt(srcTimeAt(info.clip, info.start, t));
       if (!pic) return null;
-      const plain = Object.assign({}, info.clip, { mask: null, kf: null, filter: "none", adj: null, animIn: null, animOut: null, animLoop: null });
+      const plain = Object.assign({}, info.clip, { mask: null, kf: null, filter: "none", adj: null, chroma: null, animIn: null, animOut: null, animLoop: null });
       drawClipPicture(ctx, plain, pic, aw, ah, info.offset);
       return T.gray(ctx.getImageData(0, 0, aw, ah).data, aw, ah);
     };
@@ -9699,7 +9702,7 @@
     } else {
       const el = overlayStill(b);
       const found = el ? C.detect(el) : null;
-      box.appendChild(mk("p", "panel-note", found ? "This overlay has a " + (C.hex(found)[1] >= C.hex(found)[2] ? "green" : "blue") + " screen: tap Auto to remove it."
+      box.appendChild(mk("p", "panel-note", found ? "This " + (S.clips.indexOf(b) >= 0 ? "clip" : "overlay") + " has a " + (C.hex(found)[1] >= C.hex(found)[2] ? "green" : "blue") + " screen: tap Auto to remove it."
         : "Tap Pick colour, then tap the colour to remove on the picture."));
     }
   }
@@ -9722,17 +9725,26 @@
     sx.drawImage(el, clamp((u - dx) / sc, 0, w - 1), clamp((v - (g.h - dh) / 2) / sc, 0, h - 1), 1, 1, 0, 0, 1, 1);
     return sx.getImageData(0, 0, 1, 1).data;
   }
+  // a main clip's colour is read off the preview itself, where the finger is
+  function stagePixel(clientX, clientY) {
+    const cv = $("layoutCanvas"), r = cv.getBoundingClientRect();
+    const x = Math.floor(((clientX - r.left) / r.width) * cv.width), y = Math.floor(((clientY - r.top) / r.height) * cv.height);
+    if (x < 0 || y < 0 || x >= cv.width || y >= cv.height) throw new Error("Outside the picture");
+    return cv.getContext("2d").getImageData(x, y, 1, 1).data;
+  }
   // Pick from the overlay itself, mapped through its current place on the stage.
   $("stage").addEventListener("pointerdown", (e) => {
     if (!chromaPicking) return;
-    const b = S.sel && S.sel.type === "broll" ? brollById(S.sel.id) : null;
+    const mainClip = S.sel && S.sel.type === "clip" ? S.clips.find((c) => c.id === S.sel.id) : null;
+    const b = mainClip || (S.sel && S.sel.type === "broll" ? brollById(S.sel.id) : null);
     e.preventDefault();
     e.stopPropagation();
     chromaPicking = false;
     $("stage").classList.remove("picking");
+    textGestureUsed = true;   // this touch chose a colour: it does not also select or let go of anything
     if (!b) { renderInspector(); return; }
     try {
-      const px = overlayPixel(b, e.clientX, e.clientY);
+      const px = mainClip ? stagePixel(e.clientX, e.clientY) : overlayPixel(b, e.clientX, e.clientY);
       b.chroma = Object.assign({ strength: 0.5, soft: 0.3, spill: 0.5 }, b.chroma || {}, { color: SenotelChroma.toHex(px[0], px[1], px[2]) });
       commit();
       recordEdit("chroma", { auto: false });
@@ -11911,9 +11923,26 @@
         try { RT.apply(ctx, W, H, "r" + clip.id + ":" + idx + ":" + look, clip.retouch, { stream: "r" + clip.id, index: idx }); } catch (e) {}
       }
     }
+    // 0.114.2: Chroma key on a main clip: the keyed colour goes (black behind, as with Remove background)
+    let keyedOut = false;
+    if (clip.chroma && clip.chroma.color && window.SenotelChroma && !chromaPicking) {
+      try {
+        const out = SenotelChroma.key(ctx.canvas, clip.chroma);
+        if (out && out !== ctx.canvas) {
+          ctx.save();
+          ctx.setTransform(1, 0, 0, 1, 0, 0);
+          ctx.globalAlpha = 1;
+          ctx.filter = "none";
+          ctx.globalCompositeOperation = "copy";
+          ctx.drawImage(out, 0, 0, ctx.canvas.width, ctx.canvas.height);
+          ctx.restore();
+          keyedOut = true;
+        }
+      } catch (e) {}
+    }
     // ccl16: Remove background: only the person is kept (black behind, as with a mask)
     const cut = clip.cutout && window.SenotelCutout ? cutoutHere(ctx, W, H, clip, "c" + clip.id, clip.in + srcOff(clip, local), local) : false;
-    if (cut && !(clip.mask && clip.mask.shape && clip.mask.shape !== "none")) {
+    if ((cut || keyedOut) && !(clip.mask && clip.mask.shape && clip.mask.shape !== "none")) {
       ctx.save();
       ctx.setTransform(1, 0, 0, 1, 0, 0);
       ctx.globalAlpha = 1;
