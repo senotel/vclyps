@@ -669,10 +669,10 @@
           <div class="ac-ends" aria-hidden="true"><span>${esc(LEVELS[0].name)}</span><span>${esc(LEVELS[LEVELS.length - 1].name)}</span></div>
         </div>
         <div class="ac-row">
-          <button type="button" class="ac-fast" id="acFast" aria-pressed="false" aria-label="Fast, twice as quick">
+          <button type="button" class="ac-fast" id="acFast" aria-pressed="false" aria-label="Fast: quicker, uses ${Math.round((FAST_X - 1) * 100)}% more Tokens">
             <span class="ac-charge" aria-hidden="true"></span>
             <span class="ac-bolt" aria-hidden="true"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="M13.5 2.5 5 13.5h6.5l-1 8 8.5-11h-6.5z"/></svg></span>
-            <span class="ac-fast-tx">Fast</span></button>
+            <span class="ac-fast-tx">Fast</span><span class="ac-fast-cost" aria-hidden="true">+${Math.round((FAST_X - 1) * 100)}% Tokens</span></button>
           <button class="ac-go" type="button" id="acGo">Make my edit</button>
         </div>
       </div>`;
@@ -743,7 +743,8 @@
   function placeLevel() {
     const i = Math.max(0, LEVELS.findIndex((l) => l.id === F.level));
     const s = $("acSlider"), off = 10 / (s.clientWidth || 320);   // grip centre on the dot (see gripOff)
-    s.style.setProperty("--p", ((i + 0.5) / LEVELS.length + off).toFixed(4));
+    // 0.108.6 (admin): the top level fills the whole bar, not just up to its dot
+    s.style.setProperty("--p", (i === LEVELS.length - 1 ? 1 : (i + 0.5) / LEVELS.length + off).toFixed(4));
     s.querySelectorAll(".ac-dot").forEach((d, k) => { d.classList.toggle("in", k <= i); d.classList.toggle("at", k === i); });
   }
   function paintEffort() {
@@ -752,7 +753,7 @@
     $("acEff").dataset.level = lv.id;
     $("acName").textContent = lv.name;
     $("acRec").hidden = !lv.rec;
-    $("acTok").textContent = (acState().unlimited ? "Unlimited" : lo + "-" + hi + " Tokens") + (F.fast ? ", Fast" : "");
+    $("acTok").textContent = (acState().unlimited ? "Unlimited" : lo + "-" + hi + " Tokens") + (F.fast ? ", Fast +" + Math.round((FAST_X - 1) * 100) + "%" : "");   // 0.108.6: Fast's extra cost is said
     $("acSlider").setAttribute("aria-valuenow", String(LEVELS.indexOf(lv)));
     $("acSlider").setAttribute("aria-valuetext", lv.name);
   }
