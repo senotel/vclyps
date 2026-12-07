@@ -33,6 +33,7 @@
     chev: svg('<polyline points="9 6 15 12 9 18"/>', 18),
     gear: svg('<circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.6 1.6 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.6 1.6 0 0 0-1.8-.3 1.6 1.6 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.6 1.6 0 0 0-1-1.5 1.6 1.6 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.6 1.6 0 0 0 .3-1.8 1.6 1.6 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.6 1.6 0 0 0 1.5-1 1.6 1.6 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.6 1.6 0 0 0 1.8.3H9a1.6 1.6 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.6 1.6 0 0 0 1 1.5 1.6 1.6 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.6 1.6 0 0 0-.3 1.8V9a1.6 1.6 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.6 1.6 0 0 0-1.5 1z"/>', 24),
     heart: svg('<path d="M12 20.3s-7.6-4.6-7.6-10.2A4.3 4.3 0 0 1 12 7.4a4.3 4.3 0 0 1 7.6 2.7c0 5.6-7.6 10.2-7.6 10.2z"/>', 28),
+    playBig: '<svg viewBox="0 0 24 24" width="64" height="64" aria-hidden="true"><path d="M8 5.2v13.6a.8.8 0 0 0 1.2.7l11-6.8a.8.8 0 0 0 0-1.4l-11-6.8a.8.8 0 0 0-1.2.7z" fill="currentColor"/></svg>',
     comment: svg('<path d="M20 11.6c0 4.2-3.6 7.4-8 7.4-1.2 0-2.3-.2-3.3-.6L4 20l1.4-3.8A7 7 0 0 1 4 11.6C4 7.4 7.6 4.2 12 4.2s8 3.2 8 7.4z"/>', 28),
     save: svg('<path d="M6.5 4h11a1 1 0 0 1 1 1v15.2l-6.5-4.4-6.5 4.4V5a1 1 0 0 1 1-1z"/>', 28),
     share: svg('<path d="M14 5l6.5 6.2L14 17.4v-3.8c-4.6 0-7.6 1.4-10 4.8.8-5 3.6-9 10-9.8z"/>', 28),
@@ -41,6 +42,8 @@
     tpls: svg('<rect x="3.5" y="7.5" width="13" height="13" rx="2.6"/><path d="M7.5 4.5h10a3 3 0 0 1 3 3v10"/>', 24),
     check: '<svg viewBox="0 0 16 16" width="15" height="15" aria-hidden="true"><path d="M8 .9l1.8 1.3 2.2-.1.7 2.1 1.8 1.3-.7 2.1.7 2.1-1.8 1.3-.7 2.1-2.2-.1L8 15.1l-1.8-1.3-2.2.1-.7-2.1L1.5 10.5l.7-2.1-.7-2.1 1.8-1.3.7-2.1 2.2.1z" fill="#dc143c"/><path d="M5.3 8.1l1.8 1.8 3.6-3.7" fill="none" stroke="#fff" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>',
     send: svg('<path d="M4 12h15M13 6l6 6-6 6"/>', 22),
+    cloudOff: svg('<path d="M7 18h10.5a3.5 3.5 0 0 0 .6-6.95A6 6 0 0 0 7.2 9.3 4.5 4.5 0 0 0 7 18z"/><path d="M4 4l16 16"/>', 24),
+    bell: svg('<path d="M6 16V11a6 6 0 1 1 12 0v5l1.5 2h-15z"/><path d="M10 20.5a2.2 2.2 0 0 0 4 0"/>', 24),
     x: svg('<path d="M6 6l12 12M18 6 6 18"/>', 22)
   };
   const TABS = [["home", "Home"], ["flicks", "Flicks"], ["new", "Edit"], ["work", "Work"], ["me", "Me"]];
@@ -145,6 +148,9 @@
         <div class="fl-feed" role="feed" aria-label="Flicks">${FLICKS.map((f, i) => `
           <article class="fl-item" data-i="${i}" data-id="${f.id}" aria-label="${esc(f.title)} by ${esc(f.by.name)}">
             <video data-src="${f.src}" muted loop playsinline preload="none"></video>
+            <span class="fl-paused" aria-hidden="true">${IC.playBig}</span>
+            <span class="fl-hint" aria-hidden="true">${IC.mute}<span>Tap the speaker for sound</span></span>
+            <div class="fl-prog" aria-hidden="true"><i></i></div>
             <div class="fl-info">
               <button type="button" class="fl-by" data-fl-prof><b>${esc(f.by.name)}</b>${f.by.official ? IC.check : ""}</button>
               <span class="fl-t">${esc(f.title)}</span>
@@ -167,8 +173,19 @@
         if (!it) return;
         const f = FLICKS[+it.dataset.i], b = e.target.closest("button");
         if (b && window.EthData) { const act = ["like", "save", "com", "share", "prof", "sound"].find((k) => b.matches("[data-fl-" + k + "]")); if (act) window.EthData.flickAct(act); }
-        if (!b) { const v = it.querySelector("video"); if (v.paused) v.play().catch(() => {}); else v.pause(); return; }
-        if (b.matches("[data-fl-sound]")) { muted = !muted; p.querySelectorAll("video").forEach((v) => { v.muted = muted; }); p.querySelectorAll("[data-fl-sound]").forEach((x) => { x.innerHTML = muted ? IC.mute : IC.sound; }); }
+        if (!b) {
+          // 0.113.0 like TikTok: two quick taps like it (a heart where you tapped), one tap pauses
+          const now = Date.now();
+          if (now - lastTap.at < 300 && lastTap.it === it) {
+            clearTimeout(lastTap.t); lastTap.at = 0;
+            burst(it, e.clientX, e.clientY);
+            const s = stats[f.id]; if (!(s && s.liked)) toggle("like", f, it, it.querySelector("[data-fl-like]"));
+            return;
+          }
+          lastTap = { at: now, it, t: setTimeout(() => { const v = it.querySelector("video"); if (v.paused) { v.play().catch(() => {}); it.classList.remove("is-paused"); } else { v.pause(); it.classList.add("is-paused"); } }, 260) };
+          return;
+        }
+        if (b.matches("[data-fl-sound]")) { muted = !muted; p.classList.add("sound-known"); p.querySelectorAll("video").forEach((v) => { v.muted = muted; }); p.querySelectorAll("[data-fl-sound]").forEach((x) => { x.innerHTML = muted ? IC.mute : IC.sound; }); }
         else if (b.matches("[data-fl-prof]")) openProfile(f.by);
         else if (b.matches("[data-fl-like]")) toggle("like", f, it, b);
         else if (b.matches("[data-fl-save]")) toggle("save", f, it, b);
@@ -192,12 +209,33 @@
         } else { v.pause(); if (window.EthData && window.EthData._peek().view && window.EthData._peek().view.video === v) window.EthData.flickEnd(); }
       }), { threshold: [0, 0.6, 1] });
       p.querySelectorAll(".fl-item").forEach((it) => flickIO.observe(it));
+      // the thin line at the bottom: how far through, and a finger on it scrubs
+      p.querySelectorAll(".fl-item video").forEach((v) => v.addEventListener("timeupdate", () => {
+        const bar = v.parentNode.querySelector(".fl-prog i"); if (bar && v.duration) bar.style.transform = "scaleX(" + (v.currentTime / v.duration).toFixed(4) + ")";
+      }));
+      p.querySelectorAll(".fl-prog").forEach((pg) => {
+        const seek = (e) => { const v = pg.parentNode.querySelector("video"), r = pg.getBoundingClientRect(); if (v.duration) v.currentTime = Math.max(0, Math.min(1, (e.clientX - r.left) / r.width)) * v.duration; };
+        pg.addEventListener("pointerdown", (e) => { e.stopPropagation(); pg.setPointerCapture(e.pointerId); pg.classList.add("on"); seek(e); });
+        pg.addEventListener("pointermove", (e) => { if (pg.classList.contains("on")) seek(e); });
+        const up = () => pg.classList.remove("on");
+        pg.addEventListener("pointerup", up); pg.addEventListener("pointercancel", up);
+        pg.addEventListener("click", (e) => e.stopPropagation());
+      });
       loadStats();
     } else {
       const cur = [...p.querySelectorAll(".fl-item")].find((it) => { const r = it.getBoundingClientRect(); return r.top > -r.height / 2 && r.top < r.height / 2; });
-      if (cur) cur.querySelector("video").play().catch(() => {});
+      if (cur) { cur.classList.remove("is-paused"); cur.querySelector("video").play().catch(() => {}); }
+      loadStats();   // 0.113.0: counts are fresh each time you come back
     }
     paintWaiting();
+  }
+  let lastTap = { at: 0, it: null, t: 0 };
+  function burst(it, x, y) {
+    const r = it.getBoundingClientRect(), h = document.createElement("span");
+    h.className = "fl-burst"; h.setAttribute("aria-hidden", "true"); h.innerHTML = IC.heart;
+    h.style.left = (x - r.left) + "px"; h.style.top = (y - r.top) + "px";
+    h.style.setProperty("--tilt", (Math.random() * 30 - 15).toFixed(0) + "deg");
+    it.appendChild(h); setTimeout(() => h.remove(), 900);
   }
   // real counts from the server: likes and comments for everyone, your own likes and saves
   async function loadStats() {
@@ -213,6 +251,7 @@
       it.querySelector('[data-n="likes"]').textContent = count(s.likes);
       it.querySelector('[data-n="comments"]').textContent = count(s.comments);
       it.querySelector("[data-fl-like]").setAttribute("aria-pressed", String(!!s.liked));
+      it.querySelector("[data-fl-like]").setAttribute("aria-label", (s.liked ? "Unlike" : "Like") + ", " + (s.likes || 0) + " like" + (s.likes === 1 ? "" : "s"));
       it.querySelector("[data-fl-save]").setAttribute("aria-pressed", String(!!s.saved));
     });
   }
@@ -222,6 +261,9 @@
     pauseFlicks();
     return !!(await vcAccount.openSignIn("flicks"));
   }
+  /* 0.113.0: quick taps no longer race. The screen changes at once; one save at a time goes to the server,
+     and when it lands, the latest wish is sent if it differs from what was saved. */
+  const sending = {};
   async function toggle(kind, f, it, b) {
     if (!(await needSignIn())) return;
     const D = DATA();
@@ -231,9 +273,17 @@
     if (kind === "like") s.likes += on ? 1 : -1;
     paintStats();
     b.classList.remove("pop"); void b.offsetWidth; if (on) b.classList.add("pop");
-    if (kind === "save") toast(on ? "Saved to your profile" : "Removed from saved");
-    try { if (D && D.flickToggle) await D.flickToggle(kind, f.id, on); }
-    catch (e) { s[key] = !on; if (kind === "like") s.likes += on ? -1 : 1; paintStats(); toast(e.message || "Couldn't save that. Try again."); }
+    if (kind === "save") toast(on ? "Saved" : "Removed from saved");   // 0.113.0: there is no Saved tab yet, so no promise of one
+    const k = kind + ":" + f.id;
+    if (sending[k]) return;   // the save in flight sends the latest wish when it lands
+    sending[k] = true;
+    let saved = !on;
+    try {
+      while (D && D.flickToggle && s[key] !== saved) { const want = s[key]; await D.flickToggle(kind, f.id, want); saved = want; }
+    } catch (e) {
+      if (kind === "like" && s[key] !== saved) s.likes += saved ? 1 : -1;
+      s[key] = saved; paintStats(); toast(e.message || "Couldn't save that. Try again.");
+    } finally { sending[k] = false; }
   }
   async function share(f) {
     const url = location.origin + location.pathname + "#flick=" + f.id;
@@ -257,20 +307,33 @@
      comment, folded behind "View N replies". Reply puts "Replying to Name" over the box. Likes change at once and
      roll back if the save fails. */
   function openComments(f, it) {
-    let sh = document.querySelector(".fl-sheet");
+    let sh = document.querySelector(".fl-sheet.fl-csheet");   // 0.113.0: only the comments sheet, never Edit profile or Settings
     if (sh) sh.remove();
     sh = document.createElement("div");
-    sh.className = "fl-sheet"; sh.setAttribute("role", "dialog"); sh.setAttribute("aria-label", "Comments");
+    sh.className = "fl-sheet fl-csheet"; sh.setAttribute("role", "dialog"); sh.setAttribute("aria-label", "Comments");
     const me = accState(), meAv = avatar({ name: (me.profile || {}).name, handle: (me.profile || {}).handle, avatar: (me.profile || {}).avatar_url }, "fl-c-av fl-c-me");
-    sh.innerHTML = `<div class="fl-sheet-box fl-c-box"><header class="fl-sheet-head fl-c-head"><span></span><b class="fl-c-count">Comments</b><button type="button" class="fl-sheet-x" aria-label="Close">${IC.x}</button></header>
+    sh.innerHTML = `<div class="fl-sheet-box fl-c-box"><span class="fl-grab" aria-hidden="true"></span><header class="fl-sheet-head fl-c-head"><span></span><b class="fl-c-count">Comments</b><button type="button" class="fl-sheet-x" aria-label="Close">${IC.x}</button></header>
       <ul class="fl-coms"><li class="fl-com-empty">Loading</li></ul>
       <div class="fl-c-to" hidden><span></span><button type="button" aria-label="Stop replying">${IC.x}</button></div>
       <form class="fl-com-form">${meAv}<input type="text" maxlength="300" placeholder="Add a comment" aria-label="Add a comment" autocomplete="off" enterkeyhint="send"><button type="submit" aria-label="Post" disabled>${IC.send}</button></form></div>`;
     document.body.appendChild(sh);   // above the tab bar, so the box to write in is never covered
     requestAnimationFrame(() => sh.classList.add("in"));
-    const close = () => { sh.classList.remove("in"); setTimeout(() => sh.remove(), 260); };
+    const vv = window.visualViewport;
+    // the box to write in stays above the keyboard
+    const lift = () => { if (vv) sh.style.setProperty("--kb", Math.max(0, window.innerHeight - vv.height - vv.offsetTop) + "px"); };
+    if (vv) { vv.addEventListener("resize", lift); vv.addEventListener("scroll", lift); }
+    const close = () => { if (vv) { vv.removeEventListener("resize", lift); vv.removeEventListener("scroll", lift); } sh.classList.remove("in"); setTimeout(() => sh.remove(), 260); };
     sh.querySelector(".fl-sheet-x").addEventListener("click", close);
     sh.addEventListener("click", (e) => { if (e.target === sh) close(); });
+    // pull the sheet down by its top to close it
+    const box = sh.querySelector(".fl-sheet-box"), grab = sh.querySelector(".fl-grab");
+    let y0 = null, dy = 0;
+    [grab, sh.querySelector(".fl-c-head")].forEach((el) => {
+      el.addEventListener("pointerdown", (e) => { if (e.target.closest("button")) return; y0 = e.clientY; dy = 0; el.setPointerCapture(e.pointerId); box.style.transition = "none"; });
+      el.addEventListener("pointermove", (e) => { if (y0 == null) return; dy = Math.max(0, e.clientY - y0); box.style.translate = "0 " + dy + "px"; });
+      const end = () => { if (y0 == null) return; y0 = null; box.style.transition = ""; box.style.translate = ""; if (dy > 90) close(); };
+      el.addEventListener("pointerup", end); el.addEventListener("pointercancel", end);
+    });
     const list = sh.querySelector(".fl-coms"), inp = sh.querySelector(".fl-com-form input"), post = sh.querySelector(".fl-com-form button");
     const toBar = sh.querySelector(".fl-c-to");
     const D = DATA();
@@ -318,7 +381,9 @@
         return;
       }
       if (t.dataset.del) {
-        const r = find(+t.dataset.del); if (!r || !confirm("Delete this comment?" + (r.replies.length ? " Its replies go too." : ""))) return;
+        const r = find(+t.dataset.del); if (!r) return;
+        // 0.113.0: the first tap asks, in place ("Delete?"); the second deletes
+        if (!t.classList.contains("is-sure")) { t.classList.add("is-sure"); t.textContent = r.replies.length ? "Delete with replies?" : "Delete?"; setTimeout(() => { if (t.isConnected) { t.classList.remove("is-sure"); t.textContent = "Delete"; } }, 3000); return; }
         try {
           await D.flickCommentDelete(r.id);
           const s = stats[f.id]; if (s) { s.comments = Math.max(0, s.comments - 1 - r.replies.length); paintStats(); }
@@ -326,10 +391,15 @@
         } catch (err) { toast(err.message || "Couldn't delete that."); }
       }
     });
+    let posting = false;
     sh.querySelector(".fl-com-form").addEventListener("submit", async (e) => {
       e.preventDefault();
       const body = inp.value.trim();
-      if (!body || !D || !D.flickComment) return;
+      if (!body || !D || !D.flickComment || posting) return;   // 0.113.0: never posted twice
+      posting = true;
+      try { await sendIt(body); } finally { posting = false; }
+    });
+    const sendIt = async (body) => {
       if (!(await needSignIn())) return;
       if (!(accState().profile || {}).name) { toast("Add your name first, so people know who said it"); editProfile(); return; }
       post.disabled = true;
@@ -343,7 +413,7 @@
         await load();
       } catch (err) { toast(err.message || "Couldn't post that."); }
       post.disabled = !inp.value.trim();
-    });
+    };
     load();
   }
 
@@ -410,7 +480,7 @@
     const list = E && E.made ? E.made().filter((t) => t.uid !== "draft" && t.row && t.row.visibility === "public" && (own ? t.row.mine : t.row.user_id === who.id)) : [];
     box.innerHTML = (list.length ? `<div class="wk-list">${list.map((t) => wkRow({ attr: `data-pf-tpl="${esc(t.id)}"`, pic: "", name: t.name, meta: esc((t.base === "talk" ? "Talking video" : "Ranking board") + (t.official ? " · Official" : "") + " · used " + (t.row.uses || 0) + (t.row.uses === 1 ? " time" : " times")), right: t.tokens + " Tokens" })).join("")}</div>`
       : `<p class="pf-empty">${own ? "Templates you publish show here." : "No templates yet."}</p>`) +
-      (own && window.EthMake ? `<button type="button" class="mk-cta" data-pf-make><b>Make a template</b><span>Build one, suggest one, or remix one</span></button>` : "");
+      (own && window.EthMake ? `<button type="button" class="mk-cta" data-pf-make><b>Make a template<span class="eth-beta">Beta</span></b><span>Build one, suggest one, or remix one</span></button>` : "");
     box.querySelectorAll("[data-pf-tpl]").forEach((b) => b.addEventListener("click", () => { if (!own) closeProfile(); window.vcAutoTemplates && vcAutoTemplates(b.dataset.pfTpl); }));
     const mk = box.querySelector("[data-pf-make]"); if (mk) mk.addEventListener("click", () => EthMake.open());
   }
@@ -447,6 +517,50 @@
     p.ontouchstart = (e) => { sx = e.touches[0].clientX; };
     p.ontouchend = (e) => { if (e.changedTouches[0].clientX - sx > 80) closeProfile(); };
     wireProfile(p, who, false);
+  }
+  /* 0.113.0 (admin: "add a notifications thing so people can be notified of things like approved templates, flicks
+     liked, and more"): the inbox. The server writes them (a reply to my comment, a like on my comment, my template or
+     idea answered, and for the admin each template and idea sent in); a red dot on Me while one is unread. */
+  let unread = 0, unreadT = 0;
+  const NI = { reply: "send", comment_like: "heart", template_approved: "check", template_declined: "x", idea_approved: "check", idea_rejected: "x", template_submitted: "tpls", idea_submitted: "tpls" };
+  function paintUnread() {
+    const me = bar.querySelector('[data-tab="me"]');
+    if (me) { let d = me.querySelector(".sh-badge"); if (!d) { d = document.createElement("i"); d.className = "sh-badge"; me.appendChild(d); } d.hidden = !unread; me.setAttribute("aria-label", unread ? "Me, " + unread + " new" : "Me"); }
+    const dot = pages.me && pages.me.querySelector(".sh-bell .sh-dot"); if (dot) dot.hidden = !unread;
+  }
+  function checkUnread() {
+    clearTimeout(unreadT);
+    const D = DATA();
+    if (!D || !D.notifUnread || !accState().signedIn) { unread = 0; paintUnread(); return; }
+    D.notifUnread().then((n) => { unread = n; paintUnread(); });
+    unreadT = setTimeout(checkUnread, document.hidden ? 300000 : 60000);
+  }
+  setTimeout(checkUnread, 3000);
+  document.addEventListener("visibilitychange", () => { if (!document.hidden) checkUnread(); });
+  function openInbox() {
+    pauseFlicks();
+    const p = page("profile");
+    p.classList.add("sh-prof");
+    p.innerHTML = `<header class="sh-bar3"><button type="button" class="sh-ic" data-pf-back aria-label="Back">${IC.back}</button><b>Notifications</b><span class="sh-ic-gap"></span></header><div class="sh-body nt" data-nt><p class="pf-empty">Loading</p></div>`;
+    p.hidden = false;
+    requestAnimationFrame(() => p.classList.add("in"));
+    p.querySelector("[data-pf-back]").addEventListener("click", () => closeProfile());
+    const box = p.querySelector("[data-nt]"), D = DATA();
+    if (!D || !D.notifications) { box.innerHTML = '<p class="pf-empty">Notifications need the online app.</p>'; return; }
+    D.notifications().then((list) => {
+      if (!box.isConnected) return;
+      box.innerHTML = list.length ? `<ul class="nt-list">${list.map((n) => `<li><button type="button" class="nt-row${n.read_at ? "" : " is-new"}" data-nt-id="${n.id}"><span class="nt-ic nt-${esc(n.kind)}">${IC[NI[n.kind]] || IC.bell}</span><span class="nt-tx"><b>${esc(n.title)}</b>${n.body ? `<span>${esc(n.body)}</span>` : ""}<i>${esc(wkWhen(Date.parse(n.at)))}</i></span></button></li>`).join("")}</ul>`
+        : '<p class="pf-empty">Nothing yet. Replies, likes on your comments and answers about your templates show up here.</p>';
+      box.querySelectorAll("[data-nt-id]").forEach((b) => b.addEventListener("click", () => {
+        const n = list.find((x) => String(x.id) === b.dataset.ntId), l = (n && n.link) || {};
+        closeProfile(true);
+        if (l.flick) { openTab("flicks"); setTimeout(() => jumpTo(l.flick), 120); }
+        else if (l.admin && window.EthAdmin) EthAdmin.open();
+        else if (l.template && window.EthMake) EthMake.load().then(() => window.vcAutoTemplates && vcAutoTemplates("u-" + l.template));
+        else if (l.idea && window.EthMake) EthMake.open();
+      }));
+      if (list.some((n) => !n.read_at)) D.notifRead(null).then(() => { unread = 0; paintUnread(); });
+    }).catch((e) => { if (box.isConnected) box.innerHTML = `<div class="mv-alert" role="alert"><p><b>${esc(e.message)}</b></p></div>`; });
   }
   function closeProfile(now) {
     const p = pages.profile;
@@ -751,12 +865,11 @@
   /* 0.112.0 (admin: "in the work page, there's a new section called your templates"): the templates I made,
      private or published, with where each stands, and Make a template first */
   const TPL_STATE = (r) => (r.official ? "Official" : r.review === "pending" ? "In review" : r.visibility === "public" ? "Published" : "Private");
-  const MK_PLUS = '<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>';
   function paintMine(box) {
     if (!box) return;
     const E = window.EthAutoTemplates;
     const mine = E && E.made ? E.made().filter((t) => t.row && t.row.mine && t.uid !== "draft") : [];
-    box.innerHTML = `<button type="button" class="wk-row wk-make" data-w-make><span class="wk-pic">${MK_PLUS}</span><span class="wk-tx"><b>Make a template</b><i>Build one, suggest one, or remix one</i></span></button>` +
+    box.innerHTML = `<button type="button" class="wk-row wk-make" data-w-make><span class="wk-pic">${IC.tpls}</span><span class="wk-tx"><b>Make a template<span class="eth-beta">Beta</span></b><i>Build one, suggest one, or remix one</i></span></button>` +
       mine.map((t) => `<div class="wk-item">` + wkRow({ attr: `data-w-mt="${esc(t.id)}"`, pic: "", name: t.name, meta: esc((t.base === "talk" ? "Talking video" : "Ranking board") + " · " + TPL_STATE(t.row)), right: wkWhen(Date.parse(t.row.updated_at) || 0) }) +
         `<button type="button" class="wk-dots" data-w-mtm="${esc(t.id)}" aria-haspopup="menu" aria-expanded="false" aria-label="More for ${esc(t.name)}">${WK_DOTS}</button></div>`).join("");
     box.querySelector("[data-w-make]").addEventListener("click", () => window.EthMake && EthMake.open());
@@ -859,7 +972,7 @@
     p.innerHTML = `<header class="sh-bar3"><button type="button" class="sh-ic sh-ic-me" data-w-me aria-label="Your profile">${a.signedIn ? avatar({ name: me.name || a.email, handle: me.handle, avatar: me.avatar_url }, "sh-av-sm") : IC.me}</button><b>Work</b><button type="button" class="sh-ic" data-w-gear aria-label="Settings and account">${IC.gear}</button></header>
       <div class="sh-body wk">
         <p class="wk-hello" data-w-hi>&nbsp;</p>
-        ${a.paid || a.unlimited ? "" : `<div class="wk-store"><span class="wk-store-ic" aria-hidden="true">${IC.phone || ""}</span><p><b>Back up your projects</b><span>On the free plan they're only on this device.</span></p><button type="button" class="wk-up" data-w-up>Upgrade</button></div>`}
+        ${a.paid || a.unlimited ? "" : `<div class="wk-store"><span class="wk-store-ic" aria-hidden="true">${IC.cloudOff}</span><p><b>Not backed up</b><span>On the free plan, your projects aren't backed up.</span></p><button type="button" class="wk-up" data-w-up>Upgrade</button></div>`}
         <h2 class="wk-h">Projects</h2>
         <div class="wk-list" data-w-projects>${ghosts(2)}</div>
         <h2 class="wk-h">Your templates</h2>
@@ -907,11 +1020,28 @@
       const who = { id: a.id, handle: pr.handle, name: pr.name || "", bio: pr.bio, avatar: pr.avatar_url };   // 0.105.5 (admin): only the name they set
       p.innerHTML = `<header class="sh-bar3"><span class="sh-ic-gap"></span><b>${esc(who.name || "Me")}</b><button type="button" class="sh-ic" data-me-gear aria-label="Settings and account">${IC.gear}</button></header>
         <div class="sh-body pf">${profileHTML(who, true)}</div>`;
+      // 0.113.0: the inbox, on the left of my profile's bar
+      const gap = p.querySelector(".sh-bar3 .sh-ic-gap");
+      if (gap) gap.outerHTML = `<button type="button" class="sh-ic sh-bell" data-me-inbox aria-label="Notifications">${IC.bell}<i class="sh-dot" hidden></i></button>`;
+      p.querySelector("[data-me-inbox]").addEventListener("click", openInbox);
+      paintUnread();
       wireProfile(p, who, true);
     }
     p.querySelector("[data-me-gear]").addEventListener("click", openGear);
   }
+  if (window.vcAccount && vcAccount.onChange) vcAccount.onChange(() => { checkUnread(); });
   if (window.vcAccount && vcAccount.onChange) vcAccount.onChange(() => { if (tab === "me" && pages.me && !pages.me.hidden) renderMe(); if (pages.flicks) loadStats(); });
+
+  /* 0.113.0: a shared link (#flick=<id>) opens that flick, like TikTok's links; also when the link changes */
+  function openShared() {
+    const m = /#flick=([\w-]+)/.exec(location.hash || "");
+    if (!m || !FLICKS.some((f) => f.id === m[1])) return;
+    openTab("flicks");
+    setTimeout(() => jumpTo(m[1]), 150);
+    try { history.replaceState(history.state, "", location.pathname + location.search); } catch (e) {}
+  }
+  if (document.readyState === "complete") setTimeout(openShared, 300); else window.addEventListener("load", () => setTimeout(openShared, 300));
+  window.addEventListener("hashchange", openShared);
 
   window.ethShell = {
     openTab: openTab,

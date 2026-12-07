@@ -368,13 +368,14 @@
     });
     gridLive = true;
   }
-  /* 0.107.6: on a phone the wall is repainted 12 times a second, not on every frame of its video (30): the cards
+  /* 0.113.0 (owner: "choppy"): 25 a second on a phone, was 12, which showed as stepping captions.
+     0.107.6: on a phone the wall was repainted 12 times a second, not on every frame of its video (30): the cards
      are a thumb wide, the difference cannot be seen, and painting them was most of what the home page cost. */
   var gridSlow = window.matchMedia && matchMedia("(pointer: coarse)").matches, gridAt = 0;
   function gridFrames() {
     if (!gridVid || gridVid.paused) { gridLoop = 0; return; }
     var now = performance.now();
-    if (!gridSlow || now - gridAt > 80) { gridAt = now; gridPaint(); }
+    if (!gridSlow || now - gridAt > 38) { gridAt = now; gridPaint(); }
     if (gridVid.requestVideoFrameCallback) gridLoop = gridVid.requestVideoFrameCallback(gridFrames);
     else gridLoop = requestAnimationFrame(gridFrames);
   }
@@ -504,7 +505,7 @@
     Logic.wallPlan(n).forEach(function (list, c) {
       var col = document.createElement("div");
       col.className = "lp-wall-col" + (c % 2 ? " is-down" : "");
-      col.style.setProperty("--dur", (46 + c * 9) + "s");
+      col.style.setProperty("--dur", (36 + c * 7) + "s");   // 0.113.0: a little faster (was 46 + 9c)
       var strip = document.createElement("div");
       strip.className = "lp-wall-strip";
       // the column twice over, so the loop has no seam
@@ -1001,7 +1002,7 @@
   }
 
   /* ── driving it ── */
-  var PLAY_SECS = 34;   // the whole show, start to end, untouched
+  var PLAY_SECS = 26;   // the whole show, start to end, untouched (0.113.0: was 34, owner: "speed it up a little")
   var auto = Logic.autoplay(PLAY_SECS, 700);
   if (paused) auto.setPaused(true);
   var visible = false, raf = 0, lastTs = 0, shown = -1, jump = true, anchor = null, lastShowH = -1;
@@ -1036,8 +1037,8 @@
     }
     var cinema = g.top <= navH && g.bottom > navH;
     if (document.body.classList.contains("lp-cinema") !== cinema) document.body.classList.toggle("lp-cinema", cinema);
-    if (!still.matches && g.pr > 0.3 && g.pr < 1.05) wakeAtlas();
-    else if (!still.matches && (g.pr < 0.05 || g.pr > 1.6)) sleepAtlas();
+    if (!still.matches && g.pr > -1 && g.pr < 1.05) wakeAtlas();
+    else if (!still.matches && (g.pr < -1.4 || g.pr > 1.6)) sleepAtlas();
     return g;
   }
   function setScroll(st) {

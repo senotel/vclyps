@@ -28,6 +28,15 @@
     { id: "max", name: "Ultraframe", about: "Everything it has", tokens: [600, 1200] }   // 0.104.0 (admin): Ultraframe replaces Max
   ];
   const FAST_X = 1.6;
+  /* 0.113.0 (owner, 2026-12-03 lineup): the AI models. A model is who does the work; the level is how hard it works.
+     x is its Token cost against Spectre, from the measured runs in NO UPLOAD/autotemplate/model-tests
+     (Sonnet alone $0.99, Sonnet + Haiku $1.31, Opus + Haiku $2.56, Opus + Sonnet $3.28). Re-measure once the edit tests run. */
+  const MODELS = [
+    { id: "cindy", name: "Cindy", about: "The lightest", x: 0.75 },
+    { id: "spectre", name: "Spectre 1", about: "Quick everyday edits", x: 1 },
+    { id: "arc", name: "Arc 2.3", about: "Best for most edits", x: 1.95, rec: true },
+    { id: "khlon", name: "Khlon 2", about: "The most thorough", x: 2.5 }
+  ];
 
   const $ = (id) => document.getElementById(id);
   const esc = (s) => String(s == null ? "" : s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
@@ -55,7 +64,7 @@
   /* ── state ── */
   // the onboarding answers (next/auth.js) set the starting level and template category
   const OB = (() => { try { return (JSON.parse(localStorage.getItem("vc-onboard")) || {}).setup || {}; } catch (e) { return {}; } })();
-  const F = { screen: null, template: null, level: store.get("level", OB.level || "standard"), fast: store.get("fast", false), busy: false, cat: OB.cat || "all", q: "" };
+  const F = { screen: null, template: null, level: store.get("level", OB.level || "standard"), model: store.get("model", "arc"), fast: store.get("fast", false), busy: false, cat: OB.cat || "all", q: "" };
 
   /* ── screens ── */
   function build() {
@@ -380,7 +389,8 @@
   function need(levelId) {
     const lv = LEVELS.find((l) => l.id === (levelId || F.level)) || LEVELS[2];
     const secs = window.vcFlow.media().reduce((t, m) => t + (m.duration || 0), 0) || 60;
-    const k = Math.max(1, Math.min(6, 0.6 + secs / 150)) * (F.fast ? FAST_X : 1);
+    const md = MODELS.find((m) => m.id === F.model) || MODELS[2];
+    const k = Math.max(1, Math.min(6, 0.6 + secs / 150)) * (F.fast ? FAST_X : 1) * md.x;
     return [Math.ceil(lv.tokens[0] * k), Math.ceil(lv.tokens[1] * k)];
   }
   function estimate() {
@@ -476,7 +486,7 @@
     if (F.running) await F.running;   // a stopped edit still winding down
     for (let attempt = 0; attempt < 3 && !signal.aborted; attempt++) {
       failed = null;
-      F.running = window.vcFlow.runEdit({ prompt: brief, onProgress: step, onFail: (m) => { failed = m; }, level: F.level, fast: F.fast, signal });
+      F.running = window.vcFlow.runEdit({ prompt: brief, onProgress: step, onFail: (m) => { failed = m; }, level: F.level, model: F.model, fast: F.fast, signal });
       await F.running; F.running = null;
       if (signal.aborted || !failed || !/\b(503|429)\b|high demand|overloaded|rate limit|quota/i.test(failed) || attempt === 2) break;
       const wait = attempt ? 30 : 12;
@@ -499,7 +509,7 @@
       say(`<p>No edit this time. Nothing was charged.</p>${failed ? `<details class="flow-why"><summary>What happened</summary><p>${esc(failed)}</p></details>` : ""}`, "agent");
       return;
     }
-    const spent = window.vcAccount ? vcAccount.charge(Math.round((lo + hi) / 2), { level: F.level, fast: F.fast }) : null;
+    const spent = window.vcAccount ? vcAccount.charge(Math.round((lo + hi) / 2), { level: F.level, model: F.model, fast: F.fast }) : null;
     result(st, spent);
   }
   function result(st, spent) {
@@ -581,6 +591,8 @@
         <div class="ac-clips" id="acClips"></div>
       </div>
       <div class="ac-foot">
+        <button type="button" class="ac-model" id="acModel" aria-haspopup="listbox" aria-expanded="false"></button>
+        <div class="ac-models" id="acModels" role="listbox" aria-label="AI model" hidden></div>
         <div class="ac-eff" id="acEff">
           <div class="ac-eff-top" aria-live="polite"><span class="ac-eff-name" id="acName"></span><span class="ac-eff-rec" id="acRec">Recommended</span><span class="ac-eff-tok" id="acTok"></span></div>
           <div class="ac-slider" id="acSlider" role="slider" tabindex="0" aria-label="How hard it works" aria-valuemin="0" aria-valuemax="${LEVELS.length - 1}">
@@ -600,6 +612,11 @@
     document.body.appendChild(el);
     el.querySelector("[data-ac-back]").addEventListener("click", closeAutocut);
     el.querySelector("[data-ac-bal]").addEventListener("click", () => window.vcAccount && vcAccount.openPlans());
+    // the model: a quiet line that opens a short list (the red button stays the one thing that stands out)
+    const mOpen = (on) => { $("acModels").hidden = !on; $("acModel").setAttribute("aria-expanded", String(on)); if (on) paintModels(); };
+    $("acModel").addEventListener("click", () => mOpen($("acModels").hidden));
+    $("acModels").addEventListener("click", (e) => { const b = e.target.closest("[data-model]"); if (!b) return; F.model = b.dataset.model; store.set("model", F.model); mOpen(false); renderAutocut(); $("acModel").focus(); });
+    $("acModels").addEventListener("keydown", (e) => { if (e.key === "Escape") { mOpen(false); $("acModel").focus(); } });
     // Fast is a big button that charges up, not a plain switch
     $("acFast").addEventListener("click", () => {
       const b = $("acFast");
@@ -669,6 +686,12 @@
     s.style.setProperty("--p", (i === LEVELS.length - 1 ? 1 : (i + 0.5) / LEVELS.length + off).toFixed(4));
     s.querySelectorAll(".ac-dot").forEach((d, k) => { d.classList.toggle("in", k <= i); d.classList.toggle("at", k === i); });
   }
+  function paintModels() {
+    const md = MODELS.find((m) => m.id === F.model) || MODELS[2];
+    $("acModel").innerHTML = `<span class="ac-model-k">Model</span><b>${esc(md.name)}</b>${I.chev}`;
+    $("acModels").innerHTML = MODELS.map((m) => `<button type="button" role="option" class="ac-mopt${m.id === md.id ? " on" : ""}" aria-selected="${m.id === md.id}" data-model="${m.id}">
+      <span class="ac-mopt-tx"><b>${esc(m.name)}</b>${m.rec ? '<span class="ac-eff-rec">Recommended</span>' : ""}<small>${esc(m.about)}</small></span>${m.id === md.id ? I.check : ""}</button>`).join("");
+  }
   function paintEffort() {
     const lv = LEVELS.find((l) => l.id === F.level) || LEVELS[2];
     const [lo, hi] = need();
@@ -690,6 +713,7 @@
     // the slider sits where the level is (not while a finger is on it)
     const sl = $("acSlider"), i = LEVELS.findIndex((l) => l.id === F.level);
     if (!sl.classList.contains("drag")) placeLevel();
+    paintModels();
     paintEffort();
     const fb = $("acFast");
     fb.setAttribute("aria-pressed", String(!!F.fast));
@@ -925,7 +949,7 @@
        background ends at its next step and puts the project back as it was (app.js runEdit), and nothing is
        charged. A new edit waits for that, quietly. */
     const stopped = new Promise((res) => signal.addEventListener("abort", () => { if (window.vcFlow.aiCursorHide) window.vcFlow.aiCursorHide(); res(); }, { once: true }));
-    const job = window.vcFlow.runEdit({ prompt: change, level: F.level, fast: F.fast, signal, live: true, onProgress: (st) => { if (!signal.aborted) liveSay(st, lv.name); }, onFail: (m) => { failed = m; } }).catch((e) => { failed = (e && e.message) || "Stopped."; });
+    const job = window.vcFlow.runEdit({ prompt: change, level: F.level, model: F.model, fast: F.fast, signal, live: true, onProgress: (st) => { if (!signal.aborted) liveSay(st, lv.name); }, onFail: (m) => { failed = m; } }).catch((e) => { failed = (e && e.message) || "Stopped."; });
     AC.pending = job;
     await Promise.race([job, stopped]);
     clearInterval(tick);
@@ -942,7 +966,7 @@
     const sk = $("acLive") && $("acLive").querySelector("[data-ac-stop]"); if (sk) { sk.textContent = "Skip"; sk.classList.remove("ac-live-stop"); }
     if (WATCH.el) { const ws = WATCH.el.querySelector("[data-aw-stop]"); ws.querySelector("span").textContent = "Skip to the end"; ws.classList.add("is-skip"); }
     await window.vcFlow.reveal((say, n, all) => { if (!AC.ctrl.signal.aborted) liveSay(say, n + " of " + all); }, { seconds: F.fast ? 4 : 12, fast: !!F.fast, signal: AC.ctrl.signal });
-    const spent = window.vcAccount ? vcAccount.charge(Math.round((lo + hi) / 2), { level: F.level, fast: F.fast }) : null;
+    const spent = window.vcAccount ? vcAccount.charge(Math.round((lo + hi) / 2), { level: F.level, model: F.model, fast: F.fast }) : null;
     record("agent", "Edit ready: " + fmt(st.seconds) + ", " + st.clips + " clips" + (spent ? ", " + spent + " Tokens" : ""));
     if (change) talk(pid, "ai", "Done. " + fmt(st.seconds) + ", " + st.clips + " clip" + (st.clips === 1 ? "" : "s") + (spent ? ", " + spent + " Tokens" : "") + ".");
     AC.busy = false;
@@ -1104,14 +1128,29 @@
       $("atTitle").textContent = "Auto templates";
       $("atFoot").hidden = true;
       const L = window.EthAutoTemplates ? EthAutoTemplates.LANES.filter((l) => atList().some((t) => t.lane === l.id)) : [];
-      const list = atList().filter((t) => AT.lane === "all" || t.lane === AT.lane);
-      body.innerHTML = `<p class="at-lead">Pick a format and add your footage. Ethlenos builds the edit from what you say.</p>
+      /* 0.113.0 (admin: "no one's gonna go through a million templates"): a search box over every template, by its
+         name, what it is, its kind and its maker; the kinds below it narrow the same list */
+      const laneName = (t) => { const l = L.find((x) => x.id === t.lane); return l ? l.name : ""; };
+      const words = (q) => String(q || "").toLowerCase().split(/\s+/).filter(Boolean);
+      const hit = (t, q) => { const hay = [t.name, t.about, laneName(t), t.by ? "@" + t.by : "", (t.tags || []).join(" ")].join(" ").toLowerCase(); return words(q).every((w) => hay.indexOf(w) >= 0); };
+      const card = (t) => `<button type="button" class="at-card" data-tpl="${t.id}">${atMock(t)}<span class="at-card-tx"><b>${esc(t.name)}</b><span>${esc(t.about)}</span><em>${t.made && !t.official ? (t.by ? "@" + esc(t.by) + " · " : "") : ""}${t.tokens} Tokens${t.made ? "" : " · " + esc(t.needs[0].say)}</em></span></button>`;
+      body.innerHTML = `<label class="at-search"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="6.5"/><path d="m16 16 4.5 4.5"/></svg><input type="search" data-at-q placeholder="Search templates" aria-label="Search templates" autocomplete="off" enterkeyhint="search" value="${esc(AT.q || "")}"></label>
         <div class="at-lanes" role="tablist" aria-label="Kinds">${[{ id: "all", name: "All" }].concat(L).map((l) => `<button type="button" role="tab" class="at-lane${AT.lane === l.id ? " on" : ""}" aria-selected="${AT.lane === l.id}" data-lane="${l.id}">${esc(l.name)}</button>`).join("")}</div>
-        <div class="at-grid">${list.map((t) => `<button type="button" class="at-card" data-tpl="${t.id}">${atMock(t)}<span class="at-card-tx"><b>${esc(t.name)}</b><span>${esc(t.about)}</span><em>${t.made && !t.official ? (t.by ? "@" + esc(t.by) + " · " : "") : ""}${t.tokens} Tokens${t.made ? "" : " · " + esc(t.needs[0].say)}</em></span></button>`).join("")}</div>
-        ${window.EthMake ? `<button type="button" class="mk-cta" data-at-make><b>Make your own</b><span>Build one, suggest one, or remix one</span></button>` : ""}`;
+        <div class="at-grid" data-at-grid></div>
+        ${window.EthMake ? `<button type="button" class="mk-cta" data-at-make><b>Make your own<span class="eth-beta">Beta</span></b><span>Build one, suggest one, or remix one</span></button>` : ""}`;
+      const grid = body.querySelector("[data-at-grid]");
+      const paint = () => {
+        const list = atList().filter((t) => (AT.lane === "all" || t.lane === AT.lane) && hit(t, AT.q));
+        grid.innerHTML = list.length ? list.map(card).join("") : `<p class="at-none">No templates match “${esc(AT.q)}”.${window.EthMake ? ` <button type="button" class="at-none-go" data-at-suggest>Suggest it</button>` : ""}</p>`;
+        grid.querySelectorAll("[data-tpl]").forEach((b) => b.addEventListener("click", () => { AT.tpl = EthAutoTemplates.get(b.dataset.tpl); AT.view = "tpl"; AT.cap = ""; renderAT(true); }));
+        const sg = grid.querySelector("[data-at-suggest]"); if (sg) sg.addEventListener("click", () => { closeAT(); setTimeout(() => EthMake.open("suggest"), 60); });
+        atDemoFill(grid);
+      };
+      paint();
+      const qi = body.querySelector("[data-at-q]");
+      qi.addEventListener("input", () => { AT.q = qi.value.trim(); paint(); });
       const mkb = body.querySelector("[data-at-make]"); if (mkb) mkb.addEventListener("click", () => { closeAT(); setTimeout(() => EthMake.open(), 60); });
       body.querySelectorAll("[data-lane]").forEach((b) => b.addEventListener("click", () => { AT.lane = b.dataset.lane; renderAT(); }));
-      body.querySelectorAll("[data-tpl]").forEach((b) => b.addEventListener("click", () => { AT.tpl = EthAutoTemplates.get(b.dataset.tpl); AT.view = "tpl"; AT.cap = ""; renderAT(true); }));
       atDemoFill(body);
       if (fresh) body.scrollTop = 0;
       return;

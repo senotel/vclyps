@@ -41,7 +41,7 @@
     const el = document.createElement("section");
     el.id = "ethMake"; el.className = "ac-page mk"; el.hidden = true;
     el.setAttribute("aria-labelledby", "mkTitle");
-    el.innerHTML = `<header class="ac-head"><button class="ac-icon" type="button" data-mk-back aria-label="Back">${BACK}</button><h1 id="mkTitle">Make a template</h1><span></span></header>
+    el.innerHTML = `<header class="ac-head"><button class="ac-icon" type="button" data-mk-back aria-label="Back">${BACK}</button><h1 id="mkTitle">Make a template</h1><span class="eth-beta">Beta</span></header>
       <div class="ac-body mk-body" id="mkBody"></div><div class="ac-foot mk-foot" id="mkFoot" hidden></div>`;
     document.body.appendChild(el);
     el.querySelector("[data-mk-back]").addEventListener("click", back);

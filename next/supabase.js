@@ -176,20 +176,13 @@
       if (error) throw new Error("Only the admin can see this.");
       return data;
     },
+    // 0.113.0: counted on the server (eth_flick_stats), so counts stay right past 1,000 rows
     async flickStats(ids) {
       const c = await sb();
-      const { data: s } = await c.auth.getSession();
-      const me = s && s.session ? s.session.user.id : null;
-      const [{ data: likes }, { data: coms }, saves] = await Promise.all([
-        c.from("flick_likes").select("flick_id, user_id").in("flick_id", ids),
-        c.from("flick_comments").select("flick_id").in("flick_id", ids),
-        me ? c.from("flick_saves").select("flick_id").in("flick_id", ids) : Promise.resolve({ data: [] })
-      ]);
+      const { data, error } = await c.rpc("eth_flick_stats", { ids });
+      if (error || !data) throw new Error("Couldn't load counts.");
       const out = {};
-      ids.forEach((id) => { out[id] = { likes: 0, comments: 0, liked: false, saved: false }; });
-      (likes || []).forEach((l) => { if (out[l.flick_id]) { out[l.flick_id].likes++; if (l.user_id === me) out[l.flick_id].liked = true; } });
-      (coms || []).forEach((x) => { if (out[x.flick_id]) out[x.flick_id].comments++; });
-      ((saves && saves.data) || []).forEach((x) => { if (out[x.flick_id]) out[x.flick_id].saved = true; });
+      ids.forEach((id) => { const x = data[id] || {}; out[id] = { likes: +x.likes || 0, comments: +x.comments || 0, liked: !!x.liked, saved: !!x.saved }; });
       return out;
     },
     async flickToggle(kind, id, on) {
@@ -242,8 +235,9 @@
     },
     async flickCommentDelete(commentId) {
       const c = await sb();
-      const { error } = await c.from("flick_comments").delete().eq("id", commentId);
-      if (error) throw new Error("Couldn't delete that. Try again.");
+      // 0.113.0: a delete that matched nothing (not yours, or already gone) is not a success
+      const { data, error } = await c.from("flick_comments").delete().eq("id", commentId).select("id");
+      if (error || !data || !data.length) throw new Error("Couldn't delete that. Try again.");
     },
     /* 0.112.0 (admin: "if the device the users are using cannot retrieve a project, they can always get it back from
        the backup storage we have"; backup is for paid plans, "upgrade to get storage backed up"). A project's backup:
@@ -307,6 +301,23 @@
       const { error } = await c.rpc("eth_admin_review", { what, rid: id, ok: !!ok });
       if (error) throw new Error("Only the admin can do that.");
     },
+    // 0.113.0 notifications (written by the server: replies, likes on comments, template and idea answers, the admin's queue)
+    async notifications() {
+      const c = await sb();
+      if (!(await this.backupMe())) return [];
+      const { data, error } = await c.from("notifications").select("id, kind, title, body, link, read_at, at").order("at", { ascending: false }).limit(60);
+      if (error) throw new Error("Couldn't load notifications.");
+      return data || [];
+    },
+    async notifUnread() {
+      try {
+        const c = await sb();
+        if (!(await this.backupMe())) return 0;
+        const { count } = await c.from("notifications").select("id", { count: "exact", head: true }).is("read_at", null);
+        return count || 0;
+      } catch (_) { return 0; }
+    },
+    async notifRead(ids) { try { const c = await sb(); await c.rpc("eth_notifications_read", { ids: ids && ids.length ? ids : null }); } catch (_) {} },
     async backupMe() {
       const c = await sb();
       const { data: s } = await c.auth.getSession();

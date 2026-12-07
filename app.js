@@ -2776,7 +2776,7 @@
     if (postBusy) return;
     if (!S.clips.length) { toast("Add footage to the timeline first"); return; }
     const E = window.IntelligenceEngine;
-    const say = (m) => { $("postStatus").textContent = m || ""; };
+    const say = (m) => { $("postStatus").textContent = m || ""; $("postStatus").classList.toggle("eth-shine", /…$/.test(m || "")); };   // 0.113.0: shimmers while it works
     if (!E || !E.postText || !E.hasGemini()) { say("The AI Director isn't set up here, so it can't write the post text."); return; }
     postBusy = true;
     $("postWrite").disabled = true;
@@ -13574,7 +13574,7 @@
     let appliedAt = null;   // the history step before the AI cut, to roll back to on Stop
     let dataRun = null;     // 0.108.5: this run in the learning data (prompt, level, what came back)
     try {
-      if (window.EthData) dataRun = window.EthData.runStart({ project: projectId, prompt: opts.prompt || "", level: opts.level || "", fast: !!opts.fast, rerun: !!S.autoMade, mode: S.mode || "",
+      if (window.EthData) dataRun = window.EthData.runStart({ project: projectId, prompt: opts.prompt || "", level: opts.level || "", model: opts.model || "", fast: !!opts.fast, rerun: !!S.autoMade, mode: S.mode || "",
         media: (opts.media || S.media).filter((m) => m.type !== "audio").slice(0, 40).map((m) => ({ y: m.type, d: Math.round(m.duration || 0) })), before: dataShape() });
     } catch (e) {}
     let musicEarly = null;  // 0.106.7 Fast: the music search running beside the cutaways
