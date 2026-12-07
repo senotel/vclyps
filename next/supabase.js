@@ -280,6 +280,32 @@
       return this.tplRows((q) => q.or("visibility.eq.public,official.eq.true").order("official", { ascending: false }).order("uses", { ascending: false }).limit(120));
     },
     // 0.114.0: search every published template by name and about (the words are escaped for the pattern)
+    /* 0.115.0 (admin: "a follow plus a For You / Following switch ... when two people follow each other, they become
+       friends, and their reposts show in each other's feed"): follows, the Following feed, people search */
+    async followInfo(who) {
+      try { const c = await sb(); const { data } = await c.rpc("eth_follow_info", { who: String(who) }); return data || {}; } catch (_) { return {}; }
+    },
+    async follow(who, on) {
+      const c = await sb();
+      const { data: s } = await c.auth.getSession();
+      if (!s || !s.session) throw new Error("Sign in first.");
+      const q = on ? c.from("follows").insert({ followee: String(who) }) : c.from("follows").delete().eq("follower", s.session.user.id).eq("followee", String(who));
+      const { error } = await q;
+      if (error && !/duplicate/i.test(error.message)) throw new Error("Couldn't do that. Try again.");
+    },
+    async followingFeed() {
+      const c = await sb();
+      const { data: s } = await c.auth.getSession();
+      if (!s || !s.session) return null;
+      const { data, error } = await c.rpc("eth_following_feed");
+      if (error) throw new Error("Couldn't load Following.");
+      return data || { follows: [], reposts: [] };
+    },
+    async searchUsers(q) {
+      const w = String(q || "").replace(/[%_\\]/g, " ").trim().slice(0, 40);
+      if (!w) return [];
+      try { const c = await sb(); const { data } = await c.rpc("eth_search_users", { q: w }); return data || []; } catch (_) { return []; }
+    },
     async tplSearch(q) {
       const w = String(q || "").replace(/[%_,()\\]/g, " ").trim().slice(0, 60);
       if (w.length < 2) return [];

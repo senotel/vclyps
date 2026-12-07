@@ -36,7 +36,7 @@
       '<div class="pub-extra" id="pubExtra" hidden></div>' +
       '<button class="pub-more" type="button" data-more-new aria-expanded="false" aria-controls="pubExtra"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" aria-hidden="true"><circle cx="6" cy="12" r="1.4"/><circle cx="12" cy="12" r="1.4"/><circle cx="18" cy="12" r="1.4"/></svg><span class="pub-more-tx">More</span></button>' +
       // 0.106.4 (admin: "projects here"): the projects kept on this device, to go back into one
-      '<div class="pub-projects" data-pub-projects hidden><h2 class="wk-h">Projects</h2><div class="wk-list" data-pub-plist></div></div>' +
+      '<div class="pub-projects" data-pub-projects><h2 class="wk-h">Projects</h2><p class="pub-proj-none" data-pub-none hidden>You don\'t have any projects yet. Start one above.</p><div class="wk-list" data-pub-plist></div></div>' +
       (PUB ? '<p class="pub-now">Coming soon</p>' +
           '<div class="pub-opt pub-opt-auto is-soon" aria-disabled="true"><span class="pub-opt-ic">' + I.auto + '</span><span class="pub-opt-tx"><b>Auto clip</b><span>Drop in your footage. Ethlenos edits it for you.</span></span></div>' +
           '<div class="pub-opt pub-opt-tpl is-soon" aria-disabled="true"><span class="pub-opt-ic">' + I.tpl + '</span><span class="pub-opt-tx"><b>Auto templates</b><span>Pick a format, add your footage, Ethlenos builds the edit</span></span></div>' : '') +
@@ -46,9 +46,11 @@
   var from = null;
   function paintProjects() {
     var wrap = el.querySelector("[data-pub-projects]"), box = el.querySelector("[data-pub-plist]");
+    // 0.115.0 (admin): with no projects the heading stays, with a line saying there are none yet
+    var none = function (n) { var p = el.querySelector("[data-pub-none]"); if (p) p.hidden = !!n; box.hidden = !n; };
     if (!wrap || !window.ethShell || !ethShell.projectRows) return;
     // an Auto clip project opens on the Auto clip page (it keeps its own place in the history), the rest in the editor
-    ethShell.projectRows(box, { onOpen: function (how) { closeNew(true); if (how !== "auto") intoEditor(); }, onCount: function (n) { wrap.hidden = !n; } }).then(function (n) { wrap.hidden = !n; });
+    ethShell.projectRows(box, { onOpen: function (how) { closeNew(true); if (how !== "auto") intoEditor(); }, onCount: function (n) { none(n); } }).then(function (n) { none(n); });
   }
   function openNew(srcBtn, withExtra) {
     setExtra(!!withExtra, true);
@@ -117,6 +119,7 @@
     b.addEventListener("click", function () { if (b.dataset.live === "auto") startAuto(b); else { var go = function () { startTemplates(); }; if (window.ethPress) window.ethPress(b, go); else go(); } });
   });
   document.querySelectorAll("[data-auto]").forEach(function (b) { b.addEventListener("click", function () { startAuto(b); }); });
+  document.querySelectorAll("[data-home-tpl]").forEach(function (b) { b.addEventListener("click", function () { var go = function () { startTemplates(); }; if (window.ethPress) window.ethPress(b, go); else go(); }); });
   document.querySelectorAll("[data-nav-account]").forEach(function (b) {
     b.addEventListener("click", function () { if (window.vcAccount) window.vcAccount.openAccount(); });
     var paint = function () { var st = window.vcAccount && window.vcAccount.state ? window.vcAccount.state() : null; b.textContent = st && st.signedIn ? "Account" : "Sign in"; };

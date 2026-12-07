@@ -1073,7 +1073,7 @@
       <div class="ac-body at-body" id="atBody"></div>
       <div class="ac-foot at-foot" id="atFoot" hidden><p class="at-cost" id="atCost"></p><button class="ac-go" type="button" id="atGo">Make my edit</button></div>`;
     document.body.appendChild(el);
-    el.querySelector("[data-at-back]").addEventListener("click", () => { if (AT.view === "tpl") { AT.view = "pick"; renderAT(true); } else closeAT(); });
+    el.querySelector("[data-at-back]").addEventListener("click", () => { if (AT.view === "tpl" && !AT.direct) { AT.view = "pick"; renderAT(true); } else closeAT(); });   // 0.115.0: a template opened from Work goes back to Work
     el.querySelector("[data-at-bal]").addEventListener("click", () => window.vcAccount && vcAccount.openPlans());
     $("atGo").addEventListener("click", () => { const go = () => (AT.view === "made" ? madeGo(closeAT) : runAT()); if (window.ethPress) window.ethPress($("atGo"), go); else go(); });
     AT.el = el;
@@ -1099,7 +1099,7 @@
     leave();
     // 0.110.0: the Work page opens one template's own page
     const one = id && typeof id === "object" ? id : id && window.EthAutoTemplates ? EthAutoTemplates.get(id) : null;
-    AT.view = one ? "tpl" : "pick"; AT.tpl = one; if (one) AT.cap = "";
+    AT.view = one ? "tpl" : "pick"; AT.tpl = one; if (one) AT.cap = ""; AT.direct = !!one;
     el.hidden = false;
     document.documentElement.classList.add("ac-on");
     if (!history.state || !history.state.at) history.pushState({ at: 1 }, "");
@@ -1161,7 +1161,7 @@
       const paint = () => {
         const list = atList().filter((t) => (AT.lane === "all" || t.lane === AT.lane) && hit(t, AT.q));
         grid.innerHTML = list.length ? list.map(card).join("") : `<p class="at-none">No templates match “${esc(AT.q)}”.${window.EthMake ? ` <button type="button" class="at-none-go" data-at-suggest>Suggest it</button>` : ""}</p>`;
-        grid.querySelectorAll("[data-tpl]").forEach((b) => b.addEventListener("click", () => { AT.tpl = EthAutoTemplates.get(b.dataset.tpl); AT.view = "tpl"; AT.cap = ""; renderAT(true); }));
+        grid.querySelectorAll("[data-tpl]").forEach((b) => b.addEventListener("click", () => { AT.tpl = EthAutoTemplates.get(b.dataset.tpl); AT.view = "tpl"; AT.direct = false; AT.cap = ""; renderAT(true); }));
         const sg = grid.querySelector("[data-at-suggest]"); if (sg) sg.addEventListener("click", () => { closeAT(); setTimeout(() => EthMake.open("suggest"), 60); });
         atDemoFill(grid);
       };
@@ -1201,7 +1201,7 @@
       const h = body.querySelector("[data-mv-open]"); if (h) h.addEventListener("click", () => madeGo(closeAT));
       wireAsk(body, (x) => runAT(x));
       madePic(body, pid);
-      body.querySelector("[data-at-fresh]").addEventListener("click", () => { if (window.vcProjects && vcProjects.fresh && !vcProjects.fresh("autotpl")) return; AT.view = "tpl"; AT.cap = ""; renderAT(true); });
+      body.querySelector("[data-at-fresh]").addEventListener("click", () => { if (window.vcProjects && vcProjects.fresh && !vcProjects.fresh("autotpl")) return; AT.view = "tpl"; AT.direct = true; AT.cap = ""; renderAT(true); });
       if (fresh) body.scrollTop = 0;
       return;
     }

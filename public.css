@@ -116,9 +116,9 @@ body.dark .pub-opt-auto { background: #232120; }
 @media (max-width: 600px) { .pub-opt-auto { min-height: 172px; } .pub-opt-auto .pub-opt-tx b { font-size: 24px; } }
 .pub-new .pub-opt-main { background: var(--n-card); color: var(--n-ink); box-shadow: inset 0 0 0 1px var(--n-hair); }
 .pub-new .pub-opt-main:hover { background: var(--n-card); box-shadow: inset 0 0 0 1px var(--n-sub); }
-.pub-new .pub-opt-main .pub-opt-ic { background: #dc143c; color: #fff; }
+.pub-new .pub-opt-main .pub-opt-ic { background: rgba(127, 120, 110, 0.14); color: var(--n-ink); }   /* 0.115.0: Auto clip is the one standout */
 .pub-new .pub-opt-main .pub-opt-tx span { color: var(--n-sub); }
-.pub-new .pub-opt-main .pub-tag-free { background: rgba(220, 20, 60, 0.12); color: #dc143c; }
+.pub-new .pub-opt-main .pub-tag-free { background: rgba(127, 120, 110, 0.14); color: var(--n-sub); }
 .pub-new .pub-opt-main > svg { color: var(--n-sub); }
 .eth-menu .eth-menu-row.eth-menu-feat.is-pressed, .pub-new .pub-opt-main.is-pressed { filter: brightness(0.92); }
 
@@ -258,3 +258,13 @@ body.dark .pub-opts { --n-card: #1c1b19; --n-ink: #f2efe8; --n-sub: #9a958b; --n
 .pub-new .pub-opt.is-soon { background: transparent; border: 1.5px dashed var(--n-line, rgba(127, 120, 110, 0.45)); box-shadow: none; }
 .pub-opt-auto.is-soon, .pub-opt-tpl.is-soon { min-height: 0 !important; padding: 16px !important; }
 .pub-opt-auto.is-soon .pub-opt-tx b { font-size: 19px !important; }
+
+/* 0.115.0 (admin): Home shows Auto templates under Auto clip, quieter: Auto clip stays the one standout */
+.pub-tpl-live { width: 100%; margin-top: 10px; border: 0; background: rgba(127, 120, 110, 0.12); color: var(--lp-on); text-align: left; font: inherit; cursor: pointer; align-items: center; transition: background 200ms, transform 200ms; }
+.pub-tpl-live .pub-auto-ic { border: 0; background: rgba(127, 120, 110, 0.16); color: var(--lp-on); }
+.pub-tpl-live .pub-auto-tx { flex: 1; }
+.pub-tpl-live .pub-auto-name { font-size: 19px; }
+.pub-tpl-live .pub-auto-go { color: var(--lp-on1); }
+.pub-tpl-live:hover { background: rgba(127, 120, 110, 0.18); }
+.pub-tpl-live:active { transform: scale(0.98); }
+.pub-proj-none { margin: 4px 0 0; padding: 0 4px; color: var(--n-sub); font-size: 15px; }

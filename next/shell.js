@@ -47,7 +47,8 @@
     send: svg('<path d="M4 12h15M13 6l6 6-6 6"/>', 22),
     cloudOff: svg('<path d="M7 18h10.5a3.5 3.5 0 0 0 .6-6.95A6 6 0 0 0 7.2 9.3 4.5 4.5 0 0 0 7 18z"/><path d="M4 4l16 16"/>', 24),
     bell: svg('<path d="M6 16V11a6 6 0 1 1 12 0v5l1.5 2h-15z"/><path d="M10 20.5a2.2 2.2 0 0 0 4 0"/>', 24),
-    x: svg('<path d="M6 6l12 12M18 6 6 18"/>', 22)
+    x: svg('<path d="M6 6l12 12M18 6 6 18"/>', 22),
+    search: svg('<circle cx="11" cy="11" r="6.5"/><path d="M16 16l4.5 4.5"/>', 24)
   };
   const TABS = [["home", "Home"], ["flicks", "Flicks"], ["new", "Edit"], ["work", "Work"], ["me", "Me"]];
   const DATA = () => (window.OUTCLIP_ACCOUNTS && window.OUTCLIP_ACCOUNTS.data) || null;
@@ -60,7 +61,7 @@
   const bar = document.createElement("nav");
   bar.id = "ethTabs"; bar.className = "sh-tabs"; bar.setAttribute("aria-label", "Main");
   bar.innerHTML = TABS.map(([id, label]) => id === "new"
-    ? `<button type="button" class="sh-tab sh-new" data-tab="new" aria-label="Edit">${IC.plus}</button>`
+    ? `<button type="button" class="sh-tab sh-new" data-tab="new" aria-label="Create">${IC.plus}<span>Create</span></button>`
     : `<button type="button" class="sh-tab" data-tab="${id}" aria-label="${label}">${IC[id]}<span>${label}</span></button>`).join("");
   document.body.appendChild(bar);
   bar.addEventListener("click", (e) => {
@@ -81,10 +82,17 @@
     pages[id] = p;
     return p;
   }
-  function openTab(id) {
+  /* 0.115.0 (admin: "when you go to a page and you click the back button, it should take you back to the page where
+     you were before"): every tab you go to is a step in the history, so Back (the phone's, the browser's, or a Back
+     button in the app) goes to the page you were on before, never out of the app. */
+  function openTab(id, fromPop) {
+    const prev = tab;
+    if (fromPop !== true && id !== prev) { try { history.pushState({ tab: id }, ""); } catch (e) {} }
+    if (fromPop !== true) flFrom = null;
     tab = id; resume = null;   // a tab the person picks wins over the one remembered
     closeProfile(true);
-    Object.keys(pages).forEach((k) => { if (k !== "profile") pages[k].hidden = k !== id; });
+    if (pages.search && !pages.search.hidden) closeSearch(true);
+    Object.keys(pages).forEach((k) => { if (k !== "profile" && k !== "search") pages[k].hidden = k !== id; });
     document.documentElement.classList.toggle("sh-page-on", id !== "home");
     document.documentElement.classList.toggle("sh-work-on", id === "work");
     if (id === "flicks") renderFlicks(); else pauseFlicks();
@@ -117,6 +125,19 @@
   new MutationObserver(visible).observe(document.body, { attributes: true, attributeFilter: ["data-screen", "data-flow"], childList: true });
   new MutationObserver(visible).observe(document.documentElement, { attributes: true, attributeFilter: ["class"] });
   visible(); paintBar();
+  try { if (!history.state || !history.state.tab) history.replaceState(Object.assign({}, history.state || {}, { tab: tab }), ""); } catch (e) {}
+  const OVER = ["at", "ac", "mk", "adm", "pubNew", "ethEditor"];
+  window.addEventListener("popstate", () => {
+    setTimeout(() => {   // after the pages that keep their own place in the history have closed themselves
+      const st = history.state || {};
+      if (OVER.some((k) => st[k])) return;
+      if (pages.profile && !pages.profile.hidden && !st.prof) closeProfile(true, true);
+      if (pages.search && !pages.search.hidden && !st.srch && !st.prof) closeSearch(true);
+      const want = st.tab || "home";
+      if (want !== tab || (pages[want] && pages[want].hidden && document.documentElement.classList.contains("sh-bar-on"))) openTab(want, true);
+      else paintWaiting && pages.flicks && paintWaiting();
+    }, 0);
+  });
 
   /* ── accounts: ours is the official @ethlenos; the signed-in person's comes from their profile ── */
   const OFFICIAL = { id: "ethlenos", handle: "ethlenos", name: "Ethlenos", bio: "The official account. Every video here was made in Ethlenos.", official: true };
@@ -147,7 +168,10 @@
     p.classList.toggle("is-waiting", !!(opts && opts.waiting));
     if (!p.dataset.built) {
       p.dataset.built = "1";
-      p.innerHTML = `<div class="fl-top"><button type="button" class="fl-back" data-fl-back aria-label="Back to your edit">${IC.back}<span class="fl-live"></span></button><span class="fl-title">Flicks</span></div>
+      p.innerHTML = `<div class="fl-top"><button type="button" class="fl-back" data-fl-back aria-label="Back to your edit">${IC.back}<span class="fl-live"></span></button>
+        <div class="fl-feeds" role="tablist" aria-label="Feed"><button type="button" role="tab" class="on" aria-selected="true" data-fl-feed="foryou">For You</button><button type="button" role="tab" aria-selected="false" data-fl-feed="following">Following</button></div>
+        <button type="button" class="fl-search" data-fl-search aria-label="Search">${IC.search}</button></div>
+        <div class="fl-empty" hidden></div>
         <div class="fl-feed" role="feed" aria-label="Flicks">${FLICKS.map((f, i) => `
           <article class="fl-item" data-i="${i}" data-id="${f.id}" aria-label="${esc(f.title)} by ${esc(f.by.name)}">
             <video data-src="${f.src}" muted loop playsinline preload="none"></video>
@@ -158,6 +182,7 @@
               <button type="button" class="fl-by" data-fl-prof><b>${esc(f.by.name)}</b>${f.by.official ? IC.check : ""}</button>
               <span class="fl-t">${esc(f.title)}</span>
               <span class="fl-how">Made with Ethlenos · ${esc(f.how)}</span>
+              <span class="fl-rp" hidden>${IC.repost}<span></span></span>
             </div>
             <div class="fl-side">
               <button type="button" class="fl-face" data-fl-prof aria-label="${esc(f.by.name)}'s profile">${avatar(f.by, "sh-av-sm")}</button>
@@ -169,7 +194,9 @@
             </div>
           </article>`).join("")}</div>
         <div class="fl-toast" role="status" aria-live="polite"></div>`;
-      p.querySelector("[data-fl-back]").addEventListener("click", closeWaiting);
+      p.querySelectorAll("[data-fl-feed]").forEach((b) => b.addEventListener("click", () => setFeed(b.dataset.flFeed)));
+      p.querySelector("[data-fl-search]").addEventListener("click", () => openSearch(""));
+      p.querySelector("[data-fl-back]").addEventListener("click", () => (p.classList.contains("is-waiting") ? closeWaiting() : flFrom && flFrom.who ? (() => { const w = flFrom.who; flFrom = null; paintWaiting(); openProfile(w); })() : flFrom && flFrom.search != null ? (() => { const f = flFrom; flFrom = null; paintWaiting(); openSearch(f.search, f.tk); })() : history.back()));
       const feed = p.querySelector(".fl-feed");
       feed.addEventListener("click", (e) => {
         const it = e.target.closest(".fl-item");
@@ -235,6 +262,126 @@
       loadStats();   // 0.113.0: counts are fresh each time you come back
     }
     paintWaiting();
+  }
+  /* ── For You / Following (0.115.0). Following: videos by people you follow, and what your friends (people you
+     follow who follow you back) reposted, newest first. ── */
+  let feedMode = "foryou", fol = null, folAt = 0;
+  async function loadFollowing(force) {
+    const D = DATA();
+    if (!D || !D.followingFeed) return null;
+    if (!force && fol && Date.now() - folAt < 30000) return fol;
+    try { fol = await D.followingFeed(); folAt = Date.now(); } catch (e) { fol = fol || { follows: [], reposts: [], err: e.message }; }
+    return fol;
+  }
+  async function setFeed(mode) {
+    const p = pages.flicks; if (!p) return;
+    feedMode = mode;
+    p.querySelectorAll("[data-fl-feed]").forEach((b) => { const on = b.dataset.flFeed === mode; b.classList.toggle("on", on); b.setAttribute("aria-selected", String(on)); });
+    const items = [...p.querySelectorAll(".fl-item")], empty = p.querySelector(".fl-empty"), feed = p.querySelector(".fl-feed");
+    const show = (ok, label) => items.forEach((it) => { const f = FLICKS[+it.dataset.i], l = label(f); it.hidden = !ok(f); const rp = it.querySelector(".fl-rp"); rp.hidden = !l; rp.querySelector("span").textContent = l || ""; });
+    empty.hidden = true;
+    if (mode === "foryou") { show(() => true, () => ""); feed.scrollTop = 0; return; }
+    if (!accState().signedIn) { show(() => false, () => ""); empty.innerHTML = `<p><b>See who you follow</b>Sign in, then follow people to see their videos here.</p><button type="button" class="sh-btn" data-fl-in>Sign in</button>`; empty.hidden = false; empty.querySelector("[data-fl-in]").addEventListener("click", () => window.vcAccount && vcAccount.openSignIn("account")); return; }
+    show(() => false, () => "");
+    empty.innerHTML = '<p>Loading</p>'; empty.hidden = false;
+    const d = await loadFollowing(true);
+    if (feedMode !== "following") return;
+    const follows = new Set((d && d.follows) || []), rp = {};
+    ((d && d.reposts) || []).forEach((r) => { if (!rp[r.flick]) rp[r.flick] = r; });
+    show((f) => follows.has(f.by.id) || !!rp[f.id], (f) => (rp[f.id] && !follows.has(f.by.id) ? (rp[f.id].name || "@" + (rp[f.id].handle || "a friend")) + " reposted" : rp[f.id] ? (rp[f.id].name || "@" + rp[f.id].handle) + " reposted" : ""));
+    const any = items.some((it) => !it.hidden);
+    empty.hidden = any;
+    if (!any) { empty.innerHTML = d && d.err ? `<div class="mv-alert" role="alert"><p><b>${esc(d.err)}</b></p></div>` : `<p><b>Nothing here yet</b>Follow people to see their videos here. When two of you follow each other, you're friends, and their reposts show up here too.</p><button type="button" class="sh-btn" data-fl-find>Find people</button>`; const f = empty.querySelector("[data-fl-find]"); if (f) f.addEventListener("click", () => openSearch("", "u")); }
+    feed.scrollTop = 0;
+  }
+
+  /* ── Search (0.115.0, admin: "like TikTok ... only top, flicks, templates, and users"): Top shows the best of each ── */
+  const norm = (x) => String(x || "").toLowerCase().normalize("NFKD").replace(/[^a-z0-9 ]+/g, " ").replace(/\s+/g, " ").trim();
+  const near = (a, b) => { if (Math.abs(a.length - b.length) > 1) return false; let i = 0, j = 0, d = 0; while (i < a.length && j < b.length) { if (a[i] === b[j]) { i++; j++; continue; } if (++d > 1) return false; if (a.length > b.length) i++; else if (b.length > a.length) j++; else { i++; j++; } } return d + (a.length - i) + (b.length - j) <= 1; };
+  function matches(q, ...fields) {
+    const w = norm(q).split(" ").filter(Boolean); if (!w.length) return false;
+    const hay = norm(fields.join(" ")), toks = hay.split(" ");
+    return w.every((t) => hay.includes(t) || (t.length > 3 && toks.some((x) => near(t, x) || (x.length > 4 && near(t, x.slice(0, t.length))))));
+  }
+  let srchT = 0;
+  function openSearch(q, tabKey) {
+    pauseFlicks();
+    const p = page("search");
+    p.classList.add("sh-srch");
+    if (p.hidden) { try { history.pushState({ tab: tab, srch: 1 }, ""); } catch (e) {} }
+    p.innerHTML = `<header class="sr-bar"><button type="button" class="sh-ic" data-sr-back aria-label="Back">${IC.back}</button>
+        <label class="sr-field">${IC.search}<input type="search" data-sr-q placeholder="Search Flicks, templates and people" enterkeyhint="search" autocomplete="off" value="${esc(q || "")}"></label></header>
+      <div class="sr-tabs" role="tablist">${[["top", "Top"], ["f", "Flicks"], ["t", "Templates"], ["u", "Users"]].map(([k, n]) => `<button type="button" role="tab" data-sr-tab="${k}" class="${k === (tabKey || "top") ? "on" : ""}" aria-selected="${k === (tabKey || "top")}">${n}</button>`).join("")}</div>
+      <div class="sh-body sr-body" data-sr-out></div>`;
+    p.hidden = false;
+    requestAnimationFrame(() => p.classList.add("in"));
+    const inp = p.querySelector("[data-sr-q]");
+    p.querySelector("[data-sr-back]").addEventListener("click", () => (history.state && history.state.srch ? history.back() : closeSearch()));
+    let cur = tabKey || "top";
+    p.querySelectorAll("[data-sr-tab]").forEach((b) => b.addEventListener("click", () => { cur = b.dataset.srTab; p.querySelectorAll("[data-sr-tab]").forEach((x) => { const on = x === b; x.classList.toggle("on", on); x.setAttribute("aria-selected", String(on)); }); runSearch(p, inp.value, cur); }));
+    inp.addEventListener("input", () => { clearTimeout(srchT); srchT = setTimeout(() => runSearch(p, inp.value, cur), 160); });
+    inp.addEventListener("keydown", (e) => { if (e.key === "Enter") { e.preventDefault(); inp.blur(); runSearch(p, inp.value, cur); } });
+    runSearch(p, q || "", cur);
+    if (!q) setTimeout(() => inp.focus({ preventScroll: true }), 60);
+  }
+  function closeSearch(fromPop) {
+    const p = pages.search; if (!p || p.hidden) return;
+    if (fromPop !== true && history.state && history.state.srch) { try { history.replaceState({ tab: tab }, ""); } catch (e) {} }
+    p.classList.remove("in"); p.hidden = true; p.innerHTML = "";
+    if (tab === "flicks") renderFlicks();
+  }
+  async function runSearch(p, q, cur) {
+    const out = p.querySelector("[data-sr-out]"), D = DATA(), E = window.EthAutoTemplates;
+    const qq = String(q || "").trim();
+    if (!qq) { out.innerHTML = `<p class="pf-empty">Search for flicks, auto templates and people.</p>`; return; }
+    const flicks = FLICKS.filter((f) => matches(qq, f.title, f.how, f.by.name, f.by.handle));
+    const tpls = E ? (E.all ? E.all() : E.LIST).filter((t) => matches(qq, t.name, t.about, t.lane, (E.LANE_WORDS && E.LANE_WORDS[t.lane]) || "", t.by)) : [];
+    const paint = (users) => {
+      if (!out.isConnected) return;
+      const off = matches(qq, OFFICIAL.name, OFFICIAL.handle) ? [{ user_id: "ethlenos", handle: "ethlenos", name: "Ethlenos", official: true }] : [];
+      const ppl = off.concat(users || []);
+      const uRow = (u) => `<button type="button" class="sr-user" data-sr-user="${esc(u.user_id)}">${avatar({ name: u.name || u.handle, handle: u.handle, avatar: u.avatar_url, official: u.official }, "sh-av-sm")}<span><b>${esc(u.name || "@" + u.handle)}${u.official ? IC.check : ""}</b><i>@${esc(u.handle || "")}${u.followers ? " · " + count(u.followers) + (u.followers === 1 ? " follower" : " followers") : ""}</i></span></button>`;
+      const tRow = (t) => wkRow({ attr: `data-sr-tpl="${esc(t.id)}"`, pic: t.poster || "", name: t.name, meta: esc((t.by ? "@" + t.by + " · " : "") + (t.lane || "Auto template")), right: t.tokens + " Tokens" });
+      const grid = (l) => `<div class="pf-grid">${l.map(flickCell).join("")}</div>`;
+      const none = (w) => `<p class="pf-empty">No ${w} match “${esc(qq)}”.</p>`;
+      let h = "";
+      if (cur === "top") {
+        if (ppl.length) h += `<h3 class="sr-h">Users</h3>${ppl.slice(0, 3).map(uRow).join("")}`;
+        if (flicks.length) h += `<h3 class="sr-h">Flicks</h3>${grid(flicks.slice(0, 6))}`;
+        if (tpls.length) h += `<h3 class="sr-h">Auto templates</h3><div class="wk-list">${tpls.slice(0, 3).map(tRow).join("")}</div>`;
+        if (!h) h = `<p class="pf-empty">Nothing matches “${esc(qq)}”. Try another word.</p>`;
+      } else if (cur === "f") h = flicks.length ? grid(flicks) : none("flicks");
+      else if (cur === "t") h = tpls.length ? `<div class="wk-list">${tpls.map(tRow).join("")}</div>` : none("auto templates");
+      else h = ppl.length ? ppl.map(uRow).join("") : users === null ? '<p class="pf-empty">Loading</p>' : none("people");
+      out.innerHTML = h;
+      out.querySelectorAll("[data-pf-flick]").forEach((b) => b.addEventListener("click", () => { const id = b.dataset.pfFlick; closeSearch(); openTab("flicks"); flFrom = { search: qq, tk: cur }; setFeed("foryou"); paintWaiting(); jumpTo(id); }));
+      out.querySelectorAll("[data-sr-tpl]").forEach((b) => b.addEventListener("click", () => { closeSearch(); window.vcAutoTemplates && vcAutoTemplates(b.dataset.srTpl); }));
+      out.querySelectorAll("[data-sr-user]").forEach((b) => b.addEventListener("click", () => { const u = ppl.find((x) => String(x.user_id) === b.dataset.srUser); if (!u) return; openProfile(u.official ? OFFICIAL : { id: u.user_id, handle: u.handle, name: u.name || "@" + u.handle, bio: u.bio, avatar: u.avatar_url }); }));
+    };
+    paint(cur === "top" || cur === "u" ? null : []);
+    if ((cur === "top" || cur === "u") && D && D.searchUsers) { const u = await D.searchUsers(qq); if (out.isConnected && p.querySelector("[data-sr-q]").value.trim() === qq) paint(u); }
+    else paint([]);
+    if (cur !== "u" && D && D.tplSearch && E && E.addMade) D.tplSearch(qq).then((rows) => { if (rows && rows.length) { E.addMade(rows); } }).catch(() => {});
+  }
+  // Follow on someone's profile (the official account too); followers and following on every profile
+  async function wireFollow(root, who, own) {
+    const D = DATA(); if (!D || !D.followInfo) return;
+    const id = own ? accState().id : who.id;
+    if (!id) return;
+    const info = await D.followInfo(id);
+    if (!root.isConnected) return;
+    const put = (k, v) => { const el = root.querySelector(`[data-pf-n="${k}"]`); if (el) el.textContent = count(v || 0); };
+    put("followers", info.followers); put("following", info.following);
+    const b = root.querySelector("[data-pf-follow]");
+    if (!b) return;
+    let on = !!info.i_follow;
+    const paint = () => { b.textContent = on ? (info.follows_me ? "Friends" : "Following") : info.follows_me ? "Follow back" : "Follow"; b.classList.toggle("sh-btn-soft", on); b.setAttribute("aria-pressed", String(on)); };
+    paint(); b.hidden = false;
+    b.addEventListener("click", async () => {
+      if (!accState().signedIn) { if (window.vcAccount) vcAccount.openSignIn("account"); return; }
+      on = !on; paint(); info.followers = (info.followers || 0) + (on ? 1 : -1); put("followers", info.followers);
+      try { await D.follow(id, on); fol = null; } catch (e) { on = !on; paint(); info.followers += on ? 1 : -1; put("followers", info.followers); toast(e.message); }
+    });
   }
   let lastTap = { at: 0, it: null, was: false };
   function burst(it, x, y) {
@@ -482,8 +629,9 @@
     const p = pages.flicks;
     if (!p) return;
     const w = p.classList.contains("is-waiting");
-    p.querySelector("[data-fl-back]").hidden = !w;
-    p.querySelector(".fl-live").textContent = window.ethLiveStep ? "Your edit: " + window.ethLiveStep : "Back to your edit";
+    p.querySelector("[data-fl-back]").hidden = !w && !flFrom;
+    p.querySelector("[data-fl-back]").setAttribute("aria-label", w ? "Back to your edit" : "Back");
+    p.querySelector(".fl-live").textContent = w ? (window.ethLiveStep ? "Your edit: " + window.ethLiveStep : "Back to your edit") : "";
   }
   document.addEventListener("eth-live", (e) => { if (!pages.flicks || pages.flicks.hidden) return; const d = e.detail || {}; const el = pages.flicks.querySelector(".fl-live"); if (el) el.textContent = d.done ? d.step + ". Tap to see it" : "Your edit: " + d.step; });
   function closeWaiting() {
@@ -500,14 +648,17 @@
     const vids = own ? [] : FLICKS.filter((f) => f.by.id === who.id);
     const likes = own ? 0 : FLICKS.filter((f) => f.by.id === who.id).reduce((n, f) => n + ((stats[f.id] && stats[f.id].likes) || 0), 0);
     const edits = (a.ledger || []).filter((l) => /edit/i.test(l.why || "")).length;
+    // 0.115.0: Following and Followers, as on TikTok
     const nums = own
-      ? [[tokensText(a), "Tokens"], [String(edits), "Edits"], [a.since ? new Date(a.since).toLocaleDateString([], { month: "short", year: "numeric" }) : "Today", "Joined"]]
-      : [[String(vids.length), "Videos"], [count(likes), "Likes"]];
+      ? [["0", "Following", "following"], ["0", "Followers", "followers"], [tokensText(a), "Tokens"]]
+      : [["0", "Following", "following"], ["0", "Followers", "followers"], [count(likes), "Likes"]];
+    void edits;
     return `<div class="pf-top">${avatar(who, "sh-av-lg")}
         ${who.name ? `<h2 class="pf-name">${esc(who.name)}${who.official ? IC.check : ""}</h2>` : `<button type="button" class="pf-name pf-addname" data-pf-edit-name>Add your name</button>`}
         ${who.handle ? `<p class="pf-handle">@${esc(who.handle)}</p>` : ""}
-        <dl class="pf-nums">${nums.map(([v, k]) => `<div><dt>${k}</dt><dd>${v}</dd></div>`).join("")}</dl>
+        <dl class="pf-nums">${nums.map(([v, k, n]) => `<div><dt>${k}</dt><dd${n ? ` data-pf-n="${n}"` : ""}>${v}</dd></div>`).join("")}</dl>
         ${who.bio ? `<p class="pf-bio">${esc(who.bio)}</p>` : own ? `<p class="pf-bio pf-dim">Add a bio so people know what you make.</p>` : ""}
+        ${own ? "" : `<div class="pf-acts"><button type="button" class="sh-btn" data-pf-follow hidden>Follow</button></div>`}
         ${own ? `<div class="pf-acts"><button type="button" class="sh-btn" data-pf-edit>Edit profile</button>${a.unlimited ? "" : `<button type="button" class="sh-btn sh-btn-soft" data-pf-up>Upgrade</button>`}</div>` : ""}
       </div>
       ${pfTabs(own)}
@@ -526,7 +677,15 @@
     const t = [["v", "Videos", IC.grid], ["t", "Auto templates", IC.tpls], ["r", "Reposts", IC.repost]].concat(own ? [["s", "Saved", IC.save]] : []);
     return `<div class="pf-tabs pf-tabs-ic" role="tablist">${t.map(([k, n, ic], i) => `<button type="button" role="tab" class="pf-tab${i ? "" : " on"}" aria-selected="${!i}" aria-label="${n}" title="${n}" data-pf-tab="${k}">${ic}</button>`).join("")}</div>`;
   }
-  const flickCell = (f) => `<button type="button" class="pf-cell" data-pf-flick="${f.id}" aria-label="${esc(f.title)}"><video src="${f.src}#t=0.5" muted playsinline preload="metadata"></video><span>${esc(f.title)}</span></button>`;
+  // 0.115.0: a still picture, not a video, in the grid (a dozen videos loading at once made the profile slow)
+  const flickCell = (f) => `<button type="button" class="pf-cell" data-pf-flick="${f.id}" aria-label="${esc(f.title)}"><img src="${f.src.replace(/\.mp4$/, ".webp")}" alt="" loading="lazy" decoding="async"><span>${esc(f.title)}</span></button>`;
+  // a flick tapped on a profile opens in Flicks with a Back that returns to the profile (TikTok)
+  let flFrom = null;
+  let profWho = null;
+  function openFlickFrom(id) {
+    const over = pages.profile && !pages.profile.hidden ? profWho : null;   // someone's profile over Flicks: Back reopens it
+    closeProfile(true); openTab("flicks"); flFrom = over ? { who: over } : { tab: 1 }; paintWaiting(); jumpTo(id);
+  }
   // a grid of flicks from a list of ids (reposts, saved), or a quiet line when there are none
   async function pfFlicks(box, load, empty) {
     if (!box) return;
@@ -536,7 +695,7 @@
     if (!box.isConnected) return;
     const list = ids.map((id) => FLICKS.find((f) => f.id === id)).filter(Boolean);
     box.innerHTML = list.length ? list.map(flickCell).join("") : `<p class="pf-empty">${empty}</p>`;
-    box.querySelectorAll("[data-pf-flick]").forEach((b) => b.addEventListener("click", () => { closeProfile(); openTab("flicks"); jumpTo(b.dataset.pfFlick); }));
+    box.querySelectorAll("[data-pf-flick]").forEach((b) => b.addEventListener("click", () => openFlickFrom(b.dataset.pfFlick)));
   }
   function pfVideos(box) {
     if (!box || !window.vcProjects) return;
@@ -544,7 +703,7 @@
       if (!box.isConnected) return;
       box.innerHTML = l.length ? l.map((x) => `<button type="button" class="pf-cell" data-pf-pid="${esc(x.pid)}" aria-label="${esc(x.name || "Untitled")}">${x.thumb ? `<img src="${x.thumb}" alt="" loading="lazy">` : ""}<span>${esc(x.name || "Untitled")}</span></button>`).join("")
         : '<p class="pf-empty">Your edits show up here.</p>';
-      box.querySelectorAll("[data-pf-pid]").forEach((b) => b.addEventListener("click", () => Promise.resolve(vcProjects.open(b.dataset.pfPid))));
+      box.querySelectorAll("[data-pf-pid]").forEach((b) => b.addEventListener("click", () => openingRow(b, () => vcProjects.open(b.dataset.pfPid))));
     }).catch(() => {});
   }
   function pfTemplates(box, who, own) {
@@ -556,6 +715,14 @@
       (own && window.EthMake ? `<button type="button" class="mk-cta" data-pf-make><b>Make a template<span class="eth-beta">Beta</span></b><span>Build one, suggest one, or remix one</span></button>` : "");
     box.querySelectorAll("[data-pf-tpl]").forEach((b) => b.addEventListener("click", () => { if (!own) closeProfile(); window.vcAutoTemplates && vcAutoTemplates(b.dataset.pfTpl); }));
     const mk = box.querySelector("[data-pf-make]"); if (mk) mk.addEventListener("click", () => EthMake.open());
+  }
+  /* 0.115.0 (admin: on Me, a video "takes quite a while" to open): the tap shows at once that it is opening (its
+     footage is being read from this device), and a second tap does nothing meanwhile */
+  function openingRow(b, go) {
+    if (b.classList.contains("is-opening")) return Promise.resolve(false);
+    b.classList.add("is-opening"); b.setAttribute("aria-busy", "true");
+    return new Promise((r) => requestAnimationFrame(() => setTimeout(r, 30))).then(go).then((ok) => ok, () => false)
+      .then((ok) => { b.classList.remove("is-opening"); b.removeAttribute("aria-busy"); return ok; });
   }
   function wireProfile(root, who, own) {
     const tabs = root.querySelectorAll("[data-pf-tab]");
@@ -571,25 +738,27 @@
     pfFlicks(root.querySelector('[data-pf-p="r"]'), () => (D && D.flickRepostIds && isUser ? D.flickRepostIds(who.id) : Promise.resolve([])), own ? "Videos you repost show here." : "No reposts yet.");
     if (own) pfFlicks(root.querySelector('[data-pf-p="s"]'), () => (D && D.flickSavedIds ? D.flickSavedIds() : Promise.resolve([])), "Videos you save show here. Only you can see them.");
     if (window.EthMake) EthMake.load();
-    root.querySelectorAll("[data-pf-flick]").forEach((b) => b.addEventListener("click", () => { closeProfile(); openTab("flicks"); jumpTo(b.dataset.pfFlick); }));
+    root.querySelectorAll("[data-pf-flick]").forEach((b) => b.addEventListener("click", () => openFlickFrom(b.dataset.pfFlick)));
     const q = (s, f) => { const b = root.querySelector(s); if (b) b.addEventListener("click", f); };
+    wireFollow(root, who, own);
     q("[data-pf-edit]", editProfile);
     q("[data-pf-edit-name]", editProfile);
     q("[data-pf-up]", () => window.vcAccount && vcAccount.openPlans());
   }
   function jumpTo(id) {
     const it = pages.flicks && pages.flicks.querySelector(`.fl-item[data-id="${id}"]`);
-    if (it) it.scrollIntoView({ block: "start" });
+    if (it) it.scrollIntoView({ block: "start", behavior: "instant" });
   }
   // someone else's profile slides in over Flicks; swipe right or Back closes it
   function openProfile(who) {
-    pauseFlicks();
+    pauseFlicks(); profWho = who;
     const p = page("profile");
+    if (p.hidden) { try { history.pushState({ tab: tab, prof: 1 }, ""); } catch (e) {} }
     p.classList.add("sh-prof");
     p.innerHTML = `<header class="sh-bar3"><button type="button" class="sh-ic" data-pf-back aria-label="Back">${IC.back}</button><b>${esc(who.name)}</b><span class="sh-ic-gap"></span></header><div class="sh-body pf">${profileHTML(who, false)}</div>`;
     p.hidden = false;
     requestAnimationFrame(() => p.classList.add("in"));
-    p.querySelector("[data-pf-back]").addEventListener("click", () => closeProfile());
+    p.querySelector("[data-pf-back]").addEventListener("click", () => (history.state && history.state.prof ? history.back() : closeProfile()));
     let sx = 0;
     p.ontouchstart = (e) => { sx = e.touches[0].clientX; };
     p.ontouchend = (e) => { if (e.changedTouches[0].clientX - sx > 80) closeProfile(); };
@@ -617,11 +786,12 @@
   function openInbox() {
     pauseFlicks();
     const p = page("profile");
+    if (p.hidden) { try { history.pushState({ tab: tab, prof: 1 }, ""); } catch (e) {} }
     p.classList.add("sh-prof");
     p.innerHTML = `<header class="sh-bar3"><button type="button" class="sh-ic" data-pf-back aria-label="Back">${IC.back}</button><b>Notifications</b><span class="sh-ic-gap"></span></header><div class="sh-body nt" data-nt><p class="pf-empty">Loading</p></div>`;
     p.hidden = false;
     requestAnimationFrame(() => p.classList.add("in"));
-    p.querySelector("[data-pf-back]").addEventListener("click", () => closeProfile());
+    p.querySelector("[data-pf-back]").addEventListener("click", () => (history.state && history.state.prof ? history.back() : closeProfile()));
     const box = p.querySelector("[data-nt]"), D = DATA();
     if (!D || !D.notifications) { box.innerHTML = '<p class="pf-empty">Notifications need the online app.</p>'; return; }
     D.notifications().then((list) => {
@@ -639,9 +809,10 @@
       if (list.some((n) => !n.read_at)) D.notifRead(null).then(() => { unread = 0; paintUnread(); });
     }).catch((e) => { if (box.isConnected) box.innerHTML = `<div class="mv-alert" role="alert"><p><b>${esc(e.message)}</b></p></div>`; });
   }
-  function closeProfile(now) {
+  function closeProfile(now, fromPop) {
     const p = pages.profile;
     if (!p || p.hidden) return;
+    if (fromPop !== true && history.state && history.state.prof) { try { history.replaceState({ tab: tab }, ""); } catch (e) {} }
     p.classList.remove("in");
     const done = () => { p.hidden = true; p.innerHTML = ""; };
     if (now) done(); else setTimeout(done, 240);
@@ -1011,7 +1182,7 @@
         return `<div class="wk-item">` + wkRow({ attr: `data-w-pid="${esc(x.pid)}"`, pic: x.thumb, name: x.name || "Untitled", live, meta, right: wkWhen(x.at), under: true }) +
           `<button type="button" class="wk-dots" data-w-menu="${esc(x.pid)}" data-name="${esc(x.name || "Untitled")}" aria-haspopup="menu" aria-expanded="false" aria-label="More for ${esc(x.name || "Untitled")}"${live ? " disabled" : ""}>${WK_DOTS}</button></div>`;
       }).join("") + (show.length < list.length ? wkMore(list.length - show.length) : "") : none;
-      box.querySelectorAll("[data-w-pid]").forEach((b) => b.addEventListener("click", () => { Promise.resolve(vcProjects.open(b.dataset.wPid)).then((ok) => { if (!ok) return; if (o.onOpen) o.onOpen(ok); if (window.vcWatch && vcProjects.working()) vcWatch.enter(); }); }));   // an edit the AI is still making opens on the watch page
+      box.querySelectorAll("[data-w-pid]").forEach((b) => b.addEventListener("click", () => { openingRow(b, () => vcProjects.open(b.dataset.wPid)).then((ok) => { if (!ok) return; if (o.onOpen) o.onOpen(ok); if (window.vcWatch && vcProjects.working()) vcWatch.enter(); }); }));   // an edit the AI is still making opens on the watch page
       const again = () => paintProjects(box, o).then((n) => { if (o.onCount) o.onCount(n); });
       box.querySelectorAll("[data-w-menu]").forEach((b) => b.addEventListener("click", (e) => {
         e.stopPropagation();
