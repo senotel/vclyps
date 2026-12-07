@@ -169,7 +169,7 @@
     if (!p.dataset.built) {
       p.dataset.built = "1";
       p.innerHTML = `<div class="fl-top"><button type="button" class="fl-back" data-fl-back aria-label="Back to your edit">${IC.back}<span class="fl-live"></span></button>
-        <div class="fl-feeds" role="tablist" aria-label="Feed"><button type="button" role="tab" class="on" aria-selected="true" data-fl-feed="foryou">For You</button><button type="button" role="tab" aria-selected="false" data-fl-feed="following">Following</button></div>
+        <div class="fl-feeds" role="tablist" aria-label="Feed"><button type="button" role="tab" aria-selected="false" data-fl-feed="following">Following</button><button type="button" role="tab" class="on" aria-selected="true" data-fl-feed="foryou">For You</button></div>
         <button type="button" class="fl-search" data-fl-search aria-label="Search">${IC.search}</button></div>
         <div class="fl-empty" hidden></div>
         <div class="fl-feed" role="feed" aria-label="Flicks">${FLICKS.map((f, i) => `
@@ -185,7 +185,7 @@
               <span class="fl-rp" hidden>${IC.repost}<span></span></span>
             </div>
             <div class="fl-side">
-              <button type="button" class="fl-face" data-fl-prof aria-label="${esc(f.by.name)}'s profile">${avatar(f.by, "sh-av-sm")}</button>
+              <div class="fl-face-w"><button type="button" class="fl-face" data-fl-prof aria-label="${esc(f.by.name)}'s profile">${avatar(f.by, "sh-av-sm")}</button><button type="button" class="fl-plus" data-fl-follow data-who="${esc(f.by.id || "")}" aria-label="Follow ${esc(f.by.name)}">${IC.plus}</button></div>
               <button type="button" class="fl-act" data-fl-like aria-pressed="false" aria-label="Like">${IC.heart}<span data-n="likes">0</span></button>
               <button type="button" class="fl-act" data-fl-com aria-label="Comments">${IC.comment}<span data-n="comments">0</span></button>
               <button type="button" class="fl-act" data-fl-save aria-pressed="false" aria-label="Save">${IC.save}<span>Save</span></button>
@@ -220,6 +220,7 @@
           return;
         }
         if (b.matches("[data-fl-sound]")) { muted = !muted; p.classList.add("sound-known"); p.querySelectorAll("video").forEach((v) => { v.muted = muted; }); p.querySelectorAll("[data-fl-sound]").forEach((x) => { x.innerHTML = muted ? IC.mute : IC.sound; }); }
+        else if (b.matches("[data-fl-follow]")) followFrom(f, b);
         else if (b.matches("[data-fl-prof]")) openProfile(f.by);
         else if (b.matches("[data-fl-like]")) toggle("like", f, it, b);
         else if (b.matches("[data-fl-save]")) toggle("save", f, it, b);
@@ -272,6 +273,21 @@
     if (!force && fol && Date.now() - folAt < 30000) return fol;
     try { fol = await D.followingFeed(); folAt = Date.now(); } catch (e) { fol = fol || { follows: [], reposts: [], err: e.message }; }
     return fol;
+  }
+  // 0.115.1 like TikTok: a + under the creator's face follows them in one tap; it hides for you and for people you follow
+  function paintPlus() {
+    const p = pages.flicks; if (!p) return;
+    const me = accState(), follows = new Set((fol && fol.follows) || []);
+    p.querySelectorAll("[data-fl-follow]").forEach((b) => { if (b.classList.contains("is-done")) return; const w = b.dataset.who; b.hidden = !w || (me.signedIn && (w === me.id || follows.has(w))); });
+  }
+  async function followFrom(f, b) {
+    if (!accState().signedIn) { if (window.vcAccount) vcAccount.openSignIn("account"); return; }
+    const D = DATA(), w = f.by.id; if (!D || !D.follow || !w) return;
+    const all = [...pages.flicks.querySelectorAll(`[data-fl-follow][data-who="${CSS.escape(w)}"]`)];
+    all.forEach((x) => { x.classList.add("is-done"); x.innerHTML = IC.check; });
+    setTimeout(() => all.forEach((x) => { x.hidden = true; }), 900);
+    try { await D.follow(w, true); fol = null; await loadFollowing(true); }
+    catch (e) { all.forEach((x) => { x.classList.remove("is-done"); x.innerHTML = IC.plus; x.hidden = false; }); toast(e.message); }
   }
   async function setFeed(mode) {
     const p = pages.flicks; if (!p) return;
@@ -394,6 +410,7 @@
   // real counts from the server: likes and comments for everyone, your own likes and saves
   async function loadStats() {
     const D = DATA();
+    paintPlus(); if (accState().signedIn) loadFollowing().then(paintPlus);
     if (!D || !D.flickStats) return;
     try { Object.assign(stats, await D.flickStats(FLICKS.map((f) => f.id))); } catch (e) { return; }
     paintStats();
