@@ -354,6 +354,48 @@ body.dark .toast { background: rgba(58, 59, 54, 0.94); }
 .toast-act { margin: -8px 0; padding: 0 14px; border-left: 0; border-radius: 14px; color: #ff6b85; font-weight: 650; }
 .sheet .ins-group:has(> .ins-slide) { margin: 12px 0 4px; }
 
+/* ════ motion (panel-kit.js) ════ */
+/* one highlight per segmented control; it slides between choices and can be held and slid */
+.k-seg { position: relative; isolation: isolate; }
+.k-seg > .seg-thumb { display: none; }
+.k-seg > .k-thumb {
+  position: absolute; z-index: 0; top: 3px; bottom: 3px; left: 0; width: 0; border-radius: 9px; pointer-events: none;
+  background: var(--k-raise); box-shadow: var(--k-lift); transform-origin: center;
+  transition: transform 460ms cubic-bezier(0.3, 1.28, 0.42, 1), width 320ms var(--k-out), scale 380ms var(--k-spring), background-color 200ms ease, box-shadow 200ms ease, opacity 160ms ease;
+}
+.k-seg > .k-thumb.k-still { transition: none; }
+.k-seg > button { position: relative; z-index: 1; }
+.k-seg > button.active, .k-seg > button.selected,
+#inspector .panel-body .k-seg > button.active, .sheet .k-seg > button.active, #exportSheet .k-seg > button.active, .sheet .aud-tabs.k-seg > .aud-tab.active,
+#screen-settings .k-seg:not(.seg-switch) > button.active { background: none; box-shadow: none; }
+.k-seg.k-drag { touch-action: pan-y; -webkit-user-select: none; user-select: none; }
+/* held: the highlight lifts into clear glass, follows the finger, and the option under it lights up */
+.k-seg.k-grab > .k-thumb {
+  z-index: 2; scale: 1.1 1.24; transition: scale 380ms var(--k-spring), background-color 200ms ease, box-shadow 200ms ease;
+  background: rgba(255, 255, 255, 0.22);
+  -webkit-backdrop-filter: blur(1.5px) saturate(1.7) brightness(1.06); backdrop-filter: blur(1.5px) saturate(1.7) brightness(1.06);
+  box-shadow: inset 0 0 0 0.5px rgba(255, 255, 255, 0.75), inset 0 1.5px 1px rgba(255, 255, 255, 0.85), inset 0 -2px 4px rgba(255, 255, 255, 0.28), 0 6px 18px rgba(20, 15, 5, 0.2), 0 1px 3px rgba(20, 15, 5, 0.14);
+}
+body.dark .k-seg.k-grab > .k-thumb { background: rgba(255, 255, 255, 0.12); box-shadow: inset 0 0 0 0.5px rgba(255, 255, 255, 0.34), inset 0 1.5px 1px rgba(255, 255, 255, 0.4), 0 6px 18px rgba(0, 0, 0, 0.5); }
+.k-seg.k-grab > button { color: var(--k-dim); }
+.k-seg.k-grab > button.k-over { color: var(--k-ink); z-index: 3; }
+/* the same for a pop-up menu: hold, slide down the list, let go on the one you want */
+.k-glass {
+  position: absolute; z-index: 3; top: 0; left: 0; border-radius: 12px; pointer-events: none; scale: 1.04 1.1;
+  background: rgba(255, 255, 255, 0.2);
+  -webkit-backdrop-filter: blur(1.5px) saturate(1.7) brightness(1.06); backdrop-filter: blur(1.5px) saturate(1.7) brightness(1.06);
+  box-shadow: inset 0 0 0 0.5px rgba(255, 255, 255, 0.75), inset 0 1.5px 1px rgba(255, 255, 255, 0.85), 0 6px 18px rgba(20, 15, 5, 0.2);
+  transition: transform 260ms cubic-bezier(0.3, 1.2, 0.42, 1), width 200ms ease, height 200ms ease, opacity 160ms ease;
+}
+body.dark .k-glass { background: rgba(255, 255, 255, 0.1); box-shadow: inset 0 0 0 0.5px rgba(255, 255, 255, 0.3), inset 0 1.5px 1px rgba(255, 255, 255, 0.36), 0 6px 18px rgba(0, 0, 0, 0.5); }
+.k-grab :is(button.k-over) { background: none !important; position: relative; z-index: 4; }
+:is(.tr-menu, .kf-menu, .wk-menu, .ctx-menu) { touch-action: none; -webkit-user-select: none; user-select: none; }
+/* a panel with tabs across it is one height whatever tab is open (panel-kit.js holds the rest) */
+@media (max-width: 760px) {
+  #inspector.inspector:not(.min):not(.hidden):has(.panel-body .ins-seg) { height: 48vh; }
+}
+.sheet:not(.docked):has(> .aud-tabs) { height: 78vh; }
+
 @media (hover: hover) {
   #inspector .panel-done:hover { background: none; }
   #inspector .panel-body .ins-seg button:hover:not(.active) { background: none; color: var(--k-ink); }
@@ -366,5 +408,5 @@ body.dark .toast { background: rgba(58, 59, 54, 0.94); }
 
 @media (prefers-reduced-motion: reduce) {
   #inspector.inspector, .fp-sheet { animation: none; }
-  #inspector *, .fp-sheet *, .ins-switch-knob, #screen-editor .ab-tool { transition-duration: 1ms !important; }
+  #inspector *, .fp-sheet *, .ins-switch-knob, #screen-editor .ab-tool, .k-thumb, .k-glass { transition-duration: 1ms !important; }
 }
