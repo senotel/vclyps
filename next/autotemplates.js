@@ -105,6 +105,20 @@
     return { canvas: cv, labelW: lw / W };
   }
 
+  /* where each tile ends up: its size, width and centre (fractions of the frame). Used by the build and by the preview
+     on the template's card, so the card shows exactly what the edit will look like. */
+  const tileW = (name, size) => size * (0.0056 + 0.00194 * name.length);   // measured from the editor's text box
+  function tileSlots(items, n, labelW) {
+    const rowEnd = {};
+    return items.map((it) => {
+      let size = 14; while (size > 9 && tileW(it.name, size) > 0.68) size--;
+      const w = tileW(it.name, size);
+      const left = rowEnd[it.row] != null ? rowEnd[it.row] : labelW + 0.025;
+      rowEnd[it.row] = left + w + 0.015;
+      return { size: size, w: w, x: clamp(left + w / 2, labelW + w / 2, 0.985 - w / 2), y: 0.5 + 0.5 * (it.row + 0.5) / n };
+    });
+  }
+
   const RANK = {
     id: "rank-board-split", name: "Ranking board", lane: "rank", look: "rank",
     about: "Your face on top, a tier list below. Each thing drops onto its row when you say its tier.",
@@ -116,6 +130,14 @@
       { id: "up", say: "Filmed upright works best", soft: true, check: (m) => m.length === 1 && (!m[0].w || m[0].h >= m[0].w) }
     ],
     tokens: 5,
+    poster: "next/at/rank-board-split.jpg",   // the Work page's row picture: the last frame of the preview below
+    /* the card's preview: a stock clip of someone talking to the camera, and a made-up list said in their own tier
+       words. It is drawn with this template's own board and tile layout (next/flow.js atDemo). */
+    demo: {
+      video: "site/wall/laugh.mp4", title: "Fast food sides", tiers: ["Goated", "Solid", "Mid", "Trash"], cap: "red-box",
+      items: [{ name: "Fries", row: 0, said: ["fries", "are", "goated"] }, { name: "Nuggets", row: 1, said: ["nuggets?", "solid"] },
+        { name: "Onion rings", row: 2, said: ["onion", "rings,", "mid"] }, { name: "Coleslaw", row: 3, said: ["coleslaw", "is", "trash"] }]
+    },
     prompt(words, opt) {
       const said = words.map((w, i) => i + "|" + w.s.toFixed(2) + "|" + w.w).join(" ");
       return "Ethlenos (formerly vClyps) auto template. You fill in a video template from a creator's timed transcript. Reply with ONE JSON object and nothing else.\n" +
@@ -151,20 +173,13 @@
       if (!items.length) throw new Error("The items and the tiers didn't match up. Say each tier clearly and try again.");
 
       const B = drawBoard(tiers), n = tiers.length;
-      const rowY = (r) => 0.5 + 0.5 * (r + 0.5) / n;
-      const rowEnd = {};   // where the next tile of a row starts (fraction of the width)
-      // a tile's width, of the frame (measured from the editor's text box: padding plus each letter)
-      const tileW = (name, size) => size * (0.0056 + 0.00194 * name.length);
+      const slots = tileSlots(items, n, B.labelW);
       const texts = [];
       // the title, over the forehead line, the whole video
       if (A.title) texts.push({ text: String(A.title).slice(0, 24), start: 0, dur: len, size: 26, color: "#ffffff", x: 0.5, y: 0.075,
         font: "Bricolage Grotesque", weight: 800, strokeColor: "#000000", strokeW: 0.1, shadow: false, animIn: "pop", animInLen: 0.5 });
-      items.forEach((it) => {
-        let size = 14; while (size > 9 && tileW(it.name, size) > 0.68) size--;
-        const w = tileW(it.name, size);
-        const left = rowEnd[it.row] != null ? rowEnd[it.row] : B.labelW + 0.025;
-        rowEnd[it.row] = left + w + 0.015;
-        const slotX = clamp(left + w / 2, B.labelW + w / 2, 0.985 - w / 2), y = rowY(it.row);
+      items.forEach((it, k) => {
+        const size = slots[k].size, slotX = slots[k].x, y = slots[k].y;
         const hold = Math.max(0.05, it.land - 0.3 - it.appear), drop = it.land - it.appear;
         texts.push({
           text: it.name, start: it.appear, dur: Math.max(0.5, len - it.appear), size: size,
@@ -197,5 +212,5 @@
   };
 
   const LIST = [RANK];
-  window.EthAutoTemplates = { LANES: LANES, LIST: LIST, CAPS: CAPS, get: (id) => LIST.find((t) => t.id === id) || null, _boardTiers: boardTiers, _findSaid: findSaid };
+  window.EthAutoTemplates = { LANES: LANES, LIST: LIST, CAPS: CAPS, get: (id) => LIST.find((t) => t.id === id) || null, _boardTiers: boardTiers, _findSaid: findSaid, drawBoard: drawBoard, tileSlots: tileSlots };
 })();

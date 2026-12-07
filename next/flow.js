@@ -108,7 +108,7 @@
             <p class="flow-small-print"><button class="flow-textlink hidden" type="button" id="flowResume">Continue your last project</button></p>
             <div class="flow-recent" id="flowRecent"></div>
           </div>
-          <button class="flow-start-wall" type="button" data-to="library" aria-label="Browse templates">
+          <button class="flow-start-wall" type="button" data-to="library" aria-label="Auto templates">
             <img src="site/wall/cook.webp" alt="" loading="lazy"><img src="site/wall/skate.webp" alt="" loading="lazy"><img src="site/wall/laugh.webp" alt="" loading="lazy">
           </button>
         </div>
@@ -122,19 +122,17 @@
           <button class="flow-nav" type="button" data-plans></button>
           <button class="flow-nav" type="button" data-account></button></header>
         <div class="flow-lib">
-          <p class="flow-eyebrow">Templates</p>
-          <h1 class="flow-h1" id="flowLibTitle">Pick a template</h1>
+          <h1 class="flow-h1" id="flowLibTitle">Auto clip</h1>
           <div class="flow-auto">
             <div><p class="flow-auto-text">Auto clip</p></div>
             <button class="flow-btn" type="button" id="flowAuto">Start</button>
           </div>
-          <div class="flow-grid tpl-grid" id="flowGrid"></div>
         </div>
       </section>
 
       <section class="flow-screen" id="flowAgent" aria-labelledby="flowAgentTitle">
         <header class="flow-head">
-          <button class="flow-icon" type="button" data-to="library" aria-label="Back to templates">${I.back}</button>
+          <button class="flow-icon" type="button" data-to="library" aria-label="Back">${I.back}</button>
           <h1 class="flow-head-title" id="flowAgentTitle">Auto clip</h1>
           <span class="flow-head-gap"></span>
           <button class="flow-nav" type="button" data-history aria-label="History"><svg class="nav-ic" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3 2"/></svg><span class="nav-tx">History</span></button>
@@ -208,7 +206,7 @@
     ag.addEventListener("drop", (e) => { if (!hasFiles(e)) return; e.preventDefault(); ag.classList.remove("is-drop"); addFootage(Array.from(e.dataTransfer.files || [])); });
     if (window.vcAccount) vcAccount.onChange(paintTokens);
     paintTokens();
-    renderCats(); renderGrid(); renderEffort();
+    renderEffort();
   }
   const hasFiles = (e) => e.dataTransfer && Array.from(e.dataTransfer.types || []).includes("Files");
 
@@ -231,105 +229,8 @@
   window.vcFlowLeave = () => leave();
   window.vcFlowAdd = (files) => addFootage(files);   // tests and the landing drop
 
-  /* ── library ── */
-  function renderCats() {}
-  /* 0.103.9 (admin): the library holds real templates only, made by hand to TEMPLATE-FORMULA.md
-     (NO UPLOAD/research/templates). next/templates/index.json lists them; each recipe is a .json.gz,
-     unpacked when it is opened. */
-  const LIB = "next/templates/";
-  let libList = null;
-  function library() {
-    if (!libList) libList = fetch(LIB + "index.json", { cache: "no-cache" }).then((r) => r.json()).catch(() => []);
-    return libList;
-  }
-  // what a template asks for, in words: "1 video of a person" or "4 to 8 photos or videos"
-  // 0.106.1: a talking template says plainly how much talking it needs, before anything else
-  const wants = (t) => t.talk ? "1 talking video (at least " + t.talk.minSpeech.toFixed(0) + " s of you speaking) first, then up to " + ((t.media.best || t.media.max) - 1) + " b-roll clips"
-    : t.media.max === 1 ? "1 " + (t.media.kinds || "video") : t.media.min + " to " + t.media.max + " photos or videos";
-  async function renderGrid() {
-    const grid = $("flowGrid");
-    const list = await library();
-    grid.innerHTML = list.length ? list.map((t) => `
-      <button type="button" class="flow-card tpl-card-lib" data-id="${esc(t.id)}" aria-label="${esc(t.name)}: ${esc(t.about)}">
-        <span class="flow-card-pic${t.aspect === "16:9" ? " wide" : ""}"><video src="${LIB + t.preview}" poster="${LIB + t.poster}" muted loop playsinline preload="none" aria-hidden="true"></video></span>
-        <span class="flow-card-name">${esc(t.name)}</span>
-        <span class="tpl-card-meta">${esc(wants(t))}, ${Math.round(t.length)} s</span>
-      </button>`).join("") : `<p class="flow-empty">No templates yet.</p>`;
-    grid.querySelectorAll(".tpl-card-lib").forEach((b) => {
-      const t = list.find((x) => x.id === b.dataset.id);
-      const v = b.querySelector("video");
-      // the card plays itself while it is on screen (muted), like CapCut's template wall
-      if ("IntersectionObserver" in window && !matchMedia("(prefers-reduced-motion: reduce)").matches) {
-        new IntersectionObserver((es) => es.forEach((e) => { if (e.isIntersecting && !document.hidden) v.play().catch(() => {}); else v.pause(); }), { threshold: 0.4 }).observe(v);
-      }
-      b.addEventListener("click", () => openTemplatePage(t));
-    });
-  }
-  // 0.105.0: the Work page and profiles open a template by its id
-  window.vcOpenTemplate = (id) => library().then((list) => { const t = list.find((x) => x.id === id); if (t) openTemplatePage(t); });
-  window.vcTemplateList = () => library();
-  // the template's page: it plays with sound, says what it needs, one red button
-  function openTemplatePage(t) {
-    let pg = $("tplPage");
-    if (pg) pg.remove();
-    pg = document.createElement("div");
-    pg.id = "tplPage";
-    pg.className = "tpl-page";
-    pg.setAttribute("role", "dialog");
-    pg.setAttribute("aria-label", t.name);
-    pg.innerHTML = `
-      <div class="tpl-page-sheet${t.aspect === "16:9" ? " wide" : ""}">
-        <button class="flow-icon tpl-page-x" type="button" aria-label="Close">${I.x}</button>
-        <div class="tpl-page-vid"><video src="${LIB + t.preview}" poster="${LIB + t.poster}" playsinline loop></video>
-          <button class="tpl-page-sound" type="button" aria-pressed="false">Sound on</button></div>
-        <div class="tpl-page-tx">
-          <h2>${esc(t.name)}</h2>
-          <p>${esc(wants(t))}, ${Math.round(t.length)} seconds, with its own music.</p>
-          ${t.talk ? '<p class="tpl-page-tip"><b>Needs at least ' + t.talk.minSpeech.toFixed(1) + ' seconds of talking.</b> Pick your talking video first (you speaking to the camera the whole time), then your b-roll. The music cuts out while you talk and your words become the captions.</p>'
-            : t.media.max > 1 ? '<p class="tpl-page-tip">Pick your best one first: it lands on the drop.</p>' : '<p class="tpl-page-tip">Best with one person, standing or facing the camera.</p>'}
-          <button class="flow-btn tpl-page-use" type="button">Use template</button>
-        </div>
-      </div>`;
-    document.body.appendChild(pg);
-    const v = pg.querySelector("video");
-    v.muted = true;
-    v.play().catch(() => {});
-    const snd = pg.querySelector(".tpl-page-sound");
-    snd.addEventListener("click", () => { v.muted = !v.muted; snd.setAttribute("aria-pressed", String(!v.muted)); snd.textContent = v.muted ? "Sound on" : "Sound off"; if (!v.muted) v.play().catch(() => {}); });
-    const close = () => { v.pause(); pg.remove(); };
-    pg.querySelector(".tpl-page-x").addEventListener("click", close);
-    pg.addEventListener("click", (e) => { if (e.target === pg) close(); });
-    requestAnimationFrame(() => pg.classList.add("in"));
-    // 0.107.3: the recipe is fetched while the preview plays, so Use template can open the gallery inside the same tap
-    let ready = null;
-    const fetchRecipe = () => (ready = ready || window.SenotelTemplates.load(LIB + t.file).then((r) => (ready.value = r)).catch((e) => { ready = null; throw e; }));
-    fetchRecipe().catch(() => {});
-    pg.querySelector(".tpl-page-use").addEventListener("click", async () => {
-      let recipe = ready && ready.value;
-      if (!recipe) try { recipe = await fetchRecipe(); }
-      catch (e) { say("<p>That template could not be opened. Check the connection and try again.</p>"); return; }
-      const go = (files) => {
-        if (!files || !files.length) return;
-        close(); leave();
-        window.vcFlow.useTemplate(recipe, files.slice(0, t.media.max));
-      };
-      // 0.107.5: where the page can ask for the device gallery, the system one is not offered beside it (owner: no permission, no gallery)
-      const ways = { gallery: "image/*,video/*", files: "video/*,image/*,.mov,.heic", camera: null };
-      const sheet = (onFiles) => window.EthAdd && window.EthAdd.open({ title: "Add your clips", note: wants(t)[0].toUpperCase() + wants(t).slice(1) + ".", ways: ways, sources: ["drive", "dropbox"], onFiles: onFiles });
-      // 0.107.0: the app's own picker: every spot with its length, each clip placed where it goes (picker.js)
-      if (window.EthPick && window.SenotelTemplates.spots) {
-        const TP = window.SenotelTemplates;
-        v.pause();
-        window.EthPick.open({
-          name: t.name, length: t.length, spots: TP.spots(recipe, t.talk ? Math.min(t.media.max, t.media.best || t.media.max) : t.media.max),   // a talking template asks for its best number of b-roll clips, not every cut
-          only: recipe.slots.every((s) => s.kind === "video" || s.kind === "talk") ? "video" : null,
-          onMore: window.EthAdd ? sheet : null,
-          autoGallery: true,   // as in CapCut: Use template goes straight to the gallery
-          onDone: (files, order) => { close(); leave(); window.vcFlow.useTemplate(recipe, files, order); }
-        });
-      } else sheet(go);
-    });
-  }
+  /* 0.110.0 (admin: "completely remove the old templates"): the template library, its page and its recipes are gone.
+     Auto templates (below) are the only templates. */
   /* ── the agent workspace ── */
   function openAgent(t) {
     F.template = t;
@@ -829,8 +730,18 @@
     const a = ed.getBoundingClientRect(), b = slot.getBoundingClientRect();
     const k = Math.min(b.width / Math.max(1, a.width), b.height / Math.max(1, a.height), 1);
     const x = b.left + (b.width - a.width * k) / 2 - a.left, y = b.top + (b.height - a.height * k) / 2 - a.top;
+    // the rounded edge sits exactly on the scaled window (shown once the window has arrived)
+    const fr = watchFrame(), fs = fr.style;
+    if (WATCH.el) fs.setProperty("--aw-bg", getComputedStyle(WATCH.el).backgroundColor);   // the page's colour hides the window's square corners
+    fs.translate = (a.left + x).toFixed(1) + "px " + (a.top + y).toFixed(1) + "px"; fs.width = (a.width * k).toFixed(1) + "px"; fs.height = (a.height * k).toFixed(1) + "px";
+    clearTimeout(WATCH.frT); WATCH.frT = setTimeout(() => { if (WATCH.on) fr.classList.add("on"); }, WATCH.laid ? 0 : 440);
     if (WATCH.laid) { root.style.setProperty("--aw-t", `translate(${x.toFixed(1)}px, ${y.toFixed(1)}px) scale(${k.toFixed(4)})`); void ed.offsetWidth; ed.style.transition = was; }
     else { void ed.offsetWidth; ed.style.transition = was; requestAnimationFrame(() => root.style.setProperty("--aw-t", `translate(${x.toFixed(1)}px, ${y.toFixed(1)}px) scale(${k.toFixed(4)})`)); WATCH.laid = true; }
+  }
+  function watchFrame() {
+    let f = $("awFrame");
+    if (!f) { f = document.createElement("div"); f.id = "awFrame"; f.className = "aw-frame"; f.setAttribute("aria-hidden", "true"); document.body.appendChild(f); }
+    return f;
   }
   function watchClock() { const c = $("awClock"); if (!c) return; const s = Math.max(0, Math.round((Date.now() - WATCH.t0) / 1000)); c.textContent = Math.floor(s / 60) + ":" + String(s % 60).padStart(2, "0"); }
   function enterWatch(fresh) {
@@ -850,6 +761,7 @@
     clearInterval(WATCH.tick);
     const root = document.documentElement;
     root.style.setProperty("--aw-t", "none");
+    clearTimeout(WATCH.frT); watchFrame().classList.remove("on");
     root.classList.remove("ai-watch");
     if (WATCH.el) WATCH.el.hidden = true;
     setTimeout(() => { if (!WATCH.on) root.classList.remove("ai-watch-anim"); }, 460);
@@ -1010,13 +922,70 @@
     dot: '<svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><circle cx="12" cy="12" r="3.2" fill="currentColor"/></svg>',
     no: '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" aria-hidden="true"><path d="M7 7l10 10M17 7 7 17"/></svg>' };
   const atList = () => (window.EthAutoTemplates ? EthAutoTemplates.LIST : []);
-  function atMock(t, big) {
-    if (t.look === "rank") {
-      const rows = ["S", "A", "B", "C"], col = ["#ff7f7f", "#ffbf7f", "#ffdf7f", "#bfff7f"];
-      return `<span class="at-mock at-mock-rank${big ? " big" : ""}" aria-hidden="true"><span class="atm-top"><span class="atm-title">Ranking</span><span class="atm-face"></span><span class="atm-cap"><u>this</u> one</span></span>
-        <span class="atm-board">${rows.map((r, i) => `<span class="atm-row"><b style="background:${col[i]}">${r}</b><i></i></span>`).join("")}<span class="atm-tile t1"></span><span class="atm-tile t2"></span><span class="atm-tile t3"></span></span></span>`;
-    }
-    return `<span class="at-mock" aria-hidden="true"></span>`;
+  /* 0.110.0 (admin: the ranking example "isn't how it works", "it should look more realistic"): the card shows the real
+     thing, made the way the edit is made: a person talking to the camera on top (free stock footage), the template's own
+     board picture below, each tile popping in over the board and slamming onto its row (the same places the edit puts
+     them), the title, and captions in the red box style. One node per template and size, kept, so a redraw of the page
+     does not restart it. */
+  const AT_DEMO = {};
+  function atMock(t, big) { return t.demo ? `<span class="at-mock-slot" data-demo="${esc(t.id)}"${big ? " data-big" : ""}></span>` : `<span class="at-mock" aria-hidden="true"></span>`; }
+  function atDemoFill(root) {
+    root.querySelectorAll("[data-demo]").forEach((slot) => {
+      const t = window.EthAutoTemplates && EthAutoTemplates.get(slot.dataset.demo);
+      if (!t || !t.demo) return;
+      const key = t.id + (slot.hasAttribute("data-big") ? ":big" : "");
+      const el = AT_DEMO[key] || (AT_DEMO[key] = atDemo(t, slot.hasAttribute("data-big")));
+      slot.replaceWith(el);
+      const v = el.querySelector("video"); if (v && v.paused) { const pr = v.play(); if (pr && pr.catch) pr.catch(() => {}); }
+    });
+  }
+  let atBoardPics = {};
+  function atDemo(t, big) {
+    const D = t.demo, A = EthAutoTemplates, n = D.tiers.length;
+    const el = document.createElement("span");
+    el.className = "at-mock at-demo" + (big ? " big" : "");
+    el.setAttribute("aria-hidden", "true");
+    const slots = A.tileSlots(D.items, n, 280 / 1080);
+    el.innerHTML = `<video class="atd-vid" src="${D.video}" muted loop playsinline autoplay preload="auto"></video><img class="atd-board" alt="">
+      <span class="atd-title">${esc(D.title)}</span>
+      ${D.items.map((it, k) => `<span class="atd-tile" style="left:${(slots[k].x * 100).toFixed(2)}%;top:${(slots[k].y * 100).toFixed(2)}%;--s:${slots[k].size}">${esc(it.name)}</span>`).join("")}
+      ${D.items.map((it) => `<span class="atd-cap">${it.said.map((w) => `<i>${esc(w)}</i>`).join(" ")}</span>`).join("")}`;
+    // the board: the template's own picture, drawn once its font has arrived
+    const img = el.querySelector(".atd-board"), bk = D.tiers.join("|");
+    const paint = () => { if (!atBoardPics[bk]) atBoardPics[bk] = A.drawBoard(D.tiers).canvas.toDataURL("image/png"); img.src = atBoardPics[bk]; };
+    if (document.fonts && document.fonts.load) document.fonts.load('800 60px "Bricolage Grotesque"').then(paint, paint); else paint();
+    // the timing: each one named, then its tier said 1.3 s later, the way a creator talks through a list
+    const T = 2.1 * D.items.length + 1.4, at = (s) => Math.min(1, Math.max(0, s / T));
+    if (matchMedia("(prefers-reduced-motion: reduce)").matches || !el.animate) { el.classList.add("still"); return el; }
+    const loop = { duration: T * 1000, iterations: Infinity };
+    el.querySelectorAll(".atd-tile").forEach((tile, k) => {
+      const a = 0.5 + k * 2.1, l = a + 1.3, s = slots[k];
+      const dx = ((0.6 - s.x) * 100).toFixed(2) + "cqw", dy = ((0.75 - s.y) * 177.78).toFixed(2) + "cqw";
+      const off = (sc, sy) => `translate(-50%, -50%) translate(${dx}, ${dy}) scale(${sc}, ${sy || sc})`, on = (sc, sy) => `translate(-50%, -50%) scale(${sc}, ${sy || sc})`;
+      tile.animate([
+        { offset: 0, opacity: 0, transform: off(0.6) },
+        { offset: at(a), opacity: 0, transform: off(0.6), easing: "cubic-bezier(0.2, 0, 0, 1)" },
+        { offset: at(a + 0.22), opacity: 1, transform: off(1.08) },
+        { offset: at(a + 0.36), opacity: 1, transform: off(1) },
+        { offset: at(l - 0.3), opacity: 1, transform: off(1), easing: "cubic-bezier(0.55, 0, 1, 0.45)" },   // the slam
+        { offset: at(l), opacity: 1, transform: on(1.1, 0.86), easing: "cubic-bezier(0.2, 0, 0, 1)" },
+        { offset: at(l + 0.16), opacity: 1, transform: on(1) },
+        { offset: at(T - 0.45), opacity: 1, transform: on(1) },
+        { offset: 1, opacity: 0, transform: on(1) }
+      ], loop);
+    });
+    el.querySelectorAll(".atd-cap").forEach((cap, k) => {
+      const a = 0.5 + k * 2.1, l = a + 1.3, end = k < D.items.length - 1 ? a + 2.1 : T - 0.45, ws = cap.querySelectorAll("i");
+      cap.animate([{ offset: 0, opacity: 0 }, { offset: at(a), opacity: 0 }, { offset: at(a) + 0.0001, opacity: 1 }, { offset: at(end), opacity: 1 }, { offset: Math.min(1, at(end) + 0.0001), opacity: 0 }, { offset: 1, opacity: 0 }], loop);
+      // the word being said sits in the red box: the last one (the tier) on the slam
+      ws.forEach((w, j) => {
+        const from = j === ws.length - 1 ? l - 0.3 : a + j * ((l - 0.3 - a) / Math.max(1, ws.length - 1)), to = j === ws.length - 1 ? end : a + (j + 1) * ((l - 0.3 - a) / Math.max(1, ws.length - 1));
+        w.animate([{ offset: 0, backgroundColor: "rgba(220,20,60,0)", transform: "scale(1)" }, { offset: at(from), backgroundColor: "rgba(220,20,60,0)", transform: "scale(1)" }, { offset: at(from) + 0.0001, backgroundColor: "rgba(220,20,60,1)", transform: "scale(1.06)" },
+          { offset: at(to), backgroundColor: "rgba(220,20,60,1)", transform: "scale(1.06)" }, { offset: Math.min(1, at(to) + 0.0001), backgroundColor: "rgba(220,20,60,0)", transform: "scale(1)" }, { offset: 1, backgroundColor: "rgba(220,20,60,0)", transform: "scale(1)" }], loop);
+      });
+    });
+    el.querySelector(".atd-title").animate([{ opacity: 0, transform: "translateX(-50%) scale(0.7)" }, { offset: at(0.35), opacity: 1, transform: "translateX(-50%) scale(1)" }, { offset: at(T - 0.45), opacity: 1, transform: "translateX(-50%) scale(1)" }, { offset: 1, opacity: 0, transform: "translateX(-50%) scale(1)" }], loop);
+    return el;
   }
   function atPage() {
     if (AT.el) return AT.el;
@@ -1034,10 +1003,12 @@
     AT.el = el;
     return el;
   }
-  function openAT() {
+  function openAT(id) {
     const el = atPage();
     leave();
-    AT.view = "pick"; AT.tpl = null;
+    // 0.110.0: the Work page opens one template's own page
+    const one = id && window.EthAutoTemplates ? EthAutoTemplates.get(id) : null;
+    AT.view = one ? "tpl" : "pick"; AT.tpl = one; if (one) AT.cap = "";
     el.hidden = false;
     document.documentElement.classList.add("ac-on");
     if (!history.state || !history.state.at) history.pushState({ at: 1 }, "");
@@ -1047,6 +1018,7 @@
     if (!AT.el || AT.el.hidden) return;
     AT.el.hidden = true;
     document.documentElement.classList.remove("ac-on");
+    Object.keys(AT_DEMO).forEach((k) => { const v = AT_DEMO[k].querySelector("video"); if (v) v.pause(); });   // the previews' video stops with the page
     if (fromPop !== true && history.state && history.state.at) history.back();
   }
   window.addEventListener("popstate", () => { if (AT.el && !AT.el.hidden && !(history.state && history.state.at)) closeAT(true); });
@@ -1074,6 +1046,7 @@
         <div class="at-grid">${list.map((t) => `<button type="button" class="at-card" data-tpl="${t.id}">${atMock(t)}<span class="at-card-tx"><b>${esc(t.name)}</b><span>${esc(t.about)}</span><em>${t.tokens} Tokens · ${esc(t.needs[0].say)}</em></span></button>`).join("")}</div>`;
       body.querySelectorAll("[data-lane]").forEach((b) => b.addEventListener("click", () => { AT.lane = b.dataset.lane; renderAT(); }));
       body.querySelectorAll("[data-tpl]").forEach((b) => b.addEventListener("click", () => { AT.tpl = EthAutoTemplates.get(b.dataset.tpl); AT.view = "tpl"; AT.cap = ""; renderAT(true); }));
+      atDemoFill(body);
       if (fresh) body.scrollTop = 0;
       return;
     }
@@ -1092,6 +1065,7 @@
       <div class="ac-clips" id="atClips">${m.map((x) => `<span class="ac-clip">${x.thumb ? `<img src="${x.thumb}" alt="">` : I.film}<span class="ac-dur">${x.duration ? fmt(x.duration) : ""}</span><button type="button" class="ac-x" data-rm="${x.id}" aria-label="Remove ${esc(x.name)}">${I.x}</button></span>`).join("")}<button type="button" class="ac-add${m.length ? "" : " is-empty"}" data-at-add><span class="ac-add-sq">${I.plus}</span><span>${m.length ? "Add" : "Add your video"}</span></button></div>
       <p class="ac-kicker">Captions</p>
       <div class="at-lanes at-caps">${[["", "Let it choose"]].concat(caps.map((k) => [k, k.replace(/-/g, " ").replace(/^./, (c) => c.toUpperCase())])).map(([k, n]) => `<button type="button" class="at-lane${AT.cap === k ? " on" : ""}" data-cap="${k}" aria-pressed="${AT.cap === k}">${esc(n)}</button>`).join("")}</div>`;
+    atDemoFill(body);
     body.querySelectorAll("[data-rm]").forEach((b) => b.addEventListener("click", () => { window.vcFlow.removeMedia(+b.dataset.rm); renderAT(); }));
     body.querySelectorAll("[data-cap]").forEach((b) => b.addEventListener("click", () => { AT.cap = b.dataset.cap; renderAT(); }));
     body.querySelector("[data-at-add]").addEventListener("click", () => {
@@ -1149,7 +1123,7 @@
     if (head) setTimeout(() => { head.textContent = "Auto clip"; }, 500);
     window.vcFlow.play();
   }
-  window.vcAutoTemplates = () => openAT();
+  window.vcAutoTemplates = (id) => openAT(id);
 
   /* ── entry: the landing's Start buttons open the flow ── */
   function start() {

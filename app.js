@@ -674,7 +674,10 @@
       /* 0.106.4: each kind of piece has its own cursor (lane). The cuts go down first, in order, with the music
          beside them; then every other lane works at the same time, each placing its own pieces one after another. */
       const moves = [];
-      fin.c.forEach((c, i) => moves.push({ lane: "cuts", tool: "Edit", tr: "videoTrack", at: () => total(), go: () => { S.clips.push(c); }, say: "Cut " + (i + 1) + " of " + fin.c.length }));
+      /* 0.110.0: the first cut is already in place when the replay starts. With every cut taken away, the window showed
+         the empty editor ("Add your footage", a blank picture) until the first one landed, which looked like the edit
+         had gone. */
+      fin.c.forEach((c, i) => { if (i) moves.push({ lane: "cuts", tool: "Edit", tr: "videoTrack", at: () => total(), go: () => { S.clips.push(c); }, say: "Cut " + (i + 1) + " of " + fin.c.length }); });
       if (fin.m) moves.push({ lane: "music", tool: "Audio", tr: "musicTrack", at: () => 0, go: () => { S.music = fin.m; loadMusicElement(); }, say: "Music: " + (fin.m.title || "a track") });
       fin.b.forEach((x) => moves.push({ lane: "broll", tool: "Overlay", tr: "overlayTrack", at: () => x.start || 0, go: () => { S.broll.push(x); }, say: "Cutaway" + (x.name ? ": " + x.name : "") }));
       fin.e.forEach((x) => moves.push({ lane: "fx", tool: "Effects", tr: "effectTrack", at: () => x.start || 0, go: () => { S.effects.push(x); }, say: "Effect: " + (window.SenotelFX && SenotelFX.nameOf ? SenotelFX.nameOf(x.type) : x.type) }));
@@ -682,7 +685,7 @@
       fin.s.forEach((x) => { const inf = window.SenotelSFX && SenotelSFX.info ? SenotelSFX.info(x.name) : null; moves.push({ lane: "sound", tool: "Audio", tr: "audioTrack", at: () => x.start || 0, go: () => { S.sfx.push(x); }, say: "Sound: " + ((inf && inf.label) || x.name) }); });
       fin.a.forEach((x) => moves.push({ lane: "sound", tool: "Audio", tr: "uaudioTrack", at: () => x.start || 0, go: () => { S.audio.push(x); }, say: "Audio: " + (x.name || "a sound") }));
       if (fin.cap.length) moves.push({ lane: "text", tool: "Text", tr: "textTrack", at: () => 0, go: () => { S.captions = fin.cap; }, say: "Captions: " + fin.cap.length + " lines" });
-      S.clips = []; S.texts = []; S.broll = []; S.sfx = []; S.audio = []; S.effects = []; S.captions = []; S.music = null;
+      S.clips = fin.c.slice(0, 1); S.texts = []; S.broll = []; S.sfx = []; S.audio = []; S.effects = []; S.captions = []; S.music = null;
       loadMusicElement(); pause();
       renderTimeline(); syncOverlays();
       // a wait that ends the moment Stop is pressed
@@ -706,13 +709,23 @@
           if (!tapped[mv.lane] && still) { tapped[mv.lane] = true; await AIC.tapTool(mv.tool, mv.lane, wait); }
           if (dead()) return;
         }
-        // the playhead goes to where the piece will land (on a phone the timeline scrolls there)
-        S.time = clamp(mv.at(), 0, Math.max(0, total() - 0.01));
-        renderTimeline(); syncNow();
+        /* 0.110.0: the timeline only moves when the spot is off screen, and then it glides there (with the playhead and
+           the picture). It used to jump to every piece, lane after lane, so it snapped back and forth and the video
+           seeked each time: that was the choppiness. */
+        const sec = clamp(mv.at(), 0, Math.max(0, total() - 0.01)), sc = $("tlScroll");
+        const x = padL() + sec * S.pps, edge = Math.min(48, sc.clientWidth / 6);
+        let aim = null;
+        if (x < sc.scrollLeft + edge || x > sc.scrollLeft + sc.clientWidth - edge) {
+          aim = deskTimeline() ? x - sc.clientWidth / 3 : sec * S.pps;
+          aim = clamp(aim, 0, Math.max(0, sc.scrollWidth - sc.clientWidth));
+          S.time = sec;
+          glideTl(aim, still ? 340 : 0);
+          wakeLoop();
+        }
         let pt = null;
         if (cur) {
           AIC.tagIt(mv.say, mv.lane);
-          pt = AIC.at(mv.tr, mv.at(), mv.lane);   // the glide (CSS)
+          pt = AIC.at(mv.tr, mv.at(), mv.lane, aim);   // the glide (CSS), to where the piece will be once the view arrives
           await wait(still ? Math.min(360, gap * 0.5) : 0);
           if (dead()) return;
           AIC.press(mv.lane);   // the click
@@ -720,7 +733,7 @@
         }
         if (dead()) return;
         mv.go();
-        renderTimeline(); syncNow();
+        renderTimelineQuiet(); wakeLoop();
         done++;
         if (onMove) onMove(mv.say, done, moves.length);
         // the piece that just landed flashes, so the eye catches it
@@ -747,13 +760,12 @@
       S.clips = fin.c; S.texts = fin.t; S.broll = fin.b; S.sfx = fin.s; S.audio = fin.a; S.effects = fin.e; S.captions = fin.cap; S.music = fin.m;
       loadMusicElement();
       S.time = 0;
-      renderTimeline(); syncNow();
+      renderTimelineQuiet();
+      const back = glideTl(0, still ? 420 : 0);   // back to the start, gliding
+      syncNow();
+      await back;
     },
     openFocus: (k, files) => openFocus(k, files),
-    openTemplates: () => openVideoTemplates(),
-    // 0.103.9: a library template (next/templates), filled with the chosen photos and videos
-    useTemplate: (t, files, order) => startFromTemplate(t, files, order),
-    templateCount: () => savedTemplates().length,
     home: () => showScreen("home"),
     exportNow: () => { enterEditor(); const b = $("exportBtn"); if (b) b.click(); }
   };
@@ -980,7 +992,6 @@
         (onTimeline ? ". Press play to watch it" : ""));
     }
     if (FOCUS === "captions" && onTimeline) setTimeout(() => { layoutFocus(); makeFocusCaptions(); }, 500);
-    if (FOCUS === "template") setTimeout(renderTemplateDock, 300);
     return added;
   }
 
@@ -4952,6 +4963,25 @@
     ownScroll = sc.scrollLeft;
     requestAnimationFrame(() => { scrollLock = false; });
   }
+  /* 0.110.0 (admin: watching the AI edit "looks choppy"): the timeline glides to a new spot (eased, about a third of a
+     second) instead of jumping there. Returns a promise that ends when it arrives. */
+  var tlGlide = 0;
+  function glideTl(to, ms) {
+    const sc = $("tlScroll"), from = sc.scrollLeft, max = Math.max(0, sc.scrollWidth - sc.clientWidth);
+    to = clamp(to, 0, max);
+    const id = ++tlGlide;
+    if (Math.abs(to - from) < 2 || matchMedia("(prefers-reduced-motion: reduce)").matches) { setTlScroll(to); tlGlide = 0; return Promise.resolve(); }
+    const t0 = performance.now(), d = ms || 340, ease = (k) => (k < 0.5 ? 4 * k * k * k : 1 - Math.pow(-2 * k + 2, 3) / 2);
+    return new Promise((res) => {
+      const step = (t) => {
+        if (id !== tlGlide) return res();   // a newer glide took over
+        const k = Math.min(1, (t - t0) / d);
+        setTlScroll(from + (to - from) * ease(k));
+        if (k < 1) requestAnimationFrame(step); else { tlGlide = 0; res(); }
+      };
+      requestAnimationFrame(step);
+    });
+  }
   function userScrolling() { return tlTouch || performance.now() - userScrollAt < 180; }
   $("tlScroll").addEventListener("pointerdown", (e) => { if (e.pointerType !== "mouse") tlTouch = true; }, { passive: true });
   $("tlScroll").addEventListener("touchstart", () => { tlTouch = true; }, { passive: true });
@@ -6922,18 +6952,19 @@
   }
   /* 0.98.0 (admin): two focused editors opened from More on the home page.
      "captions": an editor for captions only: add a video, its captions are made on this device, edit them, export.
-     "template": the whole editor plus a Save template button: every clip becomes a slot others fill with their footage. */
+     (The "template" designer was removed in 0.110.0.) */
   var FOCUS = null;   // var: showScreen can run before this line during start-up
   function setFocus(k) {
     FOCUS = k || null;
     if (FOCUS) document.body.dataset.focus = FOCUS; else delete document.body.dataset.focus;
-    const chip = $("focusChip"); if (chip) chip.textContent = FOCUS === "captions" ? "Captions editor" : FOCUS === "template" ? "Template designer" : "";
+    const chip = $("focusChip"); if (chip) chip.textContent = FOCUS === "captions" ? "Captions editor" : "";
     if ($("actionBar")) renderActionBar();
     if (!FOCUS) focusCapsStarted = false;
     if (typeof dock !== "undefined") layoutFocus();
   }
   function openFocus(k, files) {
-    if (k === "captions" || k === "template") S.kind = k === "template" ? "designer" : "captions";
+    if (k !== "captions") return;   // 0.110.0: the captions editor is the only focused editor left
+    S.kind = "captions";
     setFocus(k);
     enterEditor();
     if (files && files.length) addFiles(files, "editor");
@@ -6950,8 +6981,7 @@
 
   /* 0.99.0 (admin, design-skills01): the focused editors are designed, not the hand editor with less in it.
      Captions: the picture large and the captions panel docked beside it (under it on a phone); no tool rail,
-     no media bin. Template designer: the editor's tools plus a docked Template panel listing every slot the
-     edit makes, live, with Save template. */
+     no media bin. (The Template designer that was here went with the old templates in 0.110.0.) */
   var dock = document.createElement("aside");   // var: setFocus can run during start-up, before this line
   dock.id = "focusDock"; dock.className = "focus-dock"; dock.hidden = true; dock.setAttribute("aria-label", "Panel");
   (function () { const ed = $("screen-editor"), tl = ed && ed.querySelector(".tl-zone"); if (ed) ed.insertBefore(dock, tl || null); })();
@@ -6967,103 +6997,15 @@
       $("capStatus").textContent = "";
       try { renderCaptionSheet(); } catch (e) {}
     }
-    if (FOCUS === "template") renderTemplateDock();
   }
-  function renderTemplateDock() {
-    if (FOCUS !== "template") return;
-    const slots = S.clips.map((c, i) => { const m = mediaById(c.mediaId); return '<li><span class="fd-thumb"' + (m && m.thumb ? ' style="background-image:url(' + m.thumb + ')"' : "") + '></span><b>Slot ' + (i + 1) + '</b><span>' + dispDur(c).toFixed(1) + " s</span></li>"; }).join("");
-    dock.innerHTML = '<div class="fd-head"><b>Template</b><span>Every clip is a slot people fill with their own footage. Text, effects and music stay.</span></div>' +
-      (slots ? '<ol class="fd-slots">' + slots + "</ol>" : '<p class="fd-empty">Add clips to make slots.</p>') +
-      '<button type="button" class="primary-btn fd-save">Save template</button>';
-    dock.querySelector(".fd-save").addEventListener("click", () => openTemplateSave());
-  }
-  // the focus chip and the Save template button live in the top bar
+  // the focus chip lives in the top bar
   (function () {
     const name = $("projectName");
     if (!name) return;
     const chip = document.createElement("span"); chip.id = "focusChip"; chip.className = "focus-chip editor-only";
     name.insertAdjacentElement("afterend", chip);
-    const save = document.createElement("button"); save.id = "focusSave"; save.type = "button"; save.className = "primary-btn focus-save editor-only"; save.textContent = "Save template";
-    save.addEventListener("click", () => openTemplateSave());
-    const exp = $("exportBtn"); if (exp) exp.insertAdjacentElement("beforebegin", save);
   })();
 
-  /* Save as template (admin 2026-11-25): keep it private, or send it to Ethlenos to review for the public template
-     library. A template is the edit's shape (slots, timing, text, effects, sound), never the footage itself. */
-  const TPL_REVIEW = { url: "https://thfwydpugnvwwzmrhszz.supabase.co/rest/v1/template_requests", key: "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InRoZnd5ZHB1Z252d3d6bXJoc3p6Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTUzMDk5MzQsImV4cCI6MjExMDg4NTkzNH0.gD69OcjCj-JDSVqU4Y3x9OziTuby0hHl9ucZM8GnKZY" };
-  function buildTemplate() {
-    const TP = window.SenotelTemplates;
-    if (!TP || !S.clips.length) { toast("Make an edit first, then save it as a template"); return null; }
-    const name = ($("projectName").value || "").trim() || "My template";
-    return TP.make(S, {
-      name: name, app: window.SenotelVersion ? SenotelVersion.version : "", thumb: templateThumb(),
-      dispDur: dispDur, kindOf: (c) => { const m = mediaById(c.mediaId); return m ? m.type : "video"; }
-    });
-  }
-  function keepTemplate(t) {
-    const list = savedTemplates().filter((x) => x.name !== t.name);
-    list.unshift(t);
-    return storeTemplates(list.slice(0, 30));
-  }
-  function openTemplateSave() {
-    if (!S.clips.length) { toast("Make an edit first, then save it as a template"); return; }
-    let el = document.getElementById("tplSave");
-    if (!el) {
-      el = document.createElement("div"); el.id = "tplSave"; el.className = "soon-sheet"; el.setAttribute("role", "dialog"); el.setAttribute("aria-label", "Save as template");
-      document.body.appendChild(el);
-      el.addEventListener("click", (e) => { if (e.target === el || e.target.closest("[data-close]")) el.hidden = true; });
-    }
-    const name = escHtml(($("projectName").value || "").trim() || "My template");
-    el.innerHTML = '<div class="soon-panel tpl-save"><div class="soon-head"><b>Save as template</b><button type="button" class="icon-btn" data-close aria-label="Close">' + ICON.close + '</button></div>' +
-      '<label class="tpl-field"><span>Name</span><input id="tplName" maxlength="80" value="' + name + '"></label>' +
-      '<div class="tpl-ways">' +
-        '<button type="button" class="tpl-way" data-way="private"><b>Private template</b><span>Only you can use it</span></button>' +
-        '<button type="button" class="tpl-way" data-way="public"><b>Request a public template</b><span>Ethlenos reviews it for everyone to use</span></button>' +
-      '</div>' +
-      '<label class="tpl-field tpl-note hidden"><span>What is it for? (optional)</span><input id="tplNote" maxlength="300" placeholder="A recipe video, a trip recap..."></label>' +
-      '<button type="button" class="primary-btn tpl-send hidden" id="tplSend">Send for review</button>' +
-      '<button type="button" class="tpl-file" id="tplFile">Download as a file</button></div>';
-    el.hidden = false;
-    const panel = el.querySelector(".soon-panel");
-    if (panel.animate && !matchMedia("(prefers-reduced-motion: reduce)").matches) panel.animate([{ transform: "translateY(24px) scale(0.98)" }, { transform: "none" }], { duration: 360, easing: "cubic-bezier(0.32, 0.72, 0, 1)" });
-    const named = () => { const v = ($("tplName").value || "").trim(); if (v) $("projectName").value = v; };
-    el.querySelector('[data-way="private"]').addEventListener("click", () => {
-      named(); const t = buildTemplate(); if (!t || !keepTemplate(t)) return;
-      el.hidden = true;
-      toast("Saved as a private template (" + t.slots.length + " slots). Find it in More, Your templates", 6000);
-      recordEdit("template-save", { slots: t.slots.length });
-    });
-    el.querySelector('[data-way="public"]').addEventListener("click", () => {
-      el.querySelector(".tpl-note").classList.remove("hidden"); el.querySelector("#tplSend").classList.remove("hidden");
-      el.querySelector('[data-way="public"]').classList.add("on");
-    });
-    el.querySelector("#tplSend").addEventListener("click", async (ev) => {
-      named(); const t = buildTemplate(); if (!t) return;
-      const btn = ev.currentTarget; btn.disabled = true; btn.textContent = "Sending";
-      keepTemplate(t);
-      try {
-        const r = await fetch(TPL_REVIEW.url, { method: "POST", headers: { apikey: TPL_REVIEW.key, Authorization: "Bearer " + TPL_REVIEW.key, "Content-Type": "application/json", Prefer: "return=minimal" },
-          body: JSON.stringify({ name: t.name.slice(0, 80), note: (($("tplNote").value || "").trim().slice(0, 300)) || null, app_version: (t.app || "").slice(0, 20), template: t }) });
-        if (!r.ok) throw new Error(String(r.status));
-        el.hidden = true;
-        toast("Sent for review. It is also saved as your private template", 6000);
-        recordEdit("template-request", { slots: t.slots.length });
-      } catch (e) {
-        btn.disabled = false; btn.textContent = "Send for review";
-        toast("That did not send. Check your connection and try again");
-      }
-    });
-    el.querySelector("#tplFile").addEventListener("click", () => {
-      named(); const t = buildTemplate(); if (!t) return;
-      try {
-        const a = document.createElement("a");
-        a.href = URL.createObjectURL(new Blob([JSON.stringify(t)], { type: "application/json" }));
-        a.download = t.name.replace(/[^\w\- ]+/g, "").trim() + ".ethlenos-template.json";
-        document.body.appendChild(a); a.click(); a.remove();
-        setTimeout(() => URL.revokeObjectURL(a.href), 4000);
-      } catch (e) {}
-    });
-  }
   const SOON_ICON = '<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3.5l1.7 4.6 4.8 1.7-4.8 1.7L12 16.1l-1.7-4.6-4.8-1.7 4.8-1.7z"/><path d="M18.5 15l.8 2.1 2.2.8-2.2.8-.8 2.1-.8-2.1-2.2-.8 2.2-.8z"/></svg>';
   const SOON_WHAT = { captions: ["Captions", "Captions from what is said"], lyrics: ["Auto lyrics", "Lyrics timed to the song"], tidy: ["Tidy", "Removes pauses and filler words"], post: ["Post", "A title, description and hashtags"], cutout: ["Remove background", "Cuts the person out of the scene"], retouch: ["Retouch", "Smooths skin and faces"], reframe: ["Auto reframe", "Keeps the subject in the frame"], denoise: ["Reduce noise", "Takes out background noise"], enhance: ["Enhance voice", "Makes voices clearer"], tts: ["Text to speech", "Reads your text aloud"] };
   function openSoonSheet(ids) {
@@ -8732,208 +8674,9 @@
     }
   }
 
-  /* ═══════════ TEMPLATES (ccl20 stage 1, 0.50.0) ═══════════
-     Save as template (main bar) keeps this edit's shape (templates.js) on
-     the device and downloads it as a file to share. "From a template" on
-     the New project screen lists them (and opens a shared file); choose
-     your videos and photos and the edit is rebuilt with them. No server,
-     no account, no money: the shared gallery and paid templates are the
-     plan's later stages and wait on the owner. */
-  const TPL_KEY = "vclyps.templates";
-  function savedTemplates() { try { return JSON.parse(localStorage.getItem(TPL_KEY) || "[]"); } catch (e) { return []; } }
-  function storeTemplates(list) {
-    try { localStorage.setItem(TPL_KEY, JSON.stringify(list)); return true; }
-    catch (e) { toast("There is no room left to keep another template on this device. Remove one first", 6000); return false; }
-  }
-  function templateThumb() {
-    try {
-      const size = exportSize(), h = 240, w = Math.round((size.w / size.h) * h);
-      const cv = document.createElement("canvas");
-      cv.width = w; cv.height = h;
-      renderPicture(cv.getContext("2d"), w, h, Math.min(0.5, total() / 2), previewSrc);
-      return cv.toDataURL("image/jpeg", 0.7);
-    } catch (e) { return null; }
-  }
-  function saveAsTemplate() {
-    const TP = window.SenotelTemplates;
-    if (!TP || !S.clips.length) { toast("Make an edit first, then save it as a template"); return; }
-    const name = ($("projectName").value || "").trim() || "My template";
-    const t = TP.make(S, {
-      name: name, app: window.SenotelVersion ? SenotelVersion.version : "", thumb: templateThumb(),
-      dispDur: dispDur, kindOf: (c) => { const m = mediaById(c.mediaId); return m ? m.type : "video"; }
-    });
-    const list = savedTemplates().filter((x) => x.name !== t.name);
-    list.unshift(t);
-    if (!storeTemplates(list.slice(0, 30))) return;
-    // and as a file, to share
-    try {
-      const a = document.createElement("a");
-      a.href = URL.createObjectURL(new Blob([JSON.stringify(t)], { type: "application/json" }));
-      a.download = name.replace(/[^\w\- ]+/g, "").trim() + ".ethlenos-template.json";
-      document.body.appendChild(a); a.click(); a.remove();
-      setTimeout(() => URL.revokeObjectURL(a.href), 4000);
-    } catch (e) {}
-    toast("Saved as a template (" + t.slots.length + " clips). Start a new project with it from New project, From a template", 6000);
-    recordEdit("template-save", { slots: t.slots.length });
-  }
-  function openVideoTemplates() {
-    const TP = window.SenotelTemplates;
-    const wrap = mk("div", "tpl-sheet");
-    const bar = mk("div", "mask-draw-bar");
-    const close = mk("button", "icon-btn", ICON.close);
-    close.type = "button"; close.setAttribute("aria-label", "Close");
-    close.addEventListener("click", () => wrap.remove());
-    bar.appendChild(close); bar.appendChild(mk("span", "mask-draw-title", "Templates")); bar.appendChild(mk("span", "", ""));
-    wrap.appendChild(bar);
-    const body = mk("div", "tpl-body");
-    wrap.appendChild(body);
-    const use = (t) => {
-      // the footage, chosen inside this tap (a browser asks for that)
-      const inp = document.createElement("input");
-      inp.type = "file"; inp.multiple = true; inp.accept = "video/*,image/*";
-      inp.addEventListener("change", () => {
-        const files = [...(inp.files || [])];
-        if (files.length) { wrap.remove(); startFromTemplate(t, files); }
-      });
-      inp.click();
-    };
-    const fileBtn = mk("button", "fchip", "Open a template file");
-    fileBtn.type = "button";
-    fileBtn.addEventListener("click", () => {
-      const inp = document.createElement("input");
-      inp.type = "file"; inp.accept = ".json,application/json";
-      inp.addEventListener("change", async () => {
-        const f = inp.files && inp.files[0];
-        if (!f) return;
-        try {
-          const t = JSON.parse(await f.text());
-          if (!TP.valid(t)) throw new Error("bad");
-          const list = savedTemplates().filter((x) => x.name !== t.name);
-          list.unshift(t);
-          storeTemplates(list.slice(0, 30));
-          wrap.remove(); openVideoTemplates();
-        } catch (e) { toast("That file is not a Ethlenos template"); }
-      });
-      inp.click();
-    });
-    body.appendChild(fileBtn);
-    const list = savedTemplates();
-    if (!list.length) body.appendChild(mk("p", "panel-note", "No templates yet. Make an edit, then tap Save as template at the end of the editor's tool bar, or open a template file someone shared."));
-    list.forEach((t, i) => {
-      const card = mk("div", "tpl-card");
-      if (t.thumb) { const im = document.createElement("img"); im.src = t.thumb; im.alt = ""; card.appendChild(im); }
-      const info = mk("div", "tpl-info");
-      info.appendChild(mk("span", "tpl-name", t.name));
-      const secs = t.slots.reduce((a, s) => a + s.len, 0);
-      info.appendChild(mk("span", "tpl-meta", t.slots.length + " clips, " + secs.toFixed(0) + " s" + (t.music ? ", with music" : "")));
-      const row = mk("div", "tpl-actions");
-      const go1 = mk("button", "fchip active", "Use: choose " + t.slots.length + " videos or photos");
-      go1.type = "button";
-      // it replaces the edit that is open, so with one open it asks first (a second tap), as New project does
-      let armed = false;
-      go1.addEventListener("click", () => {
-        if (S.clips.length && !armed) {
-          armed = true;
-          go1.textContent = "This replaces your current edit. Tap again";
-          setTimeout(() => { armed = false; go1.textContent = "Use: choose " + t.slots.length + " videos or photos"; }, 4000);
-          return;
-        }
-        use(t);
-      });
-      row.appendChild(go1);
-      // 0.99.2 (admin): deleting is one clear confirm, never typing; Undo brings it back for a few seconds
-      const rm = mk("button", "fchip tpl-rm", "Delete");
-      rm.type = "button";
-      rm.addEventListener("click", () => {
-        const ask = mk("div", "tpl-confirm");
-        ask.innerHTML = '<span>Delete this template?</span>';
-        const yes = mk("button", "tpl-yes", "Delete"); yes.type = "button";
-        const no = mk("button", "tpl-no", "Keep"); no.type = "button";
-        ask.appendChild(no); ask.appendChild(yes);
-        no.addEventListener("click", () => row.replaceChild(rm, ask));
-        yes.addEventListener("click", () => {
-          const all = savedTemplates(), gone = all.splice(i, 1)[0];
-          storeTemplates(all);
-          wrap.remove(); openVideoTemplates();
-          toast("Template deleted", { action: "Undo", ms: 6000, run: () => { const back = savedTemplates(); back.splice(Math.min(i, back.length), 0, gone); storeTemplates(back); const open = document.querySelector(".tpl-sheet"); if (open) { open.remove(); openVideoTemplates(); } } });
-        });
-        row.replaceChild(ask, rm);
-        yes.focus({ preventScroll: true });
-      });
-      row.appendChild(rm);
-      info.appendChild(row);
-      card.appendChild(info);
-      body.appendChild(card);
-    });
-    document.body.appendChild(wrap);
-  }
-  /* order (0.107.0, the template picker): which of the files goes in which spot, spot by spot (a file may stand in
-     several); without it the files are taken in the order they came */
-  async function startFromTemplate(t, files, order) {
-    const TP = window.SenotelTemplates;
-    if (!resetProject()) return;
-    S.kind = "template";
-    const before = S.media.length;
-    addFiles(files, "library");
-    const added = S.media.slice(before);
-    let media = added.filter((m) => m.type === "video" || m.type === "image");
-    if (order && order.length && added.length === files.length) {
-      const placed = order.map((i) => added[i]).filter((m) => m && (m.type === "video" || m.type === "image"));
-      if (placed.length) media = placed;
-    }
-    if (!media.length) { toast("Choose videos or photos for the template"); return; }
-    toast("Building the edit from the template…");
-    await Promise.all(media.map((m) => Promise.all([mediaDuration(m).catch(() => 0), mediaSize(m).catch(() => 0)])));   // sizes too (0.106.4): build turns and frames by them
-    try {
-      const b = TP.build(t, media, () => nextId++);
-      S.clips = b.clips;
-      S.texts = b.texts;
-      S.effects = b.effects;
-      S.sfx = b.sfx;
-      if (b.capOpts) S.capOpts = Object.assign(capDefaults(), b.capOpts);
-      S.vertical = b.vertical;
-      if (b.aspect) S.aspect = b.aspect;
-      if (b.music) { S.music = b.music; loadMusicElement(); }
-      S.mode = b.mode;
-      if (typeof primeSfx === "function") primeSfx();   // the template's own sounds start loading now
-      // and every font its texts flick through (0.106.2), so the first pass is already in the right fonts
-      if (window.SenotelFonts) S.texts.forEach((x) => [x].concat(x.flicker && x.flicker.looks || []).forEach((l) => { if (l.font) SenotelFonts.load(l.font, l.weight || 400, l.italic); }));
-      $("projectName").value = t.name;
-      commit();
-      go(() => { applyModeUI(); enterEditor(); renderAll(); });
-      if (b.talk) fitTemplateTalk(b.talk);
-      else toast(!order && media.length < t.slots.length ? "Done. The template has " + t.slots.length + " clips, so some of your " + media.length + " are used twice" : "Done: your clips in the template's edit", 6000);
-      recordEdit("template-use", { slots: t.slots.length, files: media.length });
-    } catch (e) {
-      toast("The template could not be used: " + e.message, 6000);
-    }
-  }
-  /* A talking template (0.106.1): the talking video is transcribed on the device (the same Whisper as Captions),
-     each talking part is moved to start on a word and end in a gap, and the words become the template's captions.
-     If the video does not hold enough speech for every talking part, the person is told plainly how much it needs. */
-  async function fitTemplateTalk(talk) {
-    const C = global_SenotelCaptions(), TP = window.SenotelTemplates, m = mediaById(talk.mediaId);
-    if (!C || !m) return;
-    toast("Listening to your talking video for the captions…", 4000);
-    setCapBusy(true);
-    try {
-      await C.transcribeCaptions(m, { lang: S.capOpts.lang, tier: S.capOpts.tier || C.defaultTier() }, (msg) => capSay(msg, true));
-      const r = TP.fitTalk(S.clips, m.capWords || [], m.duration, () => nextId++);
-      if (m.capLang) S.capLang = m.capLang;
-      remapCaptions();
-      commit(); syncOverlays(); renderAll();
-      if (r.missing || r.covered < r.need * 0.6) {
-        toast("Not enough talking: " + r.missing + " of the talking parts have no words. " + talk.rule, 9000);
-      } else toast("Done: your best sentences are in the talking parts, the pauses cut out, and captioned", 6000);
-    } catch (e) {
-      toast("The captions couldn't be made: " + ((e && e.message) || e) + ". Open Captions to try again", 7000);
-    } finally {
-      setCapBusy(false);
-    }
-  }
-  // listened for on the page, so it still works if the New project screen is rebuilt
-  document.addEventListener("click", (e) => { if (e.target.closest && e.target.closest("#templateCard")) openVideoTemplates(); });
-  
+  /* 0.110.0 (admin: "completely remove the old templates"): the saved templates, the template library and the
+     template designer are gone. Auto templates (runAutoTemplate) are the only templates. */
+
   /* ═══════════ RETOUCH (ccl19, 0.49.0) ═══════════
      CapCut's Retouch, near the end of a video clip's bar: Face (Smooth,
      Whiten, Eyes, Slim face) and Body (Slim, Longer legs), each a strength.
@@ -12764,6 +12507,7 @@
       // follow the playhead only when it moved (an edit's redraw leaves the view where you put it)
       if (S.time === deskShown) return;
       deskShown = S.time;
+      if (tlGlide) return;   // 0.110.0: a glide (glideTl) is moving the view
       const x = padL() + S.time * S.pps, w = curW;
       let to = null;
       if (S.playing) { if (x > curScroll + w - 60 || x < curScroll) to = x - 60; }
@@ -12773,6 +12517,7 @@
     }
     // never while a finger is on the timeline or it is still gliding: the finger owns it (0.102.3)
     if (userScrolling() && !S.playing) return;
+    if (tlGlide) return;
     const want = S.time * S.pps;
     if (Math.abs(curScroll - want) > 1.5) setTlScroll(want);
   }
@@ -13645,7 +13390,7 @@
     // the editor can be drawn smaller than life (the watch window, next/flow.js): how much
     const zoom = () => { const sc = $("tlScroll"); return sc && sc.offsetWidth ? sc.getBoundingClientRect().width / sc.offsetWidth : 1; };
     // the cursor to a time on a track; returns where it went
-    function at(trackId, sec, lane) {
+    function at(trackId, sec, lane, aim) {
       const el = one(lane);
       let tr = $(trackId);
       const sc = $("tlScroll");
@@ -13654,7 +13399,8 @@
       if (!el || !tr || !sc) return null;
       const a = tr.getBoundingClientRect(), b = sc.getBoundingClientRect(), k = zoom();
       if (b.width < 20 || b.height < 20 || a.height < 4) { el.classList.remove("on"); return null; }   // the timeline is not on screen: hidden
-      const x = clamp(a.left + (sec * S.pps + 14) * k, b.left + 8, b.right - 30), y = a.top + a.height / 2;
+      const shift = aim == null ? 0 : (sc.scrollLeft - aim) * k;   // the view is gliding to aim: where the spot will be
+      const x = clamp(a.left + shift + (sec * S.pps + 14) * k, b.left + 8, b.right - 30), y = a.top + a.height / 2;
       place(x, y, lane);
       return { x, y, tr };
     }
@@ -13959,7 +13705,7 @@
       if (o.live && !stopped()) AIC.step(t);
       if (stopped()) throw new Error("Stopped.");
     };
-    const before = histIdx;
+    let before = histIdx;
     if (o.live) { S.kind = "autotpl"; AIC.start(); if (sig) sig.addEventListener("abort", () => AIC.hide(), { once: true }); }
     try {
       progress("Getting started…");
@@ -13974,6 +13720,10 @@
       S.clips = [clip];
       S.texts = []; S.broll = []; S.sfx = []; S.effects = []; S.captions = []; S.audio = [];
       if (S.music && S.music.by === "director") S.music = null;
+      /* 0.110.0: what a failed or stopped run goes back to is this: the recording on the timeline. It went back to the
+         project from before, where the footage was only in the library: an empty editor, as if the edit had vanished. */
+      commit("auto template footage"); before = histIdx;
+      renderTimeline(); syncOverlays();
       progress("Transcribing what is said…");
       const C = global_SenotelCaptions();
       if (!C) throw new Error("The speech model didn't load. Reload the app and try again.");
@@ -14015,6 +13765,7 @@
     } catch (e) {
       // anything that failed or was stopped leaves the project as it was
       if (hist[before]) { histIdx = before; restore(hist[histIdx]); renderTimeline(); syncOverlays(); }
+      if (o.live) AIC.hide();   // 0.110.0: a failed run's cursors go too (the Listening one stayed on the timeline)
       throw e;
     } finally {
       if (o.live) { AIC.stopSweep(); if (stopped()) AIC.hide(); }

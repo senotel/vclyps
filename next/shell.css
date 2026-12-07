@@ -115,9 +115,6 @@ body.dark .fl-sheet { --s-bg: #1b1a17; --s-bg2: #24221e; --s-ink: #f2efe8; --s-t
 .fl-by b { font-weight: 700; }
 .fl-t { font-size: 15px; font-weight: 500; }
 .fl-how { font-size: 13px; opacity: 0.8; }
-.fl-use { display: inline-flex; align-items: center; gap: 8px; align-self: flex-start; min-height: 40px; margin-top: 6px; padding: 0 14px 0 10px; border: 0; border-radius: 12px; background: rgba(255, 255, 255, 0.18); -webkit-backdrop-filter: blur(12px); backdrop-filter: blur(12px); color: #fff; font: inherit; font-size: 14px; font-weight: 600; cursor: pointer; transition: scale 260ms var(--spring); }
-.fl-use svg { width: 18px; height: 18px; }
-.fl-use:active { scale: 0.95; }
 .fl-side { right: 8px; bottom: 18px; gap: 6px; align-items: center; }
 .fl-face { padding: 0; border: 2px solid #fff; border-radius: 30%; background: none; cursor: pointer; margin-bottom: 8px; transition: scale 260ms var(--spring); }
 .fl-face .sh-av { width: 44px; height: 44px; border-radius: 28%; }
@@ -250,8 +247,7 @@ html.sh-work-on .sh-new { background: var(--s-ink); color: var(--s-bg); }
 @media (min-width: 1100px) {
   .sh-prof { inset: 0; }
 }
-@media (prefers-reduced-motion: reduce) { .sh-ic, .fl-act, .fl-use, .fl-sheet-box, .sh-prof, .pf-ink, .wk-row, .wk-up, .wk-plus, .wk-del { transition: none; } .fl-act.pop svg, .wk-ghost, .wk-live { animation: none; } }
-/* 0.105.5: with no name set, the profile asks for one (never a stand-in word) */
+@media (prefers-reduced-motion: reduce) { .sh-ic, .fl-act, /* 0.105.5: with no name set, the profile asks for one (never a stand-in word) */
 .pf-addname { min-height: 44px; padding: 0 16px; border: 0; border-radius: 12px; background: var(--s-bg2); color: var(--s-ink); font: inherit; font-size: 18px; font-weight: 650; cursor: pointer; transition: scale 260ms var(--spring); }
 .pf-addname:active { scale: 0.96; }
 /* 0.105.9 (admin): the focus ring goes round the whole field; with the @ it is drawn on the box, not on the text part */
