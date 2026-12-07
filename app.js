@@ -659,6 +659,8 @@
     // the player goes home to the editor before a card that borrowed it is cleared
     returnPreview: () => { const st = $("editorStage"); if (st) mountPreview(st); },
     state: () => ({ clips: S.clips.length, seconds: total(), mode: S.mode, auto: !!S.autoMade, kind: S.kind || "manual", tpl: S.tpl || "", lost: !!S.lost }),
+    // 0.112.0: the auto pages put a missing video back themselves (their red alert's button)
+    relink: () => { const L = S.lost; if (!L || !L.media.length) return false; pickLost(L.media.find((x) => x.type === "video") || L.media[0]); return true; },
     play: () => play(), pause: () => pause(),
     seek: (t) => { pause(); S.time = clamp(+t || 0, 0, Math.max(0, total() - 0.01)); renderTimeline(); syncNow(); },   // 0.109.0 tests
     openEditor: () => { setFocus(null); enterEditor(); },
@@ -17131,6 +17133,14 @@
     if (!snap || !snap.media || !snap.media.length) return false;
 
     const missing = [], lostMedia = [];
+    let cloud = null, fromCloud = 0;   // 0.112.0: footage this device lost, fetched back from the backup
+    for (const m of snap.media) {
+      if (await idbGet("m" + m.id).catch(() => null)) continue;
+      if (cloud === null) cloud = (await cloudGet(snap.pid, snap.media)) || false;
+      const f = cloud && cloud.files["m" + m.id];
+      if (f) { await idbPut("m" + m.id, f).catch(() => {}); fromCloud++; if (cloud.files["l" + m.id]) await idbPut("l" + m.id, cloud.files["l" + m.id]).catch(() => {}); }
+    }
+    if (fromCloud) setTimeout(() => toast("Your footage came back from your backup."), 600);
     for (const m of snap.media) {
       let file = null;
       try { file = await idbGet("m" + m.id); } catch (e) {}
@@ -17219,6 +17229,7 @@
   function askLost() {
     const L = S.lost;
     if (!L || !L.media.length) return;
+    if (S.kind === "auto" || S.kind === "autotpl") return;   // 0.112.0: their own page says it, as a red alert with its button
     const m = L.media.find((x) => x.type === "video") || L.media[0];
     setTimeout(() => toast("“" + m.name + "” wasn't saved on this device. Add it again to bring the edit back.", { ms: 20000, action: "Add it again", run: () => pickLost(m) }), 400);
   }
@@ -17255,6 +17266,77 @@
     syncAudioClips(); renderAll(); renderTimeline(); syncOverlays(); renderClipsChip();
     writeSession();
     if (S.lost) askLost(); else toast("The edit is back.");
+    try { document.dispatchEvent(new CustomEvent("eth-relinked")); } catch (e) {}
+  }
+
+  /* ═══════════ BACKUP (0.112.0) ═══════════
+     Admin: "if the device the users are using cannot retrieve a project, they can always get it back from the
+     backup storage", and backup is for paid plans. On a plan that may back up (the server says, eth_can_backup),
+     the open project is copied to the account a little after each change: its snapshot, its picture and its
+     footage (a piece over 50 MB stays on the device only). Footage already sent is not sent again. When a
+     project's footage is missing here, it is fetched back from the backup; Work lists backed-up projects this
+     device doesn't have. Deleting a project deletes its backup. */
+  const CLOUD = () => { const a = window.OUTCLIP_ACCOUNTS; return a && a.data && a.data.backupPut ? a.data : null; };
+  let cloudOk = null, cloudOkAt = 0;
+  async function cloudCan() {
+    const D = CLOUD();
+    if (!D) return false;
+    if (cloudOk !== null && Date.now() - cloudOkAt < 600000) return cloudOk;
+    cloudOkAt = Date.now();
+    cloudOk = await D.backupCan().catch(() => false);
+    return cloudOk;
+  }
+  const cloudSent = (pid) => { try { return JSON.parse(localStorage.getItem("eth-bk-" + pid)) || {}; } catch (e) { return {}; } };
+  const cloudBusy = {};
+  async function cloudSave(pid, snap, meta, files) {
+    if (!pid || !(await cloudCan())) return;
+    if (cloudBusy[pid]) { cloudBusy[pid] = { again: [snap, meta, files] }; return; }
+    cloudBusy[pid] = true;
+    try {
+      const sent = cloudSent(pid);
+      const list = files.filter((f) => f.blob).map((f) => ({ key: f.key, blob: f.blob, size: f.blob.size, same: sent[f.key] === f.blob.size }));
+      const thumb = meta.thumb && meta.thumb.length <= 60000 ? meta.thumb : null;
+      const kept = await CLOUD().backupPut(pid, { name: meta.name || "Untitled", kind: meta.kind || "manual", tpl: snap.tpl || "", at: new Date(meta.at || Date.now()).toISOString(), thumb: thumb }, snap, list);
+      const now = {}; kept.forEach((k) => { if (k.stored) now[k.key] = k.size; });
+      try { localStorage.setItem("eth-bk-" + pid, JSON.stringify(now)); } catch (e) {}
+    } catch (e) { /* offline or full: the next change tries again */ }
+    const again = cloudBusy[pid] && cloudBusy[pid].again;
+    delete cloudBusy[pid];
+    if (again) cloudSave(pid, again[0], again[1], again[2]);
+  }
+  // the open project's backup, a little after its last change
+  let cloudT = 0;
+  function cloudSoon() {
+    clearTimeout(cloudT);
+    cloudT = setTimeout(async () => {
+      if (!S.media.length || generating || !(await cloudCan())) return;
+      const pid = projectId, snap = JSON.parse(JSON.stringify(snapshotNow())), meta = projectMeta();
+      meta.thumb = await projectThumb().catch(() => null);
+      const files = [];
+      for (const m of S.media) {
+        files.push({ key: "m" + m.id, blob: m.file || (await idbGet("m" + m.id).catch(() => null)) });
+        const l = await idbGet("l" + m.id).catch(() => null);
+        if (l) files.push({ key: "l" + m.id, blob: l });
+      }
+      cloudSave(pid, snap, meta, files);
+    }, 15000);
+  }
+  // a project's backup, read back: { snap, files: { m<id>: File } } or null
+  async function cloudGet(pid, names) {
+    if (!pid || !(await cloudCan())) return null;
+    try {
+      const got = await CLOUD().backupGet(pid);
+      const nm = {}; ((names || (got.snap && got.snap.media)) || []).forEach((m) => { nm["m" + m.id] = m; });
+      Object.keys(got.files).forEach((k) => { const b = got.files[k], m = nm[k]; if (m && !(b instanceof File)) got.files[k] = new File([b], m.name || k, { type: b.type || "" }); });
+      return got;
+    } catch (e) { return null; }
+  }
+  async function cloudList() {
+    if (!(await cloudCan())) return [];
+    const local = {}; (await projectList()).forEach((r) => { local[r.pid] = true; });
+    if (projectId && S.media.length) local[projectId] = true;
+    return (await CLOUD().backupList().catch(() => [])).filter((r) => !local[r.pid])
+      .map((r) => ({ pid: r.pid, name: r.name, at: Date.parse(r.at) || 0, kind: r.kind, tpl: r.tpl, thumb: r.thumb, bytes: r.bytes, cloud: true, auto: r.kind === "auto" || r.kind === "autotpl" }));
   }
 
   /* ═══════════ PROJECTS (0.106.2) ═══════════
@@ -17324,6 +17406,7 @@
       const meta = projectMeta();
       meta.thumb = await projectThumb();
       pjDo("meta", "readwrite", (st) => st.put(meta, meta.pid)).catch(() => {});
+      cloudSoon();
     }, 300);
   }
   // the project being left goes into the library: its snapshot, its row and its footage
@@ -17342,6 +17425,16 @@
       await pjDo("snap", "readwrite", (st) => st.put(snap, pid));
       await pjDo("meta", "readwrite", (st) => st.put(meta, pid));
     } catch (e) { /* storage full: the project could not be kept */ }
+    clearTimeout(cloudT);
+    if (await cloudCan()) {
+      const files = [];
+      for (const it of items) {
+        files.push({ key: "m" + it.id, blob: it.file || (await pjDo("files", "readonly", (st) => st.get(pid + ":m" + it.id)).catch(() => null)) });
+        const l = await pjDo("files", "readonly", (st) => st.get(pid + ":l" + it.id)).catch(() => null);
+        if (l) files.push({ key: "l" + it.id, blob: l });
+      }
+      cloudSave(pid, snap, meta, files);
+    }
   }
   async function projectList() {
     try {
@@ -17369,6 +17462,17 @@
     if (generating) { toast("Let your edit finish before opening another project."); return false; }
     let snap = null;
     try { snap = await pjDo("snap", "readonly", (st) => st.get(pid)); } catch (e) {}
+    if (!snap) {
+      toast("Getting it from your backup…");
+      const got = await cloudGet(pid);
+      if (got && got.snap) {
+        snap = got.snap;
+        try {
+          for (const k of Object.keys(got.files)) await pjDo("files", "readwrite", (st) => st.put(got.files[k], pid + ":" + k));
+          try { localStorage.setItem("eth-bk-" + pid, JSON.stringify(Object.fromEntries(Object.keys(got.files).map((k) => [k, got.files[k].size])))); } catch (e) {}
+        } catch (e) { toast("There isn't room on this device for that project."); return false; }
+      }
+    }
     if (!snap) { toast("That project couldn't be opened on this device."); return false; }
     if (S.media.length && !resetProject()) return false;
     await shelving;   // the project just left is safely in the library before its keys can be reused
@@ -17405,6 +17509,8 @@
     await pjDo("snap", "readwrite", (st) => st.delete(pid)).catch(() => {});
     await pjDo("meta", "readwrite", (st) => st.delete(pid)).catch(() => {});
     historyForget(pid);
+    try { localStorage.removeItem("eth-bk-" + pid); } catch (e) {}
+    if (await cloudCan()) CLOUD().backupDrop(pid).catch(() => {});
     return true;
   }
   /* 0.108.1: a project can be named and copied from the Work page, not only deleted.
@@ -17457,7 +17563,7 @@
     return npid;
   }
   window.vcProjects = {
-    list: projectList, open: projectOpen, remove: projectDelete, rename: projectRename, duplicate: projectDuplicate,
+    list: projectList, cloud: cloudList, canBackup: cloudCan, open: projectOpen, remove: projectDelete, rename: projectRename, duplicate: projectDuplicate,
     current: () => (S.media.length ? projectId : null),
     working: () => !!generating,
     /* 0.106.4 (admin: "pressing create makes a new project, the only way to go back to old projects is the

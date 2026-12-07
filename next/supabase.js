@@ -161,6 +161,7 @@
       const { data: s } = await c.auth.getSession();
       if (!s || !s.session) throw new Error("Sign in first.");
       await this.cleanAvatars("");
+      await this.backupDropAll();
       const { error } = await c.rpc("eth_delete_account");
       if (error) throw new Error("Your account couldn't be deleted. Check your connection and try again.");
       try { await c.auth.signOut(); } catch (_) {}
@@ -243,6 +244,135 @@
       const c = await sb();
       const { error } = await c.from("flick_comments").delete().eq("id", commentId);
       if (error) throw new Error("Couldn't delete that. Try again.");
+    },
+    /* 0.112.0 (admin: "if the device the users are using cannot retrieve a project, they can always get it back from
+       the backup storage we have"; backup is for paid plans, "upgrade to get storage backed up"). A project's backup:
+       a row in project_backups (its name, kind, picture, size) and its files in the private "backups" bucket under
+       <user>/<pid>/: snap.json and each piece of footage. The server decides who may back up (eth_can_backup). */
+    /* 0.112.0 made templates (user_templates) and ideas (template_requests, kind 'suggestion').
+       visibility: private (only the maker) or public (on their profile, anyone can use it); review: pending when
+       sent for approval. Only the admin approves (eth_admin_review); an approved one becomes an official Auto template. */
+    async tplRows(q) {
+      const c = await sb();
+      const { data, error } = await q(c.from("user_templates").select("id, user_id, name, about, spec, remix_of, visibility, review, official, uses, created_at, updated_at"));
+      if (error) throw new Error("Couldn't load templates.");
+      const rows = data || [], uids = [...new Set(rows.map((r) => r.user_id))];
+      const { data: profs } = uids.length ? await c.from("profiles").select("user_id, handle").in("user_id", uids) : { data: [] };
+      const me = await this.backupMe().catch(() => null);
+      const by = {}; (profs || []).forEach((p) => { by[p.user_id] = p.handle; });
+      return rows.map((r) => Object.assign(r, { handle: by[r.user_id] || "", mine: !!me && r.user_id === me }));
+    },
+    async tplMine() {
+      const me = await this.backupMe();
+      if (!me) return [];
+      return this.tplRows((q) => q.eq("user_id", me).order("updated_at", { ascending: false }).limit(100));
+    },
+    async tplPublic() {
+      return this.tplRows((q) => q.or("visibility.eq.public,official.eq.true").order("official", { ascending: false }).order("uses", { ascending: false }).limit(120));
+    },
+    async tplOf(userId) {
+      return this.tplRows((q) => q.eq("user_id", userId).eq("visibility", "public").order("updated_at", { ascending: false }).limit(60));
+    },
+    async tplSave(t) {
+      const c = await sb();
+      if (!(await this.backupMe())) throw new Error("Sign in to save templates.");
+      const row = { name: String(t.name || "").trim().slice(0, 40) || "My template", about: String(t.about || "").slice(0, 160), spec: t.spec || {},
+        remix_of: t.remix_of || null, visibility: t.visibility === "public" ? "public" : "private", review: t.review === "pending" ? "pending" : "none" };
+      const q = t.id ? c.from("user_templates").update(row).eq("id", t.id) : c.from("user_templates").insert(row);
+      const { data, error } = await q.select().single();
+      if (error) throw new Error("Couldn't save the template. Check your connection and try again.");
+      return data;
+    },
+    async tplDelete(id) {
+      const c = await sb();
+      const { error } = await c.from("user_templates").delete().eq("id", id);
+      if (error) throw new Error("Couldn't delete it. Try again.");
+    },
+    async tplUsed(id) { try { const c = await sb(); await c.rpc("eth_template_used", { tid: id }); } catch (_) {} },
+    async tplSuggest(o) {
+      const c = await sb();
+      if (!(await this.backupMe())) throw new Error("Sign in to send an idea.");
+      const { error } = await c.from("template_requests").insert({ kind: "suggestion", status: "pending", name: String(o.name || "").trim().slice(0, 80),
+        note: String(o.what || "").trim().slice(0, 500), contact: o.link ? String(o.link).trim().slice(0, 200) : null, template: {}, app_version: window.SenotelVersion && SenotelVersion.version ? String(SenotelVersion.version).slice(0, 20) : null });
+      if (error) throw new Error("Couldn't send it. Check your connection and try again.");
+    },
+    async mySuggestions() {
+      const c = await sb();
+      if (!(await this.backupMe())) return [];
+      const { data } = await c.from("template_requests").select("id, name, note, status, created_at").eq("kind", "suggestion").order("created_at", { ascending: false }).limit(50);
+      return data || [];
+    },
+    async adminReview(what, id, ok) {
+      const c = await sb();
+      const { error } = await c.rpc("eth_admin_review", { what, rid: id, ok: !!ok });
+      if (error) throw new Error("Only the admin can do that.");
+    },
+    async backupMe() {
+      const c = await sb();
+      const { data: s } = await c.auth.getSession();
+      return s && s.session ? s.session.user.id : null;
+    },
+    async backupCan() {
+      try { const c = await sb(); if (!(await this.backupMe())) return false; const { data } = await c.rpc("eth_can_backup"); return data === true; } catch (_) { return false; }
+    },
+    async backupPut(pid, row, snap, files) {
+      const c = await sb(), me = await this.backupMe();
+      if (!me) throw new Error("Sign in first.");
+      const dir = me + "/" + pid + "/", bk = c.storage.from("backups"), kept = [];
+      let bytes = 0;
+      for (const f of files) {
+        if (f.size > 50 * 1024 * 1024) { kept.push({ key: f.key, size: f.size, stored: false }); continue; }
+        if (!f.same) {
+          const { error } = await bk.upload(dir + f.key, f.blob, { upsert: true, contentType: f.blob.type || "application/octet-stream" });
+          if (error) throw new Error("backup upload");
+        }
+        kept.push({ key: f.key, size: f.size, stored: true }); bytes += f.size;
+      }
+      const js = new Blob([JSON.stringify(snap)], { type: "application/json" });
+      const { error: e2 } = await bk.upload(dir + "snap.json", js, { upsert: true, contentType: "application/json" });
+      if (e2) throw new Error("backup upload");
+      const { error } = await c.from("project_backups").upsert(Object.assign({}, row, { pid, bytes: bytes + js.size, files: kept }));
+      if (error) throw new Error("backup row");
+      return kept;
+    },
+    async backupList() {
+      const c = await sb();
+      if (!(await this.backupMe())) return [];
+      const { data, error } = await c.from("project_backups").select("pid, name, kind, tpl, at, bytes, thumb, files").order("at", { ascending: false }).limit(200);
+      if (error) return [];
+      return data || [];
+    },
+    async backupGet(pid) {
+      const c = await sb(), me = await this.backupMe();
+      if (!me) throw new Error("Sign in first.");
+      const dir = me + "/" + pid + "/", bk = c.storage.from("backups");
+      const { data: row } = await c.from("project_backups").select("files").eq("pid", pid).maybeSingle();
+      const { data: js, error } = await bk.download(dir + "snap.json");
+      if (error || !js) throw new Error("That backup couldn't be downloaded. Check your connection and try again.");
+      const snap = JSON.parse(await js.text()), out = {};
+      for (const f of ((row && row.files) || []).filter((x) => x.stored)) {
+        const { data } = await bk.download(dir + f.key);
+        if (data) out[f.key] = data;
+      }
+      return { snap, files: out };
+    },
+    async backupDrop(pid) {
+      const c = await sb(), me = await this.backupMe();
+      if (!me) return;
+      const bk = c.storage.from("backups"), dir = me + "/" + pid;
+      const { data } = await bk.list(dir, { limit: 1000 });
+      if (data && data.length) await bk.remove(data.map((o) => dir + "/" + o.name));
+      await c.from("project_backups").delete().eq("pid", pid);
+    },
+    async backupDropAll() {
+      try {
+        const c = await sb(), me = await this.backupMe();
+        if (!me) return;
+        const { data } = await c.storage.from("backups").list(me, { limit: 1000 });
+        for (const d of data || []) await this.backupDrop(d.name);
+        const { data: rows } = await c.from("project_backups").select("pid");
+        for (const r of rows || []) await this.backupDrop(r.pid);
+      } catch (_) { /* the account's rows go with it on the server */ }
     },
     async onSignedIn(fn) { const c = await sb(); c.auth.onAuthStateChange((ev) => { if (ev === "SIGNED_IN") fn(); }); }
   };

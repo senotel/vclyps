@@ -528,12 +528,11 @@
   function talk(pid, k, t) { if (!pid || !t) return; const l = PCHAT(pid); l.push({ k: k, t: String(t).slice(0, 400), at: Date.now() }); store.set("pchat-" + pid, l.slice(-40)); }
   const ASK_AV = '<span class="ask-av" aria-hidden="true"><svg viewBox="0 0 24 24" width="15" height="15"><rect x="3" y="2" width="18" height="4.4" rx="1.4" fill="currentColor"/><rect x="3" y="9.8" width="5" height="4.4" rx="1.4" fill="currentColor"/><rect x="9.5" y="9.8" width="7.5" height="4.4" rx="1.4" fill="#dc143c"/><rect x="3" y="17.6" width="18" height="4.4" rx="1.4" fill="currentColor"/></svg></span>';
   const ASK_UP = '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 19V5M5.5 11.5 12 5l6.5 6.5"/></svg>';
-  function askHTML(pid, intro, hint, cost) {
-    const msgs = [{ k: "ai", t: intro }].concat(PCHAT(pid));
-    return `<section class="ask" aria-label="Ask for a change"><p class="ac-kicker">Ask for a change</p>
-      <div class="ask-thread" role="log">${msgs.map((m) => `<div class="ask-msg ${m.k === "you" ? "you" : "ai"}">${m.k === "you" ? "" : ASK_AV}<p>${esc(m.t)}</p></div>`).join("")}</div>
-      <form class="ask-box"><textarea class="ask-in" rows="1" maxlength="400" placeholder="${esc(hint)}" aria-label="What should change"></textarea><button type="submit" class="ask-send" aria-label="Send" disabled>${ASK_UP}</button></form>
-      <p class="ask-cost">${esc(cost)}</p></section>`;
+  function askHTML(pid, hint, cost) {
+    const msgs = PCHAT(pid);
+    return `<section class="ask" aria-label="Ask for a change">
+      ${msgs.length ? `<div class="ask-thread" role="log">${msgs.map((m) => `<div class="ask-msg ${m.k === "you" ? "you" : m.k === "err" ? "ai err" : "ai"}">${m.k === "you" ? "" : ASK_AV}<p>${esc(m.t)}</p></div>`).join("")}</div>` : ""}
+      <form class="ask-box"><textarea class="ask-in" rows="1" maxlength="400" placeholder="${esc(hint)}" aria-label="Ask for a change"></textarea><span class="ask-cost">${esc(cost)}</span><button type="submit" class="ask-send" aria-label="Send" disabled>${ASK_UP}</button></form></section>`;
   }
   function wireAsk(root, onSend) {
     const f = root.querySelector(".ask-box"); if (!f) return;
@@ -543,12 +542,29 @@
     ta.addEventListener("keydown", (e) => { if (e.key === "Enter" && !e.shiftKey && !e.isComposing) { e.preventDefault(); if (!go.disabled) f.requestSubmit(); } });
     f.addEventListener("submit", (e) => { e.preventDefault(); const t = ta.value.trim(); if (!t || AC.busy) return; go.disabled = true; onSend(t); });
   }
-  // Your edit: the finished edit, one tap away (nothing re-run, nothing charged)
-  function madeRow(st) {
+  /* 0.112.0 (admin: "there's no one action that stands out", "I don't want people to have to read a lot", "if there's an
+     issue, make it stand out"): a made edit's page is its picture, one red button at the bottom (Open my edit, or Add your
+     video when the video is missing), and the box to ask for a change. A problem is a red alert, never a grey line. */
+  const PLAY = '<svg viewBox="0 0 24 24" width="26" height="26" fill="currentColor" aria-hidden="true"><path d="M8 5.5v13l11-6.5z"/></svg>';
+  const WARN = '<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3.5 2.5 20h19z"/><path d="M12 10v4.5M12 17.4v.1"/></svg>';
+  function madeHTML(st, pid, hint, cost) {
     const m = window.vcFlow.media().filter((x) => x.type !== "audio");
     const pic = m.find((x) => x.thumb && x.type === "video") || m.find((x) => x.thumb);
-    return `<p class="ac-kicker">Your edit</p><button type="button" class="ac-made-row" data-ac-open><span class="ac-made-pic">${pic ? `<img src="${pic.thumb}" alt="">` : I.film}<span class="ac-made-play" aria-hidden="true"><svg viewBox="0 0 24 24" width="20" height="20" fill="currentColor"><path d="M8 5.5v13l11-6.5z"/></svg></span></span>
-        <span class="ac-made-tx"><b>Open my edit</b><i>${fmt(st.seconds)} · ${st.clips} clip${st.clips === 1 ? "" : "s"}</i></span><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 6 6 6-6 6"/></svg></button>`;
+    if (st.lost || !st.clips) return `<div class="mv-alert" role="alert"><span class="mv-alert-ic">${WARN}</span><p><b>Your video is missing</b><span>Add it again to get this edit back.</span></p></div>`;
+    return `<button type="button" class="mv-hero" data-mv-open aria-label="Open my edit"><img alt="" data-mv-pic${pic ? ` src="${pic.thumb}"` : ""}><span class="mv-play">${PLAY}</span><span class="mv-len">${fmt(st.seconds)}</span></button>` +
+      askHTML(pid, hint, cost);
+  }
+  // the hero shows the edit itself (the project's picture in Work), once the list has it
+  function madePic(root, pid) {
+    if (!window.vcProjects || !pid) return;
+    vcProjects.list().then((l) => { const x = (l || []).find((y) => y.pid === pid), img = root.querySelector("[data-mv-pic]"); if (x && x.thumb && img) img.src = x.thumb; }).catch(() => {});
+  }
+  // the one red button: open the edit, or (video missing) add it again
+  function madeGo(close) {
+    const st = window.vcFlow.state();
+    if (st.lost || !st.clips) { if (window.vcFlow.relink && window.vcFlow.relink()) return; }
+    close(true); try { history.replaceState({ ethEditor: 1 }, ""); } catch (e) {}
+    window.vcFlow.openEditor();
   }
   const curPid = () => (window.vcProjects && vcProjects.current ? vcProjects.current() : null);
   function autocutPage() {
@@ -622,12 +638,13 @@
     });
     // the gradient is laid out across the whole bar, so the fill shows its own part of it, never squeezed
     if ("ResizeObserver" in window) new ResizeObserver(() => { sl.style.setProperty("--tw", sl.clientWidth + "px"); if (!dragging) placeLevel(); }).observe(sl);   // 0.105.10: the grip offset depends on the width
-    $("acGo").addEventListener("click", () => { const go = () => runAutocut(); if (window.ethPress) window.ethPress($("acGo"), go); else go(); });
+    $("acGo").addEventListener("click", () => { const go = () => (AC.el.classList.contains("is-made") ? madeGo(closeAutocut) : runAutocut()); if (window.ethPress) window.ethPress($("acGo"), go); else go(); });
     AC.el = el;
     return el;
   }
   function openAutocut(files) {
     const el = autocutPage();
+    AC.view = "";
     leave();
     el.hidden = false;
     document.documentElement.classList.add("ac-on");
@@ -684,19 +701,24 @@
        away (Open my edit, nothing re-run, nothing charged); Make my edit becomes Make a new edit. */
     const st = window.vcFlow.state(), made = !!(st.auto && st.clips && !AC.busy);
     const mk = $("acMade");
-    mk.hidden = !made;
+    const lost = !!(st.auto && st.lost && !AC.busy);
+    const mv = (made || lost) && AC.view !== "setup";   // 0.112.0: a made edit gets its own view; Start over shows the settings
+    mk.hidden = !mv;
+    AC.el.classList.toggle("is-made", mv);
     const pid = curPid(), [clo, chi] = need();
-    const sig = made ? [pid, st.clips, Math.round(st.seconds), PCHAT(pid).length, thumbsOf(m), clo, chi].join("|") : "";
-    if (made && mk.dataset.sig !== sig) {   // repainted only when something changed, so a half-typed change survives
+    const sig = mv ? [pid, st.clips, st.lost, Math.round(st.seconds), PCHAT(pid).length, thumbsOf(m), clo, chi].join("|") : "";
+    if (mv && mk.dataset.sig !== sig) {   // repainted only when something changed, so a half-typed change survives
       mk.dataset.sig = sig;
-      mk.innerHTML = madeRow(st) + askHTML(pid, "Your edit is ready. Tell me what to change and I'll make it again.", "Make it shorter",
-        acState().unlimited ? "Each change: Unlimited" : "Each change uses " + clo + "-" + chi + " Tokens");
-      // the editor takes this page's place in the history, so one Back from it goes where Auto clip came from
-      mk.querySelector("[data-ac-open]").addEventListener("click", () => { closeAutocut(true); try { history.replaceState({ ethEditor: 1 }, ""); } catch (e) {} window.vcFlow.openEditor(); });
+      mk.innerHTML = madeHTML(st, pid, "Ask for a change", acState().unlimited ? "" : clo + "-" + chi + " Tokens") +
+        `<button type="button" class="mv-link" data-ac-setup>Start over with new settings</button>`;
+      const h = mk.querySelector("[data-mv-open]"); if (h) h.addEventListener("click", () => madeGo(closeAutocut));
+      mk.querySelector("[data-ac-setup]").addEventListener("click", () => { AC.view = "setup"; renderAutocut(); });
       wireAsk(mk, (t) => runAutocut(t));
+      madePic(mk, pid);
     }
-    if (!made) mk.dataset.sig = "";
-    $("acGo").textContent = made ? "Make a new edit" : "Make my edit";
+    if (!mv) mk.dataset.sig = "";
+    $("acGo").textContent = mv ? (st.lost || !st.clips ? "Add your video" : "Open my edit") : made ? "Make a new edit" : "Make my edit";
+    $("acGo").disabled = mv ? false : $("acGo").disabled;
   }
 
   /* ── 0.106.4 the watch page (admin: "its the editor with ai working in it. it shows all the ai's actions like
@@ -847,6 +869,10 @@
   function liveDone(ok, text) {
     const b = liveBar();
     b.classList.toggle("is-done", true);
+    // 0.112.0 (admin: "if there's an issue, make it stand out"): a failure is a red bar, read out at once
+    const fail = !ok && !/^Stopped/.test(text);
+    b.classList.toggle("is-fail", fail);
+    if (fail) b.setAttribute("role", "alert");
     $("acLiveStep").textContent = text;
     $("acLiveSub").textContent = "";
     b.querySelector("[data-ac-stop]").textContent = "Close";
@@ -864,6 +890,7 @@
     b.querySelector("[data-ac-stop]").onclick = () => b.remove();
   }
   async function runAutocut(change) {
+    AC.view = "";
     if (AC.busy) return;
     change = typeof change === "string" ? change.trim() : "";
     if (AC.pending) { try { await AC.pending; } catch (e) {} AC.pending = null; }
@@ -906,7 +933,7 @@
     if (signal.aborted || failed || !st.clips) {
       AC.busy = false;
       record("agent", signal.aborted ? "Stopped. Nothing was charged." : "No edit this time. Nothing was charged.");
-      if (change) talk(pid, "ai", signal.aborted ? "Stopped. Nothing was charged." : "That didn't work this time. Nothing was charged.");
+      if (change) talk(pid, signal.aborted ? "ai" : "err", signal.aborted ? "Stopped. Nothing was charged." : "That didn't work. Nothing was charged.");
       liveDone(false, signal.aborted ? "Stopped. Nothing was charged" : "No edit this time. Nothing was charged");
       return;
     }
@@ -934,14 +961,23 @@
   const ATI = { check: '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m5 12.5 4.2 4.2L19 7"/></svg>',
     dot: '<svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><circle cx="12" cy="12" r="3.2" fill="currentColor"/></svg>',
     no: '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" aria-hidden="true"><path d="M7 7l10 10M17 7 7 17"/></svg>' };
-  const atList = () => (window.EthAutoTemplates ? EthAutoTemplates.LIST : []);
+  const atList = () => (window.EthAutoTemplates ? (EthAutoTemplates.all ? EthAutoTemplates.all() : EthAutoTemplates.LIST) : []);
   /* 0.110.0 (admin: the ranking example "isn't how it works", "it should look more realistic"): the card shows the real
      thing, made the way the edit is made: a person talking to the camera on top (free stock footage), the template's own
      board picture below, each tile popping in over the board and slamming onto its row (the same places the edit puts
      them), the title, and captions in the red box style. One node per template and size, kept, so a redraw of the page
      does not restart it. */
   const AT_DEMO = {};
-  function atMock(t, big) { return t.demo ? `<span class="at-mock-slot" data-demo="${esc(t.id)}"${big ? " data-big" : ""}></span>` : `<span class="at-mock" aria-hidden="true"></span>`; }
+  function atMock(t, big) {
+    if (t.demo) return `<span class="at-mock-slot" data-demo="${esc(t.id)}"${big ? " data-big" : ""}></span>`;
+    /* 0.112.0: a made template without a filmed preview gets a drawn one from its own settings: a talking video's
+       hook, pop-up word and captions; a ranking board's own tiers in its own colours */
+    const sp = t.spec || {}, E = window.EthAutoTemplates;
+    const face = '<span class="atm-face"><i></i></span>';
+    if (t.base === "talk" || t.look === "talk") return `<span class="at-mock atm${big ? " big" : ""}" aria-hidden="true">${face}${sp.title !== false ? '<span class="atm-hook">Watch this first</span>' : ""}${sp.pops !== false ? '<span class="atm-pop">HUGE</span>' : ""}<span class="atm-cap">and this is <b>why</b> it works</span></span>`;
+    const tiers = sp.tiers && sp.tiers.length ? sp.tiers : ["S", "A", "B", "C"], pal = (E && E.PALETTES && E.PALETTES[sp.palette]) || (E && E.PALETTES && E.PALETTES.classic) || ["#ff7f7f"];
+    return `<span class="at-mock atm${big ? " big" : ""}" aria-hidden="true">${face}<span class="atm-board">${tiers.map((x, i) => `<span><b style="background:${pal[Math.round((i / Math.max(1, tiers.length - 1)) * (pal.length - 1))]}">${esc(x)}</b></span>`).join("")}</span></span>`;
+  }
   function atDemoFill(root) {
     root.querySelectorAll("[data-demo]").forEach((slot) => {
       const t = window.EthAutoTemplates && EthAutoTemplates.get(slot.dataset.demo);
@@ -1012,7 +1048,7 @@
     document.body.appendChild(el);
     el.querySelector("[data-at-back]").addEventListener("click", () => { if (AT.view === "tpl") { AT.view = "pick"; renderAT(true); } else closeAT(); });
     el.querySelector("[data-at-bal]").addEventListener("click", () => window.vcAccount && vcAccount.openPlans());
-    $("atGo").addEventListener("click", () => { const go = () => runAT(); if (window.ethPress) window.ethPress($("atGo"), go); else go(); });
+    $("atGo").addEventListener("click", () => { const go = () => (AT.view === "made" ? madeGo(closeAT) : runAT()); if (window.ethPress) window.ethPress($("atGo"), go); else go(); });
     AT.el = el;
     return el;
   }
@@ -1030,11 +1066,12 @@
     renderAT(true);
   }
   window.vcAutoTemplateMade = (id) => openATMade(id);
+  document.addEventListener("eth-relinked", () => { if (AT.el && !AT.el.hidden) renderAT(true); if (AC.el && !AC.el.hidden) renderAutocut(); });
   function openAT(id) {
     const el = atPage();
     leave();
     // 0.110.0: the Work page opens one template's own page
-    const one = id && window.EthAutoTemplates ? EthAutoTemplates.get(id) : null;
+    const one = id && typeof id === "object" ? id : id && window.EthAutoTemplates ? EthAutoTemplates.get(id) : null;
     AT.view = one ? "tpl" : "pick"; AT.tpl = one; if (one) AT.cap = "";
     el.hidden = false;
     document.documentElement.classList.add("ac-on");
@@ -1070,7 +1107,9 @@
       const list = atList().filter((t) => AT.lane === "all" || t.lane === AT.lane);
       body.innerHTML = `<p class="at-lead">Pick a format and add your footage. Ethlenos builds the edit from what you say.</p>
         <div class="at-lanes" role="tablist" aria-label="Kinds">${[{ id: "all", name: "All" }].concat(L).map((l) => `<button type="button" role="tab" class="at-lane${AT.lane === l.id ? " on" : ""}" aria-selected="${AT.lane === l.id}" data-lane="${l.id}">${esc(l.name)}</button>`).join("")}</div>
-        <div class="at-grid">${list.map((t) => `<button type="button" class="at-card" data-tpl="${t.id}">${atMock(t)}<span class="at-card-tx"><b>${esc(t.name)}</b><span>${esc(t.about)}</span><em>${t.tokens} Tokens · ${esc(t.needs[0].say)}</em></span></button>`).join("")}</div>`;
+        <div class="at-grid">${list.map((t) => `<button type="button" class="at-card" data-tpl="${t.id}">${atMock(t)}<span class="at-card-tx"><b>${esc(t.name)}</b><span>${esc(t.about)}</span><em>${t.made && !t.official ? (t.by ? "@" + esc(t.by) + " · " : "") : ""}${t.tokens} Tokens${t.made ? "" : " · " + esc(t.needs[0].say)}</em></span></button>`).join("")}</div>
+        ${window.EthMake ? `<button type="button" class="mk-cta" data-at-make><b>Make your own</b><span>Build one, suggest one, or remix one</span></button>` : ""}`;
+      const mkb = body.querySelector("[data-at-make]"); if (mkb) mkb.addEventListener("click", () => { closeAT(); setTimeout(() => EthMake.open(), 60); });
       body.querySelectorAll("[data-lane]").forEach((b) => b.addEventListener("click", () => { AT.lane = b.dataset.lane; renderAT(); }));
       body.querySelectorAll("[data-tpl]").forEach((b) => b.addEventListener("click", () => { AT.tpl = EthAutoTemplates.get(b.dataset.tpl); AT.view = "tpl"; AT.cap = ""; renderAT(true); }));
       atDemoFill(body);
@@ -1080,21 +1119,23 @@
     const t = AT.tpl;
     $("atTitle").textContent = t.name;
     if (AT.view === "made") {
-      $("atFoot").hidden = true;
       const st = window.vcFlow.state(), pid = curPid();
-      const sig = [pid, st.clips, Math.round(st.seconds), PCHAT(pid).length, thumbsOf(window.vcFlow.media()), AC.busy].join("|");
+      const sig = [pid, st.clips, st.lost, Math.round(st.seconds), PCHAT(pid).length, thumbsOf(window.vcFlow.media()), AC.busy].join("|");
+      $("atFoot").hidden = false; $("atCost").hidden = true;
+      $("atGo").disabled = false;
+      $("atGo").textContent = st.lost || !st.clips ? "Add your video" : "Open my edit";
       if (!fresh && body.dataset.sig === sig) return;
       body.dataset.sig = sig;
-      body.innerHTML = (st.clips ? madeRow(st) : `<p class="ac-kicker">Your edit</p><p class="at-lost">The video for this edit isn't on this device any more. Open the project and add it again to bring the edit back.</p><button type="button" class="ac-made-row at-lost-open" data-ac-open><span class="ac-made-tx"><b>Open the project</b></span></button>`) +
-        askHTML(pid, "Your " + t.name.toLowerCase() + " is ready. Tell me what to change and I'll build it again.", "Put Nuggets in Goated",
-          (acc && acc.unlimited) ? "Each change: Unlimited" : "Each change uses " + t.tokens + " Tokens") +
-        `<button type="button" class="at-other" data-at-fresh>Make another ${esc(t.name.toLowerCase())}</button>`;
-      body.querySelector("[data-ac-open]").addEventListener("click", () => { closeAT(true); try { history.replaceState({ ethEditor: 1 }, ""); } catch (e) {} window.vcFlow.openEditor(); });
-      if (st.clips) wireAsk(body, (x) => runAT(x)); else { const f = body.querySelector(".ask-box"); if (f) f.hidden = true; }
+      body.innerHTML = madeHTML(st, pid, "Ask for a change", (acc && acc.unlimited) ? "" : t.tokens + " Tokens") +
+        `<button type="button" class="mv-link" data-at-fresh>Make another ${esc(t.name.toLowerCase())}</button>`;
+      const h = body.querySelector("[data-mv-open]"); if (h) h.addEventListener("click", () => madeGo(closeAT));
+      wireAsk(body, (x) => runAT(x));
+      madePic(body, pid);
       body.querySelector("[data-at-fresh]").addEventListener("click", () => { if (window.vcProjects && vcProjects.fresh && !vcProjects.fresh("autotpl")) return; AT.view = "tpl"; AT.cap = ""; renderAT(true); });
       if (fresh) body.scrollTop = 0;
       return;
     }
+    $("atCost").hidden = false;
     body.dataset.sig = "";
     const m = window.vcFlow.media().filter((x) => x.type !== "audio");
     const needs = atNeeds(t);
@@ -1155,7 +1196,7 @@
       AC.busy = false;
       if (head) setTimeout(() => { head.textContent = "Auto clip"; }, 500);
       record("agent", signal.aborted ? "Stopped. Nothing was charged." : failed + " Nothing was charged.");
-      if (change) talk(pid, "ai", signal.aborted ? "Stopped. Nothing was charged." : String(failed).replace(/\.$/, "") + ". Nothing was charged.");
+      if (change) talk(pid, signal.aborted ? "ai" : "err", signal.aborted ? "Stopped. Nothing was charged." : String(failed).replace(/\.$/, "") + ". Nothing was charged.");
       liveDone(false, signal.aborted ? "Stopped. Nothing was charged" : String(failed).replace(/\.$/, "") + ". Nothing was charged");
       return;
     }
@@ -1164,6 +1205,7 @@
     if (WATCH.el) { const ws = WATCH.el.querySelector("[data-aw-stop]"); ws.querySelector("span").textContent = "Skip to the end"; ws.classList.add("is-skip"); }
     await window.vcFlow.reveal((say, n, all) => { if (!AC.ctrl.signal.aborted) liveSay(say, n + " of " + all); }, { seconds: 10, signal: AC.ctrl.signal });
     const spent = window.vcAccount ? vcAccount.charge(t.tokens, { template: t.id }) : null;
+    if (t.made && t.uid !== "draft") { const D = (window.OUTCLIP_ACCOUNTS || {}).data; if (D && D.tplUsed) D.tplUsed(t.uid); }   // 0.112.0: how often a made template is used
     const st = window.vcFlow.state();
     record("agent", "Edit ready: " + fmt(st.seconds) + (res && res.summary ? ", " + res.summary : "") + (spent ? ", " + spent + " Tokens" : ""));
     if (change) talk(pid, "ai", "Done." + (res && res.summary ? " " + String(res.summary).replace(/\.?$/, ".") : "") + (spent ? " " + spent + " Tokens." : ""));

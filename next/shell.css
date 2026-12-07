@@ -368,3 +368,10 @@ body.dark .wk-menu, body.dark .wk-ask { --s-bg: #0e0d0c; --s-bg2: #1b1a17; --s-i
   .wk-item .wk-under { display: block; font-size: 12.5px; }
   .wk-item .wk-row { grid-template-columns: 96px minmax(0, 1fr); }
 }
+/* 0.112.0 profile tabs: Videos, Flicks, Templates */
+.pf-tabs { grid-template-columns: repeat(auto-fit, minmax(0, 1fr)); }
+.pf-tab { position: relative; font: inherit; font-size: 15px; font-weight: 650; }
+.pf-tab.on::after { content: ""; position: absolute; left: 28%; right: 28%; bottom: -1px; height: 2px; border-radius: 2px; background: var(--s-ink); }
+.pf-tpls { padding: 12px 16px 24px; }
+.pf-tpls[hidden] { display: none; }
+.pf-tpls .mk-cta { margin-top: 14px; }

@@ -381,17 +381,49 @@
         ${who.bio ? `<p class="pf-bio">${esc(who.bio)}</p>` : own ? `<p class="pf-bio pf-dim">Add a bio so people know what you make.</p>` : ""}
         ${own ? `<div class="pf-acts"><button type="button" class="sh-btn" data-pf-edit>Edit profile</button>${a.unlimited ? "" : `<button type="button" class="sh-btn sh-btn-soft" data-pf-up>Upgrade</button>`}</div>` : ""}
       </div>
-      <div class="pf-grid" data-pf-v>${vids.length ? vids.map((f) => `<button type="button" class="pf-cell" data-pf-flick="${f.id}" aria-label="${esc(f.title)}"><video src="${f.src}#t=0.5" muted playsinline preload="metadata"></video><span>${esc(f.title)}</span></button>`).join("")
-        : `<p class="pf-empty">${own ? "Videos you share to Flicks will show here." : "No videos yet."}</p>`}</div>
+      ${pfTabs(own)}
+      <div class="pf-grid" data-pf-p="f"${own ? " hidden" : ""}>${vids.length ? vids.map((f) => `<button type="button" class="pf-cell" data-pf-flick="${f.id}" aria-label="${esc(f.title)}"><video src="${f.src}#t=0.5" muted playsinline preload="metadata"></video><span>${esc(f.title)}</span></button>`).join("")
+        : `<p class="pf-empty">${own ? "No Flicks yet. Videos you share to Flicks show here." : "No videos yet."}</p>`}</div>
+      ${own ? `<div class="pf-grid" data-pf-p="v"></div>` : ""}
+      <div class="pf-tpls" data-pf-p="t" hidden></div>
 `;
+  }
+  /* 0.112.0 (admin: "make the me page more like TikTok, where there's your videos, your flicks, and then your
+     templates"): a profile's tabs. My own: Videos (my projects), Flicks (what I shared), Templates (what I
+     published). Someone else's: their Flicks and their published templates. */
+  function pfTabs(own) {
+    const t = own ? [["v", "Videos"], ["f", "Flicks"], ["t", "Templates"]] : [["f", "Flicks"], ["t", "Templates"]];
+    return `<div class="pf-tabs" role="tablist">${t.map(([k, n], i) => `<button type="button" role="tab" class="pf-tab${i ? "" : " on"}" aria-selected="${!i}" data-pf-tab="${k}">${n}</button>`).join("")}</div>`;
+  }
+  function pfVideos(box) {
+    if (!box || !window.vcProjects) return;
+    vcProjects.list().then((l) => {
+      if (!box.isConnected) return;
+      box.innerHTML = l.length ? l.map((x) => `<button type="button" class="pf-cell" data-pf-pid="${esc(x.pid)}" aria-label="${esc(x.name || "Untitled")}">${x.thumb ? `<img src="${x.thumb}" alt="" loading="lazy">` : ""}<span>${esc(x.name || "Untitled")}</span></button>`).join("")
+        : '<p class="pf-empty">Your edits show up here.</p>';
+      box.querySelectorAll("[data-pf-pid]").forEach((b) => b.addEventListener("click", () => Promise.resolve(vcProjects.open(b.dataset.pfPid))));
+    }).catch(() => {});
+  }
+  function pfTemplates(box, who, own) {
+    if (!box) return;
+    const E = window.EthAutoTemplates;
+    const list = E && E.made ? E.made().filter((t) => t.uid !== "draft" && t.row && t.row.visibility === "public" && (own ? t.row.mine : t.row.user_id === who.id)) : [];
+    box.innerHTML = (list.length ? `<div class="wk-list">${list.map((t) => wkRow({ attr: `data-pf-tpl="${esc(t.id)}"`, pic: "", name: t.name, meta: esc((t.base === "talk" ? "Talking video" : "Ranking board") + (t.official ? " · Official" : "") + " · used " + (t.row.uses || 0) + (t.row.uses === 1 ? " time" : " times")), right: t.tokens + " Tokens" })).join("")}</div>`
+      : `<p class="pf-empty">${own ? "Templates you publish show here." : "No templates yet."}</p>`) +
+      (own && window.EthMake ? `<button type="button" class="mk-cta" data-pf-make><b>Make a template</b><span>Build one, suggest one, or remix one</span></button>` : "");
+    box.querySelectorAll("[data-pf-tpl]").forEach((b) => b.addEventListener("click", () => { if (!own) closeProfile(); window.vcAutoTemplates && vcAutoTemplates(b.dataset.pfTpl); }));
+    const mk = box.querySelector("[data-pf-make]"); if (mk) mk.addEventListener("click", () => EthMake.open());
   }
   function wireProfile(root, who, own) {
     const tabs = root.querySelectorAll("[data-pf-tab]");
     tabs.forEach((b) => b.addEventListener("click", () => {
       const t = b.dataset.pfTab;
       tabs.forEach((x) => { const on = x === b; x.classList.toggle("on", on); x.setAttribute("aria-selected", String(on)); });
-      root.querySelector("[data-pf-v]").hidden = t !== "v";
+      root.querySelectorAll("[data-pf-p]").forEach((x) => { x.hidden = x.dataset.pfP !== t; });
     }));
+    pfVideos(root.querySelector('[data-pf-p="v"]'));
+    pfTemplates(root.querySelector('[data-pf-p="t"]'), who, own);
+    if (window.EthMake) EthMake.load();
     root.querySelectorAll("[data-pf-flick]").forEach((b) => b.addEventListener("click", () => { closeProfile(); openTab("flicks"); jumpTo(b.dataset.pfFlick); }));
     const q = (s, f) => { const b = root.querySelector(s); if (b) b.addEventListener("click", f); };
     q("[data-pf-edit]", editProfile);
@@ -716,11 +748,49 @@
   const wkRow = (o) => `<button type="button" class="wk-row" ${o.attr}><span class="wk-pic">${o.pic ? `<img src="${o.pic}" alt="" loading="lazy">` : IC.work}${o.live ? '<span class="wk-live" aria-hidden="true"></span>' : ""}</span>
       <span class="wk-tx"><b>${esc(o.name)}</b><i>${o.meta}</i>${o.under ? `<i class="wk-under">${esc(o.right)}</i>` : ""}</span><span class="wk-when">${esc(o.right)}</span></button>`;
   const wkMore = (n) => `<button type="button" class="wk-more" data-w-more><svg viewBox="0 0 24 24" width="18" height="18" fill="currentColor" aria-hidden="true"><circle cx="6" cy="12" r="1.5"/><circle cx="12" cy="12" r="1.5"/><circle cx="18" cy="12" r="1.5"/></svg><span>More</span><i>${n}</i></button>`;
+  /* 0.112.0 (admin: "in the work page, there's a new section called your templates"): the templates I made,
+     private or published, with where each stands, and Make a template first */
+  const TPL_STATE = (r) => (r.official ? "Official" : r.review === "pending" ? "In review" : r.visibility === "public" ? "Published" : "Private");
+  const MK_PLUS = '<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>';
+  function paintMine(box) {
+    if (!box) return;
+    const E = window.EthAutoTemplates;
+    const mine = E && E.made ? E.made().filter((t) => t.row && t.row.mine && t.uid !== "draft") : [];
+    box.innerHTML = `<button type="button" class="wk-row wk-make" data-w-make><span class="wk-pic">${MK_PLUS}</span><span class="wk-tx"><b>Make a template</b><i>Build one, suggest one, or remix one</i></span></button>` +
+      mine.map((t) => `<div class="wk-item">` + wkRow({ attr: `data-w-mt="${esc(t.id)}"`, pic: "", name: t.name, meta: esc((t.base === "talk" ? "Talking video" : "Ranking board") + " · " + TPL_STATE(t.row)), right: wkWhen(Date.parse(t.row.updated_at) || 0) }) +
+        `<button type="button" class="wk-dots" data-w-mtm="${esc(t.id)}" aria-haspopup="menu" aria-expanded="false" aria-label="More for ${esc(t.name)}">${WK_DOTS}</button></div>`).join("");
+    box.querySelector("[data-w-make]").addEventListener("click", () => window.EthMake && EthMake.open());
+    box.querySelectorAll("[data-w-mt]").forEach((b) => b.addEventListener("click", () => window.vcAutoTemplates && vcAutoTemplates(b.dataset.wMt)));
+    box.querySelectorAll("[data-w-mtm]").forEach((b) => b.addEventListener("click", (e) => {
+      e.stopPropagation();
+      if (wkMenuEl && wkMenuEl._from === b) { wkMenuClose(); return; }
+      const t = E.get(b.dataset.wMtm), row = b.closest(".wk-item");
+      if (!t) return;
+      wkMenu(b, [
+        { label: "Use", run: () => window.vcAutoTemplates && vcAutoTemplates(t.id) },
+        { label: "Edit", run: () => window.EthMake && EthMake.open("edit", t) },
+        { label: "Remix", run: () => window.EthMake && EthMake.open("remix", t) },
+        { label: "Delete", danger: true, confirm: "Delete for good?", run: () => { if (row) row.classList.add("going"); EthMake.remove(t).then((ok) => { if (!ok && row) row.classList.remove("going"); paintMine(box); }); } }
+      ]);
+    }));
+  }
+  document.addEventListener("eth-templates", () => {
+    const b = document.querySelector("[data-w-mine]"); if (b && b.isConnected) paintMine(b);
+    const t = pages.me && pages.me.querySelector('[data-pf-p="t"]'); if (t && t.isConnected) { const a = accState(); pfTemplates(t, { id: a.id }, true); }
+  });
+
   function paintProjects(box, o) {
     o = o || {};
     const none = o.empty ? '<p class="wk-empty">Your edits show up here.</p>' : "";
     if (!box || !window.vcProjects) { if (box) box.innerHTML = none; return Promise.resolve(0); }
-    return vcProjects.list().then((list) => {
+    return vcProjects.list().then((local) => {
+      /* 0.112.0: projects kept in the account's backup but not on this device are listed too (Backed up); opening
+         one downloads it. Asked once per list, after the device's own rows are painted. */
+      if (!box._cloudAsked && vcProjects.cloud) {
+        box._cloudAsked = true;
+        vcProjects.cloud().then((rows) => { if (rows && rows.length && box.isConnected) { box._cloud = rows; paintProjects(box, o); } }).catch(() => {});
+      }
+      const list = local.concat((box._cloud || []).filter((r) => !local.some((x) => x.pid === r.pid))).sort((a, b) => b.at - a.at);
       if (!box.isConnected) return list.length;
       const cur = vcProjects.current(), busy = vcProjects.working();
       const show = o.limit && !box._all ? list.slice(0, o.limit) : list;
@@ -744,6 +814,7 @@
         const facts = [WK_KIND[x.kind] || (x.auto ? WK_KIND.auto : WK_KIND.manual)];
         if (x.clips > 0) facts.push(x.clips + (x.clips === 1 ? " clip" : " clips"));
         if (x.seconds > 0.5) facts.push(wkLen(x.seconds));
+        if (x.cloud) facts.splice(1, facts.length, "Backed up");
         const meta = live ? '<span class="wk-now">AI is editing</span>' : esc(facts.join(" · "));
         if (editing) return `<div class="wk-row is-edit"><span class="wk-pic">${x.thumb ? `<img src="${x.thumb}" alt="" loading="lazy">` : IC.work}</span>
           <span class="wk-tx"><b>${esc(x.name || "Untitled")}</b><i>${meta}</i></span>${live ? '<span class="wk-when">Working</span>' : `<button type="button" class="wk-del" data-w-del="${esc(x.pid)}" aria-label="Delete ${esc(x.name || "Untitled")}">Delete</button>`}</div>`;
@@ -788,9 +859,11 @@
     p.innerHTML = `<header class="sh-bar3"><button type="button" class="sh-ic sh-ic-me" data-w-me aria-label="Your profile">${a.signedIn ? avatar({ name: me.name || a.email, handle: me.handle, avatar: me.avatar_url }, "sh-av-sm") : IC.me}</button><b>Work</b><button type="button" class="sh-ic" data-w-gear aria-label="Settings and account">${IC.gear}</button></header>
       <div class="sh-body wk">
         <p class="wk-hello" data-w-hi>&nbsp;</p>
-        ${a.paid || a.unlimited ? "" : `<div class="wk-store"><span class="wk-store-ic" aria-hidden="true">${IC.phone || ""}</span><p><b>Only on this device</b><span>Clearing the browser or losing the phone deletes your projects.</span></p><button type="button" class="wk-up" data-w-up>Upgrade</button></div>`}
+        ${a.paid || a.unlimited ? "" : `<div class="wk-store"><span class="wk-store-ic" aria-hidden="true">${IC.phone || ""}</span><p><b>Back up your projects</b><span>On the free plan they're only on this device.</span></p><button type="button" class="wk-up" data-w-up>Upgrade</button></div>`}
         <h2 class="wk-h">Projects</h2>
         <div class="wk-list" data-w-projects>${ghosts(2)}</div>
+        <h2 class="wk-h">Your templates</h2>
+        <div class="wk-list" data-w-mine></div>
         <h2 class="wk-h">Auto templates</h2>
         <div class="wk-list" data-w-tpls>${ghosts(2)}</div>
       </div>
@@ -799,7 +872,7 @@
     paintProjects(p.querySelector("[data-w-projects]"), { limit: 4, empty: true });   // 0.108.1: four before More (two hid most people's work)
     // 0.110.0 (admin): the auto templates, each opening its own page (next/flow.js); the old templates are gone
     (function () {
-      const box = p.querySelector("[data-w-tpls]"), list = window.EthAutoTemplates ? EthAutoTemplates.LIST : [];
+      const box = p.querySelector("[data-w-tpls]"), list = window.EthAutoTemplates ? (EthAutoTemplates.all ? EthAutoTemplates.all() : EthAutoTemplates.LIST) : [];
       if (!box) return;
       const lane = (t) => { const l = EthAutoTemplates.LANES.find((x) => x.id === t.lane); return l ? l.name : "Auto template"; };
       const draw = (all) => {
@@ -811,6 +884,8 @@
       };
       draw(false);
     })();
+    paintMine(p.querySelector("[data-w-mine]"));
+    if (window.EthMake) EthMake.load();
     const q = (s, f) => { const b = p.querySelector(s); if (b) b.addEventListener("click", f); };
     q("[data-w-up]", () => window.vcAccount && vcAccount.openPlans());
     q("[data-w-me]", () => openTab("me"));

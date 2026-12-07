@@ -61,6 +61,11 @@
     const runs = (o.runs || []).filter((r) => r.kind !== "auto_done");
     const used = (t) => (o.spends || []).filter((s) => String(s.reason || "").toLowerCase().indexOf(t.name.toLowerCase()) >= 0 || String(s.reason || "").indexOf(t.id) >= 0).length;
     const pending = (o.requests || []).filter((r) => r.status === "pending"), done = (o.requests || []).filter((r) => r.status !== "pending");
+    // 0.112.0: made templates waiting for approval, and the published ones
+    const review = (o.made || []).filter((r) => r.review === "pending"), pub = (o.made || []).filter((r) => r.visibility === "public" || r.official);
+    const base = (r) => (r.spec && r.spec.base === "talk" ? "Talking video" : "Ranking board");
+    const rules = (r) => (r.spec && r.spec.rules ? `<span class="adm-say">${esc(r.spec.rules)}</span>` : "");
+    const mb = (b) => (b >= 1e9 ? (b / 1e9).toFixed(2) + " GB" : Math.round(b / 1e6) + " MB");
     const tplName = (id) => { const t = tpls.find((x) => x.id === id); return t ? t.name : id; };
     const kindName = (r) => (r.mode === "autotpl" ? "Auto template · " + tplName(r.level) : "Auto clip" + (r.level ? " · " + lv(r.level) : ""));
     const lv = (s) => (s ? s[0].toUpperCase() + s.slice(1) : "");
@@ -75,13 +80,39 @@
       <h2 class="adm-h">Auto templates</h2>
       <ul class="adm-list">${tpls.map((t) => `<li><button type="button" class="adm-row" data-adm-tpl="${esc(t.id)}">${t.poster ? `<img src="${esc(t.poster)}" alt="">` : ""}<span class="adm-tx"><b>${esc(t.name)}</b><i>${t.tokens} Tokens · used ${used(t)} time${used(t) === 1 ? "" : "s"} lately</i></span><span class="adm-when">Live</span></button></li>`).join("")}</ul>
 
-      <h2 class="adm-h">Submitted for approval</h2>
-      <ul class="adm-list">${pending.length ? pending.map((r) => `<li><span class="adm-tx"><b>${esc(r.name || "Untitled")}</b><i>${r.handle ? "@" + esc(r.handle) : "No profile"}${r.note ? " · " + esc(r.note) : ""}</i></span><span class="adm-when">${esc(when(r.created_at))}</span></li>`).join("") : '<li class="adm-empty">Nothing is waiting.</li>'}</ul>
-      ${done.length ? `<p class="adm-note">${done.length} already looked at.</p>` : ""}
+      <h2 class="adm-h">Templates to approve</h2>
+      <p class="adm-note">Approve makes it an official Auto template, credited to its maker.</p>
+      <ul class="adm-list">${review.length ? review.map((r) => `<li class="adm-rv"><span class="adm-tx"><b>${esc(r.name)}</b><i>${r.handle ? "@" + esc(r.handle) : "No profile"} · ${esc(base(r))}${r.about ? " · " + esc(r.about) : ""}</i>${rules(r)}</span>
+        <span class="adm-acts"><button type="button" class="adm-try" data-adm-try="${esc(r.id)}">Try</button><button type="button" class="adm-no" data-adm-rv="template" data-id="${esc(r.id)}" data-ok="0">Decline</button><button type="button" class="adm-ok" data-adm-rv="template" data-id="${esc(r.id)}" data-ok="1">Approve</button></span></li>`).join("") : '<li class="adm-empty">Nothing is waiting.</li>'}</ul>
+
+      <h2 class="adm-h">Ideas</h2>
+      <p class="adm-note">Approve means you will make it and credit them. Decline means nothing is made.</p>
+      <ul class="adm-list">${pending.length ? pending.map((r) => `<li class="adm-rv"><span class="adm-tx"><b>${esc(r.name || "Untitled")}</b><i>${r.handle ? "@" + esc(r.handle) : "No profile"} · ${esc(when(r.created_at))}</i>${r.note ? `<span class="adm-say">${esc(r.note)}</span>` : ""}${r.contact ? `<span class="adm-say">${esc(r.contact)}</span>` : ""}</span>
+        <span class="adm-acts"><button type="button" class="adm-no" data-adm-rv="suggestion" data-id="${esc(r.id)}" data-ok="0">Decline</button><button type="button" class="adm-ok" data-adm-rv="suggestion" data-id="${esc(r.id)}" data-ok="1">Approve</button></span></li>`).join("") : '<li class="adm-empty">No new ideas.</li>'}</ul>
+      ${done.length ? `<p class="adm-note">${done.length} already answered.</p>` : ""}
+
+      <h2 class="adm-h">Published by creators</h2>
+      <ul class="adm-list">${pub.length ? pub.slice(0, 30).map((r) => `<li><span class="adm-tx"><b>${esc(r.name)}</b><i>${r.handle ? "@" + esc(r.handle) : "No profile"} · ${esc(base(r))} · used ${r.uses || 0} time${r.uses === 1 ? "" : "s"}</i></span><span class="adm-when">${r.official ? "Official" : "Public"}</span></li>`).join("") : '<li class="adm-empty">None yet.</li>'}</ul>
+
+      <h2 class="adm-h">Backups</h2>
+      <p class="adm-note">${(o.backups && o.backups.projects) || 0} project${((o.backups && o.backups.projects) || 0) === 1 ? "" : "s"} backed up, ${mb((o.backups && o.backups.bytes) || 0)} in all.</p>
 
       <h2 class="adm-h">This device</h2>
       <ul class="adm-list"><li><button type="button" class="adm-row" data-adm-device><span class="adm-tx"><b>Training data and brand</b><i>What this browser has kept, and the logo on exports</i></span></button></li></ul>`;
     body.querySelectorAll("[data-adm-tpl]").forEach((b) => b.addEventListener("click", () => { close(); setTimeout(() => window.vcAutoTemplates && vcAutoTemplates(b.dataset.admTpl), 60); }));
+    body.querySelectorAll("[data-adm-rv]").forEach((b) => b.addEventListener("click", async () => {
+      const D = (window.OUTCLIP_ACCOUNTS || {}).data;
+      if (!D || !D.adminReview) return;
+      const li = b.closest("li"); li.querySelectorAll("button").forEach((x) => { x.disabled = true; });
+      try { await D.adminReview(b.dataset.admRv, b.dataset.id, b.dataset.ok === "1"); li.classList.add("adm-gone"); setTimeout(() => open(), 260); if (window.EthMake) EthMake.load(); }
+      catch (e) { li.querySelectorAll("button").forEach((x) => { x.disabled = false; }); li.insertAdjacentHTML("beforeend", `<p class="adm-err" role="alert">${esc(e.message)}</p>`); }
+    }));
+    body.querySelectorAll("[data-adm-try]").forEach((b) => b.addEventListener("click", () => {
+      const r = (o.made || []).find((x) => x.id === b.dataset.admTry), E = window.EthAutoTemplates;
+      if (!r || !E || !E.fromSpec) return;
+      E.addMade([Object.assign({}, r, { visibility: r.visibility })]);
+      close(); setTimeout(() => window.vcAutoTemplates && vcAutoTemplates("u-" + r.id), 60);
+    }));
     const dv = body.querySelector("[data-adm-device]"); if (dv) dv.addEventListener("click", () => { close(); setTimeout(() => window.vcOpenDeviceAdmin && vcOpenDeviceAdmin(), 60); });
   }
 

@@ -74,7 +74,8 @@
   }
 
   // the board, drawn once as a picture for the bottom half (1080 x 960, the bottom half of a 9:16 frame)
-  function drawBoard(tiers) {
+  function drawBoard(tiers, colors) {
+    const COLS = colors && colors.length ? colors : TIER_COLORS;
     const W = 1080, H = 960, n = tiers.length, rh = H / n, lw = 280;
     const cv = document.createElement("canvas"); cv.width = W; cv.height = H;
     const g = cv.getContext("2d");
@@ -102,7 +103,7 @@
     plan.forEach((x) => { if (x.lines.length === 2 && g.measureText(x.lines.join(" ")).width <= lw - 30) x.lines = [x.lines.join(" ")]; });
     tiers.forEach((t, i) => {
       const y = i * rh;
-      g.fillStyle = TIER_COLORS[Math.round((i / Math.max(1, n - 1)) * (TIER_COLORS.length - 1))];
+      g.fillStyle = COLS[Math.round((i / Math.max(1, n - 1)) * (COLS.length - 1))];
       g.fillRect(0, y, lw, rh);
       g.fillStyle = i % 2 ? "#232327" : "#1d1d21"; g.fillRect(lw, y, W - lw, rh);
       g.fillStyle = "#0d0d0f"; g.fillRect(0, y + rh - 4, W, 4);
@@ -159,12 +160,16 @@
         "Caption styles: " + Object.keys(CAPS).map((k) => k + " (" + CAPS[k] + ")").join("; ") + ".\n" +
         "Sounds (real recordings): " + (opt.sounds || []).join("; ") + ".\n" +
         (opt.capStyle ? "The creator chose the caption style " + opt.capStyle + ": use it.\n" : "") +
+        (opt.tiers && opt.tiers.length ? "THIS TEMPLATE'S TIERS ARE FIXED (this overrides the TIERS rule above): use exactly these, best first: " + opt.tiers.join(", ") + ". Put each item on the one closest to the verdict the creator gave it.\n" : "") +
+        (opt.rules ? "The template's maker set these rules for it (follow them where the transcript allows): " + String(opt.rules).slice(0, 300) + "\n" : "") +
         (opt.note ? "This is a redo. The creator asked for this change, in their words (follow it where the transcript allows; it never overrides what they actually said): " + String(opt.note).slice(0, 400) + "\n" : "") +
         "TRANSCRIPT (index|start seconds|word):\n" + said;
     },
-    build(A, words, ed) {
+    // o: a made template's settings (tiers, palette, title, sounds), see fromSpec
+    build(A, words, ed, o) {
+      o = o || {};
       if (!A || !Array.isArray(A.items) || !A.items.length) throw new Error("No ranked items were heard. Name each thing and say its tier out loud, then try again.");
-      const tiers = boardTiers(A.tiers && A.tiers.length ? A.tiers : A.items.map((x) => x.tier));
+      const tiers = o.tiers && o.tiers.length ? o.tiers.slice(0, 8) : boardTiers(A.tiers && A.tiers.length ? A.tiers : A.items.map((x) => x.tier));
       const row = (name) => { const k = tierKey(name); const i = tiers.findIndex((t) => tierKey(t) === k); return i >= 0 ? i : -1; };
       const len = ed.length;
       // where each item comes in and lands
@@ -173,6 +178,11 @@
       A.items.forEach((it) => {
         let r = row(it.tier);
         if (r < 0) { const k = tierKey(it.tier); r = tiers.findIndex((t) => tierKey(t).indexOf(k) >= 0 || k.indexOf(tierKey(t)) >= 0); }
+        // fixed tiers (a made template): a tier the creator said that isn't on the board goes to the row at the same height
+        if (r < 0 && o.tiers && o.tiers.length && Array.isArray(A.tiers) && A.tiers.length) {
+          const ai = A.tiers.findIndex((t) => tierKey(t) === tierKey(it.tier));
+          if (ai >= 0) r = Math.round((A.tiers.length > 1 ? ai / (A.tiers.length - 1) : 0) * (tiers.length - 1));
+        }
         if (r < 0) return;   // a tier that is not on the board: left out rather than put on the wrong row
         const si = findSaid(words, it.say, from), at = si >= 0 ? si : from;
         const appear = si >= 0 ? Math.max(0, words[si].s - 0.05) : (items.length ? items[items.length - 1].land + 0.6 : 1);
@@ -185,11 +195,11 @@
       });
       if (!items.length) throw new Error("The items and the tiers didn't match up. Say each tier clearly and try again.");
 
-      const B = drawBoard(tiers), n = tiers.length;
+      const B = drawBoard(tiers, PALETTES[o.palette]), n = tiers.length;
       const slots = tileSlots(items, n, B.labelW);
       const texts = [];
       // the title, over the forehead line, the whole video
-      if (A.title) texts.push({ text: String(A.title).slice(0, 24), start: 0, dur: len, size: 26, color: "#ffffff", x: 0.5, y: 0.075,
+      if (A.title && o.title !== false) texts.push({ text: String(A.title).slice(0, 24), start: 0, dur: len, size: 26, color: "#ffffff", x: 0.5, y: 0.075,
         font: "Bricolage Grotesque", weight: 800, strokeColor: "#000000", strokeW: 0.1, shadow: false, animIn: "pop", animInLen: 0.5 });
       items.forEach((it, k) => {
         const size = slots[k].size, slotX = slots[k].x, y = slots[k].y;
@@ -204,8 +214,8 @@
       });
       // one hit as each one lands, heavier at the top, sadder at the bottom; and the AI's own, only with a reason
       const hit = (r) => { const p = n > 1 ? r / (n - 1) : 0; return p === 0 ? "boom" : p < 0.4 ? "ding" : p < 0.75 ? "punch" : p < 1 ? "error" : "sadtrombone"; };
-      const sfx = items.map((it) => ({ name: hit(it.row), start: it.land - 0.02, gain: 0.8, why: it.name + " lands in " + tiers[it.row] }));
-      (Array.isArray(A.sfx) ? A.sfx : []).slice(0, 4).forEach((c) => {
+      const sfx = o.sounds === false ? [] : items.map((it) => ({ name: hit(it.row), start: it.land - 0.02, gain: 0.8, why: it.name + " lands in " + tiers[it.row] }));
+      (Array.isArray(A.sfx) && o.sounds !== false ? A.sfx : []).slice(0, 4).forEach((c) => {
         if (!c || !c.sound || !c.why || !ed.hasSound(c.sound)) return;
         const i = findSaid(words, c.say, 0); if (i < 0) return;
         let t = words[i].s;
@@ -224,6 +234,95 @@
     }
   };
 
+  /* ── 0.112.0 Made by creators ──
+     Admin: "think of some ways they could make a template in the app that actually works". A made template is
+     settings on top of an engine that already works, so it can't come out broken:
+       base "rank"  the ranking board: the creator's tiers or fixed ones, the board's colours, title on or off,
+                    landing sounds on or off, a caption style, and rules in their own words for the AI
+       base "talk"  a talking video: a hook title for the first seconds, key words popping up as they are said,
+                    captions, sounds on the beats, and the maker's rules
+     Its settings (spec) are kept in user_templates; fromSpec turns a row into a template like the built-in ones. */
+  const PALETTES = {
+    classic: TIER_COLORS,
+    heat: ["#ff3b30", "#ff6b2c", "#ff9f0a", "#ffc83d", "#ffe27a"],
+    cool: ["#5e5ce6", "#0a84ff", "#32ade6", "#64d2ff", "#9fe8ff"],
+    mono: ["#ffffff", "#d9d9de", "#b4b4bb", "#8e8e96", "#6c6c74"]
+  };
+
+  const TALK = {
+    id: "talk-video", name: "Talking video", lane: "talk", look: "talk", base: true,
+    about: "You talking to the camera, with a hook title, key words popping up as you say them, captions and sounds on the beats.",
+    steps: ["You talk to the camera", "Ethlenos picks the hook, the key words and the beats", "You can change any of it after"],
+    needs: [
+      { id: "one", say: "One video of you talking to the camera", check: (m) => m.length === 1 && m[0].type === "video" },
+      { id: "len", say: "5 seconds to 4 minutes", check: (m) => m.length === 1 && m[0].duration >= 5 && m[0].duration <= 240, wait: (m) => m.length === 1 && !m[0].duration }
+    ],
+    tokens: 3,
+    prompt(words, opt) {
+      const said = words.map((w, i) => i + "|" + w.s.toFixed(2) + "|" + w.w).join(" ");
+      return "Ethlenos (formerly vClyps) auto template. You fill in a video template from a creator's timed transcript. Reply with ONE JSON object and nothing else.\n" +
+        "TEMPLATE: \"Talking video\". The creator talks to the camera. A short hook title shows for the first seconds; a few key words pop up big on the moment they are said; captions run along the speech; a sound lands only where it clearly lands a joke or a beat.\n" +
+        "JSON to return:\n{\n \"title\": \"the hook, max 28 letters, in the creator's voice\",\n \"pops\": [{\"say\": \"the transcript word(s), copied as written\", \"text\": \"what pops up, max 16 letters\"}],  // 2 to 6, the words that matter most, spread out\n \"captionStyle\": \"one of the caption styles\",\n \"sfx\": [{\"say\": \"transcript word(s)\", \"sound\": \"from the sounds\", \"why\": \"the joke or beat it lands\"}]  // an empty list is better than one that doesn't fit\n}\n" +
+        "Caption styles: " + Object.keys(CAPS).map((k) => k + " (" + CAPS[k] + ")").join("; ") + ".\n" +
+        "Sounds (real recordings): " + (opt.sounds || []).join("; ") + ".\n" +
+        (opt.capStyle ? "The creator chose the caption style " + opt.capStyle + ": use it.\n" : "") +
+        (opt.rules ? "The template's maker set these rules for it (follow them where the transcript allows): " + String(opt.rules).slice(0, 300) + "\n" : "") +
+        (opt.note ? "This is a redo. The creator asked for this change, in their words: " + String(opt.note).slice(0, 400) + "\n" : "") +
+        "TRANSCRIPT (index|start seconds|word):\n" + said;
+    },
+    build(A, words, ed, o) {
+      o = o || {};
+      if (!A || typeof A !== "object") throw new Error("Nothing came back for this video. Try again.");
+      const len = ed.length, texts = [];
+      if (A.title && o.title !== false) texts.push({ text: String(A.title).slice(0, 30), start: 0, dur: Math.min(3.2, len), size: 24, color: "#ffffff", x: 0.5, y: 0.16,
+        font: "Bricolage Grotesque", weight: 800, boxOn: true, boxColor: "#000000", boxOpacity: 0.78, boxRadius: 0.2, shadow: false, animIn: "pop", animInLen: 0.4 });
+      let from = 0, last = -9;
+      if (o.pops !== false) (Array.isArray(A.pops) ? A.pops : []).slice(0, 6).forEach((p) => {
+        const i = findSaid(words, p && p.say, from); if (i < 0) return;
+        const t = words[i].s; if (t - last < 2.5 || t < 2) return;
+        from = i + 1; last = t;
+        texts.push({ text: String(p.text || p.say).slice(0, 18).toUpperCase(), start: Math.max(0, t - 0.05), dur: 1.3, size: 34, color: "#ffffff", x: 0.5, y: 0.36,
+          font: "Bricolage Grotesque", weight: 800, strokeColor: "#000000", strokeW: 0.12, shadow: false, animIn: "pop", animInLen: 0.3 });
+      });
+      const sfx = [];
+      if (o.sounds !== false) (Array.isArray(A.sfx) ? A.sfx : []).slice(0, 5).forEach((c) => {
+        if (!c || !c.sound || !c.why || !ed.hasSound(c.sound)) return;
+        const i = findSaid(words, c.say, 0); if (i >= 0) sfx.push({ name: c.sound, start: words[i].s, gain: 0.8, why: c.why });
+      });
+      return { clip: { ty: 0 }, texts: texts, sfx: sfx, captions: { style: CAPS[A.captionStyle] ? A.captionStyle : "punch", y: 0.72 },
+        summary: texts.length + " on-screen words, " + sfx.length + " sound" + (sfx.length === 1 ? "" : "s") };
+    }
+  };
+  const BASES = { rank: RANK, talk: TALK };
+
+  // a made template from its row: { id, name, about, spec, handle, visibility, review, official, remix_of, mine }
+  function fromSpec(r) {
+    const sp = Object.assign({}, (r && r.spec) || {}), base = BASES[sp.base] || RANK;
+    if (Array.isArray(sp.tiers)) sp.tiers = sp.tiers.map((x) => String(x).trim().slice(0, 14)).filter(Boolean).slice(0, 8);
+    return {
+      id: "u-" + r.id, uid: r.id, made: true, row: r, spec: sp, base: base === TALK ? "talk" : "rank",
+      name: String(r.name || "Untitled").slice(0, 40), lane: base.lane, look: base.look,
+      about: r.about || base.about, steps: base.steps, needs: base.needs, tokens: base.tokens,
+      by: r.handle || "", official: !!r.official, poster: null,
+      demo: base === RANK && !(sp.tiers && sp.tiers.length) && !sp.palette ? RANK.demo : null,
+      prompt(words, opt) { return base.prompt(words, Object.assign({}, opt, { capStyle: (opt && opt.capStyle) || sp.cap || "", rules: sp.rules || "", tiers: base === RANK ? sp.tiers : null })); },
+      build(A, words, ed) { return base.build(A, words, ed, sp); }
+    };
+  }
+  /* the made templates this device knows (the creator's own and the ones published), kept so a project made with
+     one reopens on its page after a reload, before the list comes back from the server */
+  const MADE = {};
+  try { (JSON.parse(localStorage.getItem("eth-made-tpls")) || []).forEach((r) => { if (r && r.id) MADE["u-" + r.id] = fromSpec(r); }); } catch (e) {}
+  function addMade(rows, replace) {
+    if (replace) Object.keys(MADE).forEach((k) => { if (k !== "u-draft") delete MADE[k]; });   // the one being tried stays
+    (rows || []).forEach((r) => { if (r && r.id) MADE["u-" + r.id] = fromSpec(r); });
+    try { localStorage.setItem("eth-made-tpls", JSON.stringify(Object.keys(MADE).map((k) => MADE[k].row).slice(0, 120))); } catch (e) {}
+  }
+  const made = () => Object.keys(MADE).map((k) => MADE[k]);
+
   const LIST = [RANK];
-  window.EthAutoTemplates = { LANES: LANES, LIST: LIST, CAPS: CAPS, get: (id) => LIST.find((t) => t.id === id) || null, _boardTiers: boardTiers, _findSaid: findSaid, drawBoard: drawBoard, tileSlots: tileSlots };
+  window.EthAutoTemplates = { LANES: LANES, LIST: LIST, CAPS: CAPS, BASES: BASES, PALETTES: PALETTES, fromSpec: fromSpec, addMade: addMade, made: made,
+    // the ones anyone can pick: the built-in ones, then the approved, then the published
+    all: () => LIST.concat(made().filter((t) => t.official), made().filter((t) => !t.official && t.row.visibility === "public")),
+    get: (id) => LIST.find((t) => t.id === id) || MADE[id] || null, _boardTiers: boardTiers, _findSaid: findSaid, drawBoard: drawBoard, tileSlots: tileSlots };
 })();
