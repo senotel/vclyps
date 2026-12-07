@@ -150,6 +150,15 @@ body.dark .pub-opt-auto { background: transparent; }
 .pub-opt-auto.pub-live .pub-opt-ic { border: 0; background: rgba(255, 255, 255, 0.1); color: #f2efe8; }
 .pub-opt-auto.pub-live .pub-opt-tx span { color: rgba(242, 239, 232, 0.66); }
 .pub-opt-auto.pub-live:hover { background: #26241f; transform: translateY(-2px); }
+/* 0.109.2 fix: the dark-mode rule above for the dashed "coming soon" card (body.dark .pub-opt-auto, transparent)
+   outranked the live card's own background, so in dark mode Auto clip lost its card and melted into the page
+   (admin: "make the auto clip stand out amongst the others"): in light mode it is the one ink card among light
+   ones, so in dark mode it turns the other way, the one light card among dark ones */
+body.dark .pub-opt-auto.pub-live { background: #f2efe8; color: #111210; }
+body.dark .pub-opt-auto.pub-live:hover { background: #ffffff; }
+body.dark .pub-opt-auto.pub-live .pub-opt-ic { background: rgba(17, 18, 16, 0.08); color: #111210; }
+body.dark .pub-opt-auto.pub-live .pub-opt-tx span { color: rgba(17, 18, 16, 0.62); }
+body.dark .pub-opts .pub-opt-auto.pub-live > svg:last-child { color: rgba(17, 18, 16, 0.55); }
 .pub-opt.pub-live { cursor: pointer; }
 .pub-opt-tpl.pub-live { color: var(--n-ink); }
 .pub-opt-tpl.pub-live:hover { box-shadow: inset 0 0 0 1px var(--n-sub); }
