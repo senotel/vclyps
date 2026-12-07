@@ -7965,7 +7965,7 @@
   const ADJ = [
     ["bright", "Brightness", -100, 100], ["contrast", "Contrast", -100, 100], ["sat", "Saturation", -100, 100],
     ["expo", "Exposure", -100, 100], ["hl", "Highlights", -100, 100], ["shd", "Shadows", -100, 100],
-    ["warmth", "Warmth", -100, 100], ["tint", "Tint", -100, 100], ["fade", "Fade", 0, 100], ["vignette", "Vignette", 0, 100], ["grain", "Grain", 0, 100]
+    ["warmth", "Warmth", -100, 100], ["tint", "Tint", -100, 100], ["fade", "Fade", 0, 100], ["vignette", "Vignette", 0, 100], ["grain", "Grain", 0, 100], ["sharp", "Sharpen", 0, 100]
   ];
   /* ═══════════ ADJUST: Basic, HSL, Curves, Wheels (ccl7, 0.37.0) ═══════════
      CapCut's Adjust tabs. Basic is the five sliders it always had, plus
@@ -10130,6 +10130,7 @@
      every draw so it moves like grain does. Scaled with the frame, so it looks the same in the preview and
      in a 4K export. */
   let grainCv = null, grainTick = 0;
+  let sharpCv = null;
   function grainTile() {
     if (grainCv) return grainCv;
     grainCv = document.createElement("canvas");
@@ -10147,6 +10148,30 @@
   // the same layers on the export canvas, over the frame f
   function drawAdjustVeils(ctx, c, f) {
     const warm = warmthOf(c), vig = vignetteOf(c);
+    /* 0.115.2 Sharpen (CapCut's Adjust has it): a high-pass of the picture (the picture, half of it swapped for
+       its own blurred negative, so flat areas are mid grey and edges stand out) laid back over it in overlay.
+       All on the graphics card; the same in the preview and the export. First, so grain is not sharpened. */
+    const sharp = (c && c.adj && c.adj.sharp) || 0;
+    if (sharp > 0 && window.SenotelFX && SenotelFX.canFilter) {
+      try {
+        const cv = ctx.canvas;
+        if (!sharpCv) sharpCv = document.createElement("canvas");
+        if (sharpCv.width !== cv.width || sharpCv.height !== cv.height) { sharpCv.width = cv.width; sharpCv.height = cv.height; }
+        const h = sharpCv.getContext("2d");
+        h.globalAlpha = 1; h.filter = "none"; h.globalCompositeOperation = "copy";
+        h.drawImage(cv, 0, 0);
+        h.globalCompositeOperation = "source-atop"; h.globalAlpha = 0.5;
+        h.filter = "invert(1) blur(" + Math.max(0.8, (f.w / 540) * 1.4).toFixed(2) + "px)";
+        h.drawImage(cv, 0, 0);
+        h.filter = "none"; h.globalAlpha = 1;
+        ctx.save();
+        ctx.setTransform(1, 0, 0, 1, 0, 0);
+        ctx.globalCompositeOperation = "overlay";
+        ctx.globalAlpha = Math.min(1, sharp / 100);
+        ctx.drawImage(sharpCv, 0, 0);
+        ctx.restore();
+      } catch (e) { try { ctx.restore(); } catch (e2) {} }
+    }
     const grain = (c && c.adj && c.adj.grain) || 0;
     if (grain > 0) {
       try {
