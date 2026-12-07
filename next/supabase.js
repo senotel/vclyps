@@ -154,6 +154,27 @@
         if (stale.length) await c.storage.from("avatars").remove(stale);
       } catch (_) { /* a leftover file is harmless */ }
     },
+    /* 0.111.0 (admin: "allow people to delete their accounts"): the pictures first (storage), then the account and
+       everything that hangs off it, on the server (eth_delete_account), then sign out here */
+    async deleteAccount() {
+      const c = await sb();
+      const { data: s } = await c.auth.getSession();
+      if (!s || !s.session) throw new Error("Sign in first.");
+      await this.cleanAvatars("");
+      const { error } = await c.rpc("eth_delete_account");
+      if (error) throw new Error("Your account couldn't be deleted. Check your connection and try again.");
+      try { await c.auth.signOut(); } catch (_) {}
+    },
+    // 0.111.0 the admin: the server alone decides (eth_is_admin: one confirmed address)
+    async isAdmin() {
+      try { const c = await sb(); const { data } = await c.rpc("eth_is_admin"); return data === true; } catch (_) { return false; }
+    },
+    async adminOverview() {
+      const c = await sb();
+      const { data, error } = await c.rpc("eth_admin_overview");
+      if (error) throw new Error("Only the admin can see this.");
+      return data;
+    },
     async flickStats(ids) {
       const c = await sb();
       const { data: s } = await c.auth.getSession();

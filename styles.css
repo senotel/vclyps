@@ -4049,3 +4049,13 @@ body.dark[data-screen="settings"] { --bg0: #0e0d0c; --bg1: #1b1a17; --bg2: #2422
 #historySheet .hist-row { min-height: 48px; padding: 6px 10px; }
 #historySheet .hist-row:disabled { background: none; }
 #historySheet .hist-day { margin: 10px 0 2px; }
+
+/* 0.111.0 Settings: one text size for everything under the title (owner: "everything should be the same
+   size text-wise in a page like settings"). Names stay bold, explanations grey. */
+#screen-settings .set-group > label,
+#screen-settings .set-group > label .set-note,
+#screen-settings .set-group > .set-note,
+#screen-settings .set-group > .set-sub,
+#screen-settings .secondary-btn, #screen-settings .ghost-btn, #screen-settings .danger-btn,
+#screen-settings .ins-seg:not(.seg-switch) button,
+#screen-settings .set-input { font-size: 15px; line-height: 1.4; }

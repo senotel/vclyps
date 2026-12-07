@@ -28,18 +28,6 @@
     { id: "max", name: "Ultraframe", about: "Everything it has", tokens: [600, 1200] }   // 0.104.0 (admin): Ultraframe replaces Max
   ];
   const FAST_X = 1.6;
-  const WALL = ["bike", "cook", "cupcake", "dance", "fest", "guitar", "hike", "hoop", "latte", "laugh", "paint", "picnic", "puppy", "skate", "surf"];
-  const CATS = [
-    { id: "all", name: "All" },
-    { id: "entertainment", name: "Social" },
-    { id: "business", name: "Business" },
-    { id: "trailer", name: "Trailer" },
-    { id: "education", name: "Explainers" },
-    { id: "gaming", name: "Gaming" },
-    { id: "sports", name: "Sports" },
-    { id: "podcast", name: "Podcast" },
-    { id: "vlog", name: "Vlog" }
-  ];
 
   const $ = (id) => document.getElementById(id);
   const esc = (s) => String(s == null ? "" : s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
@@ -63,20 +51,6 @@
   };
   const SPIN = '<span class="ldr-line-spinner" aria-hidden="true">' + "<i></i>".repeat(12) + "</span>";
 
-  /* ── templates: the 191 structures, shown as picture cards ── */
-  function templates() {
-    const X = window.SenotelStructures;
-    const list = X && X.list ? X.list() : [];
-    return list.map((s, i) => {
-      const modes = s.modes || [], kinds = s.kinds || [];
-      // the most specific first: a genre (podcast, gaming...), then the mode (trailer, business), else Social
-      const cat = CATS.find((c) => c.id !== "all" && kinds.includes(c.id)) || CATS.find((c) => c.id !== "all" && c.id !== "entertainment" && modes.includes(c.id)) || CATS[1];
-      const pic = WALL[hash(s.id) % WALL.length];
-      const len = Array.isArray(s.len) ? s.len.join("-") + " s" : (s.len ? s.len + " s" : "");
-      return { id: s.id, name: s.name, when: String(s.when || "").replace(/[.s]+$/, ""), cat: cat.id, catName: cat.name, beats: (s.beats || []).map((b) => b.role), len, pic, mode: modes[0] || "entertainment" };
-    });
-  }
-  const hash = (s) => { let h = 0; for (let i = 0; i < s.length; i++) h = (h * 31 + s.charCodeAt(i)) >>> 0; return h; };
 
   /* ── state ── */
   // the onboarding answers (next/auth.js) set the starting level and template category
@@ -91,7 +65,6 @@
       <section class="flow-screen" id="flowStart" aria-labelledby="flowStartTitle">
         <header class="flow-head"><button class="flow-brand" type="button" data-home aria-label="Ethlenos home"><svg class="brand-mark" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="2" width="18" height="4.4" rx="1.4" fill="currentColor"/><rect class="bm-in" x="3" y="9.8" width="5" height="4.4" rx="1.4" fill="currentColor"/><rect class="bm-cut" x="9.5" y="9.8" width="7.5" height="4.4" rx="1.4" fill="#dc143c"/><rect x="3" y="17.6" width="18" height="4.4" rx="1.4" fill="currentColor"/></svg><span class="brand-word">Ethlenos</span></button><span class="flow-head-gap"></span>
           <button class="flow-nav" type="button" data-history aria-label="History"><svg class="nav-ic" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3 2"/></svg><span class="nav-tx">History</span></button>
-          <button class="flow-preview" type="button" data-status>Preview</button>
           <button class="flow-icon" type="button" data-theme-flow aria-label="Switch theme" title="Theme"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="8"/><path d="M12 4a8 8 0 0 0 0 16z" fill="currentColor"/></svg></button>
           <button class="flow-nav" type="button" data-plans></button>
           <button class="flow-nav" type="button" data-account></button></header>
@@ -117,7 +90,6 @@
       <section class="flow-screen" id="flowLibrary" aria-labelledby="flowLibTitle">
         <header class="flow-head"><button class="flow-icon" type="button" data-to="start" aria-label="Back">${I.back}</button><button class="flow-brand" type="button" data-home aria-label="Ethlenos home"><svg class="brand-mark" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="2" width="18" height="4.4" rx="1.4" fill="currentColor"/><rect class="bm-in" x="3" y="9.8" width="5" height="4.4" rx="1.4" fill="currentColor"/><rect class="bm-cut" x="9.5" y="9.8" width="7.5" height="4.4" rx="1.4" fill="#dc143c"/><rect x="3" y="17.6" width="18" height="4.4" rx="1.4" fill="currentColor"/></svg><span class="brand-word">Ethlenos</span></button><span class="flow-head-gap"></span>
           <button class="flow-nav" type="button" data-history aria-label="History"><svg class="nav-ic" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3 2"/></svg><span class="nav-tx">History</span></button>
-          <button class="flow-preview" type="button" data-status>Preview</button>
           <button class="flow-icon" type="button" data-theme-flow aria-label="Switch theme" title="Theme"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="8"/><path d="M12 4a8 8 0 0 0 0 16z" fill="currentColor"/></svg></button>
           <button class="flow-nav" type="button" data-plans></button>
           <button class="flow-nav" type="button" data-account></button></header>
@@ -136,7 +108,6 @@
           <h1 class="flow-head-title" id="flowAgentTitle">Auto clip</h1>
           <span class="flow-head-gap"></span>
           <button class="flow-nav" type="button" data-history aria-label="History"><svg class="nav-ic" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3 2"/></svg><span class="nav-tx">History</span></button>
-          <button class="flow-preview" type="button" data-status>Preview</button>
           <button class="flow-nav" type="button" data-plans></button>
           <button class="flow-btn flow-btn-ghost flow-btn-sm" type="button" id="flowFine" title="Open the timeline and edit by hand">Fine-tune</button>
         </header>
@@ -339,7 +310,7 @@
   function openChat(c) {
     closeHistory();
     F.chat = c;
-    F.template = c.tpl ? templates().find((t) => t.id === c.tpl) || null : null;
+    F.template = null;   // 0.111.0: the old template structures are gone
     $("flowAgentTitle").textContent = F.template ? F.template.name : "Auto clip";
     window.vcFlow.returnPreview();
     $("flowThread").innerHTML = "";
@@ -478,7 +449,7 @@
     setBusy(true);
     F.lastPrompt = prompt;
     $("flowPrompt").value = ""; $("flowPrompt").style.height = "";
-    const said = prompt || (F.template ? "Make it with this template." : "Make the best video this footage allows.");
+    const said = prompt || "Make the best video this footage allows.";
     record("you", said);
     resendable(say(`<p>${esc(said)}</p><p class="flow-meta">${media.length} file${media.length > 1 ? "s" : ""} · ${esc(lv.name)}${F.fast ? " · Fast" : ""}</p>`, "you"), said);
     const work = say(`<div class="flow-steps"><div class="flow-step now">${SPIN}<span>Getting started</span></div></div><button type="button" class="flow-stop">${I.stop}<span>Stop</span></button>`, "work");
@@ -498,7 +469,7 @@
       setTimeout(() => { if (d.classList.contains("now")) d.lastElementChild.textContent = s + ". Taking longer than usual"; }, 40000);
       work.scrollIntoView({ block: "end" });
     };
-    const brief = [F.template ? `Use the template structure "${F.template.name}" (${F.template.beats.join(" > ")}).` : "", prompt].filter(Boolean).join(" ");
+    const brief = prompt;
     let failed = null;
     // Google's free Gemini often answers "high demand" (HTTP 503/429) for a
     // minute: wait and try again twice, saying so, before giving up
@@ -548,6 +519,38 @@
      watches the AI work: a live bar says each step, and when the plan lands every move is replayed onto the
      timeline (vcFlow.reveal). While waiting they can watch Flicks (next/shell.js) and come back. */
   const AC = { el: null, ctrl: null, busy: false };
+
+  /* ── 0.111.0 talking to the AI about an edit it made (admin: "if it's in the project's history, the user should
+     be able to reprompt the AI somehow... simplistic yet slightly chatbot themed") ──
+     Both auto pages show, under Your edit, a short thread kept with the project on this device (pchat-<project>)
+     and one rounded box with a send arrow. What is typed is the change; the AI makes the edit again with it. */
+  const PCHAT = (pid) => (pid ? store.get("pchat-" + pid, []) : []);
+  function talk(pid, k, t) { if (!pid || !t) return; const l = PCHAT(pid); l.push({ k: k, t: String(t).slice(0, 400), at: Date.now() }); store.set("pchat-" + pid, l.slice(-40)); }
+  const ASK_AV = '<span class="ask-av" aria-hidden="true"><svg viewBox="0 0 24 24" width="15" height="15"><rect x="3" y="2" width="18" height="4.4" rx="1.4" fill="currentColor"/><rect x="3" y="9.8" width="5" height="4.4" rx="1.4" fill="currentColor"/><rect x="9.5" y="9.8" width="7.5" height="4.4" rx="1.4" fill="#dc143c"/><rect x="3" y="17.6" width="18" height="4.4" rx="1.4" fill="currentColor"/></svg></span>';
+  const ASK_UP = '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 19V5M5.5 11.5 12 5l6.5 6.5"/></svg>';
+  function askHTML(pid, intro, hint, cost) {
+    const msgs = [{ k: "ai", t: intro }].concat(PCHAT(pid));
+    return `<section class="ask" aria-label="Ask for a change"><p class="ac-kicker">Ask for a change</p>
+      <div class="ask-thread" role="log">${msgs.map((m) => `<div class="ask-msg ${m.k === "you" ? "you" : "ai"}">${m.k === "you" ? "" : ASK_AV}<p>${esc(m.t)}</p></div>`).join("")}</div>
+      <form class="ask-box"><textarea class="ask-in" rows="1" maxlength="400" placeholder="${esc(hint)}" aria-label="What should change"></textarea><button type="submit" class="ask-send" aria-label="Send" disabled>${ASK_UP}</button></form>
+      <p class="ask-cost">${esc(cost)}</p></section>`;
+  }
+  function wireAsk(root, onSend) {
+    const f = root.querySelector(".ask-box"); if (!f) return;
+    const ta = f.querySelector("textarea"), go = f.querySelector(".ask-send");
+    const fit = () => { ta.style.height = "auto"; ta.style.height = Math.min(ta.scrollHeight, 140) + "px"; go.disabled = !ta.value.trim() || AC.busy; };
+    ta.addEventListener("input", fit);
+    ta.addEventListener("keydown", (e) => { if (e.key === "Enter" && !e.shiftKey && !e.isComposing) { e.preventDefault(); if (!go.disabled) f.requestSubmit(); } });
+    f.addEventListener("submit", (e) => { e.preventDefault(); const t = ta.value.trim(); if (!t || AC.busy) return; go.disabled = true; onSend(t); });
+  }
+  // Your edit: the finished edit, one tap away (nothing re-run, nothing charged)
+  function madeRow(st) {
+    const m = window.vcFlow.media().filter((x) => x.type !== "audio");
+    const pic = m.find((x) => x.thumb && x.type === "video") || m.find((x) => x.thumb);
+    return `<p class="ac-kicker">Your edit</p><button type="button" class="ac-made-row" data-ac-open><span class="ac-made-pic">${pic ? `<img src="${pic.thumb}" alt="">` : I.film}<span class="ac-made-play" aria-hidden="true"><svg viewBox="0 0 24 24" width="20" height="20" fill="currentColor"><path d="M8 5.5v13l11-6.5z"/></svg></span></span>
+        <span class="ac-made-tx"><b>Open my edit</b><i>${fmt(st.seconds)} · ${st.clips} clip${st.clips === 1 ? "" : "s"}</i></span><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 6 6 6-6 6"/></svg></button>`;
+  }
+  const curPid = () => (window.vcProjects && vcProjects.current ? vcProjects.current() : null);
   function autocutPage() {
     if (AC.el) return AC.el;
     const el = document.createElement("section");
@@ -659,6 +662,7 @@
     $("acSlider").setAttribute("aria-valuenow", String(LEVELS.indexOf(lv)));
     $("acSlider").setAttribute("aria-valuetext", lv.name);
   }
+  const thumbsOf = (m) => m.filter((x) => x.thumb).length;
   function renderAutocut() {
     if (!AC.el) return;
     const m = window.vcFlow.media().filter((x) => x.type !== "audio");
@@ -681,13 +685,17 @@
     const st = window.vcFlow.state(), made = !!(st.auto && st.clips && !AC.busy);
     const mk = $("acMade");
     mk.hidden = !made;
-    if (made) {
-      const pic = m.find((x) => x.thumb);
-      mk.innerHTML = `<p class="ac-kicker">Your edit</p><button type="button" class="ac-made-row" data-ac-open><span class="ac-made-pic">${pic ? `<img src="${pic.thumb}" alt="">` : I.film}<span class="ac-made-play" aria-hidden="true"><svg viewBox="0 0 24 24" width="20" height="20" fill="currentColor"><path d="M8 5.5v13l11-6.5z"/></svg></span></span>
-        <span class="ac-made-tx"><b>Open my edit</b><i>${fmt(st.seconds)} · ${st.clips} clip${st.clips === 1 ? "" : "s"}</i></span><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 6 6 6-6 6"/></svg></button>`;
+    const pid = curPid(), [clo, chi] = need();
+    const sig = made ? [pid, st.clips, Math.round(st.seconds), PCHAT(pid).length, thumbsOf(m), clo, chi].join("|") : "";
+    if (made && mk.dataset.sig !== sig) {   // repainted only when something changed, so a half-typed change survives
+      mk.dataset.sig = sig;
+      mk.innerHTML = madeRow(st) + askHTML(pid, "Your edit is ready. Tell me what to change and I'll make it again.", "Make it shorter",
+        acState().unlimited ? "Each change: Unlimited" : "Each change uses " + clo + "-" + chi + " Tokens");
       // the editor takes this page's place in the history, so one Back from it goes where Auto clip came from
       mk.querySelector("[data-ac-open]").addEventListener("click", () => { closeAutocut(true); try { history.replaceState({ ethEditor: 1 }, ""); } catch (e) {} window.vcFlow.openEditor(); });
+      wireAsk(mk, (t) => runAutocut(t));
     }
+    if (!made) mk.dataset.sig = "";
     $("acGo").textContent = made ? "Make a new edit" : "Make my edit";
   }
 
@@ -855,8 +863,9 @@
     document.dispatchEvent(new CustomEvent("eth-live", { detail: { step: text, done: true } }));
     b.querySelector("[data-ac-stop]").onclick = () => b.remove();
   }
-  async function runAutocut() {
+  async function runAutocut(change) {
     if (AC.busy) return;
+    change = typeof change === "string" ? change.trim() : "";
     if (AC.pending) { try { await AC.pending; } catch (e) {} AC.pending = null; }
     const media = window.vcFlow.media();
     if (!media.some((x) => x.type !== "audio")) return;
@@ -871,7 +880,9 @@
     AC.busy = true; AC.ctrl = new AbortController();
     const signal = AC.ctrl.signal;
     F.chat = { id: Date.now(), title: "Auto clip, " + lv.name, tpl: null, at: Date.now(), items: [] };
-    record("you", "Auto clip: " + media.length + " file" + (media.length > 1 ? "s" : "") + ", " + lv.name + (F.fast ? ", Fast" : ""));
+    record("you", change || ("Auto clip: " + media.length + " file" + (media.length > 1 ? "s" : "") + ", " + lv.name + (F.fast ? ", Fast" : "")));
+    const pid = curPid();
+    if (change) talk(pid, "you", change);
     /* 0.106.7 fix: this page closed with a Back, and that Back landed after the editor had opened, so the app
        went home underneath and the watch page showed an empty window. The editor now takes this page's place
        in the history instead (as Open my edit does). */
@@ -887,7 +898,7 @@
        background ends at its next step and puts the project back as it was (app.js runEdit), and nothing is
        charged. A new edit waits for that, quietly. */
     const stopped = new Promise((res) => signal.addEventListener("abort", () => { if (window.vcFlow.aiCursorHide) window.vcFlow.aiCursorHide(); res(); }, { once: true }));
-    const job = window.vcFlow.runEdit({ prompt: "", level: F.level, fast: F.fast, signal, live: true, onProgress: (st) => { if (!signal.aborted) liveSay(st, lv.name); }, onFail: (m) => { failed = m; } }).catch((e) => { failed = (e && e.message) || "Stopped."; });
+    const job = window.vcFlow.runEdit({ prompt: change, level: F.level, fast: F.fast, signal, live: true, onProgress: (st) => { if (!signal.aborted) liveSay(st, lv.name); }, onFail: (m) => { failed = m; } }).catch((e) => { failed = (e && e.message) || "Stopped."; });
     AC.pending = job;
     await Promise.race([job, stopped]);
     clearInterval(tick);
@@ -895,6 +906,7 @@
     if (signal.aborted || failed || !st.clips) {
       AC.busy = false;
       record("agent", signal.aborted ? "Stopped. Nothing was charged." : "No edit this time. Nothing was charged.");
+      if (change) talk(pid, "ai", signal.aborted ? "Stopped. Nothing was charged." : "That didn't work this time. Nothing was charged.");
       liveDone(false, signal.aborted ? "Stopped. Nothing was charged" : "No edit this time. Nothing was charged");
       return;
     }
@@ -905,6 +917,7 @@
     await window.vcFlow.reveal((say, n, all) => { if (!AC.ctrl.signal.aborted) liveSay(say, n + " of " + all); }, { seconds: F.fast ? 4 : 12, fast: !!F.fast, signal: AC.ctrl.signal });
     const spent = window.vcAccount ? vcAccount.charge(Math.round((lo + hi) / 2), { level: F.level, fast: F.fast }) : null;
     record("agent", "Edit ready: " + fmt(st.seconds) + ", " + st.clips + " clips" + (spent ? ", " + spent + " Tokens" : ""));
+    if (change) talk(pid, "ai", "Done. " + fmt(st.seconds) + ", " + st.clips + " clip" + (st.clips === 1 ? "" : "s") + (spent ? ", " + spent + " Tokens" : "") + ".");
     AC.busy = false;
     liveDone(true, "Your edit is ready");
     window.vcFlow.play();
@@ -1003,6 +1016,20 @@
     AT.el = el;
     return el;
   }
+  // 0.111.0: an auto template project reopened from Work: its edit, and the chat to change it
+  function openATMade(id) {
+    const el = atPage();
+    leave();
+    const E = window.EthAutoTemplates;
+    AT.tpl = E ? E.get(id) || E.LIST[0] : null;
+    if (!AT.tpl) return;
+    AT.view = "made";
+    el.hidden = false;
+    document.documentElement.classList.add("ac-on");
+    if (!history.state || !history.state.at) history.pushState({ at: 1 }, "");
+    renderAT(true);
+  }
+  window.vcAutoTemplateMade = (id) => openATMade(id);
   function openAT(id) {
     const el = atPage();
     leave();
@@ -1052,6 +1079,23 @@
     }
     const t = AT.tpl;
     $("atTitle").textContent = t.name;
+    if (AT.view === "made") {
+      $("atFoot").hidden = true;
+      const st = window.vcFlow.state(), pid = curPid();
+      const sig = [pid, st.clips, Math.round(st.seconds), PCHAT(pid).length, thumbsOf(window.vcFlow.media()), AC.busy].join("|");
+      if (!fresh && body.dataset.sig === sig) return;
+      body.dataset.sig = sig;
+      body.innerHTML = (st.clips ? madeRow(st) : `<p class="ac-kicker">Your edit</p><p class="at-lost">The video for this edit isn't on this device any more. Open the project and add it again to bring the edit back.</p><button type="button" class="ac-made-row at-lost-open" data-ac-open><span class="ac-made-tx"><b>Open the project</b></span></button>`) +
+        askHTML(pid, "Your " + t.name.toLowerCase() + " is ready. Tell me what to change and I'll build it again.", "Put Nuggets in Goated",
+          (acc && acc.unlimited) ? "Each change: Unlimited" : "Each change uses " + t.tokens + " Tokens") +
+        `<button type="button" class="at-other" data-at-fresh>Make another ${esc(t.name.toLowerCase())}</button>`;
+      body.querySelector("[data-ac-open]").addEventListener("click", () => { closeAT(true); try { history.replaceState({ ethEditor: 1 }, ""); } catch (e) {} window.vcFlow.openEditor(); });
+      if (st.clips) wireAsk(body, (x) => runAT(x)); else { const f = body.querySelector(".ask-box"); if (f) f.hidden = true; }
+      body.querySelector("[data-at-fresh]").addEventListener("click", () => { if (window.vcProjects && vcProjects.fresh && !vcProjects.fresh("autotpl")) return; AT.view = "tpl"; AT.cap = ""; renderAT(true); });
+      if (fresh) body.scrollTop = 0;
+      return;
+    }
+    body.dataset.sig = "";
     const m = window.vcFlow.media().filter((x) => x.type !== "audio");
     const needs = atNeeds(t);
     const caps = window.EthAutoTemplates ? Object.keys(EthAutoTemplates.CAPS).slice(0, 7) : [];
@@ -1083,15 +1127,18 @@
     $("atCost").textContent = (acc && acc.unlimited ? "Unlimited" : t.tokens + " Tokens") + (ready ? "" : m.length ? " · " + (needs.find((x) => x.st === "no" || x.st === "todo").n.say) : " · add your video first");
     $("atGo").disabled = !ready || AC.busy;
   }
-  async function runAT() {
+  async function runAT(change) {
     const t = AT.tpl;
     if (!t || AC.busy) return;
+    change = typeof change === "string" ? change.trim() : "";
     if (AC.pending) { try { await AC.pending; } catch (e) {} AC.pending = null; }
     if (window.vcAccount) { const ok = await vcAccount.ready({ reason: "edit", need: t.tokens, low: t.tokens }); if (!ok) return; }
     AC.busy = true; AC.ctrl = new AbortController();
     const signal = AC.ctrl.signal;
     F.chat = { id: Date.now(), title: "Auto template, " + t.name, tpl: t.id, at: Date.now(), items: [] };
-    record("you", "Auto template: " + t.name);
+    record("you", change || "Auto template: " + t.name);
+    const pid = curPid();
+    if (change) talk(pid, "you", change);
     closeAT(true); try { history.replaceState({ ethEditor: 1 }, ""); } catch (e) {}
     window.vcFlow.openEditor();
     const old = $("acLive"); if (old) old.remove();
@@ -1100,7 +1147,7 @@
     liveSay("Getting started", t.name);
     let failed = null, res = null;
     const stopped = new Promise((r) => signal.addEventListener("abort", () => { if (window.vcFlow.aiCursorHide) window.vcFlow.aiCursorHide(); r(); }, { once: true }));
-    const job = window.vcFlow.runTemplate({ tpl: t, opt: { capStyle: AT.cap || "" }, signal, live: true, onProgress: (st) => { if (!signal.aborted) liveSay(st, t.name); } })
+    const job = window.vcFlow.runTemplate({ tpl: t, prompt: change, opt: { capStyle: AT.cap || "" }, signal, live: true, onProgress: (st) => { if (!signal.aborted) liveSay(st, t.name); } })
       .then((r) => { res = r; }).catch((e) => { failed = (e && e.message) || "Stopped."; });
     AC.pending = job;
     await Promise.race([job, stopped]);
@@ -1108,6 +1155,7 @@
       AC.busy = false;
       if (head) setTimeout(() => { head.textContent = "Auto clip"; }, 500);
       record("agent", signal.aborted ? "Stopped. Nothing was charged." : failed + " Nothing was charged.");
+      if (change) talk(pid, "ai", signal.aborted ? "Stopped. Nothing was charged." : String(failed).replace(/\.$/, "") + ". Nothing was charged.");
       liveDone(false, signal.aborted ? "Stopped. Nothing was charged" : String(failed).replace(/\.$/, "") + ". Nothing was charged");
       return;
     }
@@ -1118,6 +1166,7 @@
     const spent = window.vcAccount ? vcAccount.charge(t.tokens, { template: t.id }) : null;
     const st = window.vcFlow.state();
     record("agent", "Edit ready: " + fmt(st.seconds) + (res && res.summary ? ", " + res.summary : "") + (spent ? ", " + spent + " Tokens" : ""));
+    if (change) talk(pid, "ai", "Done." + (res && res.summary ? " " + String(res.summary).replace(/\.?$/, ".") : "") + (spent ? " " + spent + " Tokens." : ""));
     AC.busy = false;
     liveDone(true, "Your edit is ready");
     if (head) setTimeout(() => { head.textContent = "Auto clip"; }, 500);

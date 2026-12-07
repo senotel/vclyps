@@ -37,7 +37,10 @@ html.sh-page-on #screen-home { visibility: hidden; }
 .sh-card-ic { display: grid; place-items: center; width: 48px; height: 48px; flex: none; border-radius: 12px; background: var(--s-bg); }
 .sh-card-tx { flex: 1; display: flex; flex-direction: column; gap: 3px; }
 .sh-card-tx b { font-size: 16px; font-weight: 600; }
-.sh-card-tx span, .sh-note, .sh-when, .sh-val { font-size: 14px; color: var(--s-t2); }
+.sh-card-tx span, .sh-note, .sh-when { font-size: 14px; color: var(--s-t2); }
+/* 0.111.0 (admin): a settings list reads at one size; the value is greyed, not smaller */
+.sh-val { font-size: inherit; color: var(--s-t2); }
+.sh-row.sh-danger { color: #d0342c; }
 .sh-group { margin-top: 14px; border-radius: 16px; background: var(--s-bg2); overflow: hidden; }
 .sh-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; width: 100%; min-height: 52px; padding: 0 16px; border: 0; border-top: 1px solid var(--s-line); background: none; color: var(--s-ink); font: inherit; font-size: 16px; text-align: left; cursor: pointer; transition: scale 260ms cubic-bezier(0.34, 1.56, 0.64, 1); }
 .sh-group > .sh-row:first-child { border-top: 0; }
@@ -188,7 +191,9 @@ body.dark .fl-sheet { --s-bg: #1b1a17; --s-bg2: #24221e; --s-ink: #f2efe8; --s-t
 .wk { padding-bottom: 210px; margin: 0 auto; }
 .wk-store { display: flex; align-items: center; gap: 12px; margin: 4px 0 8px; padding: 10px 10px 10px 14px; border-radius: 16px; background: var(--s-bg2); }
 .wk-store-ic { display: grid; place-items: center; width: 32px; height: 32px; flex: none; color: var(--s-t2); }
-.wk-store p { flex: 1; margin: 0; font-size: 14px; line-height: 1.35; color: var(--s-ink); }
+.wk-store p { flex: 1; display: grid; gap: 2px; margin: 0; font-size: 14px; line-height: 1.35; color: var(--s-ink); }
+.wk-store p b { font-weight: 650; }
+.wk-store p span { color: var(--s-t2); }
 .wk-up { min-height: 40px; padding: 0 14px; border: 0; border-radius: 11px; background: var(--s-ink); color: var(--s-bg); font: inherit; font-size: 14px; font-weight: 600; cursor: pointer; transition: scale 260ms var(--spring); }
 .wk-up:active { scale: 0.95; }
 .wk-h { margin: 22px 4px 8px; font-size: 20px; font-weight: 650; letter-spacing: -0.02em; }
@@ -232,22 +237,18 @@ body.dark .fl-sheet { --s-bg: #1b1a17; --s-bg2: #24221e; --s-ink: #f2efe8; --s-t
 .wk-ghost .wk-tx b { width: 60%; } .wk-ghost .wk-tx i { width: 40%; }
 @keyframes wkGhost { to { opacity: 0.5; } }
 /* the greeting and one big + at the bottom; on a phone it spans the screen */
-.wk-dock { position: fixed; left: 0; right: 0; bottom: calc(60px + env(safe-area-inset-bottom)); z-index: 4; padding: 30px 16px 12px; background: linear-gradient(transparent, var(--s-bg) 26px); }
-.wk-hello { margin: 0 4px 12px; font-size: 22px; font-weight: 650; letter-spacing: -0.02em; }
-.wk-plus { display: flex; align-items: center; justify-content: center; width: 100%; min-height: 72px; border: 0; border-radius: 20px; background: var(--s-acc); color: #fff; cursor: pointer; transition: scale 260ms var(--spring); -webkit-tap-highlight-color: transparent; }
-.wk-plus svg { width: 34px; height: 34px; stroke-width: 2.4; }
-.wk-plus:active { scale: 0.97; }
+.wk-hello { margin: 6px 0 14px; font-size: 26px; font-weight: 650; letter-spacing: -0.02em; }
 /* one red action a screen: on Work the big Create is the red one, so the bar's + goes ink */
 html.sh-work-on .sh-new { background: var(--s-ink); color: var(--s-bg); }
 /* 0.106.2: on a wider screen the greeting and + end the column, lined up with it, instead of floating over the list */
 @media (min-width: 761px) {
   .wk { padding-bottom: 8px; }
-  .wk-dock { position: static; max-width: 640px; margin: 0 auto; padding: 16px 16px 48px; background: none; }
 }
 @media (min-width: 1100px) {
   .sh-prof { inset: 0; }
 }
-@media (prefers-reduced-motion: reduce) { .sh-ic, .fl-act, /* 0.105.5: with no name set, the profile asks for one (never a stand-in word) */
+@media (prefers-reduced-motion: reduce) { .sh-ic, .fl-act, .fl-use, .fl-sheet-box, .sh-prof, .pf-ink, .wk-row, .wk-up, .wk-del { transition: none; } .fl-act.pop svg, .wk-ghost, .wk-live { animation: none; } }
+/* 0.105.5: with no name set, the profile asks for one (never a stand-in word) */
 .pf-addname { min-height: 44px; padding: 0 16px; border: 0; border-radius: 12px; background: var(--s-bg2); color: var(--s-ink); font: inherit; font-size: 18px; font-weight: 650; cursor: pointer; transition: scale 260ms var(--spring); }
 .pf-addname:active { scale: 0.96; }
 /* 0.105.9 (admin): the focus ring goes round the whole field; with the @ it is drawn on the box, not on the text part */

@@ -188,6 +188,13 @@ body.dark .flow-fast input:checked + .flow-switch::after { background: var(--f-b
 .acc-btn { display: inline-flex; align-items: center; justify-content: center; height: 48px; padding: 0 22px; border: 0; border-radius: 4px; background: var(--f-acc); color: #fff; font: inherit; font-size: 15px; font-weight: 500; cursor: pointer; transition: background 120ms var(--f-ease); }
 .acc-btn:hover { background: var(--f-acc-down); }
 .acc-btn:active { transform: translateY(1px); }
+/* 0.111.0 delete account */
+.acc-del { display: block; margin: 28px 0 0; padding: 10px 0; border: 0; background: none; color: #d0342c; font: inherit; font-size: 15px; font-weight: 600; cursor: pointer; }
+.acc-field { display: grid; gap: 8px; max-width: 360px; margin: 0 0 8px; font-size: 15px; font-weight: 600; }
+.acc-field input { height: 48px; padding: 0 14px; border: 0; border-radius: 12px; background: var(--f-s2); color: var(--f-ink); font: inherit; font-size: 17px; letter-spacing: 0.06em; }
+.acc-err { min-height: 1.4em; margin: 0 0 12px; color: #d0342c; font-size: 15px; }
+.acc-btn.acc-danger { background: #d0342c; }
+.acc-btn.acc-danger:disabled { background: var(--f-s2); color: var(--f-t2); }
 .acc-btn:disabled { background: var(--f-s2); color: var(--f-t2); cursor: default; transform: none; }
 .acc-ghost { background: transparent; color: var(--f-ink); box-shadow: inset 0 0 0 1px var(--f-hair2); }
 .acc-ghost:hover { background: var(--f-s2); }
@@ -388,12 +395,6 @@ button.flow-start-wall:hover img:nth-child(2) { transform: translateY(-28px) sca
 /* account and plans */
 .acc-h1 { letter-spacing: -0.03em; }
 
-/* 0.103.9 the template library: real templates only (one for now), playing on their cards; a tap opens the
-   template's page (plays with sound on demand, says what it needs, one red Use template). Soft squares,
-   springs, presses that shrink. */
-.tpl-grid { grid-template-columns: repeat(auto-fill, minmax(180px, 220px)); }
-  border-radius: 20px 20px 0 0; background: var(--f-bg, #fff); color: var(--f-ink); transform: translateY(32px); transition: transform 420ms cubic-bezier(0.32, 0.72, 0, 1); }
-.flow-auto + .tpl-grid { margin-top: 24px; }
 
 /* 0.104.0 Auto clip like CapCut's AutoCut: footage, how hard it works (the website's effort list), Fast, one red button */
 .ac-page { position: fixed; inset: 0; z-index: 1300; display: flex; flex-direction: column; background: var(--s-bg); color: var(--s-ink); }
@@ -720,3 +721,49 @@ html.ai-watch .ac-live { display: none; }
 .atd-cap i { display: inline-block; font-style: normal; padding: 0 0.14em; border-radius: 0.14em; }
 .at-demo.still .atd-tile, .at-demo.still .atd-cap:last-of-type { opacity: 1; }
 .at-demo.still .atd-cap:last-of-type i:last-child { background: #dc143c; }
+
+/* 0.111.0 the admin dashboard: numbers, then plain lists. Every line of text the same two sizes. */
+.adm-body { padding-bottom: calc(32px + env(safe-area-inset-bottom)); }
+.adm-nums { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; margin: 8px 0 0; }
+.adm-nums div { padding: 14px 14px 12px; border-radius: 16px; background: var(--s-bg2); }
+.adm-nums dt { font-size: 13px; color: var(--s-t2); }
+.adm-nums dd { margin: 4px 0 0; font-size: 26px; font-weight: 650; letter-spacing: -0.02em; font-variant-numeric: tabular-nums; }
+.adm-h { margin: 34px 0 6px; font-size: 20px; font-weight: 650; letter-spacing: -0.02em; }
+.adm-note { margin: 8px 0 0; font-size: 15px; color: var(--s-t2); }
+.adm-list { list-style: none; margin: 10px 0 0; padding: 0; border-radius: 16px; background: var(--s-bg2); overflow: hidden; }
+.adm-list > li { display: flex; align-items: center; gap: 12px; min-height: 56px; padding: 10px 14px; box-sizing: border-box; }
+.adm-list > li + li { border-top: 1px solid var(--s-line); }
+.adm-list > li:has(> .adm-row) { padding: 0; }
+.adm-row { display: flex; align-items: center; gap: 12px; width: 100%; min-height: 56px; padding: 10px 14px; border: 0; background: none; color: var(--s-ink); font: inherit; text-align: left; cursor: pointer; -webkit-tap-highlight-color: transparent; }
+.adm-row:active { background: var(--s-line); }
+.adm-row img { flex: none; width: 40px; height: 52px; border-radius: 8px; object-fit: cover; }
+.adm-tx { flex: 1; display: grid; gap: 2px; min-width: 0; }
+.adm-tx b { font-size: 15px; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.adm-tx i { font-style: normal; font-size: 15px; color: var(--s-t2); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.adm-when { flex: none; font-size: 15px; color: var(--s-t2); font-variant-numeric: tabular-nums; }
+.adm-empty { color: var(--s-t2); font-size: 15px; }
+.adm-wait { margin: 40px 0; text-align: center; font-size: 15px; color: var(--s-t2); }
+
+/* 0.111.0 Ask for a change: a short thread and one rounded box, on both auto pages. The AI's bubbles are grey
+   with the Ethlenos mark beside them, yours are ink on the right. The box grows with what is typed. */
+.ask { margin-top: 30px; }
+.ask-thread { display: grid; gap: 10px; }
+.ask-msg { display: flex; align-items: flex-end; gap: 8px; max-width: 88%; }
+.ask-msg p { margin: 0; padding: 10px 14px; border-radius: 18px 18px 18px 6px; background: var(--s-bg2); color: var(--s-ink); font-size: 15px; line-height: 1.4; overflow-wrap: anywhere; }
+.ask-msg.you { justify-self: end; }
+.ask-msg.you p { border-radius: 18px 18px 6px 18px; background: var(--s-ink); color: var(--s-bg); }
+.ask-av { flex: none; display: grid; place-items: center; width: 28px; height: 28px; border-radius: 9px; background: var(--s-bg2); color: var(--s-ink); }
+.ask-box { display: flex; align-items: flex-end; gap: 8px; margin-top: 16px; padding: 5px 5px 5px 16px; border: 1px solid var(--s-line); border-radius: 24px; background: var(--s-bg); transition: border-color 160ms ease, box-shadow 160ms ease; }
+.ask-box:focus-within { border-color: var(--s-ink); box-shadow: 0 0 0 3px rgba(0, 0, 0, 0.06); }
+.ask-in { flex: 1; min-width: 0; height: 38px; max-height: 140px; padding: 9px 0; border: 0; background: none; color: var(--s-ink); font: inherit; font-size: 16px; line-height: 1.35; resize: none; outline: none; box-sizing: border-box; }
+.ask-in::placeholder { color: var(--s-t2); }
+.ask-send { flex: none; display: grid; place-items: center; width: 38px; height: 38px; padding: 0; border: 0; border-radius: 50%; background: var(--s-acc); color: #fff; cursor: pointer; transition: scale 260ms cubic-bezier(0.34, 1.56, 0.64, 1), opacity 160ms ease; -webkit-tap-highlight-color: transparent; }
+.ask-send:active { scale: 0.9; }
+.ask-send:disabled { opacity: 0.3; cursor: default; }
+.ask-cost { margin: 8px 6px 0; font-size: 13px; color: var(--s-t2); }
+.at-other { display: block; width: 100%; min-height: 52px; margin-top: 28px; border: 1px solid var(--s-line); border-radius: 16px; background: none; color: var(--s-ink); font: inherit; font-size: 16px; font-weight: 600; cursor: pointer; transition: scale 260ms cubic-bezier(0.34, 1.56, 0.64, 1); }
+.at-other:active { scale: 0.98; }
+.at-lost { margin: 0 0 12px; font-size: 15px; line-height: 1.45; color: var(--s-t2); }
+.at-lost-open { grid-template-columns: minmax(0, 1fr); padding: 14px 16px; }
+@media (prefers-reduced-motion: reduce) { .ask-send, .at-other, .ask-box { transition: none; } }
+.ac-made:not([hidden]) { margin-bottom: 22px; }

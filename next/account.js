@@ -59,7 +59,7 @@
     }
     veil.classList.toggle("acc-page", !!page);
     const box = veil.firstChild;
-    box.innerHTML = (page ? `<header class="acc-head"><button type="button" class="flow-brand" data-brandclose aria-label="Close"><svg class="brand-mark" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="2" width="18" height="4.4" rx="1.4" fill="currentColor"/><rect class="bm-in" x="3" y="9.8" width="5" height="4.4" rx="1.4" fill="currentColor"/><rect class="bm-cut" x="9.5" y="9.8" width="7.5" height="4.4" rx="1.4" fill="#dc143c"/><rect x="3" y="17.6" width="18" height="4.4" rx="1.4" fill="currentColor"/></svg><span class="brand-word">Ethlenos</span></button><span class="flow-head-gap"></span>${LIVE ? "" : '<span class="acc-tag">Preview</span>'}<button type="button" class="acc-x" aria-label="Close">${X}</button></header><div class="acc-page-body">` : `<button type="button" class="acc-x" aria-label="Close">${X}</button>`) + html + (page ? "</div>" : "");
+    box.innerHTML = (page ? `<header class="acc-head"><button type="button" class="flow-brand" data-brandclose aria-label="Close"><svg class="brand-mark" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="2" width="18" height="4.4" rx="1.4" fill="currentColor"/><rect class="bm-in" x="3" y="9.8" width="5" height="4.4" rx="1.4" fill="currentColor"/><rect class="bm-cut" x="9.5" y="9.8" width="7.5" height="4.4" rx="1.4" fill="#dc143c"/><rect x="3" y="17.6" width="18" height="4.4" rx="1.4" fill="currentColor"/></svg><span class="brand-word">Ethlenos</span></button><span class="flow-head-gap"></span><button type="button" class="acc-x" aria-label="Close">${X}</button></header><div class="acc-page-body">` : `<button type="button" class="acc-x" aria-label="Close">${X}</button>`) + html + (page ? "</div>" : "");
     box.querySelector(".acc-x").addEventListener("click", () => close(false));
     const bc = box.querySelector("[data-brandclose]"); if (bc) bc.addEventListener("click", () => close(false));
     veil.classList.add("open");
@@ -275,14 +275,15 @@
     const plan = acc.plan === "flex" ? "Flex" : (PLANS.find((p) => p.id === acc.plan) || PLANS[0]).name;
     return open(`<p class="acc-eyebrow">Account</p><h2 id="accTitle" class="acc-h1 acc-mail" style="--n:${(acc.email || "Your account").length}" title="${esc(acc.email || "")}">${esc(acc.email || "Your account")}</h2>
       <dl class="acc-order"><div><dt>Plan</dt><dd>${esc(plan)}</dd></div>${window.ETH_PUBLIC ? "" : `<div><dt>Tokens</dt><dd><b>${acc.unlimited ? "Unlimited" : acc.tokens.toLocaleString()}</b></dd></div>`}<div><dt>Member since</dt><dd>${acc.since ? new Date(acc.since).toLocaleDateString([], { day: "numeric", month: "long", year: "numeric" }) : "Today"}</dd></div><div><dt>Edits made</dt><dd>${(acc.ledger || []).filter((l) => /edit/i.test(l.why || "")).length}</dd></div></dl>
-      <div class="acc-actions">${acc.unlimited || window.ETH_PUBLIC ? "" : '<button type="button" class="acc-btn" data-plans>Upgrade</button>'}<button type="button" class="acc-btn acc-ghost" data-out>Sign out</button></div>
+      <div class="acc-actions">${acc.unlimited || window.ETH_PUBLIC ? "" : '<button type="button" class="acc-btn" data-plans>Upgrade</button>'}<button type="button" class="acc-btn acc-ghost" data-out>Sign out</button></div>${DATA ? '<button type="button" class="acc-del" data-del>Delete account</button>' : ""}
       <p class="acc-eyebrow acc-mt">History</p><ul class="acc-ledger">${acc.ledger.filter((l) => !(l.d === 0 && /welcome/i.test(l.why || ""))).map((l) => (/welcome/i.test(l.why || "") ? Object.assign({}, l, { why: "Free Tokens" }) : l)).slice(-20).reverse().map((l) => `<li><span>${esc(l.why)}</span><b>${l.d > 0 ? "+" : ""}${l.d}</b></li>`).join("")}</ul>`,
       (box) => {
         const pl = box.querySelector("[data-plans]"); if (pl) pl.addEventListener("click", () => { close(false); openPlans(); });
         // 0.105.11: the CSS size is a guess from the length; measure and step down until the email truly fits on one line
         const fit = () => { const h = box.querySelector(".acc-mail"); if (!h || !h.clientWidth) return; h.style.fontSize = ""; let fs = parseFloat(getComputedStyle(h).fontSize); while (h.scrollWidth > h.clientWidth && fs > 14) { fs -= 1; h.style.fontSize = fs + "px"; } };
         requestAnimationFrame(fit); if (document.fonts && document.fonts.ready) document.fonts.ready.then(fit);
-        box.querySelector("[data-out]").addEventListener("click", () => { acc = Object.assign({}, acc, { signedIn: false }); changed(); close(false); if (CFG.auth && CFG.auth.signOut) CFG.auth.signOut(); });
+        box.querySelector("[data-out]").addEventListener("click", () => { close(false); signOut(); });
+        const del = box.querySelector("[data-del]"); if (del) del.addEventListener("click", () => { close(false); setTimeout(deleteAccount, 220); });
       }, true);
   }
 
@@ -312,6 +313,37 @@
     DATA.onSignedIn(refresh);
   }
 
+  // 0.111.0 sign out and delete account, from the account page and from Settings
+  function signOut() {
+    acc = Object.assign({}, acc, { signedIn: false, unlimited: false, admin: false }); changed();
+    if (CFG.auth && CFG.auth.signOut) CFG.auth.signOut();
+  }
+  function deleteAccount() {
+    if (!acc || !acc.signedIn || !DATA || !DATA.deleteAccount) return;
+    const em = acc.email || "";
+    return open(`<p class="acc-eyebrow">Delete account</p><h2 id="accTitle" class="acc-h1">Delete your account?</h2>
+      <p class="acc-lead">Your sign-in, Tokens, plan, profile, likes and comments are deleted for good. This can't be undone.</p>
+      <p class="acc-lead">Projects on this device stay here until you delete them in Work.</p>
+      <label class="acc-field"><span>Type DELETE to confirm</span><input data-del-word autocomplete="off" autocapitalize="characters" spellcheck="false"></label>
+      <p class="acc-err" data-del-err role="alert"></p>
+      <div class="acc-actions"><button type="button" class="acc-btn acc-danger" data-del-go disabled>Delete my account</button><button type="button" class="acc-btn acc-ghost" data-del-no>Keep it</button></div>`,
+      (box) => {
+        const word = box.querySelector("[data-del-word]"), go = box.querySelector("[data-del-go]"), err = box.querySelector("[data-del-err]");
+        word.addEventListener("input", () => { go.disabled = word.value.trim().toUpperCase() !== "DELETE"; });
+        box.querySelector("[data-del-no]").addEventListener("click", () => close(false));
+        go.addEventListener("click", async () => {
+          go.disabled = true; go.textContent = "Deleting"; err.textContent = "";
+          try {
+            await DATA.deleteAccount();
+            acc = null; try { localStorage.removeItem(KEY); } catch (e) {} changed();
+            open(`<p class="acc-eyebrow">Delete account</p><h2 id="accTitle" class="acc-h1">Your account is deleted</h2><p class="acc-lead">${esc(em)} and everything on it are gone from Ethlenos.</p><div class="acc-actions"><button type="button" class="acc-btn" data-ok>Done</button></div>`,
+              (b2) => b2.querySelector("[data-ok]").addEventListener("click", () => close(false)), true);
+          } catch (x) { err.textContent = x.message; go.disabled = false; go.textContent = "Delete my account"; }
+        });
+      }, true);
+  }
+  const isAdmin = () => (DATA && DATA.isAdmin && acc && acc.signedIn ? DATA.isAdmin() : Promise.resolve(false));
+
   window.vcAccount = {
     state: () => ({ signedIn: !!(acc && acc.signedIn), tokens: acc ? acc.tokens : 0, plan: acc && acc.plan, preview: !DATA,
       // 0.105.0: who they are (Me and the profile page), and the owner's unlimited tokens
@@ -321,6 +353,6 @@
     onChange: (f) => subs.push(f),
     // 0.105.0: read the account again (after the profile is saved)
     reload: () => (DATA ? DATA.me().then((me) => { if (me) { acc = Object.assign({ signedIn: true, preview: false }, me); changed(); } }) : Promise.resolve()),
-    ready, charge, continueSheet, openPlans, openAccount, openSignIn, openStatus, adopt, PLANS, FLEX
+    ready, charge, continueSheet, openPlans, openAccount, openSignIn, openStatus, adopt, signOut, deleteAccount, isAdmin, adminOverview: () => DATA.adminOverview(), PLANS, FLEX
   };
 })();

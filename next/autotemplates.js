@@ -79,27 +79,37 @@
     const cv = document.createElement("canvas"); cv.width = W; cv.height = H;
     const g = cv.getContext("2d");
     g.fillStyle = "#1a1a1d"; g.fillRect(0, 0, W, H);
+    const font = (z) => "800 " + z + 'px "Bricolage Grotesque", "Inter", system-ui, sans-serif';
+    const fit = (lines, cap) => { let z = cap; g.font = font(z); while (z > 16 && lines.some((l) => g.measureText(l).width > lw - 30)) { z -= 2; g.font = font(z); } return z; };
+    // each label as big as fits its cell: one line, or two when that lets a long name ("Super goated") stay big
+    const plan = tiers.map((t) => {
+      let lines = [t], size = fit(lines, Math.min(rh * 0.5, 84));
+      const sp = t.indexOf(" ");
+      if (sp > 0 && size < Math.min(rh * 0.3, 60)) {
+        const cut = t.lastIndexOf(" ", Math.ceil(t.length / 2) + 2);
+        const two = [t.slice(0, cut > 0 ? cut : sp), ""];
+        two[1] = t.slice(two[0].length + 1);
+        const z2 = fit(two, Math.min(rh * 0.34, 72));
+        if (z2 > size) { lines = two; size = z2; }
+      }
+      return { lines: lines, size: size };
+    });
+    /* 0.111.0 (admin: "the ranking thing looks bad"): every label the same size, the smallest one's, so the column
+       reads as one thing (it was each as big as it could be: Goated small, Mid huge). A two-line label goes back to
+       one line when it fits at that size. */
+    const Z = Math.min.apply(null, plan.map((x) => x.size));
+    g.font = font(Z);
+    plan.forEach((x) => { if (x.lines.length === 2 && g.measureText(x.lines.join(" ")).width <= lw - 30) x.lines = [x.lines.join(" ")]; });
     tiers.forEach((t, i) => {
       const y = i * rh;
       g.fillStyle = TIER_COLORS[Math.round((i / Math.max(1, n - 1)) * (TIER_COLORS.length - 1))];
       g.fillRect(0, y, lw, rh);
       g.fillStyle = i % 2 ? "#232327" : "#1d1d21"; g.fillRect(lw, y, W - lw, rh);
       g.fillStyle = "#0d0d0f"; g.fillRect(0, y + rh - 4, W, 4);
-      // the label, as big as fits its cell
       g.fillStyle = "#111111"; g.textAlign = "center"; g.textBaseline = "middle";
-      const font = (s) => "800 " + s + 'px "Bricolage Grotesque", "Inter", system-ui, sans-serif';
-      const fit = (lines, cap) => { let z = cap; g.font = font(z); while (z > 16 && lines.some((l) => g.measureText(l).width > lw - 30)) { z -= 2; g.font = font(z); } return z; };
-      // one line, or two when that lets a long name ("Super goated") stay big
-      let lines = [t], size = fit(lines, Math.min(rh * 0.5, 96));
-      const sp = t.indexOf(" ");
-      if (sp > 0 && size < Math.min(rh * 0.3, 60)) {
-        const two = [t.slice(0, t.lastIndexOf(" ", Math.ceil(t.length / 2) + 2) > 0 ? t.lastIndexOf(" ", Math.ceil(t.length / 2) + 2) : sp), ""];
-        two[1] = t.slice(two[0].length + 1);
-        const z2 = fit(two, Math.min(rh * 0.34, 72));
-        if (z2 > size) { lines = two; size = z2; }
-      }
-      g.font = font(size);
-      lines.forEach((l, k) => g.fillText(l, lw / 2, y + rh / 2 + (k - (lines.length - 1) / 2) * size * 1.02 + size * 0.04));
+      g.font = font(Z);
+      const lines = plan[i].lines;
+      lines.forEach((l, k) => g.fillText(l, lw / 2, y + rh / 2 + (k - (lines.length - 1) / 2) * Z * 1.02 + Z * 0.04));
     });
     g.fillStyle = "#0d0d0f"; g.fillRect(lw - 2, 0, 4, H);
     return { canvas: cv, labelW: lw / W };
@@ -134,9 +144,11 @@
     /* the card's preview: a stock clip of someone talking to the camera, and a made-up list said in their own tier
        words. It is drawn with this template's own board and tile layout (next/flow.js atDemo). */
     demo: {
-      video: "site/wall/laugh.mp4", title: "Fast food sides", tiers: ["Goated", "Solid", "Mid", "Trash"], cap: "red-box",
-      items: [{ name: "Fries", row: 0, said: ["fries", "are", "goated"] }, { name: "Nuggets", row: 1, said: ["nuggets?", "solid"] },
-        { name: "Onion rings", row: 2, said: ["onion", "rings,", "mid"] }, { name: "Coleslaw", row: 3, said: ["coleslaw", "is", "trash"] }]
+      // 0.111.0 (admin: "the footage doesn't even correlate"): someone talking to the camera in front of a wall of cereal
+      // boxes, ranking cereals (Mixkit, free licence). The board's things are the boxes behind her.
+      video: "next/at/rank-cereal.mp4", title: "Cereals", tiers: ["Goated", "Solid", "Mid", "Trash"], cap: "red-box",
+      items: [{ name: "Cocoa Puffs", row: 0, said: ["cocoa", "puffs", "goated"] }, { name: "Froot Loops", row: 1, said: ["froot", "loops?", "solid"] },
+        { name: "Cheerios", row: 2, said: ["cheerios,", "mid"] }, { name: "Raisin Bran", row: 3, said: ["raisin", "bran", "trash"] }]
     },
     prompt(words, opt) {
       const said = words.map((w, i) => i + "|" + w.s.toFixed(2) + "|" + w.w).join(" ");
@@ -147,6 +159,7 @@
         "Caption styles: " + Object.keys(CAPS).map((k) => k + " (" + CAPS[k] + ")").join("; ") + ".\n" +
         "Sounds (real recordings): " + (opt.sounds || []).join("; ") + ".\n" +
         (opt.capStyle ? "The creator chose the caption style " + opt.capStyle + ": use it.\n" : "") +
+        (opt.note ? "This is a redo. The creator asked for this change, in their words (follow it where the transcript allows; it never overrides what they actually said): " + String(opt.note).slice(0, 400) + "\n" : "") +
         "TRANSCRIPT (index|start seconds|word):\n" + said;
     },
     build(A, words, ed) {

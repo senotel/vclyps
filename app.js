@@ -570,6 +570,8 @@
     const prev = document.body.dataset.screen;
     if (prev && prev !== name && name !== "settings" && name !== "admin") cameFrom = name;
     document.body.dataset.screen = name;
+    // 0.111.0: "Your edit is ready" belongs to the editor; leaving it for Work took the bar along
+    if (name !== "editor") { const lv = $("acLive"); if (lv && lv.classList.contains("is-done")) lv.remove(); }
     SCREENS.forEach((n) => {
       const el = $("screen-" + n);
       if (el) el.classList.toggle("active", n === name);
@@ -656,7 +658,7 @@
     mountPreview: (el) => mountPreview(el),
     // the player goes home to the editor before a card that borrowed it is cleared
     returnPreview: () => { const st = $("editorStage"); if (st) mountPreview(st); },
-    state: () => ({ clips: S.clips.length, seconds: total(), mode: S.mode, auto: !!S.autoMade }),
+    state: () => ({ clips: S.clips.length, seconds: total(), mode: S.mode, auto: !!S.autoMade, kind: S.kind || "manual", tpl: S.tpl || "", lost: !!S.lost }),
     play: () => play(), pause: () => pause(),
     seek: (t) => { pause(); S.time = clamp(+t || 0, 0, Math.max(0, total() - 0.01)); renderTimeline(); syncNow(); },   // 0.109.0 tests
     openEditor: () => { setFocus(null); enterEditor(); },
@@ -13705,8 +13707,8 @@
       if (o.live && !stopped()) AIC.step(t);
       if (stopped()) throw new Error("Stopped.");
     };
-    let before = histIdx;
-    if (o.live) { S.kind = "autotpl"; AIC.start(); if (sig) sig.addEventListener("abort", () => AIC.hide(), { once: true }); }
+    let before = histIdx, dataRun = null;
+    if (o.live) { S.kind = "autotpl"; S.tpl = tpl.id; AIC.start(); if (sig) sig.addEventListener("abort", () => AIC.hide(), { once: true }); }
     try {
       progress("Getting started…");
       const m = S.clips.map((c) => mediaById(c.mediaId)).find((x) => x && x.type === "video") || S.media.find((x) => x.type === "video");
@@ -13724,6 +13726,8 @@
          project from before, where the footage was only in the library: an empty editor, as if the edit had vanished. */
       commit("auto template footage"); before = histIdx;
       renderTimeline(); syncOverlays();
+      // 0.111.0: this run in the learning data too (the admin dashboard lists it): which template, nothing of the footage
+      try { if (window.EthData) dataRun = window.EthData.runStart({ project: projectId, prompt: o.prompt || "", level: tpl.id, mode: "autotpl", rerun: !!S.autoMade }); } catch (e) {}
       progress("Transcribing what is said…");
       const C = global_SenotelCaptions();
       if (!C) throw new Error("The speech model didn't load. Reload the app and try again.");
@@ -13734,7 +13738,7 @@
       progress("Planning the template…");
       const X = sfxEngine();
       const sounds = X && X.names ? [].concat(X.names).map((n) => { const f = X.info(n); return n + " (" + String((f && f.about) || "").replace(/\.$/, "") + ")"; }) : [];
-      const answer = await IntelligenceEngine.askTemplate(tpl.prompt(words, Object.assign({ sounds: sounds }, o.opt || {})), { fast: !!o.fast });
+      const answer = await IntelligenceEngine.askTemplate(tpl.prompt(words, Object.assign({ sounds: sounds, note: o.prompt || "" }, o.opt || {})), { fast: !!o.fast });
       if (stopped()) throw new Error("Stopped.");
       progress("Building the template…");
       const ed = { length: m.duration, hasSound: (n) => !!(X && X.has && X.has(n)) };
@@ -13758,6 +13762,7 @@
         S.captions.forEach((c) => { c.by = "director"; });
       }
       S.autoMade = true;
+      try { if (window.EthData) window.EthData.runEnd(dataRun, { ok: 1, summary: String(out.summary || "").slice(0, 200) }); } catch (e) {}
       commit("auto template");
       renderTimeline(); syncOverlays();
       writeSession();
@@ -13765,6 +13770,7 @@
     } catch (e) {
       // anything that failed or was stopped leaves the project as it was
       if (hist[before]) { histIdx = before; restore(hist[histIdx]); renderTimeline(); syncOverlays(); }
+      try { if (window.EthData) window.EthData.runEnd(dataRun, { ok: 0, stopped: stopped(), why: String((e && e.message) || "").slice(0, 200) }); } catch (e2) {}
       if (o.live) AIC.hide();   // 0.110.0: a failed run's cursors go too (the Listening one stayed on the timeline)
       throw e;
     } finally {
@@ -16030,23 +16036,14 @@
   (function wireAdmin() {
     /* A rolling buffer rather than a key-by-key state machine: simpler, and it
        cannot get stuck half way through the word. */
-    let typed = "";
-    document.addEventListener("keydown", (e) => {
-      const t = e.target;
-      if (t && (t.tagName === "INPUT" || t.tagName === "TEXTAREA" || t.isContentEditable)) return;
-      if (e.key.length !== 1) return;
-      typed = (typed + e.key.toLowerCase()).slice(-12);
-      if (typed.indexOf("/clypsadmin") < 0) return;
-      typed = "";
-      adminOpen = false;
-      $("adminLock").classList.remove("hidden");
-      $("adminBody").classList.add("hidden");
-      $("adminErr").classList.add("hidden");
-      $("adminPass").value = "";
+    /* 0.111.0 (admin: one admin account): the passphrase and /clypsadmin are gone. This panel (training data on this
+       device, brand) opens from the admin dashboard (next/admin.js), which the server only gives to the admin. */
+    window.vcOpenDeviceAdmin = () => {
+      adminOpen = true;
+      $("adminLock").classList.add("hidden"); $("adminErr").classList.add("hidden"); $("adminBody").classList.remove("hidden");
+      renderAdmin();
       go(() => showScreen("admin"));
-      setTimeout(() => { try { $("adminPass").focus(); } catch (err) {} }, 420);
-    });
-
+    };
     function unlock() {
       if ($("adminPass").value !== ADMIN_PASS) {
         $("adminErr").classList.remove("hidden");
@@ -16869,7 +16866,19 @@
 
   let storedBytes = 0;
   function keepFile(item, file) {
-    if (!file || storedBytes + file.size > MAX_STORE_BYTES) return;
+    if (!file) return;
+    /* 0.111.0 (admin: an auto template project reopened from Work had its texts but no footage): a recording over
+       the cap (150 MB on a phone, so most phone videos over a minute) was quietly not kept, and the next time the
+       project came back from the device only the small pieces did. Now the cap only decides when to ask: footage
+       over it is kept too whenever the device says there is room. */
+    if (storedBytes + file.size > MAX_STORE_BYTES) {
+      const est = navigator.storage && navigator.storage.estimate ? navigator.storage.estimate() : Promise.resolve(null);
+      est.then((e) => { if (e && e.quota && (e.usage || 0) + file.size < e.quota * 0.8) keepNow(item, file); }).catch(() => {});
+      return;
+    }
+    keepNow(item, file);
+  }
+  function keepNow(item, file) {
     // First real footage on the device is the moment worth asking the browser
     // not to evict us — this protects the session-resume copies as well as the
     // speech model.
@@ -16904,14 +16913,14 @@
         // snapshot it can no longer read, instead of restoring it wrongly
         by: window.SenotelVersion ? window.SenotelVersion.stamp() : null,
         name: $("projectName").value, pid: typeof projectId !== "undefined" ? projectId : null,
-        format: S.format, mode: S.mode, kind: S.kind || "manual", autoMade: !!S.autoMade, brief: S.brief, tbrief: S.tbrief, vertical: S.vertical, aspect: S.aspect, nextId: nextId,
+        format: S.format, mode: S.mode, kind: S.kind || "manual", tpl: S.tpl || "", autoMade: !!S.autoMade, brief: S.brief, tbrief: S.tbrief, vertical: S.vertical, aspect: S.aspect, nextId: nextId,
         media: S.media.map((m) => ({ id: m.id, name: m.name, type: m.type, duration: m.duration, w: m.w, h: m.h,
           fromVideo: !!m.fromVideo, soundSaved: !!m.soundSaved,
           // the transcript, so captions can be restyled after a reload without listening again
           cap: m.capWords ? { words: m.capWords, lang: m.capLang, key: m.capKey, spk: !!m.capSpk } : null })),
         clips: S.clips, texts: S.texts, captions: S.captions, capOpts: S.capOpts, capLang: S.capLang,
         broll: S.broll, sfx: S.sfx, music: S.music, effects: S.effects, marks: S.marks, tr: S.tr,
-        audio: S.audio, find: S.find, found: S.found, time: S.time
+        audio: S.audio, find: S.find, found: S.found, time: S.time, lost: S.lost || null
     };
   }
 
@@ -17121,11 +17130,11 @@
     if (snap && snap.pid) projectId = snap.pid;
     if (!snap || !snap.media || !snap.media.length) return false;
 
-    const missing = [];
+    const missing = [], lostMedia = [];
     for (const m of snap.media) {
       let file = null;
       try { file = await idbGet("m" + m.id); } catch (e) {}
-      if (!file) { missing.push(m.name); continue; }
+      if (!file) { missing.push(m.name); lostMedia.push(m); continue; }
       const url = URL.createObjectURL(file);
       const item = {
         id: m.id, url: url, type: m.type, name: m.name,
@@ -17151,6 +17160,17 @@
     // Drop clips whose footage didn't come back, so the timeline can't point at nothing.
     const have = {};
     S.media.forEach((m) => { have[m.id] = true; });
+    /* 0.111.0: ...but keep them aside (S.lost, saved with the project), so adding the video again puts the edit
+       back exactly as it was, instead of the project quietly becoming its texts without the footage. */
+    const prevLost = snap.lost && Array.isArray(snap.lost.media) ? snap.lost : null;
+    const lm = lostMedia.concat(prevLost ? prevLost.media.filter((x) => !lostMedia.some((y) => y.id === x.id)) : []);
+    S.lost = lm.length ? {
+      media: lm.map((m) => ({ id: m.id, name: m.name, type: m.type, duration: m.duration, w: m.w, h: m.h, fromVideo: !!m.fromVideo, cap: m.cap || null })),
+      order: (snap.clips || []).map((c) => c.id).concat(prevLost && prevLost.order ? prevLost.order : []),
+      clips: (snap.clips || []).filter((c) => !have[c.mediaId]).concat(prevLost ? prevLost.clips || [] : []),
+      broll: (snap.broll || []).filter((b) => !have[b.mediaId]).concat(prevLost ? prevLost.broll || [] : []),
+      audio: (snap.audio || []).filter((a) => a && !have[a.mediaId]).concat(prevLost ? prevLost.audio || [] : [])
+    } : null;
     S.clips = (snap.clips || []).filter((c) => have[c.mediaId]);
     S.texts = snap.texts || [];
     S.captions = snap.captions || [];
@@ -17173,7 +17193,8 @@
     S.format = "auto";
     S.mode = snap.mode === "business" || snap.mode === "trailer" ? snap.mode : "entertainment";
     S.autoMade = !!snap.autoMade;
-    S.kind = snap.kind || (snap.autoMade ? "auto" : "manual");   // 0.106.4: how the project was started (Work shows it)
+    S.kind = snap.kind || (snap.autoMade ? "auto" : "manual");
+    S.tpl = snap.tpl || "";   // 0.111.0: which auto template made it (its page reopens it)   // 0.106.4: how the project was started (Work shows it)
     S.brief = Object.assign({ name: "", what: "", cta: "", tone: "polished" }, snap.brief && typeof snap.brief === "object" ? snap.brief : {});
     S.tbrief = Object.assign({ name: "", what: "", cta: "", tone: "epic" }, snap.tbrief && typeof snap.tbrief === "object" ? snap.tbrief : {});
     applyModeUI();
@@ -17186,10 +17207,54 @@
     if (snap.name) $("projectName").value = snap.name;
 
     hist = []; histIdx = -1; commit();   // resumed state becomes the undo baseline
-    if (missing.length) {
+    if (S.lost) askLost();
+    else if (missing.length) {
       toast("Couldn't recover " + missing.length + " file" + (missing.length === 1 ? "" : "s") + ". Re-add: " + missing.join(", "), 6000);
     }
     return true;
+  }
+
+  /* 0.111.0 footage that didn't come back: one plain sentence and one button. The person picks the same video
+     again and it goes back where it was, with its clips, overlays and sounds, and its transcript. */
+  function askLost() {
+    const L = S.lost;
+    if (!L || !L.media.length) return;
+    const m = L.media.find((x) => x.type === "video") || L.media[0];
+    setTimeout(() => toast("“" + m.name + "” wasn't saved on this device. Add it again to bring the edit back.", { ms: 20000, action: "Add it again", run: () => pickLost(m) }), 400);
+  }
+  function pickLost(m) {
+    const got = (files) => { const f = files && files[0]; if (f) relinkLost(m, f); };
+    if (window.EthAdd && EthAdd.open) { EthAdd.open({ title: "Add “" + m.name + "” again", onFiles: got }); return; }
+    const inp = document.createElement("input");
+    inp.type = "file"; inp.accept = m.type === "image" ? "image/*" : m.type === "audio" ? "audio/*" : "video/*";
+    inp.addEventListener("change", () => got(inp.files));
+    inp.click();
+  }
+  function relinkLost(m, file) {
+    const L = S.lost;
+    if (!L) return;
+    const url = URL.createObjectURL(file);
+    const item = { id: m.id, url: url, type: m.type, name: m.name, duration: m.duration || (m.type === "image" ? IMG_DUR : 0), w: m.w || 0, h: m.h || 0,
+      thumb: m.type === "image" ? url : null, file: file };
+    if (m.fromVideo) item.fromVideo = true;
+    if (m.cap && m.cap.words) { item.capWords = m.cap.words; item.capLang = m.cap.lang; item.capKey = m.cap.key; item.capSpk = !!m.cap.spk; item.words = m.cap.words; }
+    S.media.push(item);
+    keepFile(item, file);
+    queueAnalysis(item);
+    if (m.type === "video") loadVideoMeta(item); else if (m.type === "image") loadImageMeta(item);
+    // its pieces go back; clips in the order the project had them
+    const back = (x) => x && x.mediaId === m.id;
+    const pos = (c) => { const i = (L.order || []).indexOf(c.id); return i < 0 ? 1e9 : i; };
+    S.clips = S.clips.concat((L.clips || []).filter(back)).sort((a, b) => pos(a) - pos(b));
+    S.broll = S.broll.concat((L.broll || []).filter(back));
+    S.audio = S.audio.concat((L.audio || []).filter(back));
+    L.media = L.media.filter((x) => x.id !== m.id);
+    L.clips = (L.clips || []).filter((x) => !back(x)); L.broll = (L.broll || []).filter((x) => !back(x)); L.audio = (L.audio || []).filter((x) => !back(x));
+    if (!L.media.length) S.lost = null;
+    commit("footage added back");
+    syncAudioClips(); renderAll(); renderTimeline(); syncOverlays(); renderClipsChip();
+    writeSession();
+    if (S.lost) askLost(); else toast("The edit is back.");
   }
 
   /* ═══════════ PROJECTS (0.106.2) ═══════════
@@ -17293,6 +17358,8 @@
      the editor (the watch page) is where it is. */
   function projectLand() {
     if (S.kind === "auto" && !generating && window.vcAutocut) { showScreen("home"); window.vcAutocut(); return "auto"; }
+    // 0.111.0 (admin: "an autoclip project should take the user to a specially designed page", same for auto templates)
+    if (S.kind === "autotpl" && !generating && window.vcAutoTemplateMade) { showScreen("home"); window.vcAutoTemplateMade(S.tpl || ""); return "autotpl"; }
     setFocus(S.kind === "captions" ? "captions" : null);   // a captions project opens back in the captions editor
     enterEditor();
     return true;
@@ -17455,6 +17522,8 @@
     window.vcHasSession = false;
 
     S.media = [];
+    S.lost = null;
+    S.tpl = "";
     S.clips = [];
     S.texts = [];
     S.broll = [];

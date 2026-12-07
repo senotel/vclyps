@@ -573,12 +573,19 @@
       <div class="sh-group">
         <button type="button" class="sh-row" data-g="settings"><span>Settings</span>${IC.chev}</button>
         <button type="button" class="sh-row" data-g="theme"><span>Dark mode</span><span class="sh-val">${document.body.classList.contains("dark") ? "On" : "Off"}</span></button>
-      </div></div>`;
+      </div>
+      <div class="sh-group" data-g-admin hidden><button type="button" class="sh-row" data-g="admin"><span>Admin</span>${IC.chev}</button></div>
+      ${a.signedIn ? `<div class="sh-group">
+        <button type="button" class="sh-row" data-g="out"><span>Sign out</span></button>
+        <button type="button" class="sh-row sh-danger" data-g="del"><span>Delete account</span></button>
+      </div>` : ""}</div>`;
     document.body.appendChild(sh);
     requestAnimationFrame(() => sh.classList.add("in"));
     const close = (then) => { sh.classList.remove("in"); setTimeout(() => { sh.remove(); if (then) then(); }, 200); };
     sh.querySelector(".fl-sheet-x").addEventListener("click", () => close());
     sh.addEventListener("click", (e) => { if (e.target === sh) close(); });
+    // 0.111.0 Admin shows only when the server says this is the admin
+    if (a.signedIn && window.vcAccount && vcAccount.isAdmin) vcAccount.isAdmin().then((yes) => { const g = sh.querySelector("[data-g-admin]"); if (g) g.hidden = !yes; });
     sh.querySelectorAll("[data-g]").forEach((b) => b.addEventListener("click", () => {
       const g = b.dataset.g;
       if (g === "theme") { const t = document.querySelector("[data-theme-toggle]"); if (t) t.click(); b.querySelector(".sh-val").textContent = document.body.classList.contains("dark") ? "On" : "Off"; return; }
@@ -586,6 +593,9 @@
         if (g === "acc" || g === "in") { if (window.vcAccount) vcAccount.openAccount(); }
         else if (g === "plans") { if (window.vcAccount) vcAccount.openPlans(); }
         else if (g === "settings") { const s = $("settingsBtn"); if (s) s.click(); }
+        else if (g === "out") { if (window.vcAccount) vcAccount.signOut(); }
+        else if (g === "del") { if (window.vcAccount) vcAccount.deleteAccount(); }
+        else if (g === "admin") { if (window.EthAdmin) EthAdmin.open(); }
       });
     }));
   }
@@ -618,9 +628,9 @@
     return greet;
   }
   /* Project rows (0.106.4), shared by Work and New project: picture, name, how the project was started
-     (Auto clip, Template, Captions, Manual), the date right of a hairline. o.limit shows that many with a More
+     (Auto clip, Auto template, Captions, Manual), the date right of a hairline. o.limit shows that many with a More
      button under them; o.onOpen runs once a project has opened. Resolves to how many projects there are. */
-  const WK_KIND = { auto: "Auto clip", autotpl: "Auto template", template: "Template", captions: "Captions", designer: "Template designer", manual: "Manual" };
+  const WK_KIND = { auto: "Auto clip", autotpl: "Auto template", template: "Manual", captions: "Captions", designer: "Manual", manual: "Manual" };   // 0.111.0: the old templates are gone; their projects read as Manual
   /* 0.108.1: when a project was last touched, the way people say it: Just now, 5 min ago, today's time,
      Yesterday, then the date. (It was a bare clock time, which says nothing about which day.) */
   const wkWhen = (t) => {
@@ -777,14 +787,14 @@
     const ghosts = (n) => Array.from({ length: n }, () => '<div class="wk-row wk-ghost"><span class="wk-pic"></span><span class="wk-tx"><b></b><i></i></span></div>').join("");
     p.innerHTML = `<header class="sh-bar3"><button type="button" class="sh-ic sh-ic-me" data-w-me aria-label="Your profile">${a.signedIn ? avatar({ name: me.name || a.email, handle: me.handle, avatar: me.avatar_url }, "sh-av-sm") : IC.me}</button><b>Work</b><button type="button" class="sh-ic" data-w-gear aria-label="Settings and account">${IC.gear}</button></header>
       <div class="sh-body wk">
-        ${a.paid || a.unlimited ? "" : `<div class="wk-store"><span class="wk-store-ic" aria-hidden="true">${IC.phone || ""}</span><p>Your projects are saved on this device.</p><button type="button" class="wk-up" data-w-up>Upgrade</button></div>`}
+        <p class="wk-hello" data-w-hi>&nbsp;</p>
+        ${a.paid || a.unlimited ? "" : `<div class="wk-store"><span class="wk-store-ic" aria-hidden="true">${IC.phone || ""}</span><p><b>Only on this device</b><span>Clearing the browser or losing the phone deletes your projects.</span></p><button type="button" class="wk-up" data-w-up>Upgrade</button></div>`}
         <h2 class="wk-h">Projects</h2>
         <div class="wk-list" data-w-projects>${ghosts(2)}</div>
         <h2 class="wk-h">Auto templates</h2>
         <div class="wk-list" data-w-tpls>${ghosts(2)}</div>
       </div>
-      <div class="wk-dock"><p class="wk-hello" data-w-hi>&nbsp;</p>
-        <button type="button" class="wk-plus" data-w-new aria-label="Edit a video">${IC.plus}</button></div>`;
+`;   // 0.111.0 (admin): the big red + is gone: the bar's own + makes a video
     greeting().then((g) => { const h = p.querySelector("[data-w-hi]"); if (h) h.textContent = g.open; });
     paintProjects(p.querySelector("[data-w-projects]"), { limit: 4, empty: true });   // 0.108.1: four before More (two hid most people's work)
     // 0.110.0 (admin): the auto templates, each opening its own page (next/flow.js); the old templates are gone
@@ -805,8 +815,6 @@
     q("[data-w-up]", () => window.vcAccount && vcAccount.openPlans());
     q("[data-w-me]", () => openTab("me"));
     q("[data-w-gear]", openGear);
-    const plus = p.querySelector("[data-w-new]");
-    plus.addEventListener("click", () => { if (window.ethPress) window.ethPress(plus, create); else create(); });
   }
 
   /* ── Me: your profile, with the gear in the corner ── */
