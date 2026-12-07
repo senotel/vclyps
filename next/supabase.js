@@ -182,12 +182,27 @@
       const { data, error } = await c.rpc("eth_flick_stats", { ids });
       if (error || !data) throw new Error("Couldn't load counts.");
       const out = {};
-      ids.forEach((id) => { const x = data[id] || {}; out[id] = { likes: +x.likes || 0, comments: +x.comments || 0, liked: !!x.liked, saved: !!x.saved }; });
+      ids.forEach((id) => { const x = data[id] || {}; out[id] = { likes: +x.likes || 0, comments: +x.comments || 0, reposts: +x.reposts || 0, liked: !!x.liked, saved: !!x.saved, reposted: !!x.reposted }; });
       return out;
+    },
+    // 0.114.0 the profile's Saved tab (mine only) and Reposts tab (anyone's): flick ids, newest first
+    async flickSavedIds() {
+      const c = await sb();
+      const { data: s } = await c.auth.getSession();
+      if (!s || !s.session) return [];
+      const { data, error } = await c.from("flick_saves").select("flick_id, at").eq("user_id", s.session.user.id).order("at", { ascending: false }).limit(200);
+      if (error) throw new Error("Couldn't load your saved videos.");
+      return (data || []).map((r) => r.flick_id);
+    },
+    async flickRepostIds(userId) {
+      const c = await sb();
+      const { data, error } = await c.from("flick_reposts").select("flick_id, at").eq("user_id", userId).order("at", { ascending: false }).limit(200);
+      if (error) throw new Error("Couldn't load reposts.");
+      return (data || []).map((r) => r.flick_id);
     },
     async flickToggle(kind, id, on) {
       const c = await sb();
-      const t = kind === "save" ? "flick_saves" : "flick_likes";
+      const t = kind === "save" ? "flick_saves" : kind === "repost" ? "flick_reposts" : "flick_likes";
       const { data: s } = await c.auth.getSession();
       if (!s || !s.session) throw new Error("Sign in first.");
       const q = on ? c.from(t).insert({ flick_id: id }) : c.from(t).delete().eq("flick_id", id).eq("user_id", s.session.user.id);
@@ -263,6 +278,12 @@
     },
     async tplPublic() {
       return this.tplRows((q) => q.or("visibility.eq.public,official.eq.true").order("official", { ascending: false }).order("uses", { ascending: false }).limit(120));
+    },
+    // 0.114.0: search every published template by name and about (the words are escaped for the pattern)
+    async tplSearch(q) {
+      const w = String(q || "").replace(/[%_,()\\]/g, " ").trim().slice(0, 60);
+      if (w.length < 2) return [];
+      return this.tplRows((x) => x.or("visibility.eq.public,official.eq.true").or(`name.ilike.%${w}%,about.ilike.%${w}%`).limit(40));
     },
     async tplOf(userId) {
       return this.tplRows((q) => q.eq("user_id", userId).eq("visibility", "public").order("updated_at", { ascending: false }).limit(60));

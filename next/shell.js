@@ -39,6 +39,9 @@
     share: svg('<path d="M14 5l6.5 6.2L14 17.4v-3.8c-4.6 0-7.6 1.4-10 4.8.8-5 3.6-9 10-9.8z"/>', 28),
     // the two profile tabs: a play frame (Videos) and stacked frames (Templates)
     vids: svg('<rect x="3.5" y="4.5" width="17" height="15" rx="3"/><path d="M10.4 9.3v5.4l4.4-2.7z" fill="currentColor" stroke="none"/>', 24),
+    grid: svg('<rect x="4" y="4" width="6.5" height="6.5" rx="1.4"/><rect x="13.5" y="4" width="6.5" height="6.5" rx="1.4"/><rect x="4" y="13.5" width="6.5" height="6.5" rx="1.4"/><rect x="13.5" y="13.5" width="6.5" height="6.5" rx="1.4"/>', 22),
+    repost: svg('<path d="M7 7.5h9.5a3 3 0 0 1 3 3v1.5"/><path d="M9.5 4.5 6.5 7.5l3 3"/><path d="M17 16.5H7.5a3 3 0 0 1-3-3V12"/><path d="M14.5 19.5l3-3-3-3"/>', 22),
+    link: svg('<path d="M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1"/><path d="M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1"/>', 22),
     tpls: svg('<rect x="3.5" y="7.5" width="13" height="13" rx="2.6"/><path d="M7.5 4.5h10a3 3 0 0 1 3 3v10"/>', 24),
     check: '<svg viewBox="0 0 16 16" width="15" height="15" aria-hidden="true"><path d="M8 .9l1.8 1.3 2.2-.1.7 2.1 1.8 1.3-.7 2.1.7 2.1-1.8 1.3-.7 2.1-2.2-.1L8 15.1l-1.8-1.3-2.2.1-.7-2.1L1.5 10.5l.7-2.1-.7-2.1 1.8-1.3.7-2.1 2.2.1z" fill="#dc143c"/><path d="M5.3 8.1l1.8 1.8 3.6-3.7" fill="none" stroke="#fff" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>',
     send: svg('<path d="M4 12h15M13 6l6 6-6 6"/>', 22),
@@ -175,14 +178,18 @@
         if (b && window.EthData) { const act = ["like", "save", "com", "share", "prof", "sound"].find((k) => b.matches("[data-fl-" + k + "]")); if (act) window.EthData.flickAct(act); }
         if (!b) {
           // 0.113.0 like TikTok: two quick taps like it (a heart where you tapped), one tap pauses
-          const now = Date.now();
+          /* 0.114.0 (admin: "the pausing ... doesn't feel responsive"): the first tap pauses at once. A second tap
+             within 300 ms makes it a double tap: the flick plays on as it was and is liked. */
+          const now = Date.now(), v = it.querySelector("video");
           if (now - lastTap.at < 300 && lastTap.it === it) {
-            clearTimeout(lastTap.t); lastTap.at = 0;
+            lastTap.at = 0;
+            if (lastTap.was) { v.play().catch(() => {}); it.classList.remove("is-paused"); } else { v.pause(); it.classList.add("is-paused"); }
             burst(it, e.clientX, e.clientY);
             const s = stats[f.id]; if (!(s && s.liked)) toggle("like", f, it, it.querySelector("[data-fl-like]"));
             return;
           }
-          lastTap = { at: now, it, t: setTimeout(() => { const v = it.querySelector("video"); if (v.paused) { v.play().catch(() => {}); it.classList.remove("is-paused"); } else { v.pause(); it.classList.add("is-paused"); } }, 260) };
+          lastTap = { at: now, it, was: !v.paused };
+          if (v.paused) { v.play().catch(() => {}); it.classList.remove("is-paused"); } else { v.pause(); it.classList.add("is-paused"); }
           return;
         }
         if (b.matches("[data-fl-sound]")) { muted = !muted; p.classList.add("sound-known"); p.querySelectorAll("video").forEach((v) => { v.muted = muted; }); p.querySelectorAll("[data-fl-sound]").forEach((x) => { x.innerHTML = muted ? IC.mute : IC.sound; }); }
@@ -229,7 +236,7 @@
     }
     paintWaiting();
   }
-  let lastTap = { at: 0, it: null, t: 0 };
+  let lastTap = { at: 0, it: null, was: false };
   function burst(it, x, y) {
     const r = it.getBoundingClientRect(), h = document.createElement("span");
     h.className = "fl-burst"; h.setAttribute("aria-hidden", "true"); h.innerHTML = IC.heart;
@@ -268,12 +275,13 @@
     if (!(await needSignIn())) return;
     const D = DATA();
     const s = stats[f.id] || (stats[f.id] = { likes: 0, comments: 0, liked: false, saved: false });
-    const key = kind === "like" ? "liked" : "saved", on = !s[key];
+    const key = kind === "like" ? "liked" : kind === "repost" ? "reposted" : "saved", on = !s[key];
     s[key] = on;
     if (kind === "like") s.likes += on ? 1 : -1;
     paintStats();
-    b.classList.remove("pop"); void b.offsetWidth; if (on) b.classList.add("pop");
-    if (kind === "save") toast(on ? "Saved" : "Removed from saved");   // 0.113.0: there is no Saved tab yet, so no promise of one
+    if (b) { b.classList.remove("pop"); void b.offsetWidth; if (on) b.classList.add("pop"); }
+    if (kind === "save") toast(on ? "Saved. Find it in Me, Saved" : "Removed from saved");
+    if (kind === "repost") toast(on ? "Reposted. It shows on your profile" : "Repost removed");   // 0.113.0: there is no Saved tab yet, so no promise of one
     const k = kind + ":" + f.id;
     if (sending[k]) return;   // the save in flight sends the latest wish when it lands
     sending[k] = true;
@@ -285,13 +293,40 @@
       s[key] = saved; paintStats(); toast(e.message || "Couldn't save that. Try again.");
     } finally { sending[k] = false; }
   }
-  async function share(f) {
+  /* 0.114.0 (admin: reposts on the profile): Share opens a small sheet, like TikTok's: Repost (it shows on your
+     profile's Reposts), Copy link, and Share to (the phone's own share list, where there is one). */
+  function share(f) {
+    const old = document.querySelector(".fl-sheet.fl-ssheet"); if (old) old.remove();
+    const s = stats[f.id] || {};
+    const sh = document.createElement("div");
+    sh.className = "fl-sheet fl-ssheet"; sh.setAttribute("role", "dialog"); sh.setAttribute("aria-label", "Share");
+    sh.innerHTML = `<div class="fl-sheet-box"><span class="fl-grab" aria-hidden="true"></span><header class="fl-sheet-head"><b>Share</b><button type="button" class="fl-sheet-x" aria-label="Close">${IC.x}</button></header>
+      <div class="fl-share-row">
+        <button type="button" class="fl-share-it${s.reposted ? " on" : ""}" data-s="repost" aria-pressed="${!!s.reposted}"><span>${IC.repost}</span>${s.reposted ? "Reposted" : "Repost"}</button>
+        <button type="button" class="fl-share-it" data-s="link"><span>${IC.link}</span>Copy link</button>
+        ${navigator.share ? `<button type="button" class="fl-share-it" data-s="more"><span>${IC.share}</span>Share to</button>` : ""}
+      </div></div>`;
+    document.body.appendChild(sh);
+    requestAnimationFrame(() => sh.classList.add("in"));
+    const close = () => { sh.classList.remove("in"); setTimeout(() => sh.remove(), 260); };
+    sh.querySelector(".fl-sheet-x").addEventListener("click", close);
+    sh.addEventListener("click", (e) => { if (e.target === sh) close(); });
     const url = location.origin + location.pathname + "#flick=" + f.id;
-    try {
-      if (navigator.share) { await navigator.share({ title: f.title + " on Ethlenos", url }); return; }
-      await navigator.clipboard.writeText(url);
-      toast("Link copied");
-    } catch (e) { if (e && e.name !== "AbortError") toast("Couldn't share. Try again."); }
+    sh.querySelector(".fl-share-row").addEventListener("click", async (e) => {
+      const b = e.target.closest("[data-s]"); if (!b) return;
+      if (b.dataset.s === "repost") {
+        close();
+        const it = pages.flicks && pages.flicks.querySelector(`.fl-item[data-id="${f.id}"]`);
+        await toggle("repost", f, it, b);
+        return;
+      }
+      if (b.dataset.s === "link") {
+        try { await navigator.clipboard.writeText(url); toast("Link copied"); } catch (err) { toast("Couldn't copy the link."); }
+        close(); return;
+      }
+      try { await navigator.share({ title: f.title + " on Ethlenos", url }); close(); }
+      catch (err) { if (err && err.name !== "AbortError") toast("Couldn't share. Try again."); }
+    });
   }
   let toastT = 0;
   function toast(text) {
@@ -325,14 +360,38 @@
     const close = () => { if (vv) { vv.removeEventListener("resize", lift); vv.removeEventListener("scroll", lift); } sh.classList.remove("in"); setTimeout(() => sh.remove(), 260); };
     sh.querySelector(".fl-sheet-x").addEventListener("click", close);
     sh.addEventListener("click", (e) => { if (e.target === sh) close(); });
-    // pull the sheet down by its top to close it
-    const box = sh.querySelector(".fl-sheet-box"), grab = sh.querySelector(".fl-grab");
-    let y0 = null, dy = 0;
-    [grab, sh.querySelector(".fl-c-head")].forEach((el) => {
-      el.addEventListener("pointerdown", (e) => { if (e.target.closest("button")) return; y0 = e.clientY; dy = 0; el.setPointerCapture(e.pointerId); box.style.transition = "none"; });
-      el.addEventListener("pointermove", (e) => { if (y0 == null) return; dy = Math.max(0, e.clientY - y0); box.style.translate = "0 " + dy + "px"; });
-      const end = () => { if (y0 == null) return; y0 = null; box.style.transition = ""; box.style.translate = ""; if (dy > 90) close(); };
-      el.addEventListener("pointerup", end); el.addEventListener("pointercancel", end);
+    /* 0.114.0 (admin: "if you just slide down anywhere, it will close the comments"): a downward swipe anywhere on
+       the sheet pulls it down, as long as the comments are scrolled to the top (otherwise the swipe scrolls them up).
+       Let go past 90 px, or with a quick flick, and it closes. */
+    const box = sh.querySelector(".fl-sheet-box"), scroller = sh.querySelector(".fl-coms");
+    let y0 = null, x0 = 0, t0 = 0, dy = 0, pulling = false;
+    box.addEventListener("touchstart", (e) => {
+      if (e.touches.length !== 1 || e.target.closest("input")) { y0 = null; return; }
+      y0 = e.touches[0].clientY; x0 = e.touches[0].clientX; t0 = Date.now(); dy = 0; pulling = false;
+    }, { passive: true });
+    box.addEventListener("touchmove", (e) => {
+      if (y0 == null) return;
+      const d = e.touches[0].clientY - y0, dx = Math.abs(e.touches[0].clientX - x0);
+      if (!pulling) {
+        if (d > 6 && d > dx && (!scroller.contains(e.target) || scroller.scrollTop <= 0)) { pulling = true; box.style.transition = "none"; }
+        else if (Math.abs(d) > 6 || dx > 6) { y0 = null; return; }
+      }
+      if (pulling) { dy = Math.max(0, d); box.style.translate = "0 " + dy + "px"; if (e.cancelable) e.preventDefault(); }
+    }, { passive: false });
+    const end = () => {
+      if (y0 == null && !pulling) return;
+      const fast = dy > 30 && dy / Math.max(1, Date.now() - t0) > 0.6;
+      y0 = null; box.style.transition = ""; box.style.translate = "";
+      if (pulling && (dy > 90 || fast)) close();
+      pulling = false;
+    };
+    box.addEventListener("touchend", end); box.addEventListener("touchcancel", end);
+    // with a mouse: drag the top bar down
+    const head = sh.querySelector(".fl-c-head"), grab = sh.querySelector(".fl-grab");
+    [grab, head].forEach((el) => {
+      el.addEventListener("pointerdown", (e) => { if (e.pointerType === "touch" || e.target.closest("button")) return; y0 = e.clientY; t0 = Date.now(); dy = 0; pulling = true; el.setPointerCapture(e.pointerId); box.style.transition = "none"; });
+      el.addEventListener("pointermove", (e) => { if (e.pointerType === "touch" || !pulling || y0 == null) return; dy = Math.max(0, e.clientY - y0); box.style.translate = "0 " + dy + "px"; });
+      el.addEventListener("pointerup", (e) => { if (e.pointerType !== "touch") end(); });
     });
     const list = sh.querySelector(".fl-coms"), inp = sh.querySelector(".fl-com-form input"), post = sh.querySelector(".fl-com-form button");
     const toBar = sh.querySelector(".fl-c-to");
@@ -452,18 +511,32 @@
         ${own ? `<div class="pf-acts"><button type="button" class="sh-btn" data-pf-edit>Edit profile</button>${a.unlimited ? "" : `<button type="button" class="sh-btn sh-btn-soft" data-pf-up>Upgrade</button>`}</div>` : ""}
       </div>
       ${pfTabs(own)}
-      <div class="pf-grid" data-pf-p="f"${own ? " hidden" : ""}>${vids.length ? vids.map((f) => `<button type="button" class="pf-cell" data-pf-flick="${f.id}" aria-label="${esc(f.title)}"><video src="${f.src}#t=0.5" muted playsinline preload="metadata"></video><span>${esc(f.title)}</span></button>`).join("")
-        : `<p class="pf-empty">${own ? "No Flicks yet. Videos you share to Flicks show here." : "No videos yet."}</p>`}</div>
-      ${own ? `<div class="pf-grid" data-pf-p="v"></div>` : ""}
+      ${own ? `<div class="pf-grid" data-pf-p="v"></div>` : `<div class="pf-grid" data-pf-p="v">${vids.length ? vids.map(flickCell).join("") : `<p class="pf-empty">No videos yet.</p>`}</div>`}
       <div class="pf-tpls" data-pf-p="t" hidden></div>
+      <div class="pf-grid" data-pf-p="r" hidden></div>
+      ${own ? `<div class="pf-grid" data-pf-p="s" hidden></div>` : ""}
 `;
   }
   /* 0.112.0 (admin: "make the me page more like TikTok, where there's your videos, your flicks, and then your
      templates"): a profile's tabs. My own: Videos (my projects), Flicks (what I shared), Templates (what I
      published). Someone else's: their Flicks and their published templates. */
+  /* 0.114.0 (admin: "videos, auto templates, reposts and saved", like TikTok but more minimal): icon tabs.
+     Saved is only on my own profile; no Likes tab. */
   function pfTabs(own) {
-    const t = own ? [["v", "Videos"], ["f", "Flicks"], ["t", "Templates"]] : [["f", "Flicks"], ["t", "Templates"]];
-    return `<div class="pf-tabs" role="tablist">${t.map(([k, n], i) => `<button type="button" role="tab" class="pf-tab${i ? "" : " on"}" aria-selected="${!i}" data-pf-tab="${k}">${n}</button>`).join("")}</div>`;
+    const t = [["v", "Videos", IC.grid], ["t", "Auto templates", IC.tpls], ["r", "Reposts", IC.repost]].concat(own ? [["s", "Saved", IC.save]] : []);
+    return `<div class="pf-tabs pf-tabs-ic" role="tablist">${t.map(([k, n, ic], i) => `<button type="button" role="tab" class="pf-tab${i ? "" : " on"}" aria-selected="${!i}" aria-label="${n}" title="${n}" data-pf-tab="${k}">${ic}</button>`).join("")}</div>`;
+  }
+  const flickCell = (f) => `<button type="button" class="pf-cell" data-pf-flick="${f.id}" aria-label="${esc(f.title)}"><video src="${f.src}#t=0.5" muted playsinline preload="metadata"></video><span>${esc(f.title)}</span></button>`;
+  // a grid of flicks from a list of ids (reposts, saved), or a quiet line when there are none
+  async function pfFlicks(box, load, empty) {
+    if (!box) return;
+    box.innerHTML = '<p class="pf-empty">Loading</p>';
+    let ids = [];
+    try { ids = await load(); } catch (e) { if (box.isConnected) box.innerHTML = '<p class="pf-empty">Couldn\'t load these. Check your connection.</p>'; return; }
+    if (!box.isConnected) return;
+    const list = ids.map((id) => FLICKS.find((f) => f.id === id)).filter(Boolean);
+    box.innerHTML = list.length ? list.map(flickCell).join("") : `<p class="pf-empty">${empty}</p>`;
+    box.querySelectorAll("[data-pf-flick]").forEach((b) => b.addEventListener("click", () => { closeProfile(); openTab("flicks"); jumpTo(b.dataset.pfFlick); }));
   }
   function pfVideos(box) {
     if (!box || !window.vcProjects) return;
@@ -491,8 +564,12 @@
       tabs.forEach((x) => { const on = x === b; x.classList.toggle("on", on); x.setAttribute("aria-selected", String(on)); });
       root.querySelectorAll("[data-pf-p]").forEach((x) => { x.hidden = x.dataset.pfP !== t; });
     }));
-    pfVideos(root.querySelector('[data-pf-p="v"]'));
+    if (own) pfVideos(root.querySelector('[data-pf-p="v"]'));
     pfTemplates(root.querySelector('[data-pf-p="t"]'), who, own);
+    const D = DATA();
+    const isUser = /^[0-9a-f-]{36}$/i.test(String(who.id || ""));
+    pfFlicks(root.querySelector('[data-pf-p="r"]'), () => (D && D.flickRepostIds && isUser ? D.flickRepostIds(who.id) : Promise.resolve([])), own ? "Videos you repost show here." : "No reposts yet.");
+    if (own) pfFlicks(root.querySelector('[data-pf-p="s"]'), () => (D && D.flickSavedIds ? D.flickSavedIds() : Promise.resolve([])), "Videos you save show here. Only you can see them.");
     if (window.EthMake) EthMake.load();
     root.querySelectorAll("[data-pf-flick]").forEach((b) => b.addEventListener("click", () => { closeProfile(); openTab("flicks"); jumpTo(b.dataset.pfFlick); }));
     const q = (s, f) => { const b = root.querySelector(s); if (b) b.addEventListener("click", f); };

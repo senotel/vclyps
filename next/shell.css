@@ -17,7 +17,7 @@ body.dark .sh-tabs, body.dark .sh-page, body.dark .ac-page, body.dark .ac-live, 
 .sh-tab.on span { font-weight: 650; }
 .sh-tab svg { width: 25px; height: 25px; }
 .sh-tab.on svg { stroke-width: 2.15; }
-.sh-new { justify-self: center; width: 52px; height: 40px; min-height: 40px; border-radius: 12px; background: var(--s-acc); color: #fff; }
+.sh-new { justify-self: center; width: 52px; height: 40px; min-height: 40px; border-radius: 12px; background: var(--s-ink); color: var(--s-bg); }   /* 0.114.0 (admin): black on every page, never the page's one red thing */
 .sh-new::before { content: ""; position: absolute; }
 .sh-new svg { width: 24px; height: 24px; stroke-width: 2.4; }
 html.sh-bar-on #screen-home { padding-bottom: calc(60px + env(safe-area-inset-bottom)); }
@@ -415,3 +415,13 @@ body.dark .wk-menu, body.dark .wk-ask { --s-bg: #0e0d0c; --s-bg2: #1b1a17; --s-i
 .fl-c-meta button { min-height: 44px; padding: 0 4px; }
 .fl-c-meta button.is-sure { color: #dc143c; }
 @media (prefers-reduced-motion: reduce) { .fl-burst { animation-duration: 1ms; } .fl-hint { animation: none; opacity: 0; } .fl-paused { transition: none; } }
+
+/* 0.114.0 profile: icon tabs (Videos, Auto templates, Reposts, Saved) */
+.pf-tabs-ic .pf-tab svg { width: 22px; height: 22px; }
+.pf-tabs-ic .pf-tab.on::after { left: 30%; right: 30%; }
+/* 0.114.0 the share sheet: Repost, Copy link, Share to */
+.fl-share-row { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; padding: 8px 0 6px; }
+.fl-share-it { display: grid; justify-items: center; gap: 8px; min-height: 88px; padding: 6px 0; border: 0; background: none; color: var(--s-ink); font: inherit; font-size: 13px; font-weight: 600; cursor: pointer; }
+.fl-share-it > span { display: grid; place-items: center; width: 52px; height: 52px; border-radius: 16px; background: var(--s-bg2); transition: scale 200ms ease, background-color 160ms ease; }
+.fl-share-it:active > span { scale: 0.92; }
+.fl-share-it.on > span { background: #dc143c; color: #fff; }

@@ -26,6 +26,14 @@
     { id: "beat", name: "Montages" }, { id: "change", name: "Before and after" }, { id: "story", name: "Stories" },
     { id: "life", name: "Day in the life" }, { id: "review", name: "Reviews" }, { id: "quiz", name: "Quizzes" }, { id: "meme", name: "Comedy" }
   ];
+  // 0.114.0: the words people search with, per kind (search finds a template by these too)
+  const LANE_WORDS = {
+    rank: "rank ranking rankings ranked tier tiers tierlist tier-list list top top5 top10 countdown best worst goat goated overrated underrated bracket versus vs rate rating",
+    talk: "talk talking tips tip advice lesson facts story podcast speech explain explainer list hook",
+    react: "react reaction reacting duet split stitch commentary greenscreen", beat: "montage beat edit music highlights compilation",
+    change: "before after transformation glow up makeover", story: "story storytime text pov", life: "day vlog routine morning grwm",
+    review: "review product unboxing haul honest", quiz: "quiz guess trivia question", meme: "meme funny comedy skit joke"
+  };
 
   // the caption styles a template may pick from (caption-styles.js ids), with the words the AI reads
   const CAPS = { "punch": "bold white, the spoken word pops", "one-word": "one big word at a time", "karaoke": "words light up as said",
@@ -321,7 +329,7 @@
   const made = () => Object.keys(MADE).map((k) => MADE[k]);
 
   const LIST = [RANK];
-  window.EthAutoTemplates = { LANES: LANES, LIST: LIST, CAPS: CAPS, BASES: BASES, PALETTES: PALETTES, fromSpec: fromSpec, addMade: addMade, made: made,
+  window.EthAutoTemplates = { LANES: LANES, LANE_WORDS: LANE_WORDS, LIST: LIST, CAPS: CAPS, BASES: BASES, PALETTES: PALETTES, fromSpec: fromSpec, addMade: addMade, made: made,
     // the ones anyone can pick: the built-in ones, then the approved, then the published
     all: () => LIST.concat(made().filter((t) => t.official), made().filter((t) => !t.official && t.row.visibility === "public")),
     get: (id) => LIST.find((t) => t.id === id) || MADE[id] || null, _boardTiers: boardTiers, _findSaid: findSaid, drawBoard: drawBoard, tileSlots: tileSlots };

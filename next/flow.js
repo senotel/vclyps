@@ -28,14 +28,17 @@
     { id: "max", name: "Ultraframe", about: "Everything it has", tokens: [600, 1200] }   // 0.104.0 (admin): Ultraframe replaces Max
   ];
   const FAST_X = 1.6;
-  /* 0.113.0 (owner, 2026-12-03 lineup): the AI models. A model is who does the work; the level is how hard it works.
-     x is its Token cost against Spectre, from the measured runs in NO UPLOAD/autotemplate/model-tests
-     (Sonnet alone $0.99, Sonnet + Haiku $1.31, Opus + Haiku $2.56, Opus + Sonnet $3.28). Re-measure once the edit tests run. */
+  /* 0.114.0 (owner, 2026-12-07 lineup): the AI models. A model is who does the work; the level is how hard it works.
+     Cindy: Haiku alone. Spectre 1: Sonnet alone. Arc 2.3: a tiny Haiku call picks Sonnet or Opus for this video,
+     which then works alone. Khlon 2: Opus with Haiku helpers. x is the Token cost against Spectre as [low, high]
+     (Arc's range is Sonnet's cost to Opus's), from the measured runs in NO UPLOAD/autotemplate/model-tests (Sonnet
+     alone $0.99, Opus alone $2.75, Opus with Haiku $2.56). Cindy's is an estimate (Haiku costs 1/20 of Sonnet a
+     token) until the model tests measure it. */
   const MODELS = [
-    { id: "cindy", name: "Cindy", about: "The lightest", x: 0.75 },
-    { id: "spectre", name: "Spectre 1", about: "Quick everyday edits", x: 1 },
-    { id: "arc", name: "Arc 2.3", about: "Best for most edits", x: 1.95, rec: true },
-    { id: "khlon", name: "Khlon 2", about: "The most thorough", x: 2.5 }
+    { id: "cindy", name: "Cindy", about: "The lightest, for quick simple edits", x: [0.15, 0.15] },
+    { id: "spectre", name: "Spectre 1", about: "Quick everyday edits", x: [1, 1] },
+    { id: "arc", name: "Arc 2.3", about: "Picks the right editor for each video", x: [1, 2.8], rec: true },
+    { id: "khlon", name: "Khlon 2", about: "The most thorough", x: [2.6, 2.6] }
   ];
 
   const $ = (id) => document.getElementById(id);
@@ -390,8 +393,8 @@
     const lv = LEVELS.find((l) => l.id === (levelId || F.level)) || LEVELS[2];
     const secs = window.vcFlow.media().reduce((t, m) => t + (m.duration || 0), 0) || 60;
     const md = MODELS.find((m) => m.id === F.model) || MODELS[2];
-    const k = Math.max(1, Math.min(6, 0.6 + secs / 150)) * (F.fast ? FAST_X : 1) * md.x;
-    return [Math.ceil(lv.tokens[0] * k), Math.ceil(lv.tokens[1] * k)];
+    const k = Math.max(1, Math.min(6, 0.6 + secs / 150)) * (F.fast ? FAST_X : 1);
+    return [Math.max(1, Math.ceil(lv.tokens[0] * k * md.x[0])), Math.max(1, Math.ceil(lv.tokens[1] * k * md.x[1]))];
   }
   function estimate() {
     const [lo, hi] = need();
@@ -1131,8 +1134,24 @@
       /* 0.113.0 (admin: "no one's gonna go through a million templates"): a search box over every template, by its
          name, what it is, its kind and its maker; the kinds below it narrow the same list */
       const laneName = (t) => { const l = L.find((x) => x.id === t.lane); return l ? l.name : ""; };
-      const words = (q) => String(q || "").toLowerCase().split(/\s+/).filter(Boolean);
-      const hit = (t, q) => { const hay = [t.name, t.about, laneName(t), t.by ? "@" + t.by : "", (t.tags || []).join(" ")].join(" ").toLowerCase(); return words(q).every((w) => hay.indexOf(w) >= 0); };
+      /* 0.114.0 (admin: "make the template search actually work"): forgiving. Each word may be the start of a word,
+         a word without its spaces ("tierlist", "top10"), one typo off ("ranknig"), or one of the kind's search words. */
+      const LW = (window.EthAutoTemplates && EthAutoTemplates.LANE_WORDS) || {};
+      const toks = (x) => String(x || "").toLowerCase().replace(/[^\p{L}\p{N}@]+/gu, " ").split(" ").filter(Boolean);
+      const near = (a, b) => {   // at most one edit (a swap counts as one)
+        if (Math.abs(a.length - b.length) > 1) return false;
+        let i = 0; while (i < a.length && a[i] === b[i]) i++;
+        if (i === a.length && i === b.length) return true;
+        return a.slice(i + 1) === b.slice(i + 1) || a.slice(i + 1) === b.slice(i) || a.slice(i) === b.slice(i + 1) || (a[i] === b[i + 1] && a[i + 1] === b[i] && a.slice(i + 2) === b.slice(i + 2));
+      };
+      const hit = (t, q) => {
+        const qs = toks(q); if (!qs.length) return true;
+        const hay = toks([t.name, t.about, laneName(t), t.by ? "@" + t.by : "", (t.tags || []).join(" "), LW[t.lane] || ""].join(" "));
+        const joined = hay.join("");
+        return qs.every((w) => joined.indexOf(w) >= 0 || hay.some((h) => h.indexOf(w) === 0 ||
+          (w.length >= 4 && (near(w, h) || near(w, h.slice(0, w.length)) || near(w, h.slice(0, w.length + 1))))));
+      };
+
       const card = (t) => `<button type="button" class="at-card" data-tpl="${t.id}">${atMock(t)}<span class="at-card-tx"><b>${esc(t.name)}</b><span>${esc(t.about)}</span><em>${t.made && !t.official ? (t.by ? "@" + esc(t.by) + " · " : "") : ""}${t.tokens} Tokens${t.made ? "" : " · " + esc(t.needs[0].say)}</em></span></button>`;
       body.innerHTML = `<label class="at-search"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="6.5"/><path d="m16 16 4.5 4.5"/></svg><input type="search" data-at-q placeholder="Search templates" aria-label="Search templates" autocomplete="off" enterkeyhint="search" value="${esc(AT.q || "")}"></label>
         <div class="at-lanes" role="tablist" aria-label="Kinds">${[{ id: "all", name: "All" }].concat(L).map((l) => `<button type="button" role="tab" class="at-lane${AT.lane === l.id ? " on" : ""}" aria-selected="${AT.lane === l.id}" data-lane="${l.id}">${esc(l.name)}</button>`).join("")}</div>
@@ -1148,7 +1167,19 @@
       };
       paint();
       const qi = body.querySelector("[data-at-q]");
-      qi.addEventListener("input", () => { AT.q = qi.value.trim(); paint(); });
+      // published templates are fetched again as the page opens, and the list repaints when they arrive (the box keeps its words and focus)
+      AT.repaint = paint;
+      if (window.EthMake && EthMake.load && fresh) EthMake.load().catch(() => {});
+      let qt = 0;
+      qi.addEventListener("input", () => {
+        AT.q = qi.value.trim(); paint();
+        // nothing here: ask the server too, for published templates this device has not loaded
+        clearTimeout(qt);
+        if (AT.q.length >= 2 && !grid.querySelector("[data-tpl]") && window.OUTCLIP_ACCOUNTS && OUTCLIP_ACCOUNTS.data && OUTCLIP_ACCOUNTS.data.tplSearch) {
+          const q = AT.q;
+          qt = setTimeout(() => OUTCLIP_ACCOUNTS.data.tplSearch(q).then((rows) => { if (rows && rows.length && AT.q === q && window.EthAutoTemplates) { EthAutoTemplates.addMade(rows); paint(); } }).catch(() => {}), 300);
+        }
+      });
       const mkb = body.querySelector("[data-at-make]"); if (mkb) mkb.addEventListener("click", () => { closeAT(); setTimeout(() => EthMake.open(), 60); });
       body.querySelectorAll("[data-lane]").forEach((b) => b.addEventListener("click", () => { AT.lane = b.dataset.lane; renderAT(); }));
       atDemoFill(body);
@@ -1254,6 +1285,7 @@
     window.vcFlow.play();
   }
   window.vcAutoTemplates = (id) => openAT(id);
+  document.addEventListener("eth-templates", () => { if (AT.el && !AT.el.hidden && AT.view === "pick" && AT.repaint) AT.repaint(); });
 
   /* ── entry: the landing's Start buttons open the flow ── */
   function start() {

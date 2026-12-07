@@ -881,24 +881,33 @@
     // spoken words: loose, then onto the text track over their clip, filler drops out
     var starts = [], acc = 0, accK = 0, startsK = [];
     CLIPS.forEach(function (c) { starts.push(acc); startsK.push(accK); acc += c.d; if (c.keep) accK += c.d; });
-    var perClip = {}, ws = L.ws, wx = [], wy = [], wo = [], wr = [], track = [];
+    /* 0.114.0 (owner: the words "snap onto the timeline", "not smooth one bit"): each word flies straight to its
+       final place. That place is worked out first for every word at once (kept words close up with the cut, a
+       filler's room shrinks away as it leaves), so no word ever jumps sideways when it lands. */
+    var perClip = {}, ws = L.ws, wx = [], wy = [], wo = [], wr = [], tx = [], room = [], fly0 = [];
     WORDS.forEach(function (wd, i) {
       var n = perClip[wd.clip] = (perClip[wd.clip] || 0) + 1;
-      var lo = L.loose.words[i];
-      var fly = ease(span(p, 0.16 + i * 0.018, 0.34 + i * 0.018));
       var sx = L.tlX + (starts[wd.clip] + (n - 1) * 1.4 + 0.15) * L.pps;
       var ex = L.tlX + (startsK[wd.clip] + (n - 1) * 1.4 + 0.15) * L.pps;
+      tx[i] = wd.keep ? mix(sx, ex, cut) : sx;
+      room[i] = wd.keep ? 1 : 1 - cut;
+      fly0[i] = ease(span(p, 0.16 + i * 0.018, 0.34 + i * 0.018));
+    });
+    // spread the targets so none sits on another, then pull back from the lane's end (all smooth in cut)
+    var last = -1e9, right = L.tlX + L.tlW;
+    for (var a2 = 0; a2 < tx.length; a2++) { tx[a2] = Math.max(tx[a2], last); last = tx[a2] + (L.wordW[a2] * ws + 4) * room[a2]; }
+    for (var b2 = tx.length - 1; b2 >= 0; b2--) {
+      var lim = b2 === tx.length - 1 ? right : tx[b2 + 1] - 4 * room[b2];
+      if (tx[b2] + L.wordW[b2] * ws * room[b2] > lim) tx[b2] = lim - L.wordW[b2] * ws * room[b2];
+    }
+    WORDS.forEach(function (wd, i) {
+      var lo = L.loose.words[i], fly = fly0[i];
       var bob = (1 - fly) * Math.sin(t * 1.4 + i * 2) * 10 * L.bob;
-      var x = mix(lo.x, sx, fly), y = mix(lo.y + bob, L.y.text + 2, fly), o = 1;
-      if (wd.keep) x = mix(x, ex, cut);
-      else { y -= cut * 30; o = 1 - cut; }
+      var x = mix(lo.x, tx[i], fly), y = mix(lo.y + bob, L.y.text + 2, fly), o = 1;
+      if (!wd.keep) { y -= cut * 30; o = 1 - cut; }
       if (fly < 1) timed = true;
       wx[i] = x; wy[i] = y; wo[i] = o; wr[i] = mix(lo.r * 0.6, 0, fly);
-      // once on the track, a word never sits on top of another or off the lane's end
-      if (fly > 0.9 && o > 0.5) track.push(i);
     });
-    var fit = Logic.fitInside(track.map(function (i) { return wx[i]; }), track.map(function (i) { return L.wordW[i] * ws; }), L.tlX + L.tlW, 4);
-    track.forEach(function (i, k) { wx[i] = fit[k]; });
     WORDS.forEach(function (wd, i) {
       var f = folded(wx[i], wy[i], 60, L.th);
       place(wordEls[i], f.x, f.y, null, L.th - 4, wr[i], ws * f.s, wo[i] * f.o);
