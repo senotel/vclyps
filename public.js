@@ -28,7 +28,7 @@
         ? ''
         // the developer site: every mode is live (Auto clip and Templates open the AI chat and the template library)
         : '<button class="pub-opt pub-opt-auto pub-live" type="button" data-live="auto"><span class="pub-opt-ic">' + I.auto + '</span><span class="pub-opt-tx"><b>Auto clip</b><span>Drop in your footage. Ethlenos edits it for you.</span></span>' + I.chev + '</button>' +
-          '<button class="pub-opt pub-opt-tpl pub-live" type="button" data-live="templates"><span class="pub-opt-ic">' + I.tpl + '</span><span class="pub-opt-tx"><b>Auto templates</b><span>Pick a format, add your footage. It builds itself</span></span>' + I.chev + '</button>') +
+          '<button class="pub-opt pub-opt-tpl pub-live" type="button" data-live="templates"><span class="pub-opt-ic">' + I.tpl + '</span><span class="pub-opt-tx"><b>Auto templates</b><span>Pick a format, add your footage, Ethlenos builds the edit</span></span>' + I.chev + '</button>') +
       '<button class="pub-opt pub-opt-main" type="button" data-manual>' +
         '<span class="pub-opt-ic">' + I.manual + '</span><span class="pub-opt-tx"><b>Manual edit</b><span>Edit by hand on a timeline</span></span>' +
         '<span class="pub-tag pub-tag-free">Free</span>' + I.chev + "</button>" +
@@ -39,7 +39,7 @@
       '<div class="pub-projects" data-pub-projects hidden><h2 class="wk-h">Projects</h2><div class="wk-list" data-pub-plist></div></div>' +
       (PUB ? '<p class="pub-now">Coming soon</p>' +
           '<div class="pub-opt pub-opt-auto is-soon" aria-disabled="true"><span class="pub-opt-ic">' + I.auto + '</span><span class="pub-opt-tx"><b>Auto clip</b><span>Drop in your footage. Ethlenos edits it for you.</span></span></div>' +
-          '<div class="pub-opt pub-opt-tpl is-soon" aria-disabled="true"><span class="pub-opt-ic">' + I.tpl + '</span><span class="pub-opt-tx"><b>Auto templates</b><span>Pick a format, add your footage. It builds itself</span></span></div>' : '') +
+          '<div class="pub-opt pub-opt-tpl is-soon" aria-disabled="true"><span class="pub-opt-ic">' + I.tpl + '</span><span class="pub-opt-tx"><b>Auto templates</b><span>Pick a format, add your footage, Ethlenos builds the edit</span></span></div>' : '') +
     "</div>";
   document.body.appendChild(el);
 

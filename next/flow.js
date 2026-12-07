@@ -1069,10 +1069,9 @@
       $("atFoot").hidden = true;
       const L = window.EthAutoTemplates ? EthAutoTemplates.LANES.filter((l) => atList().some((t) => t.lane === l.id)) : [];
       const list = atList().filter((t) => AT.lane === "all" || t.lane === AT.lane);
-      body.innerHTML = `<p class="at-lead">Pick a format. Add your footage. Ethlenos builds it, right on your words.</p>
+      body.innerHTML = `<p class="at-lead">Pick a format and add your footage. Ethlenos builds the edit from what you say.</p>
         <div class="at-lanes" role="tablist" aria-label="Kinds">${[{ id: "all", name: "All" }].concat(L).map((l) => `<button type="button" role="tab" class="at-lane${AT.lane === l.id ? " on" : ""}" aria-selected="${AT.lane === l.id}" data-lane="${l.id}">${esc(l.name)}</button>`).join("")}</div>
-        <div class="at-grid">${list.map((t) => `<button type="button" class="at-card" data-tpl="${t.id}">${atMock(t)}<span class="at-card-tx"><b>${esc(t.name)}</b><span>${esc(t.about)}</span><em>${t.tokens} Tokens · ${esc(t.needs[0].say)}</em></span></button>`).join("")}</div>
-        <p class="at-more">New formats arrive every day.</p>`;
+        <div class="at-grid">${list.map((t) => `<button type="button" class="at-card" data-tpl="${t.id}">${atMock(t)}<span class="at-card-tx"><b>${esc(t.name)}</b><span>${esc(t.about)}</span><em>${t.tokens} Tokens · ${esc(t.needs[0].say)}</em></span></button>`).join("")}</div>`;
       body.querySelectorAll("[data-lane]").forEach((b) => b.addEventListener("click", () => { AT.lane = b.dataset.lane; renderAT(); }));
       body.querySelectorAll("[data-tpl]").forEach((b) => b.addEventListener("click", () => { AT.tpl = EthAutoTemplates.get(b.dataset.tpl); AT.view = "tpl"; AT.cap = ""; renderAT(true); }));
       if (fresh) body.scrollTop = 0;

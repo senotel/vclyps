@@ -107,8 +107,8 @@
 
   const RANK = {
     id: "rank-board-split", name: "Ranking board", lane: "rank", look: "rank",
-    about: "Your face on top, a tier list below. Each thing drops onto its row the moment you say its tier.",
-    steps: ["You talk through your list: name each thing and say its tier", "Ethlenos hears every name and every tier", "The board fills itself in, right on the word"],
+    about: "Your face on top, a tier list below. Each thing drops onto its row when you say its tier.",
+    steps: ["You talk through your list: name each thing and say its tier", "Ethlenos listens for each name and tier", "The board fills in as you talk. You can change any of it after"],
     needs: [
       { id: "one", say: "One video of you talking to the camera", check: (m) => m.length === 1 && m[0].type === "video" },
       { id: "len", say: "20 seconds to 4 minutes", check: (m) => m.length === 1 && m[0].duration >= 20 && m[0].duration <= 240, wait: (m) => m.length === 1 && !m[0].duration },
