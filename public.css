@@ -268,3 +268,38 @@ body.dark .pub-opts { --n-card: #1c1b19; --n-ink: #f2efe8; --n-sub: #9a958b; --n
 .pub-tpl-live:hover { background: rgba(127, 120, 110, 0.18); }
 .pub-tpl-live:active { transform: scale(0.98); }
 .pub-proj-none { margin: 4px 0 0; padding: 0 4px; color: var(--n-sub); font-size: 15px; }
+
+/* 0.115.4: the public site's own project list (public.js pubRows): rows, the three-dot menu, the rename box */
+.pub-projects { margin-top: 10px; }
+.pub-projects .wk-h { margin: 14px 4px 6px; font-size: 20px; font-weight: 650; letter-spacing: -0.02em; color: var(--n-ink); }
+.pp-item { display: grid; grid-template-columns: minmax(0, 1fr) 44px; align-items: center; transition: opacity 200ms ease, scale 200ms ease; }
+.pp-item.going { opacity: 0; scale: 0.96; }
+.pp-item.busy { opacity: 0.55; pointer-events: none; }
+.pp-row { display: grid; grid-template-columns: 84px minmax(0, 1fr); align-items: center; gap: 14px; min-height: 72px; padding: 8px 4px; border: 0; border-radius: 16px; background: none; color: var(--n-ink); font: inherit; text-align: left; cursor: pointer; transition: scale 160ms cubic-bezier(0.2, 0.8, 0.2, 1), background 160ms ease; }
+.pp-row:active { scale: 0.98; }
+.pp-row.is-opening { opacity: 0.55; }
+@media (hover: hover) { .pp-row:hover { background: var(--n-card); } .pp-dots:hover { background: var(--n-card); } .pp-mi:hover { background: var(--n-card); } }
+.pp-pic { width: 84px; height: 56px; border-radius: 12px; overflow: hidden; background: var(--n-card); }
+.pp-pic img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.pp-tx { display: grid; gap: 3px; min-width: 0; }
+.pp-tx b { font-size: 16px; font-weight: 600; letter-spacing: -0.01em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.pp-tx i { font-style: normal; font-size: 13.5px; color: var(--n-sub); font-variant-numeric: tabular-nums; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.pp-dots { width: 44px; height: 44px; display: grid; place-items: center; border: 0; border-radius: 12px; background: none; color: var(--n-sub); cursor: pointer; }
+.pp-dots:active { scale: 0.92; }
+.pp-menu { position: fixed; z-index: 6000; min-width: 190px; padding: 6px; border-radius: 16px; background: var(--n-bg); color: var(--n-ink); box-shadow: 0 0 0 0.5px var(--n-hair), 0 14px 40px rgba(0, 0, 0, 0.18); animation: pp-pop 180ms cubic-bezier(0.2, 0.8, 0.2, 1); transform-origin: top right; }
+@keyframes pp-pop { from { opacity: 0; scale: 0.94; } }
+.pp-mi { display: flex; align-items: center; width: 100%; min-height: 46px; padding: 0 14px; border: 0; border-radius: 11px; background: none; color: inherit; font: inherit; font-size: 16px; text-align: left; cursor: pointer; }
+.pp-mi:focus-visible { background: var(--n-card); outline: 0; }
+.pp-mi.is-danger { color: #dc143c; }
+.pp-mi.sure { background: #dc143c; color: #fff; }
+.pp-ask { position: fixed; inset: 0; z-index: 6100; display: grid; place-items: center; padding: 20px; background: rgba(0, 0, 0, 0.32); opacity: 0; transition: opacity 180ms ease; }
+.pp-ask.in { opacity: 1; }
+.pp-ask-box { width: min(380px, 100%); padding: 22px 20px 18px; border-radius: 22px; background: var(--n-bg); color: var(--n-ink); scale: 0.96; transition: scale 220ms cubic-bezier(0.2, 0.8, 0.2, 1); }
+.pp-ask.in .pp-ask-box { scale: 1; }
+.pp-ask-box h3 { margin: 0 0 14px; font-size: 19px; font-weight: 650; letter-spacing: -0.02em; }
+.pp-ask-in { width: 100%; height: 50px; box-sizing: border-box; padding: 0 14px; border: 0; border-radius: 13px; background: var(--n-card); color: inherit; font: inherit; font-size: 16px; }
+.pp-ask-in:focus { outline: 2px solid var(--n-ink); outline-offset: -1px; }
+.pp-ask-row { display: flex; gap: 10px; margin-top: 16px; }
+.pp-ask-btn { flex: 1; min-height: 48px; border: 0; border-radius: 13px; background: var(--n-card); color: inherit; font: inherit; font-size: 16px; font-weight: 550; cursor: pointer; }
+.pp-ask-btn.is-main { background: var(--n-ink); color: var(--n-bg); }
+@media (prefers-reduced-motion: reduce) { .pp-menu { animation: none; } .pp-ask, .pp-ask-box, .pp-item, .pp-row { transition: none; } }

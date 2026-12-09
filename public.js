@@ -44,13 +44,115 @@
   document.body.appendChild(el);
 
   var from = null;
+  /* 0.115.4: the projects kept on this device, for the public site. Without this list a project that was left
+     for a new one could not be opened again there. A row opens its project; the three dots rename, copy or
+     delete it (Delete asks once more). The same vcProjects calls the developer site's Work page uses. */
+  var ppMenu = null;
+  function ppEsc(t) { return String(t == null ? "" : t).replace(/[&<>"]/g, function (c) { return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]; }); }
+  function ppWhen(t) {
+    var d = Math.max(0, Date.now() - (t || 0)), m = Math.round(d / 60000);
+    if (m < 1) return "Just now";
+    if (m < 60) return m + " min ago";
+    if (m < 1440) return Math.round(m / 60) + " h ago";
+    if (m < 10080) return Math.round(m / 1440) + " d ago";
+    return new Date(t).toLocaleDateString(undefined, { day: "numeric", month: "short" });
+  }
+  function ppLen(sec) { sec = Math.max(0, Math.round(sec || 0)); return Math.floor(sec / 60) + ":" + String(sec % 60).padStart(2, "0"); }
+  function ppClose() {
+    if (!ppMenu) return;
+    var m = ppMenu; ppMenu = null; m.remove();
+    document.removeEventListener("pointerdown", ppOut, true);
+    document.removeEventListener("keydown", ppKey, true);
+    if (m._from && m._from.isConnected) m._from.setAttribute("aria-expanded", "false");
+  }
+  function ppOut(e) { if (ppMenu && !ppMenu.contains(e.target)) ppClose(); }
+  function ppKey(e) { if (e.key === "Escape" && ppMenu) { e.stopPropagation(); var f = ppMenu._from; ppClose(); if (f && f.isConnected) f.focus(); } }
+  function ppOpenMenu(fromBtn, items) {
+    ppClose();
+    var m = document.createElement("div");
+    m.className = "pp-menu"; m.setAttribute("role", "menu"); m._from = fromBtn;
+    items.forEach(function (it) {
+      var b = document.createElement("button");
+      b.type = "button"; b.className = "pp-mi" + (it.danger ? " is-danger" : ""); b.setAttribute("role", "menuitem"); b.textContent = it.label;
+      b.addEventListener("click", function () {
+        if (it.confirm && !b.classList.contains("sure")) { b.classList.add("sure"); b.textContent = it.confirm; return; }
+        ppClose(); it.run();
+      });
+      m.appendChild(b);
+    });
+    el.appendChild(m);
+    var r = fromBtn.getBoundingClientRect(), w = m.offsetWidth, h = m.offsetHeight;
+    m.style.left = Math.max(8, Math.min(window.innerWidth - w - 8, r.right - w)) + "px";
+    m.style.top = (r.bottom + h + 8 > window.innerHeight ? Math.max(8, r.top - h - 4) : r.bottom + 4) + "px";
+    fromBtn.setAttribute("aria-expanded", "true");
+    ppMenu = m;
+    setTimeout(function () { if (ppMenu !== m) return; document.addEventListener("pointerdown", ppOut, true); document.addEventListener("keydown", ppKey, true); }, 0);
+  }
+  function ppAskName(cur) {
+    return new Promise(function (resolve) {
+      var w = document.createElement("div");
+      w.className = "pp-ask";
+      w.innerHTML = '<form class="pp-ask-box" role="dialog" aria-modal="true" aria-label="Rename project"><h3>Rename project</h3>' +
+        '<input type="text" class="pp-ask-in" maxlength="80" spellcheck="false" autocomplete="off" aria-label="Project name">' +
+        '<div class="pp-ask-row"><button type="button" class="pp-ask-btn" data-no>Cancel</button><button type="submit" class="pp-ask-btn is-main">Save</button></div></form>';
+      var inp = w.querySelector("input"); inp.value = cur || "";
+      var key = function (e) { if (e.key === "Escape") { e.stopPropagation(); done(null); } };
+      var done = function (v) { document.removeEventListener("keydown", key, true); w.remove(); resolve(v); };
+      w.addEventListener("pointerdown", function (e) { if (e.target === w) done(null); });
+      w.querySelector("[data-no]").addEventListener("click", function () { done(null); });
+      w.querySelector("form").addEventListener("submit", function (e) { e.preventDefault(); done(inp.value.trim() || "Untitled"); });
+      document.addEventListener("keydown", key, true);
+      el.appendChild(w);
+      requestAnimationFrame(function () { w.classList.add("in"); inp.focus(); inp.select(); });
+    });
+  }
+  function pubRows(box, o) {
+    o = o || {};
+    if (!box || !window.vcProjects) return Promise.resolve(0);
+    return vcProjects.list().then(function (list) {
+      list = list.slice().sort(function (a, b) { return b.at - a.at; });
+      if (!box.isConnected) return list.length;
+      var again = function () { pubRows(box, o).then(function (n) { if (o.onCount) o.onCount(n); }); };
+      box.innerHTML = list.map(function (x) {
+        var name = ppEsc(x.name || "Untitled"), facts = [];
+        if (x.clips > 0) facts.push(x.clips + (x.clips === 1 ? " clip" : " clips"));
+        if (x.seconds > 0.5) facts.push(ppLen(x.seconds));
+        facts.push(ppWhen(x.at));
+        return '<div class="pp-item"><button type="button" class="pp-row" data-pp="' + ppEsc(x.pid) + '"><span class="pp-pic">' + (x.thumb ? '<img src="' + ppEsc(x.thumb) + '" alt="" loading="lazy">' : "") + '</span>' +
+          '<span class="pp-tx"><b>' + name + '</b><i>' + ppEsc(facts.join(" · ")) + '</i></span></button>' +
+          '<button type="button" class="pp-dots" data-pp-menu="' + ppEsc(x.pid) + '" data-name="' + name + '" aria-haspopup="menu" aria-expanded="false" aria-label="More for ' + name + '"><svg viewBox="0 0 24 24" width="20" height="20" fill="currentColor" aria-hidden="true"><circle cx="5" cy="12" r="1.7"/><circle cx="12" cy="12" r="1.7"/><circle cx="19" cy="12" r="1.7"/></svg></button></div>';
+      }).join("");
+      box.querySelectorAll("[data-pp]").forEach(function (b) {
+        b.addEventListener("click", function () {
+          if (b.classList.contains("is-opening")) return;
+          b.classList.add("is-opening");
+          Promise.resolve(vcProjects.open(b.dataset.pp)).then(function (ok) { b.classList.remove("is-opening"); if (ok && o.onOpen) o.onOpen(ok); }, function () { b.classList.remove("is-opening"); });
+        });
+      });
+      box.querySelectorAll("[data-pp-menu]").forEach(function (b) {
+        b.addEventListener("click", function (e) {
+          e.stopPropagation();
+          if (ppMenu && ppMenu._from === b) { ppClose(); return; }
+          var pid = b.dataset.ppMenu, row = b.closest(".pp-item"), name = b.dataset.name;
+          ppOpenMenu(b, [
+            { label: "Rename", run: function () { ppAskName(name).then(function (n) { if (n == null || n === name) return; Promise.resolve(vcProjects.rename(pid, n)).then(again); }); } },
+            { label: "Duplicate", run: function () { if (row) row.classList.add("busy"); Promise.resolve(vcProjects.duplicate(pid)).then(again); } },
+            { label: "Delete", danger: true, confirm: "Delete for good?", run: function () { if (row) row.classList.add("going"); Promise.resolve(vcProjects.remove(pid)).then(function (ok) { if (!ok && row) row.classList.remove("going"); setTimeout(again, ok ? 220 : 0); }); } }
+          ]);
+        });
+      });
+      return list.length;
+    });
+  }
   function paintProjects() {
     var wrap = el.querySelector("[data-pub-projects]"), box = el.querySelector("[data-pub-plist]");
     // 0.115.0 (admin): with no projects the heading stays, with a line saying there are none yet
     var none = function (n) { var p = el.querySelector("[data-pub-none]"); if (p) p.hidden = !!n; box.hidden = !n; };
-    if (!wrap || !window.ethShell || !ethShell.projectRows) return;
+    if (!wrap) return;
+    // 0.115.4: the public site has no shell (next/shell.js), so it lists the projects itself (pubRows below)
+    var rows = window.ethShell && ethShell.projectRows ? ethShell.projectRows : pubRows;
     // an Auto clip project opens on the Auto clip page (it keeps its own place in the history), the rest in the editor
-    ethShell.projectRows(box, { onOpen: function (how) { closeNew(true); if (how !== "auto") intoEditor(); }, onCount: function (n) { none(n); } }).then(function (n) { none(n); });
+    rows(box, { onOpen: function (how) { closeNew(true); if (how !== "auto") intoEditor(); }, onCount: function (n) { none(n); } }).then(function (n) { none(n); });
   }
   function openNew(srcBtn, withExtra) {
     setExtra(!!withExtra, true);
