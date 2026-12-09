@@ -711,6 +711,7 @@ html.ai-watch .ac-live { display: none; }
 /* 0.110.0 the preview, built like the edit: the clip moved up 17% (as the edit does), the board on the bottom half,
    the title, the tiles and the captions sized from the frame's width (cqw) the way the editor sizes text */
 .at-demo { container-type: inline-size; isolation: isolate; }
+.at-prev video { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; background: #111; }
 .atd-vid { position: absolute; left: 0; top: 0; width: 100%; height: 100%; object-fit: cover; translate: 0 -17%; }
 .atd-board { position: absolute; left: 0; top: 50%; width: 100%; height: 50%; background: #1a1a1d; }
 .atd-board:not([src]) { visibility: hidden; }

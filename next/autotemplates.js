@@ -329,7 +329,15 @@
   const made = () => Object.keys(MADE).map((k) => MADE[k]);
 
   const LIST = [RANK];
-  window.EthAutoTemplates = { LANES: LANES, LANE_WORDS: LANE_WORDS, LIST: LIST, CAPS: CAPS, BASES: BASES, PALETTES: PALETTES, fromSpec: fromSpec, addMade: addMade, made: made,
+  /* 0.116.0: more built-in formats, one file each in next/at/ (the ranking formats r01-r20, built from real videos in
+     ethlenos-dev NO UPLOAD/autotemplate). Each file calls add() with a template shaped like RANK above. A template may
+     carry `preview` (a short muted clip) and `poster` instead of a drawn demo. */
+  function add(t) {
+    if (!t || !t.id || typeof t.prompt !== "function" || typeof t.build !== "function") return;
+    const i = LIST.findIndex((x) => x.id === t.id);
+    if (i >= 0) LIST[i] = t; else LIST.push(t);
+  }
+  window.EthAutoTemplates = { LANES: LANES, LANE_WORDS: LANE_WORDS, LIST: LIST, CAPS: CAPS, BASES: BASES, PALETTES: PALETTES, fromSpec: fromSpec, addMade: addMade, made: made, add: add, norm: norm, clamp: clamp,
     // the ones anyone can pick: the built-in ones, then the approved, then the published
     all: () => LIST.concat(made().filter((t) => t.official), made().filter((t) => !t.official && t.row.visibility === "public")),
     get: (id) => LIST.find((t) => t.id === id) || MADE[id] || null, _boardTiers: boardTiers, _findSaid: findSaid, drawBoard: drawBoard, tileSlots: tileSlots };

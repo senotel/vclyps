@@ -13809,6 +13809,20 @@
         S.media.push(item); keepFile(item, file);
         S.broll.push({ id: nextId++, mediaId: item.id, start: 0, dur: m.duration, x: 0.5, y: 0.75, scale: 1, shape: "original", by: "director", name: "the board" });
       }
+      /* 0.116.0: more pictures than one board: each { canvas, start, dur, x, y, scale, name } becomes an overlay
+         image of its own, so it can be moved or deleted by hand like the board */
+      for (const ov of (out.overlays || [])) {
+        if (!ov || !ov.canvas) continue;
+        const blob = await new Promise((res) => ov.canvas.toBlob(res, "image/png"));
+        const nm = String(ov.name || tpl.name + " picture").slice(0, 40);
+        const file = new File([blob], nm + ".png", { type: "image/png" });
+        const url = URL.createObjectURL(file);
+        const item = { id: nextId++, url: url, type: "image", name: nm, duration: IMG_DUR, thumb: url, file: file, w: ov.canvas.width, h: ov.canvas.height, madeBy: "template" };
+        S.media.push(item); keepFile(item, file);
+        const st = Math.max(0, +ov.start || 0);
+        S.broll.push({ id: nextId++, mediaId: item.id, start: st, dur: Math.max(0.1, Math.min(m.duration - st, ov.dur != null ? +ov.dur : m.duration)),
+          x: ov.x != null ? ov.x : 0.5, y: ov.y != null ? ov.y : 0.5, scale: ov.scale || 1, shape: "original", by: "director", name: nm });
+      }
       (out.texts || []).forEach((t) => S.texts.push(Object.assign({ id: nextId++, by: "director" }, t)));
       (out.sfx || []).forEach((x) => { if (!X || !X.has || X.has(x.name)) S.sfx.push({ id: nextId++, name: x.name, start: Math.max(0, x.start), gain: x.gain || 0.8, by: "director" }); });
       if (out.captions) {

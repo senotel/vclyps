@@ -997,6 +997,8 @@
   const AT_DEMO = {};
   function atMock(t, big) {
     if (t.demo) return `<span class="at-mock-slot" data-demo="${esc(t.id)}"${big ? " data-big" : ""}></span>`;
+    // 0.116.0: a format with its own filmed preview (next/at/): a short muted clip, played only while it is on screen
+    if (t.preview) return `<span class="at-mock at-prev${big ? " big" : ""}" aria-hidden="true"><video src="${esc(t.preview)}"${t.poster ? ` poster="${esc(t.poster)}"` : ""} muted loop playsinline preload="none" data-at-prev></video></span>`;
     /* 0.112.0: a made template without a filmed preview gets a drawn one from its own settings: a talking video's
        hook, pop-up word and captions; a ranking board's own tiers in its own colours */
     const sp = t.spec || {}, E = window.EthAutoTemplates;
@@ -1005,7 +1007,14 @@
     const tiers = sp.tiers && sp.tiers.length ? sp.tiers : ["S", "A", "B", "C"], pal = (E && E.PALETTES && E.PALETTES[sp.palette]) || (E && E.PALETTES && E.PALETTES.classic) || ["#ff7f7f"];
     return `<span class="at-mock atm${big ? " big" : ""}" aria-hidden="true">${face}<span class="atm-board">${tiers.map((x, i) => `<span><b style="background:${pal[Math.round((i / Math.max(1, tiers.length - 1)) * (pal.length - 1))]}">${esc(x)}</b></span>`).join("")}</span></span>`;
   }
+  // 0.116.0: preview clips play while visible and stop when scrolled away (a grid of twenty would otherwise all run)
+  const atPrevSeen = "IntersectionObserver" in window ? new IntersectionObserver((es) => es.forEach((e) => {
+    const v = e.target;
+    if (e.isIntersecting && !matchMedia("(prefers-reduced-motion: reduce)").matches) { v.preload = "auto"; const p = v.play(); if (p && p.catch) p.catch(() => {}); } else v.pause();
+  }), { threshold: 0.35 }) : null;
+  function atPrevFill(root) { root.querySelectorAll("video[data-at-prev]").forEach((v) => { if (v.dataset.seen) return; v.dataset.seen = "1"; if (atPrevSeen) atPrevSeen.observe(v); }); }
   function atDemoFill(root) {
+    atPrevFill(root);
     root.querySelectorAll("[data-demo]").forEach((slot) => {
       const t = window.EthAutoTemplates && EthAutoTemplates.get(slot.dataset.demo);
       if (!t || !t.demo) return;
