@@ -277,7 +277,7 @@
     }
   } catch (e) {}
 
-  const api = { log, flush, on, setOn, forget, flickStart, flickAct, flickEnd, step, stepsOut, runStart, runEnd, exported, mountSettings,
+  const api = { log, flush, on, setOn, forget, anonId: anon,flickStart, flickAct, flickEnd, step, stepsOut, runStart, runEnd, exported, mountSettings,
     _peek: () => ({ queue: queue.slice(), steps: steps, view: view, runs: runs }) };
   global.EthData = api;
   if (typeof module !== "undefined" && module.exports) module.exports = api;

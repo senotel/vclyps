@@ -1,4 +1,4 @@
-/* next/auth.css: the sign-in and onboarding screen (0.84.0).
+/* next/auth.css: the sign-in screen (0.84.0; onboarding is next/onboard.css since 0.120.0).
    One filled (crimson) button per step and nothing else in the accent;
    the progress bar is ink on a warm grey track, one flat colour.
    44px+ targets, 16px+ inputs (no iOS zoom), light and dark from the app tokens. */
@@ -92,21 +92,6 @@ body.auth-open { overflow: hidden; }
 .auth-paste { align-self: flex-start; min-height: 44px; margin-top: 12px; padding: 0 14px; border: 1px solid var(--f-hair2); border-radius: 4px; background: var(--f-bg); color: var(--f-ink); font: inherit; font-size: 13px; font-weight: 500; cursor: pointer; }
 .auth-paste:hover { background: var(--f-s1); }
 
-/* onboarding choices: big, one tap */
-.auth-choices { display: grid; grid-template-columns: 1fr; gap: 10px; }
-@media (min-width: 560px) { .auth-choices { grid-template-columns: 1fr 1fr; } }
-.auth-choice { min-height: 56px; padding: 12px 16px; border: 1px solid var(--f-hair2); border-radius: 4px; background: var(--f-bg); color: var(--f-ink); font: inherit; font-size: 15px; text-align: left; cursor: pointer;
-  transition: border-color 120ms var(--f-ease), background 120ms var(--f-ease); }
-.auth-choice:hover { background: var(--f-s1); }
-.auth-choice[aria-checked=true] { border: 1px solid var(--f-ink); box-shadow: inset 0 0 0 1px var(--f-ink); background: var(--f-s1); }
-.auth-skip { display: block; margin: 8px auto 0; }
-
-/* "you're set": a check that draws itself once */
-.auth-done { display: grid; place-items: center; margin: 8px 0 20px; }
-.auth-done circle { stroke: var(--f-hair2); stroke-width: 2; }
-.auth-done path { stroke: var(--f-ink); stroke-width: 3; stroke-linecap: round; stroke-linejoin: round; stroke-dasharray: 40; stroke-dashoffset: 40; animation: auth-check 500ms 150ms cubic-bezier(0.2, 0, 0, 1) forwards; }
-@keyframes auth-check { to { stroke-dashoffset: 0; } }
-
 /* the preview's code notice, shaped like a phone notification */
 .auth-notice { position: fixed; z-index: 3200; left: 50%; top: max(68px, calc(env(safe-area-inset-top) + 64px)); width: min(420px, calc(100% - 32px)); display: flex; align-items: center; gap: 12px; padding: 8px 8px 8px 12px;
   border: 1px solid var(--f-hair2); border-radius: 8px; background: var(--f-s1); color: var(--f-ink); box-shadow: none; font-family: inherit;
@@ -117,10 +102,9 @@ body.auth-open { overflow: hidden; }
 .auth-notice-text span { color: var(--f-t2); font-size: 12px; }
 .auth-notice-copy { min-height: 40px; padding: 0 12px; border: 0; border-radius: 4px; background: var(--f-ink); color: var(--f-bg); font: inherit; font-size: 13px; font-weight: 500; cursor: pointer; }
 
-@media (prefers-reduced-motion: reduce) { .auth *, .auth-notice { animation: none !important; transition: none !important; } .auth-done path { stroke-dashoffset: 0; } }
+@media (prefers-reduced-motion: reduce) { .auth *, .auth-notice { animation: none !important; transition: none !important; } }
 
 .auth input:focus-visible { outline: none; }
-.auth-gap { height: 20px; }
 
 button.auth-brand { padding: 0; min-height: 44px; border: 0; background: none; color: inherit; font: inherit; cursor: pointer; }
 button.auth-brand:hover { opacity: 0.75; }
@@ -138,7 +122,6 @@ button.auth-brand:hover .bm-cut { transform: translateX(1.5px); }
 .auth-form input, .auth-pw input { min-height: 48px; border: 0; border-radius: 12px; background: var(--f-s1); box-shadow: none; padding: 0 14px; }
 .auth-primary { min-height: 50px; border-radius: 12px; font-weight: 600; }
 .auth-alt { min-height: 50px; border-radius: 12px; box-shadow: none; background: var(--f-s1); font-weight: 600; }
-.auth-choice { border-radius: 14px; }
 .auth-chip { border-radius: 8px; }
 
 /* 0.105.10 Google's own button (googleButton in auth.js) sits where ours was, same width, centred */

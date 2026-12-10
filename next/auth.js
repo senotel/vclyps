@@ -1,5 +1,5 @@
 /* ═══════════════════════════════════════════════════════════
-   next/auth.js: sign in, sign up, reset password, verify, onboarding (0.84.0)
+   next/auth.js: sign in, sign up, reset password, verify (0.84.0; onboarding moved to onboard.js in 0.120.0)
 
    A full screen, one step at a time, one thing that stands out per step
    (the filled button), the brand at the top of every step.
@@ -13,10 +13,9 @@
      and Twilio: split inputs break paste and autofill), so a paste fills
      every box, phone autofill works, and it continues by itself.
    - Reset password in three steps: email, code, new password; then signed in.
-   - Onboarding like Duolingo: one question a screen, big choices, a progress
-     bar that starts with credit already earned (the account counts as the
-     first step: the endowed-progress effect), then a short "ready" moment and
-     back to work. Every answer is optional (Skip).
+   - 0.120.0: the questions after sign-up moved to next/onboard.js (ethOnboard),
+     the first-run flow. A new account closes this screen and fires
+     "eth-signed-up" on document; onboard.js decides whether to open.
    Accounts not live: window.VCLYPS_ACCOUNTS.auth is empty, so a labelled
    PREVIEW backend on this device stands in; the code arrives as an in-app
    notice marked Preview. With accounts live the same screens call the real one.
@@ -225,7 +224,7 @@
             const r = await A.signUp(S.email, S.pw);
             busy(btn, false, "Continue");
             if (!r.ok) return err(el, r.message);
-            S.pw = null; await adoptNow(true); return onboard(0);
+            S.pw = null; return done(true);
           }
           codeStep("signup");
         });
@@ -281,7 +280,7 @@
           if (!r.ok) { el.querySelector(".otp").classList.add("bad"); inp._sent = false; inp.select(); return err(el, r.message); }
           const nt = document.querySelector(".auth-notice"); if (nt) nt.classList.remove("show");
           if (forReset) return createStep(true);
-          if (purpose === "signup") { await A.setPassword(S.email, S.pw); S.pw = null; await adoptNow(true); return onboard(0); }
+          if (purpose === "signup") { await A.setPassword(S.email, S.pw); S.pw = null; return done(true); }
           done(false);
         });
         // resend: a countdown, then a fresh code
@@ -296,57 +295,14 @@
     return el;
   }
 
-  /* ── 4. onboarding: one question a screen (Duolingo) ── */
-  const Q = [
-    { id: "make", title: "What do you make?", lead: "", pick: "one", options: [["talk", "Talking videos"], ["vlog", "Vlogs and day-in-my-life"], ["business", "Products and business"], ["gaming", "Gaming"], ["sports", "Sports and fitness"], ["podcast", "Podcasts and interviews"], ["trailer", "Films and trailers"], ["other", "Something else"]] },
-    { id: "post", title: "Where do you post?", lead: "", pick: "many", options: [["tiktok", "TikTok"], ["reels", "Instagram Reels"], ["shorts", "YouTube Shorts"], ["youtube", "YouTube"], ["linkedin", "LinkedIn"], ["other", "Somewhere else"]] },
-    { id: "work", title: "How do you like to work?", lead: "", pick: "one", options: [["ai", "Let the AI edit it for me"], ["both", "AI first, then I fine-tune"], ["hand", "I mostly edit by hand"]] },
-    { id: "often", title: "How often do you post?", lead: "", pick: "one", options: [["daily", "Every day"], ["week3", "A few times a week"], ["weekly", "About once a week"], ["now", "Now and then"]] }
-  ];
-  function onboard(i) {
-    // 0.105.13: the public site has accounts but no AI, so the questions (how much AI, what you make) are skipped
-    if (window.ETH_PUBLIC) return done(true);
-    if (i >= Q.length) return ready();
-    const q = Q[i], ans = S.answers || (S.answers = {});
-    step(`<p class="auth-eyebrow">Question ${i + 1} of ${Q.length}</p><h1 id="authTitle">${esc(q.title)}</h1>${q.lead ? `<p class="auth-lead">${esc(q.lead)}</p>` : "<div class=\"auth-gap\"></div>"}
-      <div class="auth-choices" role="${q.pick === "one" ? "radiogroup" : "group"}" aria-labelledby="authTitle">${q.options.map(([v, l]) => `<button type="button" class="auth-choice" role="${q.pick === "one" ? "radio" : "checkbox"}" aria-checked="false" data-v="${v}">${esc(l)}</button>`).join("")}</div>
-      <button type="button" class="auth-primary" data-label="Continue" disabled>Continue</button>
-      <button type="button" class="auth-link auth-skip">Skip</button>`,
-      { progress: 0.52 + (i * 0.4) / Q.length, back: i ? () => onboard(i - 1) : null, wire(el) {
-        const btn = el.querySelector(".auth-primary"), sel = new Set(ans[q.id] ? [].concat(ans[q.id]) : []);
-        const paint = () => { el.querySelectorAll(".auth-choice").forEach((c) => c.setAttribute("aria-checked", String(sel.has(c.dataset.v)))); btn.disabled = !sel.size; };
-        el.querySelectorAll(".auth-choice").forEach((c) => c.addEventListener("click", () => {
-          if (q.pick === "one") { sel.clear(); sel.add(c.dataset.v); paint(); ans[q.id] = c.dataset.v; setTimeout(() => onboard(i + 1), still() ? 0 : 260); return; }
-          sel.has(c.dataset.v) ? sel.delete(c.dataset.v) : sel.add(c.dataset.v); paint();
-        }));
-        btn.addEventListener("click", () => { ans[q.id] = q.pick === "one" ? [...sel][0] : [...sel]; onboard(i + 1); });
-        el.querySelector(".auth-skip").addEventListener("click", () => onboard(i + 1));
-        paint();
-      } });
-  }
-  // what the answers set: the first template category, the default way in, the effort level
-  function setup(a) {
-    const cat = { talk: "entertainment", vlog: "vlog", business: "business", gaming: "gaming", sports: "sports", podcast: "podcast", trailer: "trailer" }[a.make] || "all";
-    const way = { ai: "auto", both: "auto", hand: "manual" }[a.work] || "auto";
-    const level = a.often === "daily" ? "light" : "standard";
-    return { cat, way, level };
-  }
-  function ready() {
-    const a = S.answers || {}, s = setup(a);
-    try { localStorage.setItem("vc-onboard", JSON.stringify({ answers: a, setup: s, at: Date.now() })); } catch (e) {}
-    const tok = window.vcAccount ? vcAccount.state().tokens : 60;
-    const goal = { daily: "a video a day", week3: "three videos a week", weekly: "one video a week", now: "your next video" }[a.often] || "your next video";
-    step(`<div class="auth-done" aria-hidden="true"><svg viewBox="0 0 52 52" width="72" height="72"><circle cx="26" cy="26" r="24" fill="none"/><path d="M15 27l7 7 15-16" fill="none"/></svg></div>
-      <h1 id="authTitle">You're set</h1><p class="auth-lead">${tok ? tok + " Tokens are in your account." : ""} Your goal: ${esc(goal)}. ${s.way === "manual" ? "The timeline is one tap away; the AI is there when you want it." : "Start with " + (s.level === "light" ? "Light" : "Standard") + " effort; change it any time."}</p>
-      <button type="button" class="auth-primary" data-label="${S.reason === "edit" ? "Start my edit" : "Start editing"}">${S.reason === "edit" ? "Start my edit" : "Start editing"}</button>`,
-      { progress: 1, wire(el) { el.querySelector(".auth-primary").addEventListener("click", () => done(true)); } });
-  }
-
   // signed in: hand the account to vcAccount (the welcome Tokens are decided there), then back to whatever was waiting
   async function adoptNow(isNew) { if (window.vcAccount && vcAccount.adopt) await vcAccount.adopt(S.email, { isNew: !!isNew }); }
   async function done(isNew) {
-    await adoptNow(S.flow === "new" || isNew);
+    const fresh = S.flow === "new" || !!isNew;
+    await adoptNow(fresh);
     finish(true);
+    // 0.120.0: a new account; next/onboard.js may open the first-run flow once this screen is gone
+    if (fresh) { try { document.dispatchEvent(new CustomEvent("eth-signed-up", { detail: { reason: S.reason } })); } catch (e) {} }
   }
 
   window.vcAuth = {

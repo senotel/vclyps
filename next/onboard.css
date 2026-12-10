@@ -1,0 +1,139 @@
+/* next/onboard.css: the first-run onboarding (0.120.0), next/onboard.js.
+   The sign-in screen's sibling: the app tokens (--f-*, next/flow.css), the brand header,
+   the step slide. Head, progress bar and foot have fixed heights; only the middle changes.
+   The crimson button is the one thing that stands out; everything else is ink and grey. */
+
+.ob { position: fixed; inset: 0; z-index: 3050; display: flex; flex-direction: column; height: 100%; background: var(--f-bg); color: var(--f-ink); overscroll-behavior: contain; }
+.ob[hidden] { display: none; }
+html.ob-on, html.ob-on body { overflow: hidden; }
+/* the app's bottom bar (next/shell.js #ethTabs) never shows over or under the onboarding */
+html.ob-on #ethTabs { display: none !important; }
+.ob.ob-enter { animation: ob-rise 420ms cubic-bezier(0.32, 0.72, 0, 1) both; }
+.ob.ob-leave { animation: ob-fade 240ms ease both; pointer-events: none; }
+@keyframes ob-rise { from { opacity: 0; transform: translateY(24px); } to { opacity: 1; transform: none; } }
+@keyframes ob-fade { to { opacity: 0; } }
+
+/* head: back, the brand, Skip */
+.ob-head { flex: 0 0 auto; box-sizing: content-box; display: grid; grid-template-columns: 64px 1fr 64px; align-items: center; height: 56px; padding: env(safe-area-inset-top) max(8px, env(safe-area-inset-right)) 0 max(8px, env(safe-area-inset-left)); }
+.ob-icon { display: grid; place-items: center; width: 44px; height: 44px; border: 0; border-radius: 22px; background: transparent; color: var(--f-ink); cursor: pointer; transition: background 160ms var(--f-ease), transform 260ms cubic-bezier(0.32, 0.72, 0, 1); }
+.ob-icon:hover { background: var(--f-s1); }
+.ob-icon:active { transform: scale(0.92); }
+.ob-brand { justify-self: center; display: inline-flex; align-items: center; white-space: nowrap; font-size: 17px; font-weight: 500; letter-spacing: -0.01em; user-select: none; }
+.ob-brand .brand-word { font-weight: 600; }
+.ob-skip { justify-self: end; min-width: 44px; min-height: 44px; padding: 0 8px; border: 0; background: transparent; color: var(--f-t2); font: inherit; font-size: 15px; font-weight: 500; cursor: pointer; transition: color 160ms var(--f-ease); }
+.ob-skip:hover { color: var(--f-ink); }
+
+/* progress: ink on a grey track, starts with credit (12%) */
+.ob-bar { flex: 0 0 auto; height: 4px; margin: 0 auto; width: min(440px, calc(100% - 32px)); border-radius: 2px; background: var(--f-hair); overflow: hidden; }
+.ob-bar span { display: block; height: 100%; border-radius: 2px; background: var(--f-ink); transform-origin: left center; transform: scaleX(0.12); transition: transform 600ms cubic-bezier(0.32, 0.72, 0, 1); }
+
+/* body: the steps slide here; it scrolls if a step is taller than the screen */
+.ob-body { position: relative; flex: 1 1 auto; min-height: 0; overflow-x: hidden; overflow-y: auto; -webkit-overflow-scrolling: touch; overscroll-behavior: contain; }
+.ob-step { position: relative; }
+.ob-step.out { position: absolute; left: 0; right: 0; pointer-events: none; }
+.ob-col { width: min(440px, calc(100% - 32px)); margin: 0 auto; padding: 32px 0 28px; }
+.ob-step.in.from-r { animation: ob-in-r 280ms cubic-bezier(0.32, 0.72, 0, 1) both; }
+.ob-step.in.from-l { animation: ob-in-l 280ms cubic-bezier(0.32, 0.72, 0, 1) both; }
+.ob-step.out.to-l { animation: ob-out-l 280ms cubic-bezier(0.32, 0.72, 0, 1) both; }
+.ob-step.out.to-r { animation: ob-out-r 280ms cubic-bezier(0.32, 0.72, 0, 1) both; }
+@keyframes ob-in-r { from { transform: translateX(100%); } to { transform: none; } }
+@keyframes ob-in-l { from { transform: translateX(-100%); } to { transform: none; } }
+@keyframes ob-out-l { to { transform: translateX(-100%); opacity: 0.4; } }
+@keyframes ob-out-r { to { transform: translateX(100%); opacity: 0.4; } }
+
+/* type */
+.ob-eyebrow { margin: 0 0 14px; font-size: 12px; font-weight: 500; letter-spacing: 0.08em; text-transform: uppercase; color: var(--f-t2); }
+.ob-h1 { margin: 0; font-size: clamp(28px, 7.6vw, 36px); line-height: 1.08; letter-spacing: -0.035em; font-weight: 500; text-wrap: balance; }
+.ob-h1:focus, .ob-h1:focus-visible { outline: none; }   /* focused by the step for screen readers, not a control */
+.ob-lead { margin: 12px 0 0; color: var(--f-t1); font-size: 16px; line-height: 1.45; text-wrap: pretty; }
+.ob-lead:empty { display: none; }
+.ob-sr { position: absolute; width: 1px; height: 1px; margin: -1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+
+/* the 9:16 previews */
+.ob-reel { position: relative; height: min(38vh, 360px); aspect-ratio: 9 / 16; margin: 32px auto 0; border-radius: 22px; overflow: hidden; background: var(--f-s1); box-shadow: inset 0 0 0 1px var(--f-hair); }
+.ob-reel video { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; display: block; }
+.ob-reel-fill { height: 100%; max-height: none; margin: 0 auto; }
+
+/* choices: big rows, a springy press, an ink outline and a check that draws in */
+.ob-choices { display: flex; flex-direction: column; gap: 10px; margin-top: 28px; }
+.ob-choice { position: relative; display: flex; align-items: center; gap: 12px; width: 100%; min-height: 58px; padding: 0 16px; border: 1px solid var(--f-hair); border-radius: 14px; background: var(--f-bg); color: var(--f-ink);
+  font: inherit; font-size: 16px; font-weight: 500; letter-spacing: -0.01em; text-align: left; cursor: pointer; box-sizing: border-box;
+  transition: transform 380ms cubic-bezier(0.32, 0.72, 0, 1), border-color 160ms var(--f-ease), background-color 160ms var(--f-ease), box-shadow 160ms var(--f-ease); }
+.ob-choice:hover { border-color: var(--f-hair2); }
+.ob-choice:active { transform: scale(0.98); transition-duration: 120ms; }
+.ob-choice[aria-checked=true], .ob-choice.is-on { border-color: var(--f-ink); box-shadow: inset 0 0 0 1px var(--f-ink); background: var(--f-s1); }
+.ob-choice-tx { flex: 1 1 auto; min-width: 0; }
+.ob-tag { flex: 0 0 auto; color: var(--f-t2); font-size: 14px; font-weight: 400; }
+.ob-tick { flex: 0 0 auto; width: 20px; height: 20px; }
+.ob-tick path { stroke: var(--f-ink); stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round; stroke-dasharray: 20; stroke-dashoffset: 20; transition: stroke-dashoffset 280ms cubic-bezier(0.32, 0.72, 0, 1); }
+.ob-choice[aria-checked=true] .ob-tick path, .ob-choice.is-on .ob-tick path { stroke-dashoffset: 0; transition-delay: 40ms; }
+.ob-choice:focus-visible { outline: 2px solid var(--f-ink); outline-offset: 2px; }
+.ob-other:focus-within { border-color: var(--f-ink); }
+.ob-other { cursor: text; }
+.ob-other .ob-choice-tx { flex: 0 0 auto; }
+.ob-other-in { flex: 1 1 auto; min-width: 0; height: 56px; padding: 0; border: 0; background: transparent; color: var(--f-ink); font: inherit; font-size: 16px; font-weight: 400; outline: none; }
+.ob-other-in::placeholder { color: var(--f-t2); opacity: 1; }
+
+/* the demo step: both titles stacked in one cell, so the switch is a cross-fade and nothing moves */
+.ob-swap { display: grid; }
+.ob-swap > * { grid-area: 1 / 1; transition: opacity 320ms var(--f-ease), transform 420ms cubic-bezier(0.32, 0.72, 0, 1); }
+.ob-swap-b { opacity: 0; transform: translateY(6px); visibility: hidden; }
+.ob-swap.is-done .ob-swap-a { opacity: 0; transform: translateY(-6px); visibility: hidden; transition: opacity 200ms var(--f-ease), transform 300ms var(--f-ease), visibility 0s 200ms; }
+.ob-swap.is-done .ob-swap-b { opacity: 1; transform: none; visibility: visible; transition-delay: 120ms; }
+.ob-demo-host { position: relative; margin-top: 18px; }
+.ob-demo-fallback { display: flex; justify-content: center; height: min(44vh, 400px); }
+/* the demo step carries the most: a smaller title so the board and its buttons fit a phone without scrolling */
+.ob-step-try .ob-col { padding-top: 20px; }
+.ob-step-try .ob-h1 { font-size: clamp(24px, 6.4vw, 30px); }
+.ob-step-try .ob-lead { margin-top: 8px; font-size: 15px; line-height: 1.4; }
+.ob-step-try .obd-stage { height: min(38vh, 400px); }
+.ob-step-try .at-mock.obd-frame { width: min(100%, calc(min(38vh, 400px) * 9 / 16)); }
+.ob-step-try .obd-ctl { margin-top: 16px; }
+
+/* "You're set": the check draws itself once */
+.ob-done { display: flex; margin: 0 0 22px; }
+.ob-done circle { stroke: var(--f-hair2); stroke-width: 2; }
+.ob-done path { stroke: var(--f-ink); stroke-width: 3; stroke-linecap: round; stroke-linejoin: round; stroke-dasharray: 40; stroke-dashoffset: 40; animation: ob-check 560ms 180ms cubic-bezier(0.32, 0.72, 0, 1) forwards; }
+@keyframes ob-check { to { stroke-dashoffset: 0; } }
+.ob-cards { display: flex; flex-direction: column; gap: 10px; margin-top: 28px; }
+.ob-card { display: flex; align-items: center; gap: 12px; width: 100%; padding: 16px 14px 16px 18px; border: 0; border-radius: 16px; background: var(--f-s1); color: var(--f-ink); font: inherit; text-align: left; cursor: pointer;
+  transition: transform 380ms cubic-bezier(0.32, 0.72, 0, 1), background-color 160ms var(--f-ease); }
+.ob-card:hover { background: var(--f-s2); }
+.ob-card:active { transform: scale(0.98); transition-duration: 120ms; }
+.ob-card:focus-visible { outline: 2px solid var(--f-ink); outline-offset: 2px; }
+.ob-card-tx { flex: 1 1 auto; display: flex; flex-direction: column; gap: 4px; }
+.ob-card-tx b { font-size: 16px; font-weight: 600; letter-spacing: -0.015em; }
+.ob-card-tx span { color: var(--f-t1); font-size: 14px; line-height: 1.4; }
+.ob-card svg { flex: 0 0 auto; color: var(--f-t2); }
+.ob-fine { margin: 16px 0 0; color: var(--f-t2); font-size: 13px; line-height: 1.45; }
+
+/* foot: one crimson button and one reserved line for a quiet link, the same on every step */
+.ob-foot { flex: 0 0 auto; box-sizing: content-box; height: 108px; padding: 12px 0 env(safe-area-inset-bottom); background: var(--f-bg); }
+.ob-foot > * { width: min(440px, calc(100% - 32px)); margin: 0 auto; }
+.ob-primary { display: block; height: 52px; border: 0; border-radius: 14px; background: var(--f-acc); color: #fff; font: inherit; font-size: 16px; font-weight: 600; letter-spacing: -0.01em; cursor: pointer;
+  transition: background-color 200ms var(--f-ease), color 200ms var(--f-ease), transform 380ms cubic-bezier(0.32, 0.72, 0, 1); }
+.ob-primary:hover { background: var(--f-acc-down); }
+.ob-primary:active { transform: scale(0.98); transition-duration: 120ms; }
+.ob-primary:disabled { background: var(--f-s2); color: var(--f-t2); cursor: default; transform: none; }
+.ob-primary:focus-visible { outline: 2px solid var(--f-ink); outline-offset: 3px; }
+.ob-quiet-line { display: flex; justify-content: center; align-items: center; height: 44px; margin-top: 8px; }
+.ob-quiet { min-height: 44px; padding: 0 12px; border: 0; background: transparent; color: var(--f-t1); font: inherit; font-size: 15px; font-weight: 500; cursor: pointer; transition: color 160ms var(--f-ease); }
+.ob-quiet[hidden] { display: none; }
+.ob-quiet:hover { color: var(--f-ink); }
+.ob-quiet:focus-visible, .ob-skip:focus-visible, .ob-icon:focus-visible { outline: 2px solid var(--f-ink); outline-offset: 2px; border-radius: 10px; }
+
+/* with the keyboard up, the quiet line steps aside so the field keeps the room */
+.ob.ob-kb .ob-quiet-line { display: none; }
+.ob.ob-kb .ob-foot { height: 52px; padding-bottom: 12px; }
+
+/* short screens: a little less air */
+@media (max-height: 700px) {
+  .ob-col { padding-top: 22px; }
+  .ob-choices, .ob-cards { margin-top: 20px; }
+  .ob-reel { margin-top: 22px; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ob, .ob * { animation: none !important; transition: none !important; }
+  .ob-done path { stroke-dashoffset: 0; }
+}

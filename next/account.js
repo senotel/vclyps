@@ -353,6 +353,6 @@
     onChange: (f) => subs.push(f),
     // 0.105.0: read the account again (after the profile is saved)
     reload: () => (DATA ? DATA.me().then((me) => { if (me) { acc = Object.assign({ signedIn: true, preview: false }, me); changed(); } }) : Promise.resolve()),
-    ready, charge, continueSheet, openPlans, openAccount, openSignIn, openStatus, adopt, signOut, deleteAccount, isAdmin, adminOverview: () => DATA.adminOverview(), PLANS, FLEX
+    ready, charge, continueSheet, openPlans, openAccount, openSignIn, openStatus, adopt, signOut, deleteAccount, isAdmin, adminOverview: () => DATA.adminOverview(), adminOnboarding: () => (DATA && DATA.adminOnboarding ? DATA.adminOnboarding() : Promise.resolve(null)), PLANS, FLEX
   };
 })();
