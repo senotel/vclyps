@@ -2421,7 +2421,24 @@ body.panel-open .toast { bottom: auto; top: calc(var(--topbar-h) + 8px); }
   cursor: pointer;
 }
 .cap-toggle:first-child { padding-top: 2px; }
-.cap-toggle input { width: 18px; height: 18px; margin-top: 1px; accent-color: var(--acc); flex: 0 0 auto; }
+/* 0.122.1 the caption options are the one Ethlenos switch too (see panel-kit.css), on the right of the row */
+.cap-toggle input {
+  -webkit-appearance: none; appearance: none;
+  order: 2; position: relative; flex: 0 0 auto;
+  width: 44px; height: 26px; margin: 0 0 0 auto;
+  border-radius: 8px; cursor: pointer;
+  background: color-mix(in srgb, var(--text) 16%, transparent);
+  transition: background-color 200ms cubic-bezier(0.2, 0, 0, 1);
+}
+.cap-toggle input::after {
+  content: ""; position: absolute; top: 3px; left: 3px; width: 20px; height: 20px; border-radius: 6px;
+  background: #fff; box-shadow: 0 0 0 0.5px rgba(0, 0, 0, 0.08), 0 1px 2px rgba(0, 0, 0, 0.18);
+  transition: translate 200ms cubic-bezier(0.2, 0, 0, 1), background-color 200ms cubic-bezier(0.2, 0, 0, 1);
+}
+.cap-toggle input:checked { background: var(--text); }
+.cap-toggle input:checked::after { translate: 18px 0; background: var(--bg0); box-shadow: none; }
+.cap-toggle input:focus-visible { outline: 2px solid var(--text); outline-offset: 2px; }
+@media (prefers-reduced-motion: reduce) { .cap-toggle input, .cap-toggle input::after { transition: none; } }
 .cap-toggle span { display: flex; flex-direction: column; gap: 2px; }
 .cap-toggle b { font-size: var(--fs-12); font-weight: 600; color: var(--text); }
 .cap-toggle small { font-size: var(--fs-11); line-height: 1.45; color: var(--t2); }
@@ -3171,32 +3188,54 @@ body.previewFs .tr-right .icon-btn, body.previewFs .tr-time .tcode:first-child {
 .set-group:has(> .seg-switch) > * { grid-column: 1 / -1; }
 .set-group:has(> .seg-switch) > label,
 .set-group:has(> .seg-switch) > .set-sub { grid-column: 1; }
-.set-group > .ins-seg.seg-switch { width: 46px; min-width: 0; }
+.set-group > .ins-seg.seg-switch { min-width: 0; }
 .set-group > .seg-switch { grid-column: 2; align-self: start; min-width: 0; margin-top: 2px; }
 .set-group > .set-sub { margin-top: 8px; font-size: var(--fs-15); font-weight: 500; color: var(--text); }
 .set-group > .set-sub + .seg-switch { margin-top: 10px; }
+/* 0.122.1 the Ethlenos switch (one design for every on/off, see panel-kit.css): soft-square track and knob, ink
+   when on, a quiet fill when off. The knob is drawn by the track and glides 18 px; it never bounces. */
 .seg-switch {
+  position: relative;
   display: inline-flex;
-  width: 46px;
-  height: 28px;
-  padding: 3px;
+  width: 44px;
+  height: 26px;
+  padding: 0;
   gap: 0;
   border: 0;
-  border-radius: var(--r-2);
-  background: var(--bg3);
-  transition: background-color var(--t-state) var(--ease);
+  border-radius: 8px;
+  background: color-mix(in srgb, var(--text) 16%, transparent);
+  transition: background-color 200ms cubic-bezier(0.2, 0, 0, 1);
 }
-.seg-switch:has(> button:last-child.active) { background: var(--acc); }
-.seg-switch button {
+.set-group > .ins-seg.seg-switch { width: 44px; }
+.seg-switch::after {
+  content: "";
+  position: absolute;
+  top: 3px;
+  left: 3px;
+  width: 20px;
+  height: 20px;
+  border-radius: 6px;
+  background: #fff;
+  box-shadow: 0 0 0 0.5px rgba(0, 0, 0, 0.08), 0 1px 2px rgba(0, 0, 0, 0.18);
+  pointer-events: none;
+  transition: translate 200ms cubic-bezier(0.2, 0, 0, 1), background-color 200ms cubic-bezier(0.2, 0, 0, 1);
+}
+.seg-switch:has(> button:last-child.active) { background: var(--text); }
+.seg-switch:not(#screen-settings *):has(> button:last-child.active)::after { translate: 18px 0; background: var(--bg0); box-shadow: none; }
+.seg-switch button,
+.seg-switch button.active,
+.seg-switch button:hover:not(.active) {
+  position: relative;
+  z-index: 1;
   flex: 1 1 0;
   padding: 0;
   font-size: 0;
-  border-radius: var(--r-1);
+  border-radius: 6px;
   background: transparent;
   box-shadow: none;
 }
-.seg-switch button.active { background: #fff; box-shadow: 0 1px 2px rgba(0, 0, 0, 0.35); }
-.seg-switch button:hover:not(.active) { background: transparent; }
+.seg-switch button:focus-visible { outline: 2px solid var(--text); outline-offset: 2px; }
+@media (prefers-reduced-motion: reduce) { .seg-switch, .seg-switch::after { transition: none; } }
 
 /* text to speech voices: a monogram per person (round 2) */
 .voice-person { gap: 2px; }
@@ -3565,7 +3604,7 @@ body.dark .is-pressed { filter: brightness(0.8) contrast(1.05); }
 .icon-btn { border-radius: 12px; }
 .icon-btn svg, .primary-btn svg, .ab-tool svg, .play-btn svg { transition: transform 320ms var(--e-spring); }
 .topbar .icon-btn, #screen-editor .icon-btn { width: 40px; height: 40px; }
-.topbar .icon-btn:hover svg, #screen-editor .icon-btn:hover svg { transform: scale(1.1); }
+/* 0.122.1: hover no longer grows icons (too playful); the button tints instead */
 @media (pointer: coarse) { .topbar .icon-btn, #screen-editor .icon-btn { width: 44px; height: 44px; } }
 .topbar #ratioBtn { border-radius: 12px !important; }
 
@@ -3577,11 +3616,11 @@ body.dark .is-pressed { filter: brightness(0.8) contrast(1.05); }
 /* the play button: the editor's one big round control, ink until the pointer finds it */
 .play-btn { width: 48px; height: 48px; border: 0; background: var(--text); color: var(--bg0); }
 .play-btn:hover { border: 0; background: var(--acc); color: #fff; }
-.play-btn:hover svg { transform: scale(1.12); }
+
 
 /* the tool bar and rail: soft tiles, the icon lifts, the open tool is tinted red */
 .ab-tool { border-radius: 14px; transition: background-color 160ms ease, color 160ms ease; }
-.ab-tool:hover svg { transform: translateY(-2px) scale(1.06); }
+.ab-tool:hover svg { transform: translateY(-1px); }
 .ab-tool.active, #screen-editor .ab-tool.active { background: rgba(220, 20, 60, 0.1); }
 .ab-back { border-radius: 0 14px 14px 0; }
 
@@ -3649,13 +3688,13 @@ body.previewFs .transport .play-btn { background: rgba(255, 255, 255, 0.16); col
 #screen-settings .ins-seg:not(.seg-switch) button { min-width: 72px; min-height: 36px; padding: 0 14px; border: 0; border-radius: 9px; background: none; color: var(--t1); font-size: 14px; font-weight: 600; transition: background-color 200ms ease, color 200ms ease, box-shadow 200ms ease; }
 #screen-settings .ins-seg:not(.seg-switch) button.active { background: var(--bg0); color: var(--text); box-shadow: 0 1px 3px rgba(0, 0, 0, 0.16); }
 /* On/Off: a switch. Both halves cover the whole switch; the one that is not chosen sits on top, so a tap anywhere flips it */
-#screen-settings .seg-switch { position: relative; display: block; width: 54px; height: 32px; padding: 0; border: 0; border-radius: 10px; background: var(--bg3); transition: background-color 220ms ease; }
-#screen-settings .seg-switch:has(> button:last-child.active) { background: #dc143c; }
-#screen-settings .seg-switch > button { position: absolute; inset: 0; width: 100%; height: 100%; min-height: 0; margin: 0; padding: 0; border: 0; border-radius: 10px; background: transparent; color: transparent; font-size: 0; cursor: pointer; }
+#screen-settings .seg-switch { position: relative; display: block; width: 44px; height: 26px; padding: 0; border: 0; border-radius: 8px; background: color-mix(in srgb, var(--text) 16%, transparent); transition: background-color 200ms cubic-bezier(0.2, 0, 0, 1); }
+#screen-settings .seg-switch:has(> button:last-child.active) { background: var(--text); }   /* 0.122.1 ink, not red: the Ethlenos switch (see panel-kit.css) */
+#screen-settings .seg-switch > button { position: absolute; inset: 0; width: 100%; height: 100%; min-height: 0; margin: 0; padding: 0; border: 0; border-radius: 8px; background: transparent; color: transparent; font-size: 0; cursor: pointer; }
 #screen-settings .seg-switch > button.active { pointer-events: none; z-index: 0; }
 #screen-settings .seg-switch > button:not(.active) { z-index: 1; }
-#screen-settings .seg-switch::after { content: ""; position: absolute; top: 3px; left: 3px; width: 26px; height: 26px; border-radius: 8px; background: #fff; box-shadow: 0 1px 3px rgba(0, 0, 0, 0.25); pointer-events: none; z-index: 2; transition: transform 320ms cubic-bezier(0.32, 0.72, 0, 1.25); }
-#screen-settings .seg-switch:has(> button:last-child.active)::after { transform: translateX(22px); }
+#screen-settings .seg-switch::after { content: ""; position: absolute; top: 3px; left: 3px; width: 20px; height: 20px; border-radius: 6px; background: #fff; box-shadow: 0 0 0 0.5px rgba(0, 0, 0, 0.08), 0 1px 2px rgba(0, 0, 0, 0.18); pointer-events: none; z-index: 2; transition: transform 200ms cubic-bezier(0.2, 0, 0, 1), background-color 200ms cubic-bezier(0.2, 0, 0, 1); }
+#screen-settings .seg-switch:has(> button:last-child.active)::after { transform: translateX(18px); background: var(--bg0); box-shadow: none; }
 #screen-settings .seg-switch > button:focus-visible { outline: 2px solid var(--text); outline-offset: 3px; }
 /* About */
 #screen-settings .about-group { grid-template-columns: 1fr; }
@@ -3738,7 +3777,7 @@ body[data-focus][data-screen="editor"] .focus-chip { display: inline-flex; }
    a small crimson dot on the parts that are switched on, the part's controls in one soft card */
 .ins-seg.tx-parts { overflow-x: auto; scrollbar-width: none; flex-wrap: nowrap; border-radius: 12px; padding: 3px; min-height: 44px; }
 .ins-seg.tx-parts::-webkit-scrollbar { display: none; }
-.ins-seg.tx-parts button { flex: 1 0 auto; min-height: 38px; padding: 0 12px; border-radius: 9px; white-space: nowrap; position: relative; transition: background-color 160ms ease, color 160ms ease, scale 220ms cubic-bezier(0.34, 1.56, 0.64, 1); }
+.ins-seg.tx-parts button { flex: 1 0 auto; min-height: 38px; padding: 0 12px; border-radius: 9px; white-space: nowrap; position: relative; transition: background-color 160ms ease, color 160ms ease, scale 220ms cubic-bezier(0.2, 0, 0, 1); }
 .ins-seg.tx-parts button:active { scale: 0.95; }
 .ins-seg.tx-parts button.is-on::after { content: ""; position: absolute; top: 7px; right: 5px; width: 5px; height: 5px; border-radius: 50%; background: #dc143c; }
 .tx-part { display: grid; gap: 12px; padding: 14px; margin-top: 10px; border-radius: 14px; background: var(--bg1); border: 1px solid var(--line); }
@@ -3759,12 +3798,12 @@ body[data-focus][data-screen="editor"] .focus-chip { display: inline-flex; }
     display: inline-flex; align-items: center; justify-content: center;
     position: absolute; top: 2px; right: 6px; width: 36px; height: 36px; padding: 0;
     border: 0; border-radius: 10px; background: transparent; color: var(--t2); cursor: pointer;
-    transition: background-color 160ms ease, color 160ms ease, scale 220ms cubic-bezier(0.34, 1.56, 0.64, 1);
+    transition: background-color 160ms ease, color 160ms ease, scale 220ms cubic-bezier(0.2, 0, 0, 1);
   }
   #screen-editor > .media-strip .ms-fold:hover { background: var(--bg2); color: var(--text); }
   #screen-editor > .media-strip .ms-fold:active { scale: 0.92; }
   #screen-editor > .media-strip .ms-fold:focus-visible { outline: 2px solid var(--acc); outline-offset: 2px; }
-  #screen-editor > .media-strip .ms-fold-ch { transition: transform 260ms cubic-bezier(0.34, 1.56, 0.64, 1); transform-origin: 15px 12px; }
+  #screen-editor > .media-strip .ms-fold-ch { transition: transform 260ms cubic-bezier(0.2, 0, 0, 1); transform-origin: 15px 12px; }
   body.media-folded #screen-editor { --asset-w: 52px; }
   body.media-folded #screen-editor > .media-strip { grid-template-columns: 1fr; padding: 44px 0 0; overflow: hidden; }
   body.media-folded #screen-editor > .media-strip::before { content: none; }
@@ -3776,21 +3815,21 @@ body[data-focus][data-screen="editor"] .focus-chip { display: inline-flex; }
 @media (min-width: 1200px) and (pointer: coarse) { #screen-editor > .media-strip .ms-fold { width: 44px; height: 44px; top: 0; } }
 
 /* 0.101.0 media tiles: the tile adds, the corner X removes (after a confirm on the tile), a drag places it */
-.ms-item { touch-action: pan-x pan-y; user-select: none; -webkit-user-select: none; transition: scale 220ms cubic-bezier(0.34, 1.56, 0.64, 1), opacity 160ms ease; }
+.ms-item { touch-action: pan-x pan-y; user-select: none; -webkit-user-select: none; transition: scale 220ms cubic-bezier(0.2, 0, 0, 1), opacity 160ms ease; }
 .ms-item.pressing { scale: 0.96; }
 .ms-item:focus-visible { outline: 2px solid var(--acc); outline-offset: 2px; }
 .ms-item.is-dragging { opacity: 0.4; }
-.ms-item .ms-x { width: 22px; height: 22px; border-radius: 7px; background: rgba(17, 18, 16, 0.72); color: #fff; padding: 0; cursor: pointer; transition: opacity 0.15s ease, background-color 160ms ease, scale 220ms cubic-bezier(0.34, 1.56, 0.64, 1); }
+.ms-item .ms-x { width: 22px; height: 22px; border-radius: 7px; background: rgba(17, 18, 16, 0.72); color: #fff; padding: 0; cursor: pointer; transition: opacity 0.15s ease, background-color 160ms ease, scale 220ms cubic-bezier(0.2, 0, 0, 1); }
 .ms-item .ms-x::before { content: ""; position: absolute; inset: -6px; }
 .ms-item .ms-x:hover { background: #dc143c; }
 .ms-item .ms-x:active { scale: 0.88; }
 .ms-item .ms-x:focus-visible { opacity: 1; outline: 2px solid #fff; outline-offset: 1px; }
 .ms-item:focus-within .ms-x { opacity: 1; }
 #screen-editor .media-strip .ms-x { width: 24px; height: 24px; }
-.ms-confirm { position: absolute; inset: 0; z-index: 3; display: flex; flex-direction: column; justify-content: center; gap: 6px; padding: 6px; background: rgba(17, 18, 16, 0.9); color: #fff; cursor: default; animation: msConfirm 220ms cubic-bezier(0.34, 1.56, 0.64, 1); }
+.ms-confirm { position: absolute; inset: 0; z-index: 3; display: flex; flex-direction: column; justify-content: center; gap: 6px; padding: 6px; background: rgba(17, 18, 16, 0.9); color: #fff; cursor: default; animation: msConfirm 220ms cubic-bezier(0.2, 0, 0, 1); }
 .ms-confirm p { margin: 0; font-size: 11px; font-weight: 600; line-height: 1.25; text-align: center; }
 .ms-confirm-row { display: flex; gap: 4px; }
-.ms-confirm-row button { flex: 1; min-height: 28px; padding: 0 4px; border: 0; border-radius: 8px; font: inherit; font-size: 11px; font-weight: 600; cursor: pointer; transition: scale 220ms cubic-bezier(0.34, 1.56, 0.64, 1), background-color 160ms ease; }
+.ms-confirm-row button { flex: 1; min-height: 28px; padding: 0 4px; border: 0; border-radius: 8px; font: inherit; font-size: 11px; font-weight: 600; cursor: pointer; transition: scale 220ms cubic-bezier(0.2, 0, 0, 1), background-color 160ms ease; }
 .ms-confirm-row button:active { scale: 0.94; }
 .ms-confirm-row button:focus-visible { outline: 2px solid #fff; outline-offset: 1px; }
 .ms-keep { background: rgba(255, 255, 255, 0.14); color: #fff; }
@@ -3799,7 +3838,7 @@ body[data-focus][data-screen="editor"] .focus-chip { display: inline-flex; }
 .ms-remove:hover { background: #b8102f; }
 @keyframes msConfirm { from { opacity: 0; scale: 0.94; } to { opacity: 1; scale: 1; } }
 @media (pointer: coarse) { .ms-confirm-row button { min-height: 36px; } }
-.ms-ghost { position: fixed; left: 0; top: 0; z-index: 500; pointer-events: none; border-radius: 10px; box-shadow: 0 12px 28px rgba(0, 0, 0, 0.28); scale: 0.9; opacity: 0.92; transition: scale 200ms cubic-bezier(0.34, 1.56, 0.64, 1); }
+.ms-ghost { position: fixed; left: 0; top: 0; z-index: 500; pointer-events: none; border-radius: 10px; box-shadow: 0 12px 28px rgba(0, 0, 0, 0.28); scale: 0.9; opacity: 0.92; transition: scale 200ms cubic-bezier(0.2, 0, 0, 1); }
 .ms-ghost.over { scale: 0.8; }
 .ms-drop-mark { position: fixed; z-index: 499; width: 2px; border-radius: 2px; background: #dc143c; pointer-events: none; display: none; }
 
@@ -3808,30 +3847,30 @@ body[data-focus][data-screen="editor"] .focus-chip { display: inline-flex; }
 
 /* 0.102.0 Lock on: a switch on the timeline's top row, its explanation one tap away */
 .tl-lock { position: relative; display: flex; align-items: center; gap: 2px; margin-right: 12px; }
-.lock-btn { display: inline-flex; align-items: center; gap: 8px; min-height: 36px; padding: 0 8px 0 10px; border: 1px solid var(--line); border-radius: 10px; background: var(--bg0); color: var(--text); font: inherit; font-size: var(--fs-12); font-weight: 600; cursor: pointer; transition: background-color 160ms ease, color 160ms ease, scale 220ms cubic-bezier(0.34, 1.56, 0.64, 1); }
+.lock-btn { display: inline-flex; align-items: center; gap: 8px; min-height: 36px; padding: 0 8px 0 10px; border: 1px solid var(--line); border-radius: 10px; background: var(--bg0); color: var(--text); font: inherit; font-size: var(--fs-12); font-weight: 600; cursor: pointer; transition: background-color 160ms ease, color 160ms ease, scale 220ms cubic-bezier(0.2, 0, 0, 1); }
 .lock-btn::before { content: ""; position: absolute; inset: -4px 0; }
 .lock-btn { position: relative; }
 .lock-btn:hover { background: var(--bg2); }
 .lock-btn:active { scale: 0.95; }
 .lock-btn:focus-visible { outline: 2px solid var(--acc); outline-offset: 2px; }
-.lock-btn .lk-shackle { transition: transform 260ms cubic-bezier(0.34, 1.56, 0.64, 1); }
+.lock-btn .lk-shackle { transition: transform 260ms cubic-bezier(0.2, 0, 0, 1); }
 .lock-btn.is-off { color: var(--t2); }
 .lock-btn.is-off .lk-shackle { transform: translate(3px, -1.5px) rotate(14deg); transform-origin: 16px 10.5px; }
 .lock-sw { position: relative; width: 28px; height: 16px; border-radius: 6px; background: #dc143c; transition: background-color 200ms ease; }
-.lock-sw::after { content: ""; position: absolute; top: 2px; left: 14px; width: 12px; height: 12px; border-radius: 4px; background: #fff; transition: left 260ms cubic-bezier(0.34, 1.56, 0.64, 1); }
+.lock-sw::after { content: ""; position: absolute; top: 2px; left: 14px; width: 12px; height: 12px; border-radius: 4px; background: #fff; transition: left 260ms cubic-bezier(0.2, 0, 0, 1); }
 .lock-btn.is-off .lock-sw { background: var(--line-2, #bbb); }
 .lock-btn.is-off .lock-sw::after { left: 2px; }
-.lock-info { display: inline-flex; align-items: center; justify-content: center; width: 32px; height: 36px; padding: 0; border: 0; border-radius: 10px; background: transparent; color: var(--t2); cursor: pointer; position: relative; transition: background-color 160ms ease, color 160ms ease, scale 220ms cubic-bezier(0.34, 1.56, 0.64, 1); }
+.lock-info { display: inline-flex; align-items: center; justify-content: center; width: 32px; height: 36px; padding: 0; border: 0; border-radius: 10px; background: transparent; color: var(--t2); cursor: pointer; position: relative; transition: background-color 160ms ease, color 160ms ease, scale 220ms cubic-bezier(0.2, 0, 0, 1); }
 .lock-info::before { content: ""; position: absolute; inset: -4px -2px; }
 .lock-info:hover, .lock-info[aria-expanded="true"] { background: var(--bg2); color: var(--text); }
 .lock-info:active { scale: 0.92; }
 .lock-info:focus-visible { outline: 2px solid var(--acc); outline-offset: 2px; }
-.lock-pop { position: absolute; bottom: calc(100% + 8px); right: 0; z-index: 60; width: 300px; max-width: calc(100vw - 24px); padding: 14px 16px; border-radius: 14px; background: var(--bg0); border: 1px solid var(--line); box-shadow: 0 16px 40px rgba(0, 0, 0, 0.18); color: var(--text); font-size: var(--fs-13); line-height: 1.45; animation: lockPop 240ms cubic-bezier(0.34, 1.56, 0.64, 1); transform-origin: bottom right; }
+.lock-pop { position: absolute; bottom: calc(100% + 8px); right: 0; z-index: 60; width: 300px; max-width: calc(100vw - 24px); padding: 14px 16px; border-radius: 14px; background: var(--bg0); border: 1px solid var(--line); box-shadow: 0 16px 40px rgba(0, 0, 0, 0.18); color: var(--text); font-size: var(--fs-13); line-height: 1.45; animation: lockPop 240ms cubic-bezier(0.2, 0, 0, 1); transform-origin: bottom right; }
 .lock-pop.hidden { display: none; }
 .lock-pop p { margin: 0 0 8px; }
 .lock-pop-title { font-weight: 700; font-size: var(--fs-14, 14px); }
 .lock-pop-note { color: var(--t2); }
-.lock-pop-ok { display: block; width: 100%; min-height: 40px; margin-top: 4px; border: 0; border-radius: 10px; background: var(--text); color: var(--bg0); font: inherit; font-weight: 600; cursor: pointer; transition: scale 220ms cubic-bezier(0.34, 1.56, 0.64, 1); }
+.lock-pop-ok { display: block; width: 100%; min-height: 40px; margin-top: 4px; border: 0; border-radius: 10px; background: var(--text); color: var(--bg0); font: inherit; font-weight: 600; cursor: pointer; transition: scale 220ms cubic-bezier(0.2, 0, 0, 1); }
 .lock-pop-ok:active { scale: 0.96; }
 .lock-pop-ok:focus-visible { outline: 2px solid var(--acc); outline-offset: 2px; }
 @keyframes lockPop { from { opacity: 0; scale: 0.94; } to { opacity: 1; scale: 1; } }
@@ -3863,7 +3902,7 @@ body[data-focus][data-screen="editor"] .focus-chip { display: inline-flex; }
   border: 0 !important; border-radius: 8px;
   background: rgba(127, 120, 110, 0.14); color: var(--t1);
   font-size: var(--fs-13); font-weight: 600;
-  transition: background-color 160ms ease, color 160ms ease, scale 220ms cubic-bezier(0.34, 1.56, 0.64, 1);
+  transition: background-color 160ms ease, color 160ms ease, scale 220ms cubic-bezier(0.2, 0, 0, 1);
 }
 .lane-add:hover { background: rgba(127, 120, 110, 0.22); color: var(--text); border: 0; }
 .lane-add:active { scale: 0.98; }
@@ -3880,7 +3919,7 @@ body.dark .lane-add:hover { background: rgba(255, 255, 255, 0.12); }
 /* 5. Edit text: what kind of text, one bar; colours as round dots */
 .ins-seg.tx-kind button { flex: 1 1 0; }
 .sw-row { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
-.sw-dot, .sw-pick { position: relative; width: 30px; height: 30px; padding: 0; border-radius: 50%; border: 1px solid var(--line-2, rgba(127,120,110,.4)); cursor: pointer; transition: scale 220ms cubic-bezier(0.34, 1.56, 0.64, 1); }
+.sw-dot, .sw-pick { position: relative; width: 30px; height: 30px; padding: 0; border-radius: 50%; border: 1px solid var(--line-2, rgba(127,120,110,.4)); cursor: pointer; transition: scale 220ms cubic-bezier(0.2, 0, 0, 1); }
 .sw-dot::before, .sw-pick::before { content: ""; position: absolute; inset: -7px; }
 .sw-dot:active, .sw-pick:active { scale: 0.9; }
 .sw-dot.on, .sw-pick.on { box-shadow: 0 0 0 2px var(--bg1), 0 0 0 4px var(--text); }
@@ -3891,7 +3930,7 @@ body.dark .lane-add:hover { background: rgba(255, 255, 255, 0.12); }
 .sw-pick::-moz-color-swatch { border: 0; border-radius: 50%; }
 /* 6. Export: the same buttons as Settings, the file size up top */
 #exportSheet .ins-seg { display: flex; flex-wrap: nowrap; width: 100%; gap: 2px; padding: 3px; border: 0; border-radius: 12px; background: var(--bg3); }
-#exportSheet .ins-seg button { flex: 1 1 0; min-width: 0; min-height: 40px; padding: 0 6px; border: 0; border-radius: 9px; background: none; color: var(--t1); font-size: 14px; font-weight: 600; white-space: nowrap; transition: background-color 200ms ease, color 200ms ease, box-shadow 200ms ease, scale 220ms cubic-bezier(0.34, 1.56, 0.64, 1); }
+#exportSheet .ins-seg button { flex: 1 1 0; min-width: 0; min-height: 40px; padding: 0 6px; border: 0; border-radius: 9px; background: none; color: var(--t1); font-size: 14px; font-weight: 600; white-space: nowrap; transition: background-color 200ms ease, color 200ms ease, box-shadow 200ms ease, scale 220ms cubic-bezier(0.2, 0, 0, 1); }
 #exportSheet .ins-seg button:active { scale: 0.96; }
 #exportSheet .ins-seg button.active { background: var(--bg0); color: var(--text); box-shadow: 0 1px 3px rgba(0, 0, 0, 0.16); }
 #exportSheet #exSize { font-size: 15px; font-weight: 600; color: var(--text); }
@@ -3902,8 +3941,8 @@ body.dark .lane-add:hover { background: rgba(255, 255, 255, 0.12); }
   .tr-more { display: inline-flex; }
   .tr-right #kfEaseBtn, .tr-right #kfBtn, .tr-right #muteBtn { display: none !important; }
 }
-.tr-menu { position: fixed; z-index: 400; min-width: 220px; padding: 6px; border-radius: 14px; background: var(--bg0); border: 1px solid var(--line); box-shadow: 0 12px 32px rgba(0, 0, 0, 0.22); animation: trMenuIn 220ms cubic-bezier(0.34, 1.56, 0.64, 1); transform-origin: bottom right; }
-.tr-item { display: flex; align-items: center; width: 100%; min-height: 44px; padding: 0 12px; border: 0; border-radius: 10px; background: none; color: var(--text); font: inherit; font-size: 15px; font-weight: 500; text-align: left; cursor: pointer; transition: background-color 140ms ease, scale 220ms cubic-bezier(0.34, 1.56, 0.64, 1); }
+.tr-menu { position: fixed; z-index: 400; min-width: 220px; padding: 6px; border-radius: 14px; background: var(--bg0); border: 1px solid var(--line); box-shadow: 0 12px 32px rgba(0, 0, 0, 0.22); animation: trMenuIn 220ms cubic-bezier(0.2, 0, 0, 1); transform-origin: bottom right; }
+.tr-item { display: flex; align-items: center; width: 100%; min-height: 44px; padding: 0 12px; border: 0; border-radius: 10px; background: none; color: var(--text); font: inherit; font-size: 15px; font-weight: 500; text-align: left; cursor: pointer; transition: background-color 140ms ease, scale 220ms cubic-bezier(0.2, 0, 0, 1); }
 .tr-item:hover:not([disabled]) { background: var(--bg2); }
 .tr-item:active:not([disabled]) { scale: 0.97; }
 .tr-item[disabled] { color: var(--t2); cursor: default; }
@@ -3920,7 +3959,7 @@ body.dark .lane-add:hover { background: rgba(255, 255, 255, 0.12); }
 .sw-row .sw-input { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; cursor: pointer; border: 0; padding: 0; }
 /* 0.103.3 Export options: one highlight slides to the chosen option (Apple segmented control), springing a touch past */
 #exportSheet .ins-seg { position: relative; gap: 0; isolation: isolate; }
-#exportSheet .ins-seg .seg-thumb { position: absolute; top: 3px; bottom: 3px; left: 3px; width: calc((100% - 6px) / var(--n, 3)); transform: translateX(calc(var(--i, 0) * 100%)); border-radius: 9px; background: var(--bg0); box-shadow: 0 1px 3px rgba(0, 0, 0, 0.16); transition: transform 420ms cubic-bezier(0.34, 1.3, 0.64, 1); z-index: 0; pointer-events: none; }
+#exportSheet .ins-seg .seg-thumb { position: absolute; top: 3px; bottom: 3px; left: 3px; width: calc((100% - 6px) / var(--n, 3)); transform: translateX(calc(var(--i, 0) * 100%)); border-radius: 9px; background: var(--bg0); box-shadow: 0 1px 3px rgba(0, 0, 0, 0.16); transition: transform 420ms cubic-bezier(0.2, 0, 0, 1); z-index: 0; pointer-events: none; }
 #exportSheet .ins-seg button { position: relative; z-index: 1; }
 #exportSheet .ins-seg button.active { background: none; box-shadow: none; }
 @media (prefers-reduced-motion: reduce) { #exportSheet .ins-seg .seg-thumb { transition: none; } }
@@ -3932,7 +3971,7 @@ body.dark .lane-add:hover { background: rgba(255, 255, 255, 0.12); }
 #exportSheet #exNote { min-height: 2.9em; line-height: 1.45; }
 /* Settings switches: equal-width options and one highlight that slides (same as Export) */
 #screen-settings .ins-seg:not(.seg-switch) { position: relative; display: inline-grid; grid-auto-flow: column; grid-auto-columns: 1fr; gap: 0; isolation: isolate; }
-#screen-settings .ins-seg:not(.seg-switch) > .seg-thumb { position: absolute; top: 3px; bottom: 3px; left: 3px; width: calc((100% - 6px) / var(--n, 3)); transform: translateX(calc(var(--i, 0) * 100%)); border-radius: 9px; background: var(--bg0); box-shadow: 0 1px 3px rgba(0, 0, 0, 0.16); transition: transform 420ms cubic-bezier(0.34, 1.3, 0.64, 1); z-index: 0; pointer-events: none; }
+#screen-settings .ins-seg:not(.seg-switch) > .seg-thumb { position: absolute; top: 3px; bottom: 3px; left: 3px; width: calc((100% - 6px) / var(--n, 3)); transform: translateX(calc(var(--i, 0) * 100%)); border-radius: 9px; background: var(--bg0); box-shadow: 0 1px 3px rgba(0, 0, 0, 0.16); transition: transform 420ms cubic-bezier(0.2, 0, 0, 1); z-index: 0; pointer-events: none; }
 #screen-settings .ins-seg:not(.seg-switch) > button { position: relative; z-index: 1; }
 #screen-settings .ins-seg:not(.seg-switch) > button.active { background: none; box-shadow: none; }
 @media (prefers-reduced-motion: reduce) { #screen-settings .ins-seg > .seg-thumb { transition: none; } }
@@ -3949,7 +3988,7 @@ body.dark .lane-add:hover { background: rgba(255, 255, 255, 0.12); }
    2) One red thing at a time. On an empty editor the big add button is the action and Export steps back;
       once there is footage, Export is the action and the + buttons turn quiet (ink on a light tile), as in
       CapCut, where the + beside the clips is white, not the brand colour. */
-.stage-add, .clip-add, .ms-add { border-radius: 12px !important; transition: transform 380ms cubic-bezier(0.34, 1.5, 0.64, 1), background-color 160ms ease, color 160ms ease !important; }
+.stage-add, .clip-add, .ms-add { border-radius: 12px !important; transition: transform 380ms cubic-bezier(0.2, 0, 0, 1), background-color 160ms ease, color 160ms ease !important; }
 .stage-add:active, .clip-add:active, .ms-add:active { transform: scale(0.92) !important; transition-duration: 90ms !important; }
 .stage-add { width: 64px; height: 64px; border-radius: 18px !important; }  /* the same curve as the home + (22px on 76) and the add sheet tiles (16px on 56): about 28% of the side */
 .stage-add:hover { transform: none; }
@@ -3971,17 +4010,15 @@ body.ed-empty #exportBtn { background: transparent !important; color: var(--t2, 
 /* 0.103.8 Lock on switch, redesigned (admin: "awfully designed, white, you can't even see the circle"; design-skills01).
    It was 28 x 16 with a white knob on a track that turned white in the dark theme. Now iOS proportions in the
    app's soft-square language: a 40 x 24 track, a 20 px knob with a shadow so it always reads, ink track when on
-   (light ink in the dark theme, with a dark knob), grey when off. The knob springs across with a small overshoot
-   and stretches while pressed, as on iPhone. The whole Lock on button stays the 44 px target. */
+   (light ink in the dark theme, with a dark knob), grey when off. (0.122.1: the knob now glides and stops, no overshoot or stretch; see the Ethlenos switch below.) The whole Lock on button stays the 44 px target. */
 .lock-btn { min-height: 44px; gap: 10px; padding: 0 8px 0 12px; }
 .lock-btn::before { inset: 0; }
-.lock-sw { width: 40px; height: 24px; flex: none; border-radius: 8px; background: var(--text) !important; transition: background-color 220ms ease; }
-.lock-sw::after { top: 2px; left: 18px; width: 20px; height: 20px; border-radius: 6px; background: var(--bg0, #fff); box-shadow: 0 1px 3px rgba(0, 0, 0, 0.28), 0 0 0 0.5px rgba(0, 0, 0, 0.06);
-  transition: left 340ms cubic-bezier(0.34, 1.56, 0.64, 1), width 200ms cubic-bezier(0.34, 1.56, 0.64, 1), background-color 220ms ease; }
-.lock-btn.is-off .lock-sw { background: rgba(127, 120, 110, 0.32) !important; }
-.lock-btn.is-off .lock-sw::after { left: 2px; background: #fff; }
-.lock-btn:active .lock-sw::after { width: 24px; }
-.lock-btn:not(.is-off):active .lock-sw::after { left: 14px; }
+/* 0.122.1 now the one Ethlenos switch (see panel-kit.css): 44 x 26, the knob glides and stops, no stretch */
+.lock-sw { width: 44px; height: 26px; flex: none; border-radius: 8px; background: var(--text) !important; transition: background-color 200ms cubic-bezier(0.2, 0, 0, 1); }
+.lock-sw::after { top: 3px; left: 3px; width: 20px; height: 20px; border-radius: 6px; translate: 18px 0; background: var(--bg0, #fff); box-shadow: none;
+  transition: translate 200ms cubic-bezier(0.2, 0, 0, 1), background-color 200ms cubic-bezier(0.2, 0, 0, 1); }
+.lock-btn.is-off .lock-sw { background: color-mix(in srgb, var(--text) 16%, transparent) !important; }
+.lock-btn.is-off .lock-sw::after { left: 3px; translate: 0 0; background: #fff; box-shadow: 0 0 0 0.5px rgba(0, 0, 0, 0.08), 0 1px 2px rgba(0, 0, 0, 0.18); }
 @media (prefers-reduced-motion: reduce) { .lock-sw, .lock-sw::after { transition: none; } }
 
 /* 0.103.8 History: a list like the iPhone's Settings, grouped by day; a version shows on the picture with one bar
@@ -3992,7 +4029,7 @@ body.ed-empty #exportBtn { background: transparent !important; color: var(--t2, 
 .hist-list { overflow-y: auto; overscroll-behavior: contain; margin: 0 -6px; padding: 0 6px; min-height: 80px; }
 .hist-day { margin: 14px 0 6px; font-size: 11px; font-weight: 600; letter-spacing: 0.08em; text-transform: uppercase; color: var(--t2); }
 .hist-row { display: flex; align-items: center; gap: 12px; width: 100%; min-height: 56px; padding: 8px 10px; border: 0; border-radius: 12px; background: none; color: var(--text); font: inherit; text-align: left; cursor: pointer;
-  transition: background-color 140ms ease, scale 260ms cubic-bezier(0.34, 1.56, 0.64, 1); }
+  transition: background-color 140ms ease, scale 260ms cubic-bezier(0.2, 0, 0, 1); }
 .hist-row:hover { background: rgba(127, 120, 110, 0.12); }
 .hist-row:active { scale: 0.98; }
 .hist-row:disabled { cursor: default; background: rgba(127, 120, 110, 0.1); opacity: 1; }
@@ -4008,7 +4045,7 @@ body.ed-empty #exportBtn { background: transparent !important; color: var(--t2, 
 .hist-soon { display: flex; flex-direction: column; gap: 4px; padding: 14px 16px; border: 1.5px dashed rgba(127, 120, 110, 0.45); border-radius: 14px; }
 .hist-soon b { font-size: 15px; }
 .hist-soon span { font-size: var(--fs-13); color: var(--t2); line-height: 1.45; }
-.hist-plan { display: flex; flex-direction: column; gap: 4px; width: 100%; margin-bottom: 8px; padding: 12px 14px; border: 1.5px solid var(--line); border-radius: 14px; background: none; color: var(--text); font: inherit; text-align: left; cursor: pointer; transition: border-color 160ms ease, scale 260ms cubic-bezier(0.34, 1.56, 0.64, 1); }
+.hist-plan { display: flex; flex-direction: column; gap: 4px; width: 100%; margin-bottom: 8px; padding: 12px 14px; border: 1.5px solid var(--line); border-radius: 14px; background: none; color: var(--text); font: inherit; text-align: left; cursor: pointer; transition: border-color 160ms ease, scale 260ms cubic-bezier(0.2, 0, 0, 1); }
 .hist-plan:active { scale: 0.98; }
 .hist-plan.is-pick { border-color: var(--text); }
 .hist-plan-top { display: flex; justify-content: space-between; gap: 12px; }
@@ -4017,10 +4054,10 @@ body.ed-empty #exportBtn { background: transparent !important; color: var(--t2, 
 .hist-plan-say, .hist-fine { font-size: var(--fs-13); color: var(--t2); line-height: 1.45; }
 .hist-fine { margin: 4px 0 2px; }
 .hist-bar { position: fixed; left: 50%; top: calc(env(safe-area-inset-top, 0px) + 62px); z-index: 60; display: flex; align-items: center; gap: 8px; max-width: calc(100vw - 24px); padding: 6px 6px 6px 14px; border-radius: 14px;
-  background: var(--text); color: var(--bg0); translate: -50% 0; box-shadow: 0 8px 24px rgba(0, 0, 0, 0.22); animation: histIn 360ms cubic-bezier(0.34, 1.4, 0.64, 1); }
+  background: var(--text); color: var(--bg0); translate: -50% 0; box-shadow: 0 8px 24px rgba(0, 0, 0, 0.22); animation: histIn 360ms cubic-bezier(0.2, 0, 0, 1); }
 .hist-bar.hidden { display: none; }
 .hist-bar-tx { flex: 1; min-width: 0; font-size: var(--fs-13); font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.hist-bar button { min-height: 40px; padding: 0 14px; border: 0; border-radius: 10px; font: inherit; font-size: var(--fs-13); font-weight: 600; cursor: pointer; transition: scale 240ms cubic-bezier(0.34, 1.56, 0.64, 1); }
+.hist-bar button { min-height: 40px; padding: 0 14px; border: 0; border-radius: 10px; font: inherit; font-size: var(--fs-13); font-weight: 600; cursor: pointer; transition: scale 240ms cubic-bezier(0.2, 0, 0, 1); }
 .hist-bar button:active { scale: 0.94; }
 .hist-bar-no { background: rgba(127, 120, 110, 0.3); color: inherit; }
 .hist-bar-yes { background: #dc143c; color: #fff; }
@@ -4036,7 +4073,7 @@ body[data-screen="settings"]:not(.dark) { --bg0: #ffffff; --bg1: #f4f2ed; --bg2:
 body.dark[data-screen="settings"] { --bg0: #0e0d0c; --bg1: #1b1a17; --bg2: #24221e; --bar: rgba(14, 13, 12, 0.92); background: #0e0d0c; }
 .hist-up { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 12px 0 4px; }
 .hist-up span { font-size: 14px; color: var(--t2); }
-.hist-up-btn { flex: none; min-height: 44px; padding: 0 18px; border: 0; border-radius: 12px; background: #dc143c; color: #fff; font: inherit; font-size: 15px; font-weight: 600; cursor: pointer; transition: scale 240ms cubic-bezier(0.34, 1.56, 0.64, 1); }
+.hist-up-btn { flex: none; min-height: 44px; padding: 0 18px; border: 0; border-radius: 12px; background: #dc143c; color: #fff; font: inherit; font-size: 15px; font-weight: 600; cursor: pointer; transition: scale 240ms cubic-bezier(0.2, 0, 0, 1); }
 .hist-up-btn:active { scale: 0.95; }
 
 /* 0.105.10 History, calmer (admin): the storage card leads (free plan), rows are one quiet line each, no dots */

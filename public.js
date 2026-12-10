@@ -279,10 +279,10 @@
   window.addEventListener("popstate", function () { closeNew(true); });
   document.addEventListener("keydown", function (e) { if (e.key === "Escape" && !el.hidden) closeNew(); });
 
-  // the + squares pop in once, on a spring with a small overshoot
+  // the + squares ease in once
   if (!reduce.matches) document.querySelectorAll(".pub-hero .pub-plus-sq").forEach(function (s) {
     // starts at 70%, never at nothing: a paused background tab must still show the button
-    s.animate([{ transform: "scale(0.7)" }, { transform: "scale(1.06)", offset: 0.7 }, { transform: "scale(1)" }], { duration: 620, easing: "cubic-bezier(0.2, 0, 0, 1)" });
+    s.animate([{ transform: "scale(0.86)", opacity: 0 }, { transform: "scale(1)", opacity: 1 }], { duration: 420, easing: "cubic-bezier(0.2, 0, 0, 1)" });   // 0.122.1: settles, no overshoot
   });
 
   /* 0.99.1 (admin, decided with design-skills01 + Nielsen's heuristics): the home page More opens New project

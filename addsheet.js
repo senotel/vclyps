@@ -49,7 +49,7 @@
   .ea-tile:hover{background:var(--ea-tile)}
   .ea-tile:active .ea-ic{scale:.92}
   .ea-tile:disabled{opacity:.45;cursor:default}
-  .ea-ic{display:grid;place-items:center;width:56px;height:56px;border-radius:16px;transition:scale .22s cubic-bezier(.34,1.56,.64,1)}
+  .ea-ic{display:grid;place-items:center;width:56px;height:56px;border-radius:16px;transition:scale .22s cubic-bezier(0.2, 0, 0, 1)}
   .ea-ic-gallery,.ea-ic-computer{background:#dc143c;color:#fff}
   .ea-ic-camera,.ea-ic-files{background:rgba(127,120,110,.14);color:var(--ea-ink)}
   .ea-ic-brand{background:var(--ea-tile);border:1px solid var(--ea-hair)}
