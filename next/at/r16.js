@@ -59,8 +59,51 @@
     font: FONT, weight: 700, upper: true, boxOn: true, boxColor: "#ffffff", boxOpacity: 0.96, boxRadius: 0.3, shadow: false,
     animIn: "fade", animInLen: 0.15, animOut: "fade", animOutLen: 0.12 }, o || {});
 
+  /* Formats: the same answer drawn the way one real this-or-that video draws it (ethlenos-dev, NO UPLOAD/autotemplate,
+     examples/rank2/R16-this-or-that/FORMATS.md). formats[0] is the look above, unchanged. What build() reads:
+       lab    the pair labels: { px, box (colour or null), boxL/boxR (one colour each side), ink, upper (else "Coffee"),
+              stroke (outline when there is no box), q (a "?" after each) }
+       row    "row" (side by side at y, xL/xR) | "stack" (one over the other, centred, at yA and yB)
+       title  null | { y, px, max (s), sub (the edition under it), box, ink, upper, sy }: the opening label, from the first
+              frame until the first pair (or `max` seconds)
+       pick   "grow" (the pick grows, the other fades) | "green" (the pick turns green) | "none" (the person shows it)
+       or     null | { y }: a small "OR" in a dark circle between stacked options, with the pair's count under it
+       count  null | { y, px }: the pair's number over a stacked pair
+       cta    the closing line (true/false);  ctaY
+       cap, capY  captions (none unless the format or the person names a style) */
+  const PILL = { px: FS, box: "#ffffff", ink: INK, upper: true, stroke: 0 };
+  const FORMATS = [
+    { id: "white-labels", name: "White labels", ref: "https://www.tiktok.com/@brookemonk_/video/6895505660964834566",
+      lab: PILL, row: "row", y: LABEL_Y, title: { y: HOOK_Y, px: FS, sub: true, upper: true, box: "#ffffff" }, pick: "grow", cta: true },
+    { id: "quiet-pills", name: "Quiet pills", ref: "https://www.tiktok.com/@brookemonk_/video/6895505660964834566",
+      lab: { px: 46, box: "#ffffff", ink: INK, upper: false }, row: "row", y: 0.2, xL: 0.3, xR: 0.72 },
+    { id: "red-words", name: "Red words", ref: "https://www.tiktok.com/@catherinebertholddd/video/6894064091036519685",
+      lab: { px: 64, box: null, ink: "#ff5470", upper: false, stroke: 0.1, strokeColor: "#ffffff" }, row: "row", y: 0.19, xL: 0.24, xR: 0.76 },
+    { id: "color-pills", name: "Colour pills", ref: "https://www.tiktok.com/@thuso.mbedu/video/6913780778618932485",
+      lab: { px: 48, boxL: "#4cc35b", boxR: "#2f8fe8", ink: "#ffffff", upper: false }, row: "row", y: 0.09, xL: 0.24, xR: 0.78,
+      title: { y: 0.1, px: 48, max: 3, sub: true, box: "#ee3b3b", ink: "#ffffff", upper: false, sy: 0.145 } },
+    { id: "plain-words", name: "Plain words", ref: "https://www.tiktok.com/@acredius/video/7151440433216769285",
+      lab: { px: 58, box: null, ink: "#ffffff", upper: false, stroke: 0.06 }, row: "row", y: 0.18, xL: 0.25, xR: 0.75,
+      title: { y: 0.18, px: 58, max: 1.5, ink: "#ffffff", upper: false } },
+    { id: "corner-words", name: "Corner words", ref: "https://www.tiktok.com/@jakebsweet/video/7126973913787059461",
+      lab: { px: 50, box: null, ink: "#ffffff", upper: true, stroke: 0.14, q: true }, row: "row", y: 0.22, xL: 0.25, xR: 0.75, pick: "green" },
+    { id: "stacked", name: "Stacked", ref: "https://www.tiktok.com/@foryour5oul/video/7433338358358707488",
+      lab: { px: 76, box: null, ink: "#ffffff", upper: false, stroke: 0.08 }, row: "stack", yA: 0.36, yB: 0.5, count: { y: 0.27, px: 64 },
+      title: { y: 0.4, px: 120, max: 3, sub: true, ink: "#ffffff", upper: false, sy: 0.5, stroke: 0.08 }, cta: true, ctaY: 0.42 },
+    { id: "top-bottom", name: "Top and bottom", ref: "https://www.tiktok.com/@wouldyoudilemmas/video/7269945549711756575",
+      lab: { px: 70, box: null, ink: "#ffffff", upper: false, stroke: 0.1 }, row: "stack", yA: 0.22, yB: 0.62, or: { y: 0.42 } },
+    { id: "question-line", name: "One question", ref: "made",
+      lab: { px: 60, box: null, ink: "#ffffff", upper: false, stroke: 0.08 }, row: "line", y: 0.14 },
+    { id: "captions-only", name: "Captions only", ref: "made",
+      lab: null, title: { y: 0.12, px: 52, max: 3, box: "#ffffff", ink: INK, upper: false }, cap: "classic", capY: 0.7 },
+    { id: "low-labels", name: "Low labels", ref: "made",
+      lab: { px: 54, box: "#ffffff", ink: INK, upper: false }, row: "row", y: 0.74, pick: "grow" }
+  ];
+  const QUIET = { lab: PILL, row: "row", y: LABEL_Y, yA: 0.36, yB: 0.5, xL: LEFT_X, xR: RIGHT_X, title: null, pick: "none", or: null, count: null, cta: false, ctaY: HOOK_Y, cap: null, capY: 0.7 };
+  const sentence = (t) => { const l = String(t).toLowerCase(); return l.charAt(0).toUpperCase() + l.slice(1); };
+
   T.add({
-    id: "rank-this-or-that", name: "This or that", lane: "rank", look: "rank",
+    id: "rank-this-or-that", name: "This or that", lane: "rank", look: "rank", formats: FORMATS,
     about: "A quick run of either-or pairs over your video. Two plain white labels show as you say each pair, your pick stays and the other fades, then the next pair. One line at the end asks viewers to comment theirs.",
     steps: ["You say “This or that”, then each pair (“Coffee or tea?”) and your pick, and end by asking viewers to comment theirs", "Ethlenos listens for each pair and each pick", "The labels show as you say them. You can change any of it after"],
     needs: [
@@ -89,7 +132,8 @@
         "TRANSCRIPT (index|start seconds|word):\n" + said;
     },
 
-    async build(A, words, ed) {
+    async build(A, words, ed, o) {
+      const F = Object.assign({}, QUIET, (o && o.format) || FORMATS[0]);
       const NEED = "This template needs you to say “this or that”, then each pair like “coffee or tea?” followed by your pick. Say them clearly and try again.";
       if (!A || !Array.isArray(A.pairs) || !A.pairs.length) throw new Error("No pairs were heard. " + NEED);
       const len = ed.length;
@@ -130,44 +174,82 @@
       const top = clean(A.cta && A.cta.top, 24).toUpperCase() || "WHICH ONE ARE YOU?", bottom = clean(A.cta && A.cta.bottom, 20).toUpperCase() || "COMMENT YOURS";
 
       const texts = [], sfx = [];
+      // the format's look for a label: box or no box, colours, case
+      const look = (L, side) => {
+        const box = side === "L" && L.boxL ? L.boxL : side === "R" && L.boxR ? L.boxR : L.box;
+        const st = { color: L.ink || INK, upper: !!L.upper, boxOn: !!box, strokeW: box ? 0 : (L.stroke || 0.08) };
+        if (box) { st.boxColor = box; st.boxOpacity = 0.96; st.boxRadius = 0.3; } else { st.boxOn = false; st.strokeColor = L.strokeColor || "#000000"; }
+        return st;
+      };
+      const say = (t, L) => (L.upper ? t : sentence(t)) + (L.q ? "?" : "");
       // 3) the opening label: from the first frame until the first pair is said (only when there is room for it)
       const firstAt = Math.max(0, pairs[0].tL - 0.05);
-      if (firstAt >= 0.9) {
+      if (F.title && firstAt >= 0.9) {
+        const H = F.title, until = Math.min(firstAt, H.max || firstAt);
         const title = clean(A.title, 22).toUpperCase() || "THIS OR THAT", ed2 = clean(A.edition, 26).toUpperCase();
-        const t1 = fitLabel(title, FS, 640);
-        texts.push(label(t1.text, t1.size, 0.5, HOOK_Y, 0, firstAt, {}));
-        if (ed2) { const t2 = fitLabel(ed2, FS_SMALL, 640); texts.push(label(t2.text, t2.size, 0.5, SUB_Y, 0, firstAt, {})); }
+        const L = { box: H.box || null, ink: H.ink || INK, upper: H.upper, stroke: H.stroke };
+        const big = H.px > 90;   // a big centred title, one word to a line
+        const t1 = big ? { text: say(title, L).split(" ").join("\n"), size: H.px } : fitLabel(say(title, L), H.px, 640);
+        texts.push(label(t1.text, t1.size, 0.5, H.y, 0, until, look(L)));
+        if (ed2 && H.sub) {
+          const t2 = fitLabel(say(ed2, L), Math.round(H.px * (big ? 0.42 : FS_SMALL / FS)), 640);
+          const sy = H.sy || SUB_Y;
+          texts.push(label(t2.text, t2.size, 0.5, big ? H.y + (t1.text.split("\n").length * H.px * 0.72) / 1920 : sy, 0, until, look(L)));
+        }
       }
       // 4) each pair: the first label on its word, the second on its word, the pick settles one and ghosts the other
-      pairs.forEach((p, k) => {
+      if (F.lab) pairs.forEach((p, k) => {
+        const L = F.lab;
         const a0 = Math.max(0, p.tL - 0.05), b0 = Math.max(a0, p.tR - 0.05);
-        const end = k + 1 < pairs.length ? Math.max(pairs[k + 1].tL - 0.05, b0 + 0.6) : (ctaAt > 0 ? Math.max(ctaAt - 0.03, b0 + 0.6) : len);
+        const end = k + 1 < pairs.length ? Math.max(pairs[k + 1].tL - 0.05, b0 + 0.6) : (F.cta && ctaAt > 0 ? Math.max(ctaAt - 0.03, b0 + 0.6) : len);
         const stop = Math.min(len, end);
         const tp = clamp(p.pick, b0 + 0.3, stop - 0.2);
+        if (F.row === "line") {
+          // one line, the question as it is said: "Coffee or tea?" (the second option joins on its word)
+          const q1 = sentence(p.left) + " or", q2 = sentence(p.left) + " or " + p.right.toLowerCase() + "?";
+          const f2 = fitLabel(q2, L.px, 900);
+          texts.push(label(q1, f2.size, 0.5, F.y, a0, Math.max(0.3, b0 - a0), Object.assign(look(L), { animOut: null })));
+          texts.push(label(f2.text, f2.size, 0.5, F.y, b0, stop - b0, Object.assign(look(L), { animIn: null })));
+          return;
+        }
+        const stack = F.row === "stack", maxw = stack ? 900 : MAXW;
         // both labels share one size so the two sit evenly
-        const fl = fitLabel(p.left, FS, MAXW), fr = fitLabel(p.right, FS, MAXW), sz = Math.min(fl.size, fr.size);
-        const L = fitLabel(p.left, sz, MAXW), R = fitLabel(p.right, sz, MAXW);
-        [[L, p.choice === "L", LEFT_X, a0], [R, p.choice === "R", RIGHT_X, b0]].forEach((s) => {
-          const lab = s[0], chosen = s[1], at = s[3], d = Math.max(0.3, stop - at), rel = clamp(tp - at, 0.05, d - 0.1);
-          const o = !p.choice ? {}                               // no pick could be told: both labels simply stay
+        const lt = say(p.left, L), rt = say(p.right, L);
+        const fl = fitLabel(lt, L.px, maxw), fr = fitLabel(rt, L.px, maxw), sz = Math.min(fl.size, fr.size);
+        const Lf = fitLabel(lt, sz, maxw), Rf = fitLabel(rt, sz, maxw);
+        const at = stack ? [[0.5, F.yA], [0.5, F.yB]] : [[F.xL, F.y], [F.xR, F.y]];
+        [[Lf, p.choice === "L", at[0], a0, "L"], [Rf, p.choice === "R", at[1], b0, "R"]].forEach((s) => {
+          const lab = s[0], chosen = s[1], pos = s[2], t0 = s[3], d = Math.max(0.3, stop - t0), rel = clamp(tp - t0, 0.05, d - 0.1);
+          const st = look(L, s[4]);
+          if (F.pick === "green" && p.choice && chosen) {
+            texts.push(label(lab.text, lab.size, pos[0], pos[1], t0, rel, Object.assign({}, st, { animOut: null })));
+            texts.push(label(lab.text, lab.size, pos[0], pos[1], t0 + rel, d - rel, Object.assign({}, st, { color: "#3ee05a", animIn: null })));
+            return;
+          }
+          const o2 = F.pick !== "grow" || !p.choice ? {}
             : chosen
             ? { kf: { size: [[0, lab.size / PX, "linear"], [rel, lab.size / PX, "linear"], [rel + 0.25, (lab.size * 1.06) / PX, "smooth"]] } }
             : { kf: { opacity: [[0, 1, "linear"], [rel, 1, "linear"], [rel + 0.25, 0.3, "smooth"]] } };
-          texts.push(label(lab.text, lab.size, s[2], LABEL_Y, at, d, o));
+          texts.push(label(lab.text, lab.size, pos[0], pos[1], t0, d, Object.assign({}, st, o2)));
         });
-        if (p.choice && ed.hasSound("pop")) sfx.push({ name: "pop", start: tp, gain: 0.35, why: (p.choice === "L" ? p.left : p.right) + " is picked" });
+        if (F.or) {
+          texts.push(label("OR\n" + (k + 1) + "/" + pairs.length, 48, 0.5, F.or.y, a0, stop - a0, { color: "#ffffff", boxOn: true, boxColor: "#111111", boxOpacity: 0.92, boxRadius: 1, upper: true }));
+        }
+        if (F.count) texts.push(label(String(k + 1), F.count.px, 0.5, F.count.y, a0, stop - a0, { color: "#ffffff", boxOn: false, strokeW: 0.08, strokeColor: "#000000" }));
+        if (F.pick !== "none" && p.choice && ed.hasSound("pop")) sfx.push({ name: "pop", start: tp, gain: 0.35, why: (p.choice === "L" ? p.left : p.right) + " is picked" });
       });
       // 5) the closing line, in the same plain label as the opening one
-      if (ctaAt > 0 && len - ctaAt > 0.6) {
-        const c1 = fitLabel(top, FS, 640), c2 = fitLabel(bottom, FS_SMALL, 640);
-        texts.push(label(c1.text, c1.size, 0.5, HOOK_Y, ctaAt, len - ctaAt, {}));
-        texts.push(label(c2.text, c2.size, 0.5, SUB_Y, Math.min(ctaAt + 0.5, len - 0.4), Math.max(0.3, len - ctaAt - 0.5), {}));
+      if (F.cta && ctaAt > 0 && len - ctaAt > 0.6) {
+        const H = F.title || {}, L = { box: H.box || null, ink: H.ink || INK, upper: H.upper !== false, stroke: H.stroke };
+        const c1 = fitLabel(say(top, L), FS, 640), c2 = fitLabel(say(bottom, L), FS_SMALL, 640);
+        texts.push(label(c1.text, c1.size, 0.5, F.ctaY, ctaAt, len - ctaAt, look(L)));
+        texts.push(label(c2.text, c2.size, 0.5, F.ctaY === HOOK_Y ? SUB_Y : F.ctaY + 0.085, Math.min(ctaAt + 0.5, len - 0.4), Math.max(0.3, len - ctaAt - 0.5), look(L)));
       }
       return {
         clip: {},
         texts: texts,
         sfx: sfx,
-        captions: null,   // the design has none: the labels are the words
+        captions: (o && o.capStyle) || F.cap ? { style: (o && o.capStyle) || F.cap, y: F.capY } : null,   // formats[0] has none: the labels are the words
         summary: pairs.length + " pairs: " + pairs.map((p) => p.left + " or " + p.right).join(", ")
       };
     }

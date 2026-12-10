@@ -81,8 +81,53 @@
   const plain = (text, px, y, start, dur, o) => Object.assign({ text: text, start: start, dur: Math.max(0.3, dur), size: px / PX, color: "#ffffff", x: 0.5, y: y,
     font: FONT, weight: 700, strokeColor: "#000000", strokeW: 0.05, shadow: false, animIn: "fade", animInLen: 0.15 }, o || {});
 
+  /* 0.128.0 formats: the same answer drawn in the look of one real price-guessing video each (FORMATS.md in
+     ethlenos-dev examples/rank2/R08-guess-the-order says which). formats[0] is the look this template always had. */
+  const FORMATS = [
+    { id: "board", name: "Quiet board", ref: "made", shade: true, cap: "minimal", capY: 0.86,
+      hook: { y: [520, 610], px: 70 }, names: { y: 1180, px: 84 }, board: "tiles", timer: { y: 1130, px: 300 }, num: true,
+      line: { y: 1180, px: 84, rank: "#N  " }, payoff: "glide", ask: { text: "How many did you get?", px: 76, y: 172 } },
+    { id: "street-sentence", name: "One sentence", ref: "https://www.tiktok.com/@eliza.co.uk/video/7336506671407107361", shade: false, cap: "minimal", capY: 0.6,
+      hook: { y: [880, 950], px: 58 }, names: null, board: "none", timer: null, num: false,
+      line: { y: 820, px: 62, rank: "" }, payoff: "none", ask: null },
+    { id: "white-label", name: "White label", ref: "https://www.tiktok.com/@eliza.co.uk/video/7342268050781080864", shade: false, cap: "minimal", capY: 0.69,
+      hook: { y: [1220], px: 46, one: true, box: { color: "#ffffff", ink: "#111111" } }, names: null,
+      board: "label", chips: { scale: { y: 330, px: 40, box: { color: "#ffd9e2", ink: "#9c1739" } } }, timer: null, num: false,
+      line: { y: 1220, px: 50, rank: "", box: { color: "#ffffff", ink: "#111111" } }, payoff: "none", ask: null },
+    { id: "yellow-caps", name: "Yellow caps", ref: "https://www.tiktok.com/@johndyso/video/7426700940587175176", shade: false, cap: "minimal", capY: 0.76,
+      hook: { y: [560, 630], px: 62, upper: true, color: "#ffe14d" }, names: null, board: "none", timer: null, num: false,
+      line: { y: 1100, px: 56, rank: "#N  " }, payoff: "none", ask: null },
+    { id: "name-pill", name: "Name pills", ref: "https://www.tiktok.com/@sambucha/video/7357168813122571566", shade: false, cap: "minimal", capY: 0.62,
+      hook: { y: [600, 680], px: 66, color: "#5dff7a" }, names: { y: 880, px: 60, box: { color: "#e8505b", ink: "#ffffff", r: 0.45 } },
+      board: "none", timer: null, num: false,
+      line: { y: 880, px: 60, rank: "", whole: true, vpx: 58, vdy: -110, vbox: { color: "#2fbf4a", ink: "#ffffff", r: 0.45 }, box: { color: "#e8505b", ink: "#ffffff", r: 0.45 } },
+      payoff: "none", ask: null },
+    { id: "word-pop", name: "One word at a time", ref: "https://www.tiktok.com/@maxklymenko/video/7333012188996652321", shade: false, cap: "one-word", capY: 0.62,
+      hook: null, names: null, board: "chips", chips: { y: 1340, step: 86, px: 44, box: { color: "#e53935", ink: "#ffffff" } }, timer: null, num: false,
+      line: { y: 760, px: 70, rank: "#N  ", w: 800 }, payoff: "none", ask: null },
+    { id: "price-chips", name: "Green chips", ref: "https://www.tiktok.com/@lorynpowell/video/7187545450642263339", shade: false, cap: "minimal", capY: 0.68,
+      hook: { y: [130, 195], px: 54, secs: 3 }, names: null, board: "chips", chips: { y: 900, step: 86, px: 44, box: { color: "#43b85c", ink: "#ffffff" } },
+      timer: null, num: false, line: { y: 1060, px: 50, rank: "Answer: ", box: { color: "#e53935", ink: "#ffffff" } }, payoff: "none", ask: null },
+    { id: "title-then-tag", name: "Title, then tags", ref: "https://www.tiktok.com/@michael.dicostanzo/video/7406018578761239839", shade: false, cap: "minimal", capY: 0.6,
+      hook: { y: [640, 712], px: 66, secs: 3, upper2: true }, names: null, board: "none", timer: null, num: false,
+      line: { y: 1320, px: 56, rank: "", whole: true, vpx: 84, vdy: 96, vbox: { color: "#ffffff", ink: "#111111", r: 0.1 } }, payoff: "none", ask: null },
+    { id: "big-timer", name: "Big timer", ref: "https://www.tiktok.com/@co_op64/video/7709251837714615582", shade: false, cap: "minimal", capY: 0.74,
+      hook: { y: [110, 180], px: 62, upper: true }, names: null, board: "none",
+      timer: { y: 900, px: 170, box: { color: "#0b0b0b", ink: "#3dff6e", r: 0.2 }, time: false }, num: true,
+      line: { y: 160, px: 60, rank: "#N  ", upper: true }, payoff: "none", ask: null },
+    { id: "fill-list", name: "List fills in", ref: "https://www.tiktok.com/@co_op64/video/7710812289842171150", shade: false, cap: "minimal", capY: 0.74,
+      hook: { y: [110, 170], px: 52 }, names: null, board: "none", timer: null, num: false,
+      line: null, payoff: "fill", list: { y: 260, step: 72, px: 56 }, ask: null },
+    { id: "quiet-label", name: "Captions and label", ref: "made", shade: false, cap: "classic", capY: 0.72,
+      hook: null, names: null, board: "label", chips: { scale: { y: 300, px: 46 } }, timer: null, num: false,
+      line: { y: 1000, px: 56, rank: "#N  " }, payoff: "none", ask: null },
+    { id: "quiet-title", name: "Title, then quiet", ref: "made", shade: false, cap: "minimal", capY: 0.72,
+      hook: { y: [300, 370], px: 60, secs: 3 }, names: null, board: "none", timer: null, num: false,
+      line: { y: 1000, px: 56, rank: "" }, payoff: "none", ask: null }
+  ];
+
   T.add({
-    id: "rank-guess-order", name: "Guess the order", lane: "rank", look: "rank",
+    id: "rank-guess-order", formats: FORMATS, name: "Guess the order", lane: "rank", look: "rank",
     about: "Four things, and viewers guess the order. Each name shows as you say it, a quiet board and a 3, 2, 1 give them time, then each pick is revealed one line at a time and the four glide into the true order.",
     steps: ["You name four things, say the scale (cheapest to priciest), count three, two, one, then reveal number one to number four", "Ethlenos listens for each name, the countdown and each \"number N\"", "The names, the board, the timer and the reveals show up as you say them. You can change any of it after"],
     needs: [
@@ -112,7 +157,8 @@
         "TRANSCRIPT (index|start seconds|word):\n" + said;
     },
 
-    async build(A, words, ed) {
+    async build(A, words, ed, o) {
+      const F = Object.assign({}, FORMATS[0], (o && o.format) || {});
       const NEED = "This template needs four things named, a three, two, one, then \"number one\" to \"number four\" said out loud. Say them clearly and try again.";
       if (!A || !Array.isArray(A.items) || A.items.length < 4) throw new Error("Only " + (A && Array.isArray(A.items) ? A.items.length : 0) + " of the four things were heard. " + NEED);
       const len = ed.length, n = 4;
@@ -200,69 +246,120 @@
       try { if (document.fonts && document.fonts.load) await document.fonts.load('700 56px "Inter"'); } catch (e) { /* the fallback font is fine */ }
 
       const texts = [], overlays = [], sfx = [];
-      overlays.push({ canvas: shade(), start: 0, dur: len, x: 0.5, y: 0.5, scale: FULL, name: "soft shade" });
+      if (F.shade) overlays.push({ canvas: shade(), start: 0, dur: len, x: 0.5, y: 0.5, scale: FULL, name: "soft shade" });
+      // a format's line look: plain outlined white words, or words in a flat box ({ color, ink })
+      const look = (bx, col) => bx ? { color: bx.ink, strokeW: 0, boxOn: true, boxColor: bx.color, boxOpacity: 1, boxRadius: bx.r == null ? 0.3 : bx.r } : col ? { color: col } : {};
+      const Low = low.charAt(0).toUpperCase() + low.slice(1), High = high.charAt(0).toUpperCase() + high.slice(1);
 
-      // the opening: one plain sentence until the first name
+      // the opening: the question until the first name (or for a few seconds only)
       const first = shuffled[0].appear;
-      const hd = Math.min(first, gridAt) - hookFrom;
-      if (hd >= 0.8) {
-        texts.push(plain("Guess the order", 70, 520 / 1920, hookFrom, hd, { animOut: "fade", animOutLen: 0.2 }));
-        texts.push(plain(low + " to " + high, 70, 610 / 1920, hookFrom, hd, { animOut: "fade", animOutLen: 0.2 }));
+      const H = F.hook;
+      if (H) {
+        const hd = H.secs ? Math.min(H.secs, len - hookFrom - 0.5) : Math.min(first, gridAt) - hookFrom;
+        const lines = H.one ? [H.text || ("Guess the order: " + low + " to " + high)] : [H.text || "Guess the order", (H.text2 || (low + " to " + high))];
+        const tx = (t, i) => H.upper || (H.upper2 && i === 1) ? t.toUpperCase() : t;
+        if (hd >= 0.8) lines.forEach((t, i) => texts.push(plain(tx(t, i), fit(tx(t, i), H.px, 940), H.y[i] / 1920, hookFrom, hd,
+          Object.assign({ animOut: "fade", animOutLen: 0.2 }, look(H.box, H.color), H.w ? { weight: H.w } : {}))));
       }
       // naming: each name as plain text from the moment it is said until the next name
       shuffled.forEach((p, i) => {
         const end = i + 1 < n ? shuffled[i + 1].appear : gridAt;
-        texts.push(plain(p.name, fit(p.name, 84, 940), NAME_Y, p.appear, end - p.appear));
-        sfx.push({ name: "pop", start: p.appear, gain: 0.6, why: p.name + " is named" });
+        if (F.names) texts.push(plain(p.name, fit(p.name, F.names.px, 940), F.names.y / 1920, p.appear, end - p.appear, look(F.names.box)));
+        sfx.push({ name: "pop", start: p.appear, gain: F.names ? 0.6 : 0.3, why: p.name + " is named" });
       });
 
       // the board: the first stretch from "mixed up" to the first reveal, then each time "number N" is said until its pick
       const names = shuffled.map((p) => p.name);
-      const board = ground(names, low.charAt(0).toUpperCase() + low.slice(1), high.charAt(0).toUpperCase() + high.slice(1));
       const spans = [{ s: gridAt, e: picks[0].cut }];
       for (let k = 1; k < n; k++) spans.push({ s: picks[k].num, e: picks[k].cut });
-      spans.forEach((sp, i) => overlays.push({ canvas: board, start: sp.s, dur: Math.max(0.1, sp.e - sp.s), x: 0.5, y: 0.5, scale: FULL, name: "board " + (i + 1) }));
-      sfx.push({ name: "swoosh2", start: gridAt, gain: 0.5, why: "the board of four shows" });
+      if (F.board === "tiles") {
+        const board = ground(names, Low, High);
+        spans.forEach((sp, i) => overlays.push({ canvas: board, start: sp.s, dur: Math.max(0.1, sp.e - sp.s), x: 0.5, y: 0.5, scale: FULL, name: "board " + (i + 1) }));
+        sfx.push({ name: "swoosh2", start: gridAt, gain: 0.5, why: "the board of four shows" });
+      } else if (F.board === "chips" || F.board === "row") {
+        // the four names as small chips over the footage (two by two, or one column), with the scale above them
+        const C = F.chips, z = Math.min.apply(null, names.map((nm) => fit(nm, C.px, F.board === "row" ? 700 : 420)));
+        spans.forEach((sp) => {
+          const d = Math.max(0.1, sp.e - sp.s);
+          if (C.scale) texts.push(plain(Low + "  →  " + High, C.scale.px, C.scale.y / 1920, sp.s, d, Object.assign({ animIn: null }, look(C.scale.box))));
+          names.forEach((nm, i) => {
+            const at = F.board === "row" ? { x: 0.5, y: (C.y + i * C.step) / 1920 } : { x: [0.29, 0.71][i % 2], y: (C.y + Math.floor(i / 2) * C.step) / 1920 };
+            texts.push(plain(nm, z, at.y, sp.s, d, Object.assign({ x: at.x, animIn: sp.s === gridAt ? "fade" : null }, look(C.box))));
+          });
+        });
+      } else if (F.board === "label") {
+        // only the scale, as one small label while they guess
+        const C = F.chips;
+        spans.forEach((sp) => texts.push(plain(Low + "  →  " + High, C.scale.px, C.scale.y / 1920, sp.s, Math.max(0.1, sp.e - sp.s), Object.assign({ animIn: null }, look(C.scale.box)))));
+      }
 
       // the countdown: 3, 2, 1, Time, one at a time (each from the moment it is said)
-      const big = (txt, px, s, e) => texts.push(plain(txt, px, BIG_Y, s, e - s, { animIn: "pop", animInLen: 0.15, strokeW: 0.04 }));
-      steps.forEach((s, i) => { big(String(3 - i), 300, s, i < 2 ? steps[i + 1] : tEnd); sfx.push({ name: "ding", start: s, gain: 0.5, why: "the timer shows " + (3 - i) }); });
-      big("Time", 220, tEnd, Math.max(tEnd + 0.5, Math.min(tEnd + 0.9, picks[0].num)));
+      const TM = F.timer;
+      const big = (txt, px, s, e) => texts.push(plain(txt, px, TM.y / 1920, s, e - s, Object.assign({ animIn: "pop", animInLen: 0.15, strokeW: 0.04 }, look(TM.box), TM.w ? { weight: TM.w } : {})));
+      steps.forEach((s, i) => { if (TM) big(String(3 - i), TM.px, s, i < 2 ? steps[i + 1] : tEnd); sfx.push({ name: "ding", start: s, gain: TM ? 0.5 : 0.3, why: "the timer shows " + (3 - i) }); });
+      if (TM && TM.time !== false) big("Time", Math.round(TM.px * 0.733), tEnd, Math.max(tEnd + 0.5, Math.min(tEnd + 0.9, picks[0].num)));
       sfx.push({ name: "ding", start: tEnd, gain: 0.7, why: "time is up" });
 
       // each reveal: a plain #N while the board waits, then the pick's one line (the price joins it when said)
+      const L = F.line;
+      if (F.payoff === "none") picks[n - 1].until = len;   // nothing replaces the last line: it stays to the end
       picks.forEach((p, k) => {
-        big("#" + (k + 1), 300, p.num, p.cut);
-        const head = "#" + (k + 1) + "  " + p.name, full = p.valueAt > 0 ? head + "  " + p.value : head;
-        if (p.valueAt > 0) {
-          texts.push(plain(head, fit(full, 84, 960), NAME_Y, p.cut, p.valueAt - p.cut));
-          texts.push(plain(full, fit(full, 84, 960), NAME_Y, p.valueAt, p.until - p.valueAt, { animIn: null, animInLen: 0 }));
-        } else texts.push(plain(head, fit(head, 84, 960), NAME_Y, p.cut, p.until - p.cut));
+        if (F.num && TM) big("#" + (k + 1), TM.px, p.num, p.cut);
+        if (!L) { sfx.push({ name: "whoosh", start: p.cut, gain: 0.3, why: "cut to " + p.name }); return; }
+        const head = (L.rank ? L.rank.replace("N", k + 1) : "") + p.name, full = p.valueAt > 0 ? head + (L.sep || "  ") + p.value : head;
+        const o = look(L.box, L.color);
+        if (L.w) o.weight = L.w;
+        if (L.upper) o.upper = true;
+        if (p.valueAt > 0 && !L.whole) {
+          texts.push(plain(head, fit(full, L.px, 960), L.y / 1920, p.cut, p.valueAt - p.cut, o));
+          texts.push(plain(full, fit(full, L.px, 960), L.y / 1920, p.valueAt, p.until - p.valueAt, Object.assign({}, o, { animIn: null, animInLen: 0 })));
+        } else if (p.valueAt > 0) {
+          // the name alone, then the price on its own line under it once said
+          texts.push(plain(head, fit(head, L.px, 960), L.y / 1920, p.cut, p.until - p.cut, o));
+          texts.push(plain(p.value, L.vpx, (L.y + L.vdy) / 1920, p.valueAt, p.until - p.valueAt, Object.assign({}, look(L.vbox), { animIn: "pop", animInLen: 0.15 })));
+        } else texts.push(plain(head, fit(head, L.px, 960), L.y / 1920, p.cut, p.until - p.cut, o));
         sfx.push({ name: "whoosh", start: p.cut, gain: 0.4, why: "cut to " + p.name });
       });
 
-      // the payoff: the four names glide from the order named into the true order, then each gets its line
-      overlays.push({ canvas: ground(null), start: rankedAt, dur: Math.max(0.5, len - rankedAt), x: 0.5, y: 0.5, scale: FULL, name: "true order ground" });
-      const tile = { color: "#ffffff", font: FONT, weight: 700, shadow: false, boxOn: true, boxColor: TILE, boxOpacity: 1, boxRadius: 0.35 };
       const labels = picks.map((p, k) => (k + 1) + "  " + p.name + (p.value ? "  " + p.value : ""));
-      const lbSize = Math.min.apply(null, labels.map((l) => fit(l, 62, 480)));   // one size for the four lines
-      picks.forEach((p, k) => {
-        const from = cell(p.cellIdx), to = cell(k);
-        const labelAt = rankedAt + 0.8 + 0.12 * k;
-        texts.push(Object.assign({}, tile, { text: p.name, start: rankedAt, dur: labelAt - rankedAt, size: fit(p.name, 56, 440) / PX, x: from.x, y: from.y,
-          animIn: "fade", animInLen: 0.1,
-          kf: { x: [[0, from.x, "linear"], [0.15, from.x, "smooth"], [0.75, to.x, "linear"]], y: [[0, from.y, "linear"], [0.15, from.y, "smooth"], [0.75, to.y, "linear"]] } }));
-        const label = labels[k];
-        texts.push(Object.assign({}, tile, { text: label, start: labelAt, dur: Math.max(0.5, len - labelAt), size: lbSize / PX, x: to.x, y: to.y, animIn: "fade", animInLen: 0.1 }));
-      });
-      sfx.push({ name: "success", start: rankedAt, gain: 0.5, why: "the true order lands" });
-      if (endAt > 0) texts.push(plain("How many did you get?", 76, TOP_Y, endAt, len - endAt, { animIn: "pop", animInLen: 0.2 }));
+      if (F.payoff === "glide") {
+        // the payoff: the four names glide from the order named into the true order, then each gets its line
+        overlays.push({ canvas: ground(null), start: rankedAt, dur: Math.max(0.5, len - rankedAt), x: 0.5, y: 0.5, scale: FULL, name: "true order ground" });
+        const tile = { color: "#ffffff", font: FONT, weight: 700, shadow: false, boxOn: true, boxColor: TILE, boxOpacity: 1, boxRadius: 0.35 };
+        const lbSize = Math.min.apply(null, labels.map((l) => fit(l, 62, 480)));   // one size for the four lines
+        picks.forEach((p, k) => {
+          const from = cell(p.cellIdx), to = cell(k);
+          const labelAt = rankedAt + 0.8 + 0.12 * k;
+          texts.push(Object.assign({}, tile, { text: p.name, start: rankedAt, dur: labelAt - rankedAt, size: fit(p.name, 56, 440) / PX, x: from.x, y: from.y,
+            animIn: "fade", animInLen: 0.1,
+            kf: { x: [[0, from.x, "linear"], [0.15, from.x, "smooth"], [0.75, to.x, "linear"]], y: [[0, from.y, "linear"], [0.15, from.y, "smooth"], [0.75, to.y, "linear"]] } }));
+          texts.push(Object.assign({}, tile, { text: labels[k], start: labelAt, dur: Math.max(0.5, len - labelAt), size: lbSize / PX, x: to.x, y: to.y, animIn: "fade", animInLen: 0.1 }));
+        });
+      } else if (F.payoff === "list") {
+        // the payoff: the true order as plain lines over the footage, one after the other
+        const P = F.list, z = Math.min.apply(null, labels.map((l) => fit(l, P.px, 900)));
+        picks.forEach((p, k) => {
+          const at = rankedAt + 0.15 * k;
+          texts.push(plain(labels[k], z, (P.y + k * P.step) / 1920, at, Math.max(0.5, len - at), look(P.box)));
+        });
+      } else if (F.payoff === "fill") {
+        // a numbered list in a corner from the board on: each line fills in as its pick is revealed
+        const P = F.list, z = Math.min.apply(null, labels.map((l) => fit(l, P.px, 900)));
+        picks.forEach((p, k) => {
+          const y = (P.y + k * P.step) / 1920;
+          texts.push(plain(String(k + 1), z, y, gridAt, Math.max(0.3, p.cut - gridAt), { opacity: 0.6, strokeW: 0.1, animIn: "fade" }));
+          texts.push(plain(labels[k], z, y, p.cut, Math.max(0.5, len - p.cut), { strokeW: 0.1, animIn: "fade" }));
+        });
+      }
+      if (F.payoff !== "none") sfx.push({ name: "success", start: rankedAt, gain: 0.5, why: "the true order lands" });
+      const AK = F.ask;
+      if (endAt > 0 && AK) texts.push(plain(AK.text, fit(AK.text, AK.px, 960), AK.y / 1920, endAt, len - endAt, Object.assign({ animIn: "pop", animInLen: 0.2 }, look(AK.box))));
 
       return {
         clip: { ty: 0 },
         texts: texts, overlays: overlays,
         sfx: sfx.filter((x) => ed.hasSound(x.name)),
-        captions: { style: "minimal", y: 0.86 },   // tiny and quiet, as in the real price-guessing videos (a loud style would fight the names)
+        captions: { style: (o && o.capStyle) || F.cap, y: F.capY },
         summary: "four things, true order: " + picks.map((p) => p.name).join(", ")
       };
     }

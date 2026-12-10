@@ -30,7 +30,7 @@
     const FW = 1080, FH = 1920;
     const U = (px) => (px * 420) / FH;
     const FONT = "Inter";
-    const PAD = 64, TITLE_Y = 330, STEP_Y = 1350, LABEL_Y = 1418;
+    const PAD = 64, TITLE_Y = 330, STEP_Y = 1350, LABEL_Y = 1418, NUM_Y = 1300;
     const HOLD = 3.0, GAP = 0.15, MAX_STEPS = 8, MAX_LABELS = 6;
     const MSG_STEPS = "This template follows what you say. Say each step out loud as you do it (\"step one, ...\", \"next, ...\"), then try again.";
 
@@ -86,6 +86,66 @@
     }
     const typedLabels = (o) => (o && Array.isArray(o.labels) ? o.labels.map((x) => tidy(x, 22)).filter(Boolean).slice(0, MAX_LABELS) : []);
 
+    /* 0.128.0 formats: ten more looks of the same video, each copied from one real how-to video (or made plain).
+       build() reads these; FORMATS[0] is the look this template always had. Sizes are pixels on the 1080 x 1920 frame.
+       title: look (box = white box, dark text / plain = small white words with a soft shadow / yellow = bold yellow
+              capitals, dark edge / bold = bold white, black edge / grey = small white words on a see-through grey
+              band / none), y, px (largest size), upper (capitals), keep (on the whole video, else about 3 s)
+       steps: tag = a tiny "Step 2" over the step, lower-left / line = one plain line per step, centred / top = the
+              step takes the title's place at the top / colon = "Step 1: the step" in one small line / serif = the
+              step in a serif word in the middle / num = only the tiny "Step 2", lower-left / none
+              (with sy = where, spx = size, slook = the title look the step uses)
+       cap / capY: the caption style (null = none). Typed steps (no speech) never get captions, and a look with no
+       step texts falls back to one plain line per step there, as the silent 2.0M tap video does. */
+    const FORMATS = [
+      // today's look: a white title box at the top, then "Step 2" and the step lower-left
+      { id: "classic", name: "Title box", ref: "https://www.tiktok.com/@jorges_fades/video/7165139748581870890",
+        title: { look: "box", y: 330, px: 54 }, steps: "tag", cap: null },
+      // a big yellow capitals title at the top for 3 s, nothing else: the steps are only said
+      { id: "yellow-title", name: "Big yellow title", ref: "https://www.tiktok.com/@matthewinthekitchen/video/7129544278866464042",
+        title: { look: "yellow", y: 250, px: 80, upper: true }, steps: "none", cap: null },
+      // small plain white words low in the middle: the title, then one short line per step, in the same place
+      { id: "small-lines", name: "Small plain lines", ref: "https://www.tiktok.com/@srvsocial/video/7159744554290236677",
+        title: { look: "plain", y: 1250, px: 44 }, steps: "line", sy: 1250, spx: 44, slook: "plain", cap: null },
+      // a bold white title at the top, then each step takes its place there, no numbers
+      { id: "top-swap", name: "Step on top", ref: "https://www.tiktok.com/@ricecuts/video/7572774262373666079",
+        title: { look: "bold", y: 270, px: 74 }, steps: "top", sy: 270, spx: 66, slook: "bold", cap: null },
+      // a loud capitals title for 3 s, then two-word captions low
+      { id: "title-captions", name: "Title and captions", ref: "https://www.tiktok.com/@howtofade101/video/7499340327166283051",
+        title: { look: "bold", y: 300, px: 70, upper: true }, steps: "none", cap: "punch", capY: 0.72 },
+      // no title, bold captions in the middle of the frame and nothing else
+      { id: "captions-mid", name: "Middle captions", ref: "https://www.tiktok.com/@learn2diy/video/7568927956278496534",
+        title: { look: "none" }, steps: "none", cap: "classic", capY: 0.6 },
+      // small white words on a grey band at the top: the title, then each step in the same band
+      { id: "grey-note", name: "Grey note on top", ref: "https://www.tiktok.com/@jeeves_ny/video/7265724095046683946",
+        title: { look: "grey", y: 250, px: 38 }, steps: "top", sy: 250, spx: 38, slook: "grey", cap: null },
+      // a small plain two-line title upper-middle, then "Step 1: ..." small in the same area
+      { id: "step-colon", name: "Step 1: lines", ref: "https://www.tiktok.com/@sincerelysarahjane/video/6938957714299096326",
+        title: { look: "plain", y: 640, px: 48 }, steps: "colon", sy: 600, spx: 42, slook: "plain", cap: null },
+      // a small title on top the whole video, each step a serif word in the middle
+      { id: "serif-words", name: "Serif step words", ref: "https://www.tiktok.com/@doctorbowl/video/7470636865465617666",
+        title: { look: "plain", y: 250, px: 44, keep: true }, steps: "serif", sy: 960, spx: 76, cap: null },
+      // a small white title box kept at the top all through, plain word captions under the face
+      { id: "title-kept", name: "Title all through", ref: "https://www.tiktok.com/@plumbingdoctors/video/7517402630860164374",
+        title: { look: "box", y: 250, px: 40, keep: true }, steps: "none", cap: "classic", capY: 0.7 },
+      // made: small quiet captions and only the tiny "Step 2" lower-left
+      { id: "captions-only", name: "Quiet captions", ref: "made",
+        title: { look: "none" }, steps: "num", cap: "minimal", capY: 0.74 }
+    ];
+    // how each look draws a text
+    function look(name, px) {
+      const soft = { shadow: true, shOpacity: 0.55, shBlur: 0.3, shDist: 0.03, shAngle: 90 };
+      switch (name) {
+        case "box": return { color: "#111111", strokeW: 0, boxOn: true, boxColor: "#ffffff", boxOpacity: 0.98, boxRadius: 0.4 };
+        case "plain": return Object.assign({ weight: 600, strokeW: 0 }, soft);
+        case "yellow": return { color: "#ffd02e", weight: 900, strokeColor: "#3b2600", strokeW: 0.12 };
+        case "bold": return { weight: 800, strokeColor: "#000000", strokeW: 0.12 };
+        case "grey": return { weight: 500, strokeW: 0, boxOn: true, boxColor: "#3a3a3a", boxOpacity: 0.55, boxRadius: 0.12 };
+        case "serif": return Object.assign({ font: "DM Serif Display", weight: 400, strokeW: 0 }, soft);
+        default: return {};
+      }
+    }
+
     // the app may call build(answer, words, ed) without the options, so the last prompt's options are kept here
     let lastOpt = null;
 
@@ -100,6 +160,7 @@
         { id: "up", say: "Filmed upright works best", soft: true, check: (m) => m.length === 1 && (!m[0].w || m[0].h >= m[0].w) }
       ],
       // no-speech mode: the run sheet may offer "type your steps" for templates that carry this (see APP-CHANGES.md in ethlenos-dev)
+      formats: FORMATS,
       labels: { say: "Your steps, one per line", what: "steps", placeholder: "Turn the water off\nChange the washer", min: 2, max: MAX_LABELS, maxLen: 22 },
       tokens: 4,
       preview: "next/at/b02.mp4",
@@ -160,25 +221,54 @@
           });
         }
 
+        const F = Object.assign({}, FORMATS[0], opt.format || {}), TI = Object.assign({}, FORMATS[0].title, F.title || {});
+        // typed steps: no captions (there is no speech), and the steps always show
+        const sStyle = labels.length && (F.steps === "none" || F.steps === "num") ? "line" : F.steps;
+        const sLook = F.slook || (sStyle === "line" ? "plain" : "bold");
         const texts = [];
-        // 4) the title: a white box with black text, top centre, from frame 1 to about 3 s (or the first step)
+        // 4) the title, from frame 1 to about 3 s (or the first step); "keep" keeps it on the whole video
         const title = labels.length && opt.hook ? titleLines(twoLines(opt.hook)) : titleLines(A.title);
-        if (title.length) {
-          const tEnd = Math.max(2, Math.min(3.2, steps[0].s - 0.1));
-          const tpx = Math.min.apply(null, title.map((l) => fitPx(l, 54, FW - 2 * PAD - 120, 36, 700)));
-          texts.push(text({ text: title.join("\n"), start: 0, dur: tEnd + 0.3, size: U(tpx), y: TITLE_Y / FH, color: "#111111", strokeW: 0,
-            boxOn: true, boxColor: "#ffffff", boxOpacity: 0.98, boxRadius: 0.4, lineH: 1.18, animIn: null, animOut: "fade", animOutLen: 0.3 }));
+        let tEnd = 0;
+        if (title.length && TI.look !== "none") {
+          tEnd = TI.keep ? len : Math.max(2, Math.min(3.2, steps[0].s - 0.1));
+          const lines = TI.upper ? title.map((l) => l.toUpperCase()) : title;
+          const wt = TI.look === "yellow" ? 900 : TI.look === "bold" ? 800 : TI.look === "plain" ? 600 : TI.look === "grey" ? 500 : 700;
+          const tpx = Math.min.apply(null, lines.map((l) => fitPx(l, TI.px, FW - 2 * PAD - 120, Math.min(36, TI.px - 6), wt)));
+          texts.push(text(Object.assign({ text: lines.join("\n"), start: 0, dur: TI.keep ? len : tEnd + 0.3, size: U(tpx), y: TI.y / FH,
+            lineH: 1.18, animIn: null, animOut: TI.keep ? null : "fade", animOutLen: 0.3 }, look(TI.look))));
         }
 
-        // 5) the step tags: a tiny "Step 2" over the step itself, both left-aligned at the same edge, lower-left
+        // 5) the steps
         steps.forEach((st, k) => {
-          const cap = "Step " + (k + 1), lpx = fitPx(st.name, 54, FW - 2 * PAD, 36, 700), cpx = 36;
-          const wL = widthOf(st.name, lpx, 700), wC = widthOf(cap, cpx, 600);
-          const dur = st.e - st.s + 0.3;
-          texts.push(text({ text: cap, start: st.s, dur: dur, size: U(cpx), weight: 600, align: "left", x: (PAD + wC / 2) / FW, y: STEP_Y / FH,
-            animIn: "rise", animInLen: 0.25, animOut: "fade", animOutLen: 0.3 }));
-          texts.push(text({ text: st.name, start: st.s, dur: dur, size: U(lpx), align: "left", x: (PAD + wL / 2) / FW, y: LABEL_Y / FH,
-            animIn: "rise", animInLen: 0.25, animOut: "fade", animOutLen: 0.3 }));
+          let s0 = st.s, dur = st.e - st.s + 0.3;
+          const anim = { animIn: "fade", animInLen: 0.2, animOut: "fade", animOutLen: 0.25 };
+          if (sStyle === "tag" || sStyle === "num") {
+            // a tiny "Step 2" over the step itself, both left-aligned at the same edge, lower-left
+            const cap = "Step " + (k + 1), cpx = 36, wC = widthOf(cap, cpx, 600);
+            const rise = { animIn: "rise", animInLen: 0.25, animOut: "fade", animOutLen: 0.3 };
+            texts.push(text(Object.assign({ text: cap, start: s0, dur: dur, size: U(cpx), weight: 600, align: "left", x: (PAD + wC / 2) / FW,
+              y: (sStyle === "num" ? NUM_Y : STEP_Y) / FH }, rise)));
+            if (sStyle === "tag") {
+              const lpx = fitPx(st.name, 54, FW - 2 * PAD, 36, 700), wL = widthOf(st.name, lpx, 700);
+              texts.push(text(Object.assign({ text: st.name, start: s0, dur: dur, size: U(lpx), align: "left", x: (PAD + wL / 2) / FW, y: LABEL_Y / FH }, rise)));
+            }
+            return;
+          }
+          if (sStyle === "none") return;
+          // a step never shows over a title in the same place
+          if ((sStyle === "top" || sStyle === "line" || sStyle === "colon") && tEnd && s0 < tEnd + 0.3 && Math.abs((F.sy || 0) - TI.y) < 260) {
+            const cut = tEnd + 0.35; dur -= cut - s0; s0 = cut;
+            if (dur < 0.6) return;
+          }
+          if (sStyle === "serif") {
+            const px = fitPx(st.name, F.spx || 76, FW - 2 * PAD, 40, 400);
+            texts.push(text(Object.assign({ text: st.name, start: s0, dur: dur, size: U(px), y: F.sy / FH }, look("serif"), anim)));
+            return;
+          }
+          const t = sStyle === "colon" ? "Step " + (k + 1) + ": " + st.name.charAt(0).toLowerCase() + st.name.slice(1) : st.name;
+          const wt = sLook === "bold" ? 800 : sLook === "grey" ? 500 : 600;
+          const px = fitPx(t, F.spx || 44, FW - 2 * PAD - 40, 30, wt);
+          texts.push(text(Object.assign({ text: t, start: s0, dur: dur, size: U(px), y: (F.sy || 1250) / FH }, look(sLook), anim)));
         });
 
         return {
@@ -186,6 +276,8 @@
           texts: texts,
           overlays: [],
           sfx: [],
+          // the first look has no captions (most big tutorials have none); the caption formats pick a quiet style
+          captions: F.cap && !labels.length ? { style: opt.capStyle || F.cap, y: F.capY } : null,
           summary: (labels.length ? "Typed steps: " : "Steps heard: ") + steps.map((x, k) => (k + 1) + ". " + x.name).join(", ")
         };
       }

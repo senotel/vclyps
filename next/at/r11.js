@@ -83,10 +83,76 @@
     return cv;
   }
 
-  const base = (o) => Object.assign({ font: FONT, weight: 400, shadow: false, strokeColor: "#000000", strokeW: 0.09, animIn: null }, o);
+  const base = (...o) => Object.assign.apply(null, [{ font: FONT, weight: 400, shadow: false, strokeColor: "#000000", strokeW: 0.09, animIn: null }].concat(o));
+
+  /* 0.128.0 formats: the same answer drawn in the look of one real budget-auction video each (FORMATS.md in
+     ethlenos-dev examples/rank2/R11-auction-draft says which). formats[0] is the look this template always had. */
+  const FORMATS = [
+    { id: "yellow-title", name: "Yellow title", ref: "https://www.tiktok.com/@waterboyzshow/video/7662791960134044958", shade: true,
+      title: { y: TITLE_CY, px: 84, color: GOLD, sub: { y: SUB_CY, px: 40 } },
+      budget: { y: BUDGET_CY, px: 50, label: "Budget:", cx: SIDE_CX },
+      list: { y: ROW0, step: ROW_STEP, px: 40, x: LIST_X, nums: true },
+      card: { y: CARD_CY, size: CARD, tile: true },
+      ask: { text: "WHO WON?", px: 64, y: ASK_CY, box: true } },
+    { id: "green-title", name: "Green title", ref: "https://www.tiktok.com/@waterboyzshow/video/7708939010688765197", shade: "full",
+      title: { y: 70, px: 96, color: GREEN, sub: { y: 140, px: 38 } },
+      budget: { y: 310, px: 46, label: "Budget:", cx: SIDE_CX },
+      list: { y: 1290, step: 62, px: 38, x: LIST_X, nums: true },
+      card: { y: 760, size: 200, tile: true, price: "above", ppx: 56, ndy: 135, npx: 44 },
+      ask: { text: "WHO WON?", px: 60, y: 1540, box: true } },
+    { id: "small-card", name: "Small card", ref: "https://www.tiktok.com/@waterboyzshow/video/7713304920878763294", shade: "full",
+      title: { y: 105, px: 64, color: GOLD },
+      budget: { y: 335, px: 40, label: "Budget:", cx: SIDE_CX },
+      list: { y: 1260, step: 62, px: 38, x: LIST_X, nums: true },
+      card: { y: 480, size: 140, tile: true, ppx: 44, ndy: 100, npx: 38 },
+      ask: null },
+    { id: "budgets-high", name: "Budgets up top", ref: "https://www.tiktok.com/@tmw_hq/video/7682147505039002893", shade: "full",
+      title: { y: 62, px: 66, color: GOLD, sub: { y: 112, px: 34 } },
+      budget: { y: 200, px: 44, label: "Budget", cx: SIDE_CX },
+      list: { y: 1200, step: 64, px: 38, x: LIST_X, nums: true },
+      card: { y: 840, size: 170, tile: true, price: "above", ppx: 60, ndy: 120, npx: 44 },
+      ask: null },
+    { id: "card-by-face", name: "Card by the face", ref: "https://www.tiktok.com/@tmw_hq/video/7713038535783189774", shade: "full",
+      title: { y: 70, px: 66, color: GOLD, sub: { y: 116, px: 34 } },
+      budget: { y: 262, px: 40, label: "Budget:", cx: SIDE_CX },
+      list: { y: 1250, step: 62, px: 38, x: LIST_X, nums: true },
+      card: { y: 560, size: 150, tile: true, price: "above", ppx: 56, ndy: 108, npx: 38 },
+      ask: null },
+    { id: "two-colours", name: "Two colours", ref: "https://www.tiktok.com/@breadbasketofficial/video/7653563181331123470", shade: "full",
+      sides: ["#7fa6ff", "#ffd23c"],
+      title: { y: 115, px: 64, color: WHITE, sub: { y: 165, px: 38 } },
+      budget: { y: 300, px: 40, label: "Budget:", cx: [230, 850] },
+      list: { y: 900, step: 58, px: 40, x: [60, 580], nums: true },
+      card: { y: 1340, size: 170, tile: true, price: "side", ppx: 66, ndy: 120, npx: 40 },
+      ask: null },
+    { id: "tiny-card", name: "Tiny card", ref: "https://www.tiktok.com/@waterboyzshow/video/7661335118077807902", shade: "full",
+      title: { y: 80, px: 76, color: GOLD, sub: { y: 128, px: 44 } },
+      budget: { y: 450, px: 46, label: "Budget:", cx: SIDE_CX },
+      list: { y: 1270, step: 62, px: 38, x: LIST_X, nums: true },
+      card: { y: 260, size: 100, tile: true, price: "below", ppx: 48, ndy: -70, npx: 30 },
+      ask: null },
+    { id: "big-budgets", name: "Big budgets", ref: "https://www.tiktok.com/@mcgente/video/7372602812296908078", shade: "full",
+      title: null,
+      budget: { y: 110, px: 72, label: "Budget:", cx: SIDE_CX, color: WHITE },
+      list: { y: 1300, step: 64, px: 38, x: LIST_X, nums: true },
+      card: { y: 1020, size: 260, tile: true },
+      ask: { text: "WHO WON?", px: 56, y: 1560, box: true } },
+    { id: "quiet-plain", name: "Plain and quiet", ref: "made", shade: false,
+      title: { y: 150, px: 64, color: WHITE, secs: 3 },
+      budget: { y: 260, px: 44, label: "", cx: SIDE_CX, color: WHITE },
+      list: { y: 1320, step: 60, px: 36, x: LIST_X, nums: false },
+      card: { y: 1040, size: 0, tile: false, ppx: 56, npx: 64, pdy: -84 },
+      ask: null },
+    { id: "captions-only", name: "Captions and lists", ref: "made", shade: "full", cap: "classic", capY: 0.56,
+      title: null,
+      budget: { y: 120, px: 44, label: "Budget:", cx: SIDE_CX },
+      list: { y: 1300, step: 62, px: 36, x: LIST_X, nums: false },
+      card: { y: 330, size: 0, tile: false, ppx: 50, npx: 52, pdy: -72 },
+      ask: null }
+  ];
 
   ET.add({
-    id: "rank-auction", name: "Auction draft (highest bid takes it)", lane: "rank",
+    id: "rank-auction", formats: FORMATS, name: "Auction draft (highest bid takes it)", lane: "rank",
     about: "Two players bid out loud on things the host names. A card counts each price up, the winner's budget drops and the thing lands in his list of five. One wide shot, nothing hides the people.",
     steps: ["You film one wide shot of two players bidding; a host names each thing", "Ethlenos listens for each thing and each bid said", "The budgets, lists and price cards run as it is said. You can change any of it after"],
     needs: [
@@ -110,7 +176,8 @@
         "TRANSCRIPT (index|start seconds|word):\n" + said;
     },
 
-    async build(A, words, ed) {
+    async build(A, words, ed, o) {
+      const F = Object.assign({}, FORMATS[0], (o && o.format) || {});
       if (!A || !Array.isArray(A.items) || !A.items.length) throw new Error("No bidding was heard. Name each thing out loud and let the two players bid with plain numbers, then try again.");
       const len = ed.length;
       const B = clamp(Math.round(+A.budget) || 20, 5, 20);
@@ -163,27 +230,36 @@
       if (items.length < 2) throw new Error("Fewer than 2 things had a bid you can hear. Say each bid as a plain number (“I'll go three”) and try again.");
       await fontReady();
 
-      const texts = [], overlays = [{ canvas: shade(), start: 0, dur: len, x: 0.5, y: 0.5, scale: 1, name: "light shade" }];
+      // (today's look draws its shade at scale 1, which a full-frame picture only fills across; the other formats fill the frame)
+      const texts = [], overlays = F.shade ? [{ canvas: shade(), start: 0, dur: len, x: 0.5, y: 0.5, scale: F.shade === "full" ? FH / FW : 1, name: "light shade" }] : [];
       const tx = (cx, w) => (cx) / FW;
+      const sideCol = (s, c) => F.sides ? F.sides[s] : c;
 
       // 3) the title and the two budgets, there from frame 1
-      const title = clean(A.title, 16) || "AUCTION DRAFT";
-      const tz = fit(title, 84, FW - 140, 40);
-      texts.push(base({ text: title, start: 0, dur: len, size: px(tz), color: GOLD, x: 0.5, y: TITLE_CY / FH, strokeW: 0.1, animIn: "pop", animInLen: 0.3 }));
-      const sub = String(A.sub || "").replace(/\s+/g, " ").trim().slice(0, 24);
-      if (sub) texts.push(base({ text: sub, start: 0, dur: len, size: px(fit(sub, 40, FW - 200, 24)), color: WHITE, x: 0.5, y: SUB_CY / FH, strokeW: 0.08 }));
+      const TI = F.title;
+      if (TI) {
+        const tdur = TI.secs ? Math.min(TI.secs, len) : len;
+        const title = clean(A.title, 16) || "AUCTION DRAFT";
+        const tz = fit(title, TI.px, FW - 140, 40);
+        texts.push(base({ text: title, start: 0, dur: tdur, size: px(tz), color: TI.color, x: 0.5, y: TI.y / FH, strokeW: TI.stroke == null ? 0.1 : TI.stroke, animIn: "pop", animInLen: 0.3 },
+          TI.box ? { strokeW: 0, boxOn: true, boxColor: TI.box.color, boxOpacity: 1, boxRadius: 0.3, color: TI.box.ink } : {}, TI.font ? { font: TI.font, weight: TI.weight || 800 } : {}, TI.secs ? { animOut: "fade", animOutLen: 0.2 } : {}));
+        const sub = String(A.sub || "").replace(/\s+/g, " ").trim().slice(0, 24);
+        if (sub && TI.sub) texts.push(base({ text: sub, start: 0, dur: tdur, size: px(fit(sub, TI.sub.px, FW - 200, 24)), color: TI.sub.color || WHITE, x: 0.5, y: TI.sub.y / FH, strokeW: 0.08 },
+          TI.font ? { font: TI.font, weight: TI.weight || 800 } : {}));
+      }
 
-      const BZ = 50, labW = textW("Budget:", BZ), gap = 14, numMax = textW("$" + B, BZ);
+      const BU = F.budget;
+      const BZ = BU.px, labW = BU.label ? textW(BU.label, BZ) : 0, gap = BU.label ? 14 : 0, numMax = textW("$" + B, BZ);
       [0, 1].forEach((s) => {
-        const L = SIDE_CX[s] - (labW + gap + numMax) / 2, y = BUDGET_CY / FH;
-        texts.push(base({ text: "Budget:", start: 0, dur: len, size: px(BZ), color: WHITE, x: tx(L + labW / 2), y: y, strokeW: 0.08 }));
+        const L = BU.cx[s] - (labW + gap + numMax) / 2, y = BU.y / FH;
+        if (BU.label) texts.push(base({ text: BU.label, start: 0, dur: len, size: px(BZ), color: sideCol(s, WHITE), x: tx(L + labW / 2), y: y, strokeW: 0.08 }));
         // the number: one text per amount, from when it is true until the next sale
         const mine = items.filter((it) => it.win === s);
         let left$ = B, t = 0;
         const put = (amt, a, b, pop) => {
           if (b - a < 0.05) return;
           const w = textW("$" + amt, BZ);
-          texts.push(base({ text: "$" + amt, start: a, dur: b - a, size: px(BZ), color: amt === 0 && a > 0 ? RED : GREEN, x: tx(L + labW + gap + w / 2), y: y, strokeW: 0.08,
+          texts.push(base({ text: "$" + amt, start: a, dur: b - a, size: px(BZ), color: amt === 0 && a > 0 ? RED : sideCol(s, BU.color || GREEN), x: tx(L + labW + gap + w / 2), y: y, strokeW: 0.08,
             animIn: pop ? "pop" : null, animInLen: 0.25 }));
         };
         mine.forEach((it) => { put(left$, t, it.tsold, t > 0); t = it.tsold; left$ -= it.price; });
@@ -191,31 +267,40 @@
       });
 
       // 4) the lists: the places are always there; each thing lands beside its place when it is sold
+      const LI = F.list;
       [0, 1].forEach((s) => {
-        for (let r = 0; r < SLOTS; r++) {
-          const y = (ROW0 + r * ROW_STEP) / FH, num = (r + 1) + ".", nw = textW(num, 40);
-          texts.push(base({ text: num, start: 0, dur: len, size: px(40), color: WHITE, x: tx(LIST_X[s] + nw / 2), y: y, strokeW: 0.08 }));
+        if (LI.nums) for (let r = 0; r < SLOTS; r++) {
+          const y = (LI.y + r * LI.step) / FH, num = (r + 1) + ".", nw = textW(num, LI.px);
+          texts.push(base({ text: num, start: 0, dur: len, size: px(LI.px), color: sideCol(s, WHITE), x: tx(LI.x[s] + nw / 2), y: y, strokeW: 0.08 }));
         }
         items.filter((it) => it.win === s).forEach((it) => {
-          const label = it.name + " ($" + it.price + ")", z = fit(label, 40, 440, 26), w = textW(label, z), nw = textW((it.row + 1) + ".", 40);
-          texts.push(base({ text: label, start: it.tsold, dur: Math.max(0.5, len - it.tsold), size: px(z), color: WHITE, strokeW: 0.08,
-            x: tx(LIST_X[s] + nw + 16 + w / 2), y: (ROW0 + it.row * ROW_STEP) / FH, animIn: "fade", animInLen: 0.22 }));
+          const label = it.name + " ($" + it.price + ")", z = fit(label, LI.px, LI.w || 440, 26), w = textW(label, z), nw = LI.nums ? textW((it.row + 1) + ".", LI.px) + 16 : 0;
+          texts.push(base({ text: label, start: it.tsold, dur: Math.max(0.5, len - it.tsold), size: px(z), color: sideCol(s, WHITE), strokeW: 0.08,
+            x: tx(LI.x[s] + nw + w / 2), y: (LI.y + it.row * LI.step) / FH, animIn: "fade", animInLen: 0.22 }));
         });
       });
 
       // 5) the card for each thing: a flat square, its name over it, the price counting up with each bid said
+      const CA = F.card;
       items.forEach((it) => {
         const end = Math.min(it.tsold + 0.25, it.nextT - 0.02, len), dur = end - it.t0;
         if (dur < 0.3) return;
-        overlays.push({ canvas: tile(it.name), start: it.t0, dur: dur, x: 0.5, y: CARD_CY / FH, scale: CARD / FW, name: it.name + " card" });
-        const nz = fit(it.name, 60, CARD - 30, 30);
-        texts.push(base({ text: it.name, start: it.t0, dur: dur, size: px(nz), color: WHITE, x: 0.5, y: CARD_CY / FH, strokeW: 0.1, animIn: "fade", animInLen: 0.15 }));
+        const cx = CA.x == null ? FW / 2 : CA.x, sz = CA.size;
+        if (CA.tile) overlays.push({ canvas: tile(it.name), start: it.t0, dur: dur, x: cx / FW, y: CA.y / FH, scale: sz / FW, name: it.name + " card" });
+        const nz = fit(it.name, CA.npx || 60, CA.tile ? sz - 30 : FW - 200, 30);
+        texts.push(base({ text: it.name, start: it.t0, dur: dur, size: px(nz), color: WHITE, x: cx / FW, y: (CA.y + (CA.ndy || 0)) / FH, strokeW: 0.1, animIn: "fade", animInLen: 0.15 },
+          CA.nbox ? { strokeW: 0, color: CA.nbox.ink, boxOn: true, boxColor: CA.nbox.color, boxOpacity: 1, boxRadius: 0.3 } : {}));
         const cut = [it.t0].concat(it.bids.map((b) => b.t)).concat([end]);
         for (let i = 0; i < cut.length - 1; i++) {
           const a = cut[i], b = cut[i + 1], amt = i === 0 ? 0 : it.bids[i - 1].v;
           if (b - a < 0.05) continue;
-          const w = textW("$" + amt, 70);
-          texts.push(base({ text: "$" + amt, start: a, dur: b - a, size: px(70), color: WHITE, x: tx(FW / 2 - CARD / 2 + 4 + w / 2), y: (CARD_CY - CARD / 2 - 36) / FH, strokeW: 0.09,
+          const pz = CA.ppx || 70, w = textW("$" + amt, pz);
+          // where the price sits: over the card's top-left corner (today), centred above or under it, or beside it in the bidder's colour
+          const by = i === 0 ? -1 : it.bids[i - 1].by;
+          const at = CA.pdy ? { x: cx, y: CA.y + CA.pdy } : CA.price === "above" ? { x: cx, y: CA.y - sz / 2 - 44 } : CA.price === "below" ? { x: cx, y: CA.y + sz / 2 + 44 }
+            : CA.price === "side" ? { x: by === 1 ? cx + sz / 2 + 30 + w / 2 : cx - sz / 2 - 30 - w / 2, y: CA.y }
+            : { x: cx - sz / 2 + 4 + w / 2, y: CA.y - sz / 2 - 36 };
+          texts.push(base({ text: "$" + amt, start: a, dur: b - a, size: px(pz), color: CA.price === "side" && by >= 0 ? sideCol(by, WHITE) : WHITE, x: tx(at.x), y: at.y / FH, strokeW: 0.09,
             animIn: i === 0 ? "fade" : "pop", animInLen: 0.2 }));
         }
       });
@@ -223,8 +308,9 @@
       // 6) the closing question, one plain pill in the last seconds
       const tf = Math.max.apply(null, items.map((it) => it.tsold));
       const ta = Math.min(tf + 0.5, len - 1.2);
-      if (len - ta >= 0.8 && ta > tf) texts.push(base({ text: "WHO WON?", start: ta, dur: len - ta, size: px(64), color: INK, x: 0.5, y: ASK_CY / FH, strokeW: 0,
-        boxOn: true, boxColor: "#ffffff", boxOpacity: 0.96, boxRadius: 0.6, animIn: "pop", animInLen: 0.3 }));
+      const AS = F.ask;
+      if (AS && len - ta >= 0.8 && ta > tf) texts.push(base({ text: AS.text, start: ta, dur: len - ta, size: px(AS.px || 64), color: AS.box ? INK : WHITE, x: 0.5, y: AS.y / FH, strokeW: AS.box ? 0 : 0.09,
+        animIn: "pop", animInLen: 0.3 }, AS.box ? { boxOn: true, boxColor: "#ffffff", boxOpacity: 0.96, boxRadius: 0.6 } : {}));
 
       // 7) sounds, sparse: a soft pop as a thing is named, a cash sound as it is sold
       const sfx = [], has = (n) => ed.hasSound(n), cash = has("kaching") ? "kaching" : "coin";
@@ -239,6 +325,7 @@
         texts: texts,
         overlays: overlays,
         sfx: sfx,
+        captions: F.cap || (o && o.capStyle) ? { style: (o && o.capStyle) || F.cap, y: F.capY } : undefined,
         summary: items.length + " things sold: left spent $" + tot[0] + ", right spent $" + tot[1] + " of $" + B + (left.length ? ". Left out (no bid heard): " + left.join(", ") : "")
       };
     }

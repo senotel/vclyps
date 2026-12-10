@@ -72,16 +72,67 @@
   }
 
   // the slot positions: the first half down the left column, the rest down the right
-  function positions(n) {
-    const left = Math.ceil(n / 2), right = n - left;
+  function positions(n, L) {
+    const left = Math.ceil(n / 2), right = n - left, X = (L && L.x) || COLX, R = (L && L.rows) || ROWS;
     const out = [];
-    for (let i = 0; i < left; i++) out.push([COLX[0], ROWS[left][i]]);
-    for (let i = 0; i < right; i++) out.push([COLX[1], ROWS[right][i]]);
+    for (let i = 0; i < left; i++) out.push([X[0], R[left][i]]);
+    for (let i = 0; i < right; i++) out.push([X[1], R[right][i]]);
     return out;
   }
 
+  /* Formats: the same answer drawn the way one real "keep one thing each round" video draws it (ethlenos-dev,
+     NO UPLOAD/autotemplate, examples/rank2/R20-build-your-perfect/FORMATS.md). formats[0] is the look above, unchanged.
+     What build() reads:
+       title    "top" ("BUILD YOUR PERFECT ..." then "MY PERFECT ...") | "short" ("MY DINNER", all the way) | "none"
+       sub      "line" (small plain words) | "pill" (a small box) | "none";  subX, subY (centre, px), subPx, subBg, subFg, subMax (s; 0 = to the end), subCase "upper"|"sentence"
+       shade    the soft top shade
+       layout   "columns" (two columns beside the face) | "high" (the same, higher and a little smaller) | "ring" (small, close
+                round the face) | "corners" (small, in the upper corners) | "row" (each round's options in a row above the head;
+                the kept one collects low at the side) | "list" (a numbered list down the left; each keep lands on its number)
+       names    the name under each picture;  labels  the slot's one-word label on an empty slot;  ghosts  the faint empty squares
+       shuffle  every empty slot shows options each round (off: only the kept thing pops in, when it is kept)
+       cap, capY  captions (the person's own pick wins; none set: no captions, as the design has none) */
+  const FORMATS = [
+    { id: "columns", name: "Two columns", ref: "https://www.tiktok.com/@giannachristineclips/video/7494109914357484846",
+      title: "top", sub: "line", shade: true, layout: "columns", names: true, labels: true, ghosts: true, shuffle: true, cap: null },
+    { id: "no-title", name: "No title", ref: "https://www.tiktok.com/@martina.chicki/video/7365620052739034411",
+      title: "none", layout: "high", labels: true, ghosts: true, shuffle: true },
+    { id: "my-title", name: "Short title", ref: "https://www.tiktok.com/@giannachristineclips/video/7494109914357484846",
+      title: "short", layout: "corners", names: true, labels: true, shuffle: true },
+    { id: "top-row", name: "Row above", ref: "https://www.tiktok.com/@imgabriellahall/video/7407163492110798110",
+      title: "none", layout: "row" },
+    { id: "ring-pill", name: "Small pill", ref: "https://www.tiktok.com/@julietsiegel/video/7532244764373159198",
+      title: "none", sub: "pill", subY: 150, subPx: 36, subBg: "#ffffff", subFg: "#16161a", subMax: 3, subCase: "sentence",
+      layout: "ring", labels: true, ghosts: true, shuffle: true },
+    { id: "orange-pill", name: "Orange note", ref: "https://www.tiktok.com/@julietsiegel/video/7626495258087476510",
+      title: "none", sub: "pill", subY: 1060, subPx: 40, subBg: "#ff8a3d", subFg: "#ffffff", subMax: 3.5, subCase: "sentence",
+      layout: "high", ghosts: true, shuffle: true },
+    { id: "rule-line", name: "Rule line", ref: "https://www.tiktok.com/@julietsiegel/video/7359381284344401194",
+      title: "none", sub: "line", subY: 1080, subPx: 40, subCase: "sentence", layout: "columns", labels: true, ghosts: true, shuffle: true },
+    { id: "pink-note", name: "Pink note", ref: "https://www.tiktok.com/@julietsiegel/video/7541122373907516703",
+      title: "none", sub: "pill", subY: 330, subPx: 38, subBg: "#ffd9e9", subFg: "#d6246e", subMax: 8, subCase: "sentence",
+      layout: "corners", labels: true, shuffle: true },
+    { id: "number-list", name: "Numbered list", ref: "https://www.tiktok.com/@cinecinzia/video/7121758428002798854",
+      title: "none", layout: "list" },
+    { id: "keeps-only", name: "Keeps only", ref: "made", title: "none", layout: "columns", names: true, cap: "minimal", capY: 0.74 },
+    { id: "title-captions", name: "Title and captions", ref: "made", title: "top", layout: "corners", names: true, cap: "classic", capY: 0.7 }
+  ];
+  // a format leaves out what it doesn't name
+  const QUIET = { title: "none", sub: "none", subX: FW / 2, subY: SUB_Y, subPx: 40, subBg: "#ffffff", subFg: "#16161a", subMax: SUB_END, subCase: "upper",
+    shade: false, layout: "columns", names: false, labels: false, ghosts: false, shuffle: false, cap: null, capY: 0.72 };
+  // where the slots stand per layout (px at 1080 x 1920; rows by how many slots a column holds) and how big they are
+  const LAYOUT = {
+    columns: { x: COLX, rows: ROWS, s: 1 },
+    high: { x: COLX, rows: { 1: [520], 2: [380, 760], 3: [340, 640, 940] }, s: 0.86 },
+    ring: { x: [235, FW - 235], rows: { 1: [560], 2: [420, 700], 3: [370, 590, 810] }, s: 0.62 },
+    corners: { x: [175, FW - 175], rows: { 1: [520], 2: [430, 760], 3: [400, 650, 900] }, s: 0.7 },
+    row: { x: [150, FW - 150], rows: { 1: [1360], 2: [1180, 1420], 3: [1000, 1210, 1420] }, s: 0.7 },
+    list: { x: COLX, rows: ROWS, s: 1 }
+  };
+  const PILLS = ["#e5322d", "#f08a24", "#2fa84f", "#3b7bea", "#8e44ad", "#e84393"];
+
   T.add({
-    id: "rank-build-perfect", name: "Build your perfect", lane: "rank",
+    id: "rank-build-perfect", name: "Build your perfect", lane: "rank", formats: FORMATS,
     about: "Build your perfect dinner, outfit or night: empty slots shuffle beside your face, you say what to keep, and each keep pops into place until the whole build is on screen.",
     steps: ["You talk to the camera and say what you keep each round: “I'll keep the burger”", "Ethlenos listens for each keep and picks the slots and options to go with it", "The slots shuffle and each keep pops in as you say it. You can change any of it after"],
     needs: [
@@ -105,7 +156,8 @@
         (opt.note ? "This is a redo. The creator asked for this change, in their words (follow it where the transcript allows; it never overrides what they actually said): " + String(opt.note).slice(0, 400) + "\n" : "") +
         "TRANSCRIPT (index|start seconds|word):\n" + said;
     },
-    async build(A, words, ed) {
+    async build(A, words, ed, o) {
+      const F = Object.assign({}, QUIET, (o && o.format) || FORMATS[0]);
       const sorry = "Fewer than 4 keeps could be matched to your words. Say what you keep in each round, ending on its name (“I'll keep the burger”), for 4 to 6 rounds, then try again.";
       if (!A || !Array.isArray(A.slots) || !Array.isArray(A.rounds)) throw new Error(sorry);
       const len = ed.length;
@@ -151,7 +203,7 @@
       S.forEach((s) => { if (s.options.length < 2) throw new Error("A slot needs at least two options to shuffle. Try again."); });
       const n = S.length;
       // the slots keep their own order down the columns (not the order they were kept in)
-      const rank = order.map((si) => order.filter((x) => x < si).length), spots = positions(n), pos = rank.map((r) => spots[r]);
+      const rank = order.map((si) => order.filter((x) => x < si).length), L = LAYOUT[F.layout] || LAYOUT.columns, spots = positions(n, L), pos = rank.map((r) => spots[r]);
       await fontReady();
 
       // 3) when each round starts and settles: a round starts 0.4 s after the last keep; its options settle just before the creator keeps
@@ -179,34 +231,54 @@
 
       const texts = [], overlays = [], sfx = [];
       const add = (name, start, gain, why) => { if (ed.hasSound(name)) sfx.push({ name: name, start: Math.max(0, start), gain: gain, why: why }); };
-      overlays.push({ canvas: shade(), start: 0, dur: len, x: 0.5, y: 0.15, scale: 1, name: "top shade" });
+      if (F.shade) overlays.push({ canvas: shade(), start: 0, dur: len, x: 0.5, y: 0.15, scale: 1, name: "top shade" });
 
-      // the title: its sub line for the first seconds; at the end it turns into "MY PERFECT ..."
+      // the title: its sub line for the first seconds; at the end it turns into "MY PERFECT ..." (or a short "MY DINNER" all the way)
       const topic = clean(A.topic, 14);
       const title = "BUILD YOUR PERFECT" + (topic ? " " + topic : ""), done = "MY PERFECT" + (topic ? " " + topic : "");
-      const sub = clean(A.sub, 26) || "KEEP ONE THING EACH ROUND";
-      const tz = fit(title, 76, FW - 120), dz = fit(done, 76, FW - 120);
       const titleEnd = Math.min(len, tf + 0.35);
-      texts.push(base({ text: title, start: 0, dur: titleEnd, size: px(tz), x: 0.5, y: TITLE_Y / FH, strokeW: 0.08, animIn: "fade", animInLen: 0.2, animOut: "fade", animOutLen: 0.3 }));
-      if (len - titleEnd > 0.4) texts.push(base({ text: done, start: titleEnd, dur: len - titleEnd, size: px(dz), x: 0.5, y: TITLE_Y / FH, strokeW: 0.08, animIn: "fade", animInLen: 0.3 }));
-      if (SUB_END < tf) texts.push(base({ text: sub, start: 0, dur: SUB_END, size: px(fit(sub, 40, FW - 160)), color: "#ebebeb", x: 0.5, y: SUB_Y / FH, strokeW: 0.1, animIn: "fade", animInLen: 0.2, animOut: "fade", animOutLen: 0.3 }));
+      if (F.title === "top") {
+        const tz = fit(title, 76, FW - 120), dz = fit(done, 76, FW - 120);
+        texts.push(base({ text: title, start: 0, dur: titleEnd, size: px(tz), x: 0.5, y: TITLE_Y / FH, strokeW: 0.08, animIn: "fade", animInLen: 0.2, animOut: "fade", animOutLen: 0.3 }));
+        if (len - titleEnd > 0.4) texts.push(base({ text: done, start: titleEnd, dur: len - titleEnd, size: px(dz), x: 0.5, y: TITLE_Y / FH, strokeW: 0.08, animIn: "fade", animInLen: 0.3 }));
+      } else if (F.title === "short") {
+        const t = topic ? "MY " + topic : "MY PICKS";
+        texts.push(base({ text: t, start: 0, dur: len, size: px(fit(t, 84, FW - 160)), x: 0.5, y: TITLE_Y / FH, strokeW: 0.1, animIn: "fade", animInLen: 0.2 }));
+      }
+      const sub0 = clean(A.sub, 26) || "KEEP ONE THING EACH ROUND";
+      const sub = F.subCase === "sentence" ? sub0.charAt(0) + sub0.slice(1).toLowerCase() : sub0;
+      const subEnd = F.subMax ? Math.min(F.subMax, tf) : len;
+      if (F.sub === "line" && (F.subMax ? F.subMax < tf : true)) {
+        const plainSub = F.subCase === "sentence";
+        texts.push(base(Object.assign({ text: sub, start: 0, dur: subEnd, size: px(plainSub ? F.subPx : fit(sub, F.subPx, FW - 160)), color: plainSub ? WHITE : "#ebebeb",
+          x: F.subX / FW, y: F.subY / FH, strokeW: plainSub ? 0.08 : 0.1, animIn: "fade", animInLen: 0.2, animOut: "fade", animOutLen: 0.3 },
+          plainSub ? { font: "Inter", weight: 700 } : {})));
+      } else if (F.sub === "pill" && subEnd > 0.8) {
+        texts.push(base({ text: sub, start: 0, dur: subEnd, size: px(F.subPx), font: "Inter", weight: 700, color: F.subFg, strokeW: 0,
+          boxOn: true, boxColor: F.subBg, boxOpacity: 0.95, boxRadius: 0.35, x: F.subX / FW, y: F.subY / FH, animIn: "fade", animInLen: 0.2, animOut: "fade", animOutLen: 0.3 }));
+      }
 
-      // one option of a slot: its picture and, under it, its name (no picture: a flat white card with the name)
-      const item = (o, si, from, dur, extra, tag) => {
+      // one option of a slot at a spot [x, y], at size s: its picture and, under it, its name (no picture: a flat white card with the name)
+      const draw = (o, at, s, from, dur, extra) => {
         if (dur < 0.08) return;
-        const cx = pos[si][0] / FW, cy = pos[si][1];
+        const cx = at[0] / FW, cy = at[1], box = BOX * s;
         const anim = extra && extra.anim ? { animIn: extra.anim, animInLen: extra.animLen || 0.25 } : { animIn: null };
         const kf = extra && extra.kf;
         if (o.emoji) {
-          texts.push(base(Object.assign({ text: o.emoji, start: from, dur: dur, size: px(EMOJI_PX), x: cx, y: (cy - 12) / FH, strokeW: 0 }, anim, kf ? { kf: kf } : {})));
-          const nz = Math.min(NAME_PX, fit(o.name, NAME_PX, BOX + 40));
-          texts.push(base(Object.assign({ text: o.name, start: from, dur: dur, size: px(nz), x: cx, y: (cy + NAME_DY) / FH, strokeW: 0.1 }, anim, kf ? { kf: kf } : {})));
+          texts.push(base(Object.assign({ text: o.emoji, start: from, dur: dur, size: px(EMOJI_PX * s), x: cx, y: (cy - 12 * s) / FH, strokeW: 0 }, anim, kf ? { kf: kf } : {})));
+          if (F.names) {
+            const np = NAME_PX * Math.max(s, 0.8), nz = Math.min(np, fit(o.name, np, box + 40));
+            texts.push(base(Object.assign({ text: o.name, start: from, dur: dur, size: px(nz), x: cx, y: (cy + (box / 2 + 22 * s)) / FH, strokeW: 0.1 }, anim, kf ? { kf: kf } : {})));
+          }
         } else {
-          const nz = Math.min(56, fit(o.name, 56, BOX - 30));
+          const nz = Math.min(56 * s, fit(o.name, 56 * s, box - 30 * s));
           texts.push(base(Object.assign({ text: o.name, start: from, dur: dur, size: px(nz), color: "#18181e", x: cx, y: cy / FH, strokeW: 0,
             boxOn: true, boxColor: "#ffffff", boxOpacity: 0.95, boxRadius: 0.3 }, anim, kf ? { kf: kf } : {})));
         }
       };
+      const item = (o, si, from, dur, extra) => draw(o, pos[si], L.s, from, dur, extra);
+      // the pop on the word that keeps it (seconds from the item's own start)
+      const popKf = (rel) => ({ scale: [[0, 1, "linear"], [rel, 1, "linear"], [rel + 0.14, 1.22, "out"], [rel + 0.34, 1, "smooth"]] });
 
       // when slot si shows its flick and settles in round k (the slots settle a little one after the other)
       const when = (k, si) => {
@@ -215,42 +287,75 @@
         return { flick: Math.max(r.a + d, st - FLICK), st: st };
       };
 
-      // the empty slots: a faint square and its label, until the first options come
-      const g = ghost();
-      S.forEach((s, si) => {
-        const dur = Math.max(0.3, when(0, si).flick);
-        const [x, y] = pos[si];
-        overlays.push({ canvas: g, start: 0, dur: dur, x: x / FW, y: y / FH, scale: BOX / FW, name: s.label + " slot" });
-        texts.push(base({ text: s.label, start: 0, dur: dur, size: px(LABEL_PX), x: x / FW, y: (y + NAME_DY) / FH, strokeW: 0.1 }));
-      });
-
-      // the rounds
-      rounds.forEach((r, k) => {
+      // the empty slots: a faint square and its label, until the first options come (or, with no shuffle, until it is kept)
+      if (F.layout !== "row" && F.layout !== "list" && (F.ghosts || F.labels)) {
+        const g = F.ghosts ? ghost() : null, box = BOX * L.s;
         S.forEach((s, si) => {
-          if (si < k) return;                               // already kept
-          const w = when(k, si), fl = flick(k, si);
-          if (fl && w.st - w.flick > 0.1) item(fl, si, w.flick, w.st - w.flick, { anim: "fade", animLen: 0.06 });
-          if (si === k) {
-            // the kept one stays to the end and pops on the word that keeps it
-            const rel = Math.max(0.05, r.t - w.st);
-            item(shown(k, si), si, w.st, len - w.st, { anim: "pop", animLen: 0.25,
-              kf: { scale: [[0, 1, "linear"], [rel, 1, "linear"], [rel + 0.14, 1.22, "out"], [rel + 0.34, 1, "smooth"]] } });
-          } else {
-            // the others show until the next round's options come
-            item(shown(k, si), si, w.st, when(k + 1, si).flick - w.st, { anim: "pop", animLen: 0.25 });
-          }
+          const dur = Math.max(0.3, F.shuffle ? when(0, si).flick : rounds[si].t);
+          const [x, y] = pos[si];
+          if (g) overlays.push({ canvas: g, start: 0, dur: dur, x: x / FW, y: y / FH, scale: box / FW, name: s.label + " slot" });
+          if (F.labels) texts.push(base({ text: s.label, start: 0, dur: dur, size: px(LABEL_PX * Math.max(L.s, 0.75)), x: x / FW, y: (y + box / 2 + 22 * L.s) / FH, strokeW: 0.1 }));
         });
-        add("pop", r.settle, 0.3, "round " + (k + 1) + ": the options settle");
-        add("ding", r.t, 0.5, "keeps " + r.opt.name);
-      });
+      }
+
+      if (F.layout === "row") {
+        // each round: that slot's options in a row above the head; the kept one then stays low at the side
+        const rowY = 290, rs = 0.72, xs = [FW / 2 - 300, FW / 2, FW / 2 + 300];
+        rounds.forEach((r, k) => {
+          const pick = r.opt, others = S[k].options.filter((x) => x !== pick).slice(0, 2);
+          const opts = others.slice(0, 1).concat([pick], others.slice(1));
+          const from = r.a, end = r.t;
+          opts.forEach((x, i) => draw(x, [xs[i] + (opts.length === 2 ? (i ? -150 : 150) : 0), rowY], rs, from + i * STAGGER, end - from - i * STAGGER, { anim: "fade", animLen: 0.2 }));
+          draw(pick, pos[k], L.s, r.t, len - r.t, { anim: "pop", animLen: 0.25 });
+          add("pop", from, 0.3, "round " + (k + 1) + ": the options show");
+          add("ding", r.t, 0.5, "keeps " + r.opt.name);
+        });
+      } else if (F.layout === "list") {
+        // a numbered list down the left; each keep lands as a small coloured pill on its number
+        const top = 700, step = 96, npx = 46;
+        rounds.forEach((r, k) => {
+          const y = (top + k * step) / FH;
+          texts.push(base({ text: String(k + 1) + ".", start: 0, dur: len, size: px(npx), font: "Inter", weight: 700, color: "#16161a", strokeW: 0,
+            boxOn: true, boxColor: "#ffffff", boxOpacity: 0.95, boxRadius: 0.2, x: 80 / FW, y: y, animIn: "fade", animInLen: 0.2 }));
+          const name = r.opt.name.charAt(0) + r.opt.name.slice(1).toLowerCase();
+          texts.push(base({ text: name, start: r.t, dur: len - r.t, size: px(40), font: "Inter", weight: 700, color: WHITE, strokeW: 0,
+            boxOn: true, boxColor: PILLS[k % PILLS.length], boxOpacity: 0.95, boxRadius: 0.3, x: (150 + textW(name, 40) * 0.62) / FW, y: y, animIn: "pop", animInLen: 0.25 }));
+          add("ding", r.t, 0.5, "keeps " + r.opt.name);
+        });
+      } else if (F.shuffle) {
+        // the rounds
+        rounds.forEach((r, k) => {
+          S.forEach((s, si) => {
+            if (si < k) return;                               // already kept
+            const w = when(k, si), fl = flick(k, si);
+            if (fl && w.st - w.flick > 0.1) item(fl, si, w.flick, w.st - w.flick, { anim: "fade", animLen: 0.06 });
+            if (si === k) {
+              // the kept one stays to the end and pops on the word that keeps it
+              item(shown(k, si), si, w.st, len - w.st, { anim: "pop", animLen: 0.25, kf: popKf(Math.max(0.05, r.t - w.st)) });
+            } else {
+              // the others show until the next round's options come
+              item(shown(k, si), si, w.st, when(k + 1, si).flick - w.st, { anim: "pop", animLen: 0.25 });
+            }
+          });
+          add("pop", r.settle, 0.3, "round " + (k + 1) + ": the options settle");
+          add("ding", r.t, 0.5, "keeps " + r.opt.name);
+        });
+      } else {
+        // no shuffle: only the kept thing pops into its place, on the word that keeps it
+        rounds.forEach((r, k) => {
+          item(r.opt, k, r.t, len - r.t, { anim: "pop", animLen: 0.25 });
+          add("ding", r.t, 0.5, "keeps " + r.opt.name);
+        });
+      }
       add("tada", tf + 0.1, 0.5, "the build is done");
 
+      const capStyle = (o && o.capStyle) || F.cap;
       return {
         clip: {},
         texts: texts,
         overlays: overlays,
         sfx: sfx,
-        captions: null,   // the design has none: the words on screen are the options
+        captions: capStyle ? { style: capStyle, y: F.capY } : null,   // formats[0] has none: the words on screen are the options
         summary: n + " kept: " + rounds.map((r, k) => S[k].label.toLowerCase() + " " + r.opt.name.toLowerCase()).join(", ")
       };
     }

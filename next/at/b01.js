@@ -77,6 +77,40 @@
     // the app calls build(answer, words, ed) without the options, so the last prompt's options are kept here
     let lastOpt = null;
 
+    /* 0.128.0 formats: more looks of the same packing video, each copied from one real pack-an-order video (or made
+       plain). FORMATS[0] is the look this template always had. Places are pixels on the 1080 x 1920 frame.
+       hook:  line = one small line at the top with a tiny one under it (first look) / tiny = one tiny plain line, no
+              outline / pink = a pink title at the top / serif = "Pack with me" in thin serif capitals, "For Maya" under
+              it / none; hookY its height; hookAll keeps it up the whole video
+       items: tag = the name with a tiny count (first look) / name = the name alone / none; itemY their height
+       end:   the creator's own end words, held to the end
+       cap / capY: word captions (the first look adds none, like most packing videos) */
+    const SERIF = "Cormorant Garamond";
+    const FORMATS = [
+      { id: "classic", name: "Item tags", ref: "https://www.tiktok.com/@themarshmallowco/video/7463361278099148050",
+        hook: "line", hookY: HOOK_Y, items: "tag", itemY: TAG_Y, end: true, cap: null },
+      { id: "tiny-line", name: "One tiny line", ref: "https://www.tiktok.com/@realmcandles.ca/video/6932500078846364933",
+        hook: "tiny", hookY: 1000, items: "none", end: false, cap: null },
+      { id: "word-captions", name: "Word captions", ref: "https://www.tiktok.com/@mashibox/video/7462941758544956718",
+        hook: "none", items: "none", end: false, cap: "red-box", capY: 0.22 },
+      { id: "pov-line", name: "Line all through", ref: "https://www.tiktok.com/@shop.olivelynn/video/7489550866895113514",
+        hook: "tiny", hookY: 1100, hookAll: true, items: "none", end: false, cap: null },
+      { id: "quiet-captions", name: "Quiet captions", ref: "https://www.tiktok.com/@wearneutralground/video/7366410995847171370",
+        hook: "none", items: "none", end: false, cap: "minimal", capY: 0.72 },
+      { id: "big-captions", name: "Big captions", ref: "https://www.tiktok.com/@harrisonnott/video/7509482105089330454",
+        hook: "none", items: "none", end: false, cap: "karaoke", capY: 0.55 },
+      { id: "pink-title", name: "Pink title", ref: "https://www.tiktok.com/@stitchesbylope/video/7431984338360667398",
+        hook: "pink", hookY: 200, items: "none", end: true, cap: null },
+      { id: "serif-title", name: "Serif title", ref: "https://www.tiktok.com/@classievu.jewelry/video/7496542317319408918",
+        hook: "serif", hookY: 380, hookAll: true, items: "none", end: false, cap: null },
+      { id: "item-names", name: "Item names", ref: "https://www.tiktok.com/@spartacandleco/video/7151944534144896302",
+        hook: "none", items: "name", itemY: 560, end: true, cap: null },
+      { id: "low-count", name: "Low count", ref: "made",
+        hook: "line", hookY: HOOK_Y, items: "tag", itemY: 1300, end: false, cap: null },
+      { id: "end-only", name: "Just the end", ref: "made",
+        hook: "tiny", hookY: 1000, items: "none", end: true, cap: "minimal", capY: 0.72 }
+    ];
+
     T.add({
       id: "work-pack", name: "Pack an order with me", lane: "work", look: "rank",
       about: "Pack one order on camera and name each thing as it goes in. A small line says who it's for, a small tag names each item with a count, and your own \"ready to ship\" closes it.",
@@ -89,6 +123,7 @@
       ],
       // no-speech mode: the run sheet may offer "type your items" for templates that carry this (see APP-CHANGES.md in ethlenos-dev)
       labels: { say: "Your items, one per line", what: "items", placeholder: "Lavender candle\nOat soap", min: 2, max: MAX_LABELS, maxLen: 18 },
+      formats: FORMATS,
       tokens: 4,
       preview: "next/at/b01.mp4",
       poster: "next/at/b01.jpg",
@@ -111,6 +146,9 @@
       },
       build(A, words, ed, o) {
         const opt = o || (ed && ed.opt) || lastOpt || {};
+        const F = Object.assign({}, FORMATS[0], opt.format || {});
+        // typed items are all a silent video has: a format that shows no items shows them as plain names then
+        if (typedLabels(opt).length && F.items === "none") F.items = "name";
         const len = ed.length;
         A = A || {};
         const labels = typedLabels(opt);
@@ -149,23 +187,39 @@
         const hook = labels.length && opt.hook ? tidy(opt.hook, 30) : who ? "Packing an order for " + who : "Pack an order with me";
         const what = tidy(A.what, 22).toLowerCase();
         const hookEnd = Math.max(2, Math.min(3.2, items[0].s - 0.1));
-        const hpx = fitPx(hook, 50, FW - 2 * PAD, 34, 700);
-        texts.push(text({ text: hook, start: 0, dur: hookEnd + 0.3, size: U(hpx), y: HOOK_Y / FH, animIn: null, animOut: "fade", animOutLen: 0.3 }));
-        if (what) texts.push(text({ text: what, start: 0, dur: hookEnd + 0.3, size: U(34), weight: 500, strokeW: 0.06, y: SUB_Y / FH, animIn: null, animOut: "fade", animOutLen: 0.3 }));
+        const hookDur = F.hookAll ? len : hookEnd + 0.3;
+        if (F.hook === "line") {
+          const hpx = fitPx(hook, 50, FW - 2 * PAD, 34, 700);
+          texts.push(text({ text: hook, start: 0, dur: hookDur, size: U(hpx), y: F.hookY / FH, animIn: null, animOut: "fade", animOutLen: 0.3 }));
+          if (what) texts.push(text({ text: what, start: 0, dur: hookDur, size: U(34), weight: 500, strokeW: 0.06, y: (F.hookY + SUB_Y - HOOK_Y) / FH, animIn: null, animOut: "fade", animOutLen: 0.3 }));
+        } else if (F.hook === "tiny") {
+          const lc = hook.charAt(0).toLowerCase() + hook.slice(1);
+          texts.push(text({ text: lc, start: 0, dur: hookDur, size: U(fitPx(lc, 36, FW - 2 * PAD, 28, 500)), weight: 500, strokeW: 0, shadow: true, shOpacity: 0.6, shBlur: 0.3,
+            y: F.hookY / FH, animIn: null, animOut: "fade", animOutLen: 0.3 }));
+        } else if (F.hook === "pink") {
+          texts.push(text({ text: hook, start: 0, dur: hookDur, size: U(fitPx(hook, 56, FW - 2 * PAD, 36, 800)), weight: 800, color: "#ff4f9a", strokeColor: "#ffffff", strokeW: 0.08,
+            y: F.hookY / FH, animIn: null, animOut: "fade", animOutLen: 0.3 }));
+        } else if (F.hook === "serif") {
+          // "PACK WITH ME" in thin serif capitals, and who it is for under it when that was said
+          texts.push(text({ text: "PACK WITH ME", start: 0, dur: hookDur, size: U(64), font: SERIF, weight: 500, strokeW: 0, shadow: true, shOpacity: 0.45, shBlur: 0.3,
+            y: F.hookY / FH, animIn: "fade", animInLen: 0.4 }));
+          if (who) texts.push(text({ text: "For " + who, start: 0, dur: hookDur, size: U(44), font: SERIF, weight: 500, italic: true, strokeW: 0, shadow: true, shOpacity: 0.45, shBlur: 0.3,
+            y: (F.hookY + 70) / FH, animIn: "fade", animInLen: 0.4 }));
+        }
 
-        // 4) the item tags: the name and a tiny count after it, centred together in the upper third
+        // 4) the items: the name (and a tiny count after it in the first look), centred together
         const n = items.length;
-        items.forEach((it, k) => {
-          const cnt = (k + 1) + "/" + n, npx = fitPx(it.name, 56, FW - 2 * PAD - 120, 36, 700), cpx = Math.max(30, Math.round(npx * 0.72));
-          const wN = widthOf(it.name, npx, 700), wC = widthOf(cnt, cpx, 600), gap = 18, x0 = (FW - (wN + gap + wC)) / 2;
+        if (F.items !== "none") items.forEach((it, k) => {
+          const cnt = F.items === "tag" ? (k + 1) + "/" + n : "", npx = fitPx(it.name, 56, FW - 2 * PAD - (cnt ? 120 : 0), 36, 700), cpx = Math.max(30, Math.round(npx * 0.72));
+          const wN = widthOf(it.name, npx, 700), wC = cnt ? widthOf(cnt, cpx, 600) : 0, gap = cnt ? 18 : 0, x0 = (FW - (wN + gap + wC)) / 2;
           const dur = it.e - it.s + 0.3;
-          texts.push(text({ text: it.name, start: it.s, dur: dur, size: U(npx), x: (x0 + wN / 2) / FW, y: TAG_Y / FH, animIn: "rise", animInLen: 0.25, animOut: "fade", animOutLen: 0.3 }));
-          texts.push(text({ text: cnt, start: it.s, dur: dur, size: U(cpx), weight: 600, x: (x0 + wN + gap + wC / 2) / FW, y: (TAG_Y + 2) / FH, animIn: "fade", animInLen: 0.25, animOut: "fade", animOutLen: 0.3 }));
+          texts.push(text({ text: it.name, start: it.s, dur: dur, size: U(npx), x: (x0 + wN / 2) / FW, y: F.itemY / FH, animIn: "rise", animInLen: 0.25, animOut: "fade", animOutLen: 0.3 }));
+          if (cnt) texts.push(text({ text: cnt, start: it.s, dur: dur, size: U(cpx), weight: 600, x: (x0 + wN + gap + wC / 2) / FW, y: (F.itemY + 2) / FH, animIn: "fade", animInLen: 0.25, animOut: "fade", animOutLen: 0.3 }));
         });
         // 5) the end words, as said, held to the end
-        if (end && end.name) {
+        if (F.end && end && end.name) {
           const epx = fitPx(end.name, 56, FW - 2 * PAD, 36, 700);
-          texts.push(text({ text: end.name, start: end.s, dur: Math.max(0.5, len - end.s), size: U(epx), y: TAG_Y / FH, animIn: "rise", animInLen: 0.25 }));
+          texts.push(text({ text: end.name, start: end.s, dur: Math.max(0.5, len - end.s), size: U(epx), y: (F.items === "none" ? TAG_Y : F.itemY) / FH, animIn: "rise", animInLen: 0.25 }));
         }
 
         return {
@@ -173,6 +227,8 @@
           texts: texts,
           overlays: [],
           sfx: [],
+          // the first look adds no word captions; a format that copies a captioned video picks a style
+          captions: F.cap ? { style: opt.capStyle || F.cap, y: F.capY } : undefined,
           summary: (labels.length ? "Typed items: " : "Items heard: ") + items.map((x) => x.name).join(", ") + (end ? "; ends on \"" + end.name + "\"" : "")
         };
       }

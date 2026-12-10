@@ -60,6 +60,47 @@
     return cv;
   }
 
+  /* 0.128.0 formats: the same three verdicts drawn the way one real start-bench-cut video draws them (ethlenos-dev
+     NO UPLOAD/autotemplate examples/rank2/R03-start-bench-cut/FORMATS.md). formats[0] is the look this template always
+     had. Pixels on a 1080 x 1920 frame. strip: tiles (the cards), names (the three names in a row, no cards),
+     headings (START. BENCH. CUT. at the top, each name goes under its word), tag (a short tag on each verdict) or none;
+     tile: the cards' size (1 = 270 px), stripY their centre, spread how far apart; label: the verdict's type size;
+     title: the chip ({ y, size, dur, color, ink, plain }) or null; recap: a 3-line pill at the end; cap: caption style. */
+  const FORMATS = [
+    { id: "tiles", name: "Three tiles", ref: "https://www.tiktok.com/@sportscenternext/video/7498948408028237086",
+      font: FONT, weight: 400, strip: "tiles", tile: 1, stripY: 1700, spread: 1, label: 56, slam: true, pulse: true,
+      title: { y: 192, size: 40 }, recap: false, cap: "ai", capY: 1385, clip: {} }
+    ,
+    // START. BENCH. CUT. across the top from the first frame; each name goes under its word when it is judged
+    { id: "headings", name: "Top headings", ref: "https://www.tiktok.com/@kenlovehoops/video/7344520111665220910",
+      strip: "headings", headY: 230, headColor: false, label: 64, title: null, capY: 1250 },
+    // one big caption line in the middle; on each verdict a small yellow tag, nothing else
+    { id: "yellow-tag", name: "Yellow tags", ref: "https://www.tiktok.com/@nflondazn/video/7362192098520501547",
+      strip: "tag", tagY: 1240, tagColor: "#ffe14d", label: 46, title: null, cap: "punch", capY: 960 },
+    // only small captions: the talk carries it
+    { id: "captions-only", name: "Captions only", ref: "https://www.tiktok.com/@petetakes/video/7656334489022516510",
+      strip: "none", title: null, cap: "minimal", capY: 1060, sounds: false },
+    // a black banner with the three words at the top, the three names in a row under it
+    { id: "banner", name: "Top banner", ref: "https://www.tiktok.com/@guru_griff/video/6952948318523657478",
+      strip: "names", stripY: 440, spread: 1, label: 44, slam: false, pulse: false, title: { y: 190, size: 48, color: "#000000", opacity: 1 }, capY: 1250 },
+    // a small gold chip in the middle of the frame for the whole video, big captions under it (a podcast clip)
+    { id: "gold-chip", name: "Gold chip", ref: "made",
+      strip: "none", title: { y: 760, size: 36, color: "#f2c14e", opacity: 1, ink: "#111111" }, cap: "karaoke", capY: 980 },
+    // a dark three-line recap at the end (START: A / BENCH: B / CUT: C), the person fills the frame until then
+    { id: "recap", name: "Recap at the end", ref: "made",
+      strip: "none", title: { y: 1150, size: 36, color: "#1e3a8a", opacity: 0.9, dur: 3 }, recap: true, recapY: 1150, cap: "classic", capY: 1360, sounds: false },
+    // smaller cards kept above the app's buttons, no title, quiet captions
+    { id: "small-tiles", name: "Small tiles", ref: "made",
+      tile: 0.72, stripY: 1430, spread: 0.78, label: 44, title: null, cap: "minimal", capY: 1110 },
+    // the names in a row near the bottom, the title only for the first seconds
+    { id: "names-row", name: "Names in a row", ref: "made",
+      strip: "names", stripY: 1400, label: 46, slam: false, pulse: false, title: { y: 200, size: 40, dur: 3 }, cap: "classic", capY: 1150 },
+    // a plain title for three seconds and the recap at the end, captions in between
+    { id: "title-recap", name: "Title, then recap", ref: "made",
+      strip: "none", title: { y: 300, size: 52, dur: 3, plain: true }, recap: true, recapY: 1200, cap: "minimal", capY: 1380, sounds: false }
+    //FORMATS_MORE
+  ];
+
   const TPL = {
     id: "rank-start-bench-cut", name: "Start, bench, cut", lane: "rank",
     about: "Three options: you start one, bench one and cut one. You fill the frame; three small tiles at the bottom light up and get a START, BENCH or CUT label as you say it.",
@@ -83,7 +124,8 @@
         (opt.note ? "This is a redo. The creator asked for this change, in their words (follow it where the transcript allows; it never overrides what they actually said): " + String(opt.note).slice(0, 400) + "\n" : "") +
         "TRANSCRIPT (index|start seconds|word):\n" + heard;
     },
-    async build(A, words, ed) {
+    formats: FORMATS,
+    async build(A, words, ed, opt) {
       const sorry = "Three options weren't heard. Say \"start, bench, cut\", name three things, then say start, bench or cut for each one, and try again.";
       if (!A || !Array.isArray(A.options) || A.options.length !== 3) throw new Error(sorry);
       const len = ed.length;
@@ -127,41 +169,74 @@
       });
 
       const overlays = [], texts = [], sfx = [];
+      const F = Object.assign({}, FORMATS[0], (opt && opt.format) || {}), TI = F.title;
+      // the strip's place: tiles TS wide (fractions of the frame width), their centre at SY (pixels)
+      const TS = F.tile * TILE, SY = F.stripY, cy = SY / 1920, labelY = (SY - 135 * F.tile - 74 * Math.min(1, F.tile + 0.2)) / 1920, nameY = (SY + 135 * F.tile - 34 * F.tile) / 1920;
+      const cx = (k) => 0.5 + (CX[k] - 0.5) * F.spread;
       const put = (o, state, from, to) => {
         if (to - from < 0.05) return;
-        overlays.push({ canvas: tile(o.k, state), start: from, dur: to - from, x: CX[o.k], y: CY, scale: TILE, name: o.name + " tile" });
+        overlays.push({ canvas: tile(o.k, state), start: from, dur: to - from, x: cx(o.k), y: cy, scale: TS, name: o.name + " tile" });
       };
+      const lab = (o, extra) => Object.assign({ font: F.font, weight: F.weight, upper: true, strokeColor: "#000000", strokeW: 0.1, shadow: false }, extra);
+      // the verdicts in the order they were given, for the recap pill and the headings
+      const byV = { start: opts.find((o) => o.verdict === "start"), bench: opts.find((o) => o.verdict === "bench"), cut: opts.find((o) => o.verdict === "cut") };
       opts.forEach((o) => {
-        put(o, "wait", o.appear, o.talkAt);
-        put(o, "talk", o.talkAt, o.land);
-        put(o, o.verdict, o.land, len);
-        // its name, over the tile (it goes dim with a cut tile)
         const d = o.land - o.appear, nm = o.name.toUpperCase();
-        texts.push({ text: nm, start: o.appear, dur: len - o.appear, size: px(nm.length > 7 ? 40 : 52), color: "#ffffff", x: CX[o.k], y: NAME_Y,
-          font: FONT, weight: 400, upper: true, strokeColor: "#000000", strokeW: 0.1, shadow: false, animIn: "pop", animInLen: 0.25,
-          kf: o.verdict === "cut" ? { opacity: [[0, 1, "linear"], [d, 1, "linear"], [d + 0.25, 0.45, "linear"]] } : null });
-        // its verdict label, from the word that says it; it pulses once more in the recap
-        const s = px(56), kf = {};
-        if (o.pulse > o.land + 0.6) { const p = o.pulse - o.land; kf.size = [[0, s, "linear"], [p, s, "out"], [p + 0.15, s * 1.18, "in"], [p + 0.35, s, "linear"]]; }
-        texts.push({ text: WORD[o.verdict], start: o.land, dur: len - o.land, size: s, color: COL[o.verdict], x: CX[o.k], y: LABEL_Y,
-          font: FONT, weight: 400, upper: true, strokeColor: "#000000", strokeW: 0.1, shadow: false, animIn: "slam", animInLen: 0.25, kf: kf.size ? kf : null });
-        if (ed.hasSound("pop")) sfx.push({ name: "pop", start: o.appear, gain: 0.45 });
-        const hit = { start: "ding", bench: "bonk", cut: "buzz" }[o.verdict];
-        if (ed.hasSound(hit)) sfx.push({ name: hit, start: o.land, gain: 0.7 });
+        if (F.strip === "tiles") {
+          put(o, "wait", o.appear, o.talkAt);
+          put(o, "talk", o.talkAt, o.land);
+          put(o, o.verdict, o.land, len);
+          // its name, over the tile (it goes dim with a cut tile)
+          texts.push(lab(o, { text: nm, start: o.appear, dur: len - o.appear, size: px((nm.length > 7 ? 40 : 52) * Math.min(1, F.tile + 0.1)), color: "#ffffff", x: cx(o.k), y: nameY,
+            animIn: "pop", animInLen: 0.25, kf: o.verdict === "cut" ? { opacity: [[0, 1, "linear"], [d, 1, "linear"], [d + 0.25, 0.45, "linear"]] } : null }));
+        } else if (F.strip === "names") {
+          // no tiles: the three names in a row, the cut one dims
+          texts.push(lab(o, { text: nm, start: o.appear, dur: len - o.appear, size: px(nm.length > 7 ? 40 : 48), color: "#ffffff", x: cx(o.k), y: cy, animIn: "fade", animInLen: 0.25,
+            kf: o.verdict === "cut" ? { opacity: [[0, 1, "linear"], [d, 1, "linear"], [d + 0.25, 0.45, "linear"]] } : null }));
+        }
+        // its verdict: a label over its tile or name, a heading's row, a short tag, or nothing until the recap
+        const s = px(F.label), kf = {};
+        if (F.strip === "tiles" || F.strip === "names") {
+          if (o.pulse > o.land + 0.6 && F.pulse) { const p = o.pulse - o.land; kf.size = [[0, s, "linear"], [p, s, "out"], [p + 0.15, s * 1.18, "in"], [p + 0.35, s, "linear"]]; }
+          texts.push(lab(o, { text: WORD[o.verdict], start: o.land, dur: len - o.land, size: s, color: COL[o.verdict], x: cx(o.k), y: F.strip === "names" ? cy - 0.04 : labelY,
+            animIn: F.slam ? "slam" : "fade", animInLen: 0.25, kf: kf.size ? kf : null }));
+        } else if (F.strip === "headings") {
+          // the three words wait at the top from the first frame; the name goes under its word when it is said
+          const hx = { start: 0.2, bench: 0.5, cut: 0.8 }[o.verdict];
+          texts.push(lab(o, { text: nm, start: o.land, dur: len - o.land, size: px(nm.length > 7 ? 46 : 56), color: "#ffffff", x: hx, y: (F.headY + 80) / 1920, animIn: "fade", animInLen: 0.25 }));
+        } else if (F.strip === "tag") {
+          // a small tag in the lower middle for a moment: START  PIZZA
+          texts.push(lab(o, { text: WORD[o.verdict] + ": " + nm, start: o.land, dur: Math.min(2.2, len - o.land), size: s, color: "#111111", strokeW: 0, x: 0.5, y: F.tagY / 1920,
+            boxOn: true, boxColor: F.tagColor || COL[o.verdict], boxOpacity: 1, boxRadius: 0.2, animIn: "fade", animInLen: 0.2 }));
+        }
+        if (F.sounds !== false) {
+          if (F.strip === "tiles" && ed.hasSound("pop")) sfx.push({ name: "pop", start: o.appear, gain: 0.45 });
+          const hit = { start: "ding", bench: "bonk", cut: "buzz" }[o.verdict];
+          if (ed.hasSound(hit)) sfx.push({ name: hit, start: o.land, gain: 0.7 });
+        }
       });
+      if (F.strip === "headings") ["start", "bench", "cut"].forEach((v, i) => texts.push(lab(null, { text: WORD[v] + ".", start: 0, dur: len, size: px(F.label), color: F.headColor ? COL[v] : "#ffffff", x: 0.2 + i * 0.3, y: F.headY / 1920 })));
+      if (F.recap) {
+        // the closing recap: three short lines on one dark pill, from the last verdict (or the recap) to the end
+        const at = Math.min(len - 0.5, Math.max.apply(null, opts.map((o) => o.land)) + 0.6);
+        texts.push(lab(null, { text: ["start", "bench", "cut"].map((v) => WORD[v] + ": " + byV[v].name.toUpperCase()).join("\n"), start: at, dur: len - at, size: px(46), color: "#ffffff", strokeW: 0,
+          x: 0.5, y: F.recapY / 1920, lineH: 1.25, boxOn: true, boxColor: F.recapColor || "#0a0c16", boxOpacity: 0.85, boxRadius: 0.25, animIn: "fade", animInLen: 0.3 }));
+      }
       // the title chip, from the first frame
       const title = String(A.title || "").replace(/\s+/g, " ").trim().slice(0, 18).toUpperCase();
-      texts.unshift({ text: "START, BENCH, CUT" + (title ? ": " + title : ""), start: 0, dur: len, size: px(40), color: "#ffffff", x: 0.5, y: 192 / 1920,
-        font: FONT, weight: 400, upper: true, boxOn: true, boxColor: "#0a0c16", boxOpacity: 0.75, boxRadius: 0.5, shadow: false });
+      if (TI) texts.unshift(Object.assign({ text: "START, BENCH, CUT" + (title ? ": " + title : ""), start: 0, dur: TI.dur ? Math.min(TI.dur, len) : len, size: px(TI.size), color: "#ffffff", x: 0.5, y: TI.y / 1920,
+        font: F.font, weight: F.weight, upper: true, boxOn: true, boxColor: TI.color || "#0a0c16", boxOpacity: TI.opacity || 0.75, boxRadius: 0.5, shadow: false },
+        TI.ink ? { color: TI.ink } : {}, TI.plain ? { boxOn: false, strokeColor: "#000000", strokeW: 0.1 } : {}));
       // quiet sound: drop one that lands within a moment of another
       sfx.sort((a, b) => a.start - b.start);
       const keep = sfx.filter((c, i) => c.start < len - 0.2 && !sfx.slice(0, i).some((p) => Math.abs(p.start - c.start) < 0.18));
+      const capStyle = (opt && opt.capStyle) || (F.cap === "ai" ? (E.CAPS[A.captionStyle] ? A.captionStyle : "punch") : F.cap);
       return {
-        clip: { ty: 0 },
+        clip: Object.assign({ ty: 0 }, F.clip),
         texts: texts.map((t) => { if (!t.kf) delete t.kf; return t; }),
         overlays: overlays,
         sfx: keep,
-        captions: { style: E.CAPS[A.captionStyle] ? A.captionStyle : "punch", y: 1385 / 1920 },
+        captions: capStyle ? { style: capStyle, y: F.capY / 1920 } : null,
         summary: "3 options: start " + opts.find((o) => o.verdict === "start").name + ", bench " + opts.find((o) => o.verdict === "bench").name + ", cut " + opts.find((o) => o.verdict === "cut").name
       };
     }

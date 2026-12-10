@@ -59,6 +59,55 @@
     return hit;
   }
 
+  /* 0.128.0 formats: ten more looks of the same video, each copied from one real blind-ranking video (or made plain).
+     build() reads these; FORMATS[0] is the look this template always had. Sizes are pixels on the 1080 x 1920 frame.
+     col:  the number column (show: always / filled = a number shows only once its row is taken / none;
+           style: anton, dot "1.", colon "1:", pill = the number in a box; x, top and step of the rows; nameL = where a
+           placed name starts)
+     tile: how a pick shows when it is named (style: box = coloured boxes, text = coloured words with no box,
+           square = a coloured square, card = a white card, dark = a dark card, none; y = where; scale = how big)
+     place: shrink = the tile shrinks into its row; label = a small "#3 Name" label shows for a moment instead
+     hook: center = big two lines at the chest, row = the same with "1 2 3 4 5" under it, top = a small title at the
+           top for the whole video, chin = one small tilted question at chin height, low = one plain line for the
+           first 3 seconds, corner = one small label top-left for the whole video, none
+     end:  list = the finished list as small plain lines at the end; shake = a taken slot shakes (else it only turns
+           red); sfx: all / lock / none (the AI's own sounds with a reason stay); cap / capY = the caption style */
+  const SANS = "Outfit";
+  const FORMATS = [
+    { id: "classic", name: "Colour tiles", ref: "https://www.tiktok.com/@themakeshiftproject/video/7208568835773844779",
+      col: { show: "always", style: "anton", x: 0.053, top: 378, step: 188, size: 76, nameL: 100, minX: 0.157 },
+      tile: { style: "box", y: 1110, scale: 1 }, place: "shrink", hook: "center", end: "", shake: true, sfx: "all", cap: null },
+    { id: "small-title", name: "Small title list", ref: "https://www.tiktok.com/@itsjie77/video/7668439097236524295",
+      col: { show: "always", style: "dot", x: 0.06, top: 470, step: 112, size: 50, nameL: 118, minX: 0 },
+      tile: { one: true, style: "text", y: 790, scale: 0.85 }, place: "shrink", hook: "top", end: "", shake: false, sfx: "lock", cap: "minimal", capY: 0.74 },
+    { id: "black-pills", name: "Black number pills", ref: "https://www.tiktok.com/@arsenal/video/7504233574762188055",
+      col: { show: "always", style: "pill", pill: "#111111", ink: "#ffffff", x: 0.05, top: 190, step: 116, size: 52, nameL: 118, minX: 0 },
+      tile: { one: true, style: "card", x: 0.6, y: 540, scale: 0.5 }, place: "shrink", hook: "none", end: "", shake: false, sfx: "lock", cap: "classic", capY: 0.74 },
+    { id: "head-square", name: "Square above head", ref: "https://www.tiktok.com/@motogp/video/7385175688015285537",
+      col: { show: "always", style: "pill", pill: "#000000", pillOp: 0.35, ink: "#ffffff", radius: 0.12, x: 0.05, top: 190, step: 112, size: 50, nameL: 124, minX: 0 },
+      tile: { one: true, style: "square", x: 0.6, y: 330, scale: 0.62 }, place: "shrink", hook: "none", end: "", shake: false, sfx: "lock", cap: "minimal", capY: 0.74 },
+    { id: "colon-labels", name: "Numbers row hook", ref: "https://www.tiktok.com/@themakeshiftproject/video/7498096537533402398",
+      col: { show: "always", style: "colon", x: 0.05, top: 900, step: 120, size: 64, nameL: 112, minX: 0 },
+      tile: { one: true, style: "card", x: 0.6, y: 760, scale: 0.7 }, place: "shrink", hook: "row", end: "", shake: false, sfx: "lock", cap: "classic", capY: 0.3 },
+    { id: "chin-question", name: "Tilted question", ref: "https://www.tiktok.com/@blindtobes/video/7349992363424582945",
+      col: { show: "always", style: "pill", pill: "#ffffff", pillOp: 0.85, ink: "#e0245e", radius: 0.3, x: 0.05, top: 190, step: 112, size: 48, nameL: 124, minX: 0 },
+      tile: { one: true, style: "dark", x: 0.6, y: 300, scale: 0.5 }, place: "shrink", hook: "chin", end: "", shake: false, sfx: "lock", cap: "minimal", capY: 0.74 },
+    { id: "fill-in", name: "List fills in", ref: "https://www.tiktok.com/@shepgold/video/7658082288235826446",
+      col: { show: "filled", style: "anton", x: 0.053, top: 420, step: 150, size: 64, nameL: 100, minX: 0 },
+      tile: { one: true, style: "dark", y: 260, scale: 0.6 }, place: "shrink", hook: "none", end: "", shake: false, sfx: "none", cap: "classic", capY: 0.74 },
+    { id: "small-labels", name: "Small labels", ref: "https://www.tiktok.com/@paigeeatsgood/video/7511028163539930399",
+      col: { show: "none", style: "anton", x: 0.053, top: 378, step: 188, size: 76, nameL: 100, minX: 0 },
+      tile: { style: "none" }, place: "label", hook: "low", end: "list", shake: false, sfx: "none", cap: "minimal", capY: 0.62 },
+    { id: "captions-only", name: "Captions only", ref: "made",
+      col: { show: "none", style: "anton", x: 0.053, top: 378, step: 188, size: 76, nameL: 100, minX: 0 },
+      tile: { style: "none" }, place: "none", hook: "corner", end: "", shake: false, sfx: "none", cap: "classic", capY: 0.72 },
+    { id: "plain-sans", name: "Plain list", ref: "made",
+      col: { show: "always", style: "sans", x: 0.055, top: 560, step: 120, size: 54, nameL: 112, minX: 0 },
+      tile: { one: true, style: "plain", y: 1180, scale: 0.75 }, place: "shrink", hook: "low", end: "", shake: false, sfx: "none", cap: "minimal", capY: 0.76 },
+    { id: "soft-pills", name: "Soft pills", ref: "https://www.tiktok.com/@yinrun_hello/video/7359144436770540833",
+      col: { show: "always", style: "pill", pill: "#ffffff", pillOp: 0.6, ink: "#333333", radius: 0.35, x: 0.05, top: 170, step: 112, size: 46, nameL: 124, minX: 0 },
+      tile: { one: true, style: "card", x: 0.6, y: 230, scale: 0.5 }, place: "shrink", hook: "none", end: "", shake: false, sfx: "lock", cap: "classic", capY: 0.74 }
+  ];
   const TPL = {
     id: "rank-blind", name: "Blind ranking", lane: "rank", look: "rank",
     about: "Rank five things without knowing what comes next. A number column down the left, and each pick pops up as you name it, then shrinks into its number.",
@@ -69,6 +118,7 @@
       { id: "say", say: "Say what you are ranking, then each pick by name and \"number one\", \"number two\"… for 3 to 5 picks", tip: true },
       { id: "up", say: "Filmed upright with your face and chest in view works best", soft: true, check: (m) => m.length === 1 && (!m[0].w || m[0].h >= m[0].w) }
     ],
+    formats: FORMATS,
     tokens: 5,
     preview: "next/at/r04.mp4",
     poster: "next/at/r04.jpg",
@@ -87,7 +137,8 @@
         (opt.note ? "This is a redo. The creator asked for this change, in their words (follow it where the transcript allows; it never overrides what they actually said): " + String(opt.note).slice(0, 400) + "\n" : "") +
         "TRANSCRIPT (index|start seconds|word):\n" + said;
     },
-    build(A, words, ed) {
+    build(A, words, ed, o) {
+      const F = Object.assign({}, FORMATS[0], (o && o.format) || {});
       if (!A || !Array.isArray(A.items) || !A.items.length) throw new Error("No picks were heard. Say what you are ranking, name each pick, then say \"number one\", \"number two\"… and try again.");
       const len = ed.length;
       // 1) where each pick is named and where its number is said
@@ -131,10 +182,24 @@
       items.forEach((it) => { if (it.deny && !items.some((o) => o.slot === it.deny.slot && o.land <= it.deny.t)) it.deny = null; });
 
       const texts = [];
-      // 2) the number column, from the first frame to the end
-      for (let s = 0; s < 5; s++) {
-        texts.push({ text: String(s + 1), start: 0, dur: len, size: 76 / PX, color: "#ffffff", x: NUM_X, y: rowY(s), font: FONT, weight: 400,
-          strokeColor: "#000000", strokeW: 0.066, shadow: false });
+      const C = F.col, TL = F.tile;
+      const rowAt = (s) => (C.top + s * C.step) / 1920;
+      const numText = (s) => C.style === "dot" ? (s + 1) + "." : C.style === "colon" ? (s + 1) + ":" : String(s + 1);
+      // one number of the column, in this format's look
+      const numLook = (s, o) => {
+        const t = { text: numText(s), size: C.size / PX, color: "#ffffff", x: C.x, y: rowAt(s), shadow: false };
+        if (C.style === "anton" || C.style === "colon") Object.assign(t, { font: FONT, weight: 400, strokeColor: "#000000", strokeW: 0.066 });
+        else if (C.style === "pill") Object.assign(t, { font: SANS, weight: 700, color: C.ink, strokeW: 0, boxOn: true, boxColor: C.pill, boxOpacity: C.pillOp || 1, boxRadius: C.radius != null ? C.radius : 0.3 });
+        else Object.assign(t, { font: SANS, weight: 700, strokeColor: "#000000", strokeW: 0.04, shadow: true, shOpacity: 0.6, shBlur: 0.2 });
+        return Object.assign(t, o);
+      };
+      // 2) the number column: from the first frame to the end (or, "filled", from when its row is taken)
+      if (C.show !== "none") {
+        for (let s = 0; s < 5; s++) {
+          let st = 0;
+          if (C.show === "filled") { const own = items.find((x) => x.slot === s); if (!own) continue; st = own.land; }
+          texts.push(numLook(s, { start: st, dur: len - st }, st ? { animIn: "fade", animInLen: 0.2 } : {}));
+        }
       }
       // 3) the hook, from the first opening word to just before the first pick (never longer than 5 s)
       const h = A.hook || {};
@@ -142,43 +207,94 @@
       const hi = h.say ? findSaid(words, h.say, 0) : -1;
       const hs = Math.max(0, (hi >= 0 && words[hi].s < items[0].rev ? words[hi].s : words[0].s) - 0.05);
       const hd = Math.min(5, items[0].rev - 0.1 - hs);
-      if (hd >= 0.8) {
-        [[top, 150, 735 / 1920, GOLD], [bottom, 84, 875 / 1920, "#ffffff"]].forEach((r) => {
-          if (!r[0]) return;
-          texts.push({ text: r[0], start: hs, dur: hd, size: r[1] / PX, color: r[3], x: 0.54, y: r[2], font: FONT, weight: 400, upper: true,
-            strokeColor: "#000000", strokeW: r[1] > 100 ? 0.067 : 0.12, shadow: false, animIn: "pop", animInLen: 0.18, animOut: "fade", animOutLen: 0.2 });
-        });
+      const both = (top + " " + bottom).trim();
+      const sans = (o) => Object.assign({ font: SANS, weight: 700, color: "#ffffff", strokeColor: "#000000", strokeW: 0.04, shadow: true, shOpacity: 0.65, shBlur: 0.2, x: 0.5 }, o);
+      if (F.hook === "center" || F.hook === "row") {
+        if (hd >= 0.8) {
+          const rows = F.hook === "row" ? [[top, 112, 840 / 1920, GOLD], [bottom, 78, 968 / 1920, "#ffffff"]] : [[top, 150, 735 / 1920, GOLD], [bottom, 84, 875 / 1920, "#ffffff"]];
+          rows.forEach((r) => {
+            if (!r[0]) return;
+            texts.push({ text: r[0], start: hs, dur: hd, size: r[1] / PX, color: r[3], x: 0.54, y: r[2], font: FONT, weight: 400, upper: true,
+              strokeColor: "#000000", strokeW: r[1] > 100 ? 0.067 : 0.12, shadow: false, animIn: "pop", animInLen: 0.18, animOut: "fade", animOutLen: 0.2 });
+          });
+          // the five open places, side by side under the hook
+          if (F.hook === "row") for (let s = 0; s < 5; s++) texts.push({ text: String(s + 1), start: hs, dur: hd, size: 92 / PX, color: "#ffffff", x: 0.3 + s * 0.1, y: 1112 / 1920,
+            font: FONT, weight: 400, strokeColor: "#000000", strokeW: 0.07, shadow: false, animIn: "fade", animInLen: 0.18, animOut: "fade", animOutLen: 0.2 });
+        }
+      } else if (F.hook === "top") {
+        texts.push(sans({ text: both, start: 0, dur: len, size: 46 / PX, y: 175 / 1920, weight: 600 }));
+      } else if (F.hook === "chin" && hd >= 0.8) {
+        texts.push({ text: top, start: hs, dur: hd, size: 44 / PX, color: "#ffffff", x: 0.46, y: 1060 / 1920, font: SANS, weight: 800, strokeColor: "#e0245e", strokeW: 0.14, shadow: false, rotate: -6, animIn: "pop", animInLen: 0.2, animOut: "fade", animOutLen: 0.2 });
+        if (bottom) texts.push({ text: bottom.toUpperCase(), start: hs, dur: hd, size: Math.min(96, 1500 / Math.max(8, bottom.length)) / PX, color: "#ffffff", x: 0.5, y: 1150 / 1920, font: SANS, weight: 900,
+          strokeColor: "#e0245e", strokeW: 0.12, shadow: false, rotate: -6, animIn: "pop", animInLen: 0.2, animOut: "fade", animOutLen: 0.2 });
+      } else if (F.hook === "low") {
+        texts.push(sans({ text: both, start: hs, dur: Math.min(3, Math.max(1, items[0].rev - hs)), size: 52 / PX, y: 1300 / 1920, animIn: "fade", animInLen: 0.2, animOut: "fade", animOutLen: 0.2 }));
+      } else if (F.hook === "corner") {
+        texts.push(sans({ text: both, start: 0, dur: len, size: 38 / PX, x: Math.min(0.5, (70 + both.length * 10.5) / 1080), y: 150 / 1920, weight: 600,
+          strokeW: 0, shadow: false, boxOn: true, boxColor: "#000000", boxOpacity: 0.55, boxRadius: 0.3 }));
       }
-      // 4) one tile per pick: pops up over the chest when named, shrinks into its number on "number N"
+      // 4) one tile per pick: shows when named, then shrinks into its row on "number N" (or a small label instead)
       const tile = (it, o) => {
-        const sz = tileSizes(tileLines(it.name)), x2 = Math.max(0.157, (100 + sz.smallW * 1080 / 2) / 1080), y2 = rowY(it.slot);
+        const soft = TL.style === "card" || TL.style === "dark" || TL.style === "plain";
+        let lines, sz;
+        if (TL.one) {
+          // the newer looks: the name on one line, so it still reads once it sits small in its row
+          const nm = String(it.name).toUpperCase(), em = 0.6, small = C.size * 0.8;
+          lines = [soft ? nm.charAt(0) + it.name.slice(1) : nm];
+          sz = { big: Math.min(110, 820 / (em * nm.length)) * (TL.scale || 1) / PX, small: small / PX, smallW: (nm.length * em * small + 0.64 * small) / 1080 };
+        } else { lines = tileLines(it.name); sz = tileSizes(lines); }
+        const x2 = Math.max(C.minX || 0, (C.nameL + sz.smallW * 1080 / 2) / 1080), y2 = rowAt(it.slot);
         const col = o && o.red ? RED : TILE_COLORS[it.k % TILE_COLORS.length];
-        return { sz: sz, x2: x2, y2: y2, base: { text: tileLines(it.name).join("\n"), color: "#ffffff", font: FONT, weight: 400, shadow: false,
-          boxOn: true, boxColor: col, boxOpacity: 1, boxRadius: 0.35 } };
+        const base = { text: lines.join("\n"), color: "#ffffff", font: FONT, weight: 400, shadow: false };
+        if (TL.style === "box") Object.assign(base, { boxOn: true, boxColor: col, boxOpacity: 1, boxRadius: 0.35 });
+        else if (TL.style === "square") Object.assign(base, { boxOn: true, boxColor: col, boxOpacity: 1, boxRadius: 0.06 });
+        else if (TL.style === "text") Object.assign(base, { color: col, strokeColor: "#000000", strokeW: 0.09 });
+        else if (TL.style === "card") Object.assign(base, { font: SANS, weight: 700, color: o && o.red ? RED : "#111111", boxOn: true, boxColor: "#ffffff", boxOpacity: 1, boxRadius: 0.2 });
+        else if (TL.style === "dark") Object.assign(base, { font: SANS, weight: 700, color: o && o.red ? RED : "#ffffff", boxOn: true, boxColor: "#16161a", boxOpacity: 0.88, boxRadius: 0.3 });
+        else if (TL.style === "plain") Object.assign(base, { font: SANS, weight: 700, color: o && o.red ? RED : "#ffffff", strokeColor: "#000000", strokeW: 0.04, shadow: true, shOpacity: 0.7, shBlur: 0.2 });
+        return { sz: sz, x2: x2, y2: y2, base: base };
       };
-      items.forEach((it) => {
+      const bigY = (TL.y || 1110) / 1920, bigX = TL.x || 0.5;
+      if (TL.style !== "none") items.forEach((it) => {
         const t = tile(it), a = it.fly0 - it.rev, b = it.land - it.rev;
-        texts.push(Object.assign({}, t.base, { start: it.rev, dur: Math.max(0.5, len - it.rev), size: t.sz.big, x: 0.5, y: BIG_Y, animIn: "pop", animInLen: 0.22,
-          kf: { x: [[0, 0.5, "linear"], [a, 0.5, "smooth"], [b, t.x2, "linear"]], y: [[0, BIG_Y, "linear"], [a, BIG_Y, "smooth"], [b, t.y2, "linear"]],
+        texts.push(Object.assign({}, t.base, { start: it.rev, dur: Math.max(0.5, len - it.rev), size: t.sz.big, x: bigX, y: bigY, animIn: "pop", animInLen: 0.22,
+          kf: { x: [[0, bigX, "linear"], [a, bigX, "smooth"], [b, t.x2, "linear"]], y: [[0, bigY, "linear"], [a, bigY, "smooth"], [b, t.y2, "linear"]],
             size: [[0, t.sz.big, "linear"], [a, t.sz.big, "smooth"], [b, t.sz.small, "linear"]] } }));
       });
-      // 5) a slot that is already taken: its number and its tile shake red for a moment
+      if (F.place === "label") items.forEach((it, n) => {
+        const nx = items[n + 1], end = Math.min(len, it.land + 2.2, nx ? nx.rev : len);
+        if (end - it.land < 0.5) return;
+        texts.push(sans({ text: "#" + (it.slot + 1) + " " + it.name, start: it.land, dur: end - it.land, size: 46 / PX, x: 0.68, y: 1380 / 1920, animIn: "fade", animInLen: 0.15, animOut: "fade", animOutLen: 0.15 }));
+      });
+      // the finished list, small and plain, once the last pick is placed
+      if (F.end === "list") {
+        const t0 = Math.max.apply(null, items.map((x) => x.land)) + 0.4;
+        if (t0 < len - 0.8) {
+          const list = items.slice().sort((a, b) => a.slot - b.slot).map((x) => "#" + (x.slot + 1) + " " + x.name).join("\n");
+          texts.push(sans({ text: list, start: t0, dur: len - t0, size: 44 / PX, y: 1190 / 1920, animIn: "fade", animInLen: 0.25 }));
+        }
+      }
+      // 5) a slot that is already taken: its number and its tile turn red for a moment (and shake, in the first look)
       const shake = (x) => [[0, x, "linear"], [0.1, x + 0.014, "linear"], [0.2, x - 0.014, "linear"], [0.3, x + 0.01, "linear"], [0.4, x - 0.01, "linear"], [0.5, x, "linear"]];
-      items.forEach((it) => {
+      if (C.show !== "none" && TL.style !== "none") items.forEach((it) => {
         if (!it.deny) return;
         const own = items.find((o) => o.slot === it.deny.slot && o.land <= it.deny.t), s = it.deny.slot;
-        texts.push({ text: String(s + 1), start: it.deny.t, dur: 0.9, size: 76 / PX, color: "#ff4650", x: NUM_X, y: rowY(s), font: FONT, weight: 400,
-          strokeColor: "#000000", strokeW: 0.066, shadow: false, kf: { x: shake(NUM_X) } });
+        const n = numLook(s, { start: it.deny.t, dur: 0.9 });
+        if (C.style === "pill") n.boxColor = "#e8365d"; else n.color = "#ff4650";
+        if (F.shake) n.kf = { x: shake(C.x) };
+        texts.push(n);
         const t = tile(own, { red: true });
-        texts.push(Object.assign({}, t.base, { start: it.deny.t, dur: 0.9, size: t.sz.small, x: t.x2, y: t.y2, kf: { x: shake(t.x2) } }));
+        const r = Object.assign({}, t.base, { start: it.deny.t, dur: 0.9, size: t.sz.small, x: t.x2, y: t.y2 });
+        if (F.shake) r.kf = { x: shake(t.x2) };
+        texts.push(r);
       });
       // 6) sounds: a pop on the name, a thud on the lock, a buzz on a taken slot, the AI's own only with a reason
       const sfx = [];
       const add = (name, start, gain, why) => { if (ed.hasSound(name)) sfx.push({ name: name, start: Math.max(0, start), gain: gain, why: why }); };
       items.forEach((it) => {
-        add("pop", it.rev + 0.02, 0.7, it.name + " is named");
-        add("punch", it.land, 0.8, it.name + " locks into " + (it.slot + 1));
-        if (it.deny) add("error", it.deny.t, 0.7, "slot " + (it.deny.slot + 1) + " is taken");
+        if (F.sfx === "all") add("pop", it.rev + 0.02, 0.7, it.name + " is named");
+        if (F.sfx !== "none") add("punch", it.land, F.sfx === "all" ? 0.8 : 0.6, it.name + " locks into " + (it.slot + 1));
+        if (it.deny && F.sfx === "all") add("error", it.deny.t, 0.7, "slot " + (it.deny.slot + 1) + " is taken");
       });
       (Array.isArray(A.sfx) ? A.sfx : []).slice(0, 2).forEach((c) => {
         if (!c || !c.sound || !c.why || !ed.hasSound(c.sound)) return;
@@ -189,7 +305,8 @@
         clip: {},
         texts: texts,
         sfx: sfx,
-        captions: null,   // the top videos have none: the tile already shows each name
+        // the first look leaves the captions as they are (the tile already shows each name); the others pick a quiet style
+        captions: F.cap ? { style: (o && o.capStyle) || F.cap, y: F.capY } : null,
         summary: items.length + " picks locked into " + items.map((x) => SLOT_WORD[x.slot]).join(", ")
       };
     }

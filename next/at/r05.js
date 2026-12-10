@@ -22,6 +22,7 @@
     N: 0.498, O: 0.486, P: 0.472, Q: 0.494, R: 0.477, S: 0.461, T: 0.395, U: 0.474, V: 0.469, W: 0.712, X: 0.484, Y: 0.446, Z: 0.41, " ": 0.234, "!": 0.229, "?": 0.492 };
   const emWidth = (s) => String(s).toUpperCase().split("").reduce((n, c) => n + (ADV[c] != null ? ADV[c] : 0.5), 0);
   const FRAME = 16 / 9;   // the frame is 9:16: a text's height in frame widths
+  const PXU = 1920 / 420; // pixels on the 1080 x 1920 frame per text size unit
 
   /* a text pushed against the left edge: it is centred on x, so x is the edge plus half the text's width.
      size is in the app's text units (size / 420 of the frame's height); it shrinks until the line fits. */
@@ -48,6 +49,42 @@
     return cv;
   }
 
+  /* 0.128.0 formats: more looks of the same video, each copied from one real bracket video (or made plain).
+     FORMATS[0] is the look this template always had. Sizes are pixels on the 1080 x 1920 frame.
+     hook:   left = yellow lines top-left / center = two big lines at the chest / top = a small plain title at the top /
+             band = one white line at the top, until the first matchup / none
+     pair:   stack = A at the top, B halfway down, a thin line between (the first look) / or = two white cards side by
+             side with a small round OR / vs = the two names side by side with a black round VS / small = the two
+             names small and plain, side by side / label = a small dark label with both names, then "A beats B" /
+             none = nothing for the matchups (captions carry them)
+     y:      where the pair sits; win: left = WINNER! top-left (first look) / center = WINNER! and the name at the chest /
+             card = a white card above the head / small = one small line "Winner: X"; shade = the soft top shade;
+             ding = a ding on each pick; cap / capY = the caption style (null keeps the captions as they are) */
+  const SANS = "Outfit";
+  const FORMATS = [
+    { id: "classic", name: "Names top and middle", ref: "https://www.tiktok.com/@themakeshiftproject/video/7425288219962477855",
+      hook: "left", pair: "stack", win: "left", shade: true, ding: true, cap: null },
+    { id: "or-cards", name: "Or cards", ref: "https://www.tiktok.com/@louislevanti/video/7226812960348392746",
+      hook: "top", pair: "or", y: 250, win: "card", shade: false, ding: true, cap: "minimal", capY: 0.72 },
+    { id: "vs-badge", name: "VS in the middle", ref: "https://www.tiktok.com/@themakeshiftproject/video/7478450772045303071",
+      hook: "band", pair: "vs", y: 1250, win: "center", shade: false, ding: true, cap: "classic", capY: 0.3 },
+    { id: "big-title", name: "Big title only", ref: "https://www.tiktok.com/@capsoffpodcast/video/7490660492646550815",
+      hook: "center", pair: "none", win: "center", shade: false, ding: false, cap: "classic", capY: 0.72 },
+    { id: "captions-only", name: "Captions only", ref: "https://www.tiktok.com/@opeyemifamakin/video/7480902453165067526",
+      hook: "none", pair: "none", win: "small", shade: false, ding: false, cap: "classic", capY: 0.7 },
+    { id: "winner-only", name: "Just the winner", ref: "https://www.tiktok.com/@games4two/video/7586492457043381518",
+      hook: "none", pair: "none", win: "center", shade: false, ding: false, cap: "minimal", capY: 0.74 },
+    { id: "beats-label", name: "Beats label", ref: "https://www.tiktok.com/@eater/video/7486182036349226286",
+      hook: "top", pair: "label", y: 960, win: "small", shade: false, ding: false, cap: "minimal", capY: 0.74 },
+    { id: "small-pair", name: "Small pair", ref: "https://www.tiktok.com/@unkleeats/video/7234568772068052250",
+      hook: "top", pair: "small", y: 330, win: "card", shade: false, ding: false, cap: "minimal", capY: 0.74 },
+    { id: "split-vs", name: "VS at the chest", ref: "https://www.tiktok.com/@themakeshiftproject/video/7190164745209531694",
+      hook: "none", pair: "vs", y: 960, win: "center", shade: false, ding: true, cap: "classic", capY: 0.72 },
+    { id: "or-filter", name: "Or above head", ref: "https://www.tiktok.com/@foodwithasb/video/7373344910642089248",
+      hook: "none", pair: "or", y: 330, win: "card", shade: false, ding: false, cap: "classic", capY: 0.74 },
+    { id: "low-pair", name: "Lower names", ref: "made",
+      hook: "top", pair: "small", y: 1270, win: "small", shade: false, ding: false, cap: "minimal", capY: 0.35 }
+  ];
   T.add({
     id: "rank-bracket", name: "Bracket", lane: "rank",
     about: "Eight things in a knockout. Say each matchup and pick the winner: the names show as you say them, the pick moves up, and one WINNER! ends it.",
@@ -58,6 +95,7 @@
       { id: "say", say: "Say each matchup out loud, like \"burger versus pizza\", then say the winner. Eight things make seven matchups", tip: true },
       { id: "up", say: "Filmed upright works best", soft: true, check: (m) => m.length === 1 && (!m[0].w || m[0].h >= m[0].w) }
     ],
+    formats: FORMATS,
     tokens: 5,
     preview: "next/at/r05.mp4", poster: "next/at/r05.jpg",
 
@@ -77,7 +115,8 @@
         "TRANSCRIPT (index|start seconds|word):\n" + said;
     },
 
-    build(A, words, ed) {
+    build(A, words, ed, o) {
+      const F = Object.assign({}, FORMATS[0], (o && o.format) || {});
       if (!A || !Array.isArray(A.matches) || !A.matches.length) throw new Error("No matchups were heard. Say each one out loud, like \"burger versus pizza\", then say the winner, and try again.");
       const len = ed.length;
       const find = (say, name, from) => {
@@ -116,42 +155,86 @@
       tC = clamp(tC, last.tW + 0.5, Math.max(last.tW + 0.5, said ? len - 0.5 : len - 1.2));
 
       const texts = [], overlays = [], sfx = [];
-      const yA = 0.036, yB = 0.536;                     // the two name rows: the top, and halfway down
-      const name = (txt, start, end, y, o) => leftText(txt, 17, 50 / 1080, Object.assign({ start: start, dur: Math.max(0.3, end - start), y: y, animIn: "fade", animInLen: 0.2 }, o));
-
-      // the headline, until the first matchup begins
+      const champ = last.win;
+      const sans = (o) => Object.assign({ font: SANS, weight: 700, color: "#ffffff", strokeColor: "#000000", strokeW: 0.04, shadow: true, shOpacity: 0.6, shBlur: 0.2, x: 0.5, animIn: "fade", animInLen: 0.2 }, o);
+      // a name's size so it fits in `w` pixels (roughly 0.6 of the size per letter)
+      const fitPx = (s, px, w) => Math.max(28, Math.min(px, w / (0.6 * Math.max(1, String(s).length))));
       const hook = (Array.isArray(A.hook) ? A.hook : A.hook ? [A.hook] : []).map((s) => String(s || "").trim().slice(0, 16)).filter(Boolean).slice(0, 2);
       const hookEnd = Math.min(M[0].tA, tC);
       const hookLen = Math.max(1.2, hookEnd);
-      hook.forEach((line, k) => texts.push(leftText(line, 27, 60 / 1080, { start: 0, dur: Math.min(hookLen, len), y: (250 + 140 * k) / 1920, strokeW: 0.056,
-        color: GOLD, animIn: "fade", animInLen: 0.3, animOut: "fade", animOutLen: 0.2 })));
 
+      // the headline, until the first matchup begins
+      if (F.hook === "left") hook.forEach((line, k) => texts.push(leftText(line, 27, 60 / 1080, { start: 0, dur: Math.min(hookLen, len), y: (250 + 140 * k) / 1920, strokeW: 0.056,
+        color: GOLD, animIn: "fade", animInLen: 0.3, animOut: "fade", animOutLen: 0.2 })));
+      else if (F.hook === "center" && hook.length) hook.forEach((line, k) => texts.push({ text: line.toUpperCase(), start: 0, dur: Math.min(Math.max(2.5, hookLen), len), size: fitPx(line, 150, 940) / PXU,
+        x: 0.5, y: (820 + 150 * k) / 1920, color: k ? "#ffffff" : GOLD, font: FONT, weight: 400, upper: true, strokeColor: "#000000", strokeW: 0.07, shadow: false, animIn: "pop", animInLen: 0.2, animOut: "fade", animOutLen: 0.2 }));
+      else if (F.hook === "top" && hook.length) texts.push(sans({ text: hook.join(" "), start: 0, dur: Math.min(Math.max(2, hookLen), len), size: 46 / PXU, y: 150 / 1920, animOut: "fade", animOutLen: 0.2 }));
+      else if (F.hook === "band" && hook.length) texts.push({ text: hook.join(" ").toUpperCase(), start: 0, dur: Math.min(Math.max(2, hookLen), len), size: fitPx(hook.join(" "), 92, 980) / PXU, x: 0.5, y: 200 / 1920,
+        color: "#ffffff", font: FONT, weight: 400, upper: true, strokeColor: "#000000", strokeW: 0.07, shadow: false, animIn: "fade", animInLen: 0.2, animOut: "fade", animOutLen: 0.2 });
+
+      const yA = 0.036, yB = 0.536;                     // the first look: the two name rows, the top and halfway down
+      const name = (txt, start, end, y, o) => leftText(txt, 17, 50 / 1080, Object.assign({ start: start, dur: Math.max(0.3, end - start), y: y, animIn: "fade", animInLen: 0.2 }, o));
+      const PY = (F.y || 300) / 1920;
       M.forEach((m, i) => {
         const end = i < M.length - 1 ? Math.max(M[i + 1].tA, m.tW + 0.4) : tC;   // the pick holds until the next matchup (or the crown)
         const aWins = m.side === "a";
-        // A: top row. It stays if it wins, fades if it loses
-        texts.push(name(m.a, m.tA, aWins ? end : m.tW + 0.3, yA, aWins ? {} : { animOut: "fade", animOutLen: 0.3 }));
-        // B: halfway down. If it wins it moves up to the top row, if it loses it fades
-        const dB = m.tW - m.tB;
-        texts.push(name(m.b, m.tB, aWins ? m.tW + 0.3 : end, yB, aWins ? { animOut: "fade", animOutLen: 0.3 } : {
-          kf: { y: [[0, yB, "linear"], [dB, yB, "in"], [dB + 0.3, yA, "out"]] } }));
-        // the line between the two, until the pick
-        overlays.push({ canvas: seam(), start: m.tB, dur: Math.max(0.3, m.tW - m.tB), x: 0.5, y: 0.5, scale: 1, name: "match line " + (i + 1) });
-        sfx.push({ name: "ding", start: Math.max(0, m.tW - 0.02), gain: 0.5, why: m.win + " wins" });
+        const fade = { animOut: "fade", animOutLen: 0.3 };
+        if (F.pair === "stack") {
+          // A: top row. It stays if it wins, fades if it loses
+          texts.push(name(m.a, m.tA, aWins ? end : m.tW + 0.3, yA, aWins ? {} : fade));
+          // B: halfway down. If it wins it moves up to the top row, if it loses it fades
+          const dB = m.tW - m.tB;
+          texts.push(name(m.b, m.tB, aWins ? m.tW + 0.3 : end, yB, aWins ? fade : {
+            kf: { y: [[0, yB, "linear"], [dB, yB, "in"], [dB + 0.3, yA, "out"]] } }));
+          // the line between the two, until the pick
+          overlays.push({ canvas: seam(), start: m.tB, dur: Math.max(0.3, m.tW - m.tB), x: 0.5, y: 0.5, scale: 1, name: "match line " + (i + 1) });
+        } else if (F.pair === "or" || F.pair === "vs" || F.pair === "small") {
+          // side by side: A on the left when said, B on the right, a small badge between; the loser fades on the pick
+          const card = F.pair === "or", small = F.pair === "small";
+          const look = (txt) => card ? { text: txt, font: SANS, weight: 800, color: "#111111", size: fitPx(txt, 62, 340) / PXU, boxOn: true, boxColor: "#ffffff", boxOpacity: 1, boxRadius: 0.25, strokeW: 0, shadow: false }
+            : small ? sans({ text: txt, size: fitPx(txt, 50, 380) / PXU })
+            : { text: txt.toUpperCase(), font: FONT, weight: 400, upper: true, color: "#ffffff", size: fitPx(txt, 96, 330) / PXU, strokeColor: "#000000", strokeW: 0.07, shadow: false };
+          const keepEnd = Math.min(end, m.tW + 1.6);   // the pick stays a moment, then the frame is clear again
+          texts.push(Object.assign(look(m.a), { start: m.tA, dur: Math.max(0.3, (aWins ? keepEnd : m.tW + 0.3) - m.tA), x: 0.25, y: PY, animIn: "fade", animInLen: 0.2 }, fade));
+          texts.push(Object.assign(look(m.b), { start: m.tB, dur: Math.max(0.3, (aWins ? m.tW + 0.3 : keepEnd) - m.tB), x: 0.75, y: PY, animIn: "fade", animInLen: 0.2 }, fade));
+          if (!small) texts.push({ text: card ? "OR" : "VS", start: m.tA, dur: Math.max(0.3, m.tW + 0.3 - m.tA), x: 0.5, y: PY, size: (card ? 40 : 54) / PXU, font: SANS, weight: 900,
+            color: "#ffffff", boxOn: true, boxColor: card ? "#e8365d" : "#000000", boxOpacity: 1, boxRadius: 1, strokeW: 0, shadow: false, animIn: "pop", animInLen: 0.2, animOut: "fade", animOutLen: 0.2 });
+          else texts.push(sans({ text: "or", start: m.tB, dur: Math.max(0.3, m.tW + 0.3 - m.tB), size: 40 / PXU, y: PY, weight: 500, animOut: "fade", animOutLen: 0.2 }));
+        } else if (F.pair === "label") {
+          // a small dark label: the two names as they are said, then one line, "A beats B"
+          const lab = (txt, o) => Object.assign({ text: txt, font: SANS, weight: 600, color: "#ffffff", size: 40 / PXU, x: 0.5, boxOn: true, boxColor: "#111111", boxOpacity: 0.85, boxRadius: 0.2,
+            strokeW: 0, shadow: false, animIn: "fade", animInLen: 0.15 }, o);
+          texts.push(lab(m.a, { start: m.tA, dur: Math.max(0.3, m.tW - m.tA), y: PY - 0.027 }));
+          texts.push(lab(m.b, { start: m.tB, dur: Math.max(0.3, m.tW - m.tB), y: PY + 0.027 }));
+          const lose = aWins ? m.b : m.a, bEnd = Math.min(end, m.tW + 2.2);
+          if (bEnd - m.tW > 0.4) texts.push(lab(m.win + " beats " + lose, { start: m.tW, dur: bEnd - m.tW, y: PY, animOut: "fade", animOutLen: 0.2 }));
+        }
+        if (F.ding) sfx.push({ name: "ding", start: Math.max(0, m.tW - 0.02), gain: F.pair === "stack" ? 0.5 : 0.4, why: m.win + " wins" });
       });
 
-      // the end: WINNER! and the name, top-left
-      const champ = last.win;
-      texts.push(leftText("WINNER!", 33, 60 / 1080, { start: tC, dur: Math.max(0.5, len - tC), y: 250 / 1920, strokeW: 0.047, color: GOLD, animIn: "pop", animInLen: 0.3 }));
-      texts.push(leftText(champ, 22, 60 / 1080, { start: tC, dur: Math.max(0.5, len - tC), y: 390 / 1920, strokeW: 0.06, animIn: "fade", animInLen: 0.3 }));
-      sfx.push({ name: "ding", start: tC, gain: 0.8, why: champ + " is the winner" });
+      // the end: the last winner
+      const wd = Math.max(0.5, len - tC);
+      if (F.win === "left") {
+        texts.push(leftText("WINNER!", 33, 60 / 1080, { start: tC, dur: wd, y: 250 / 1920, strokeW: 0.047, color: GOLD, animIn: "pop", animInLen: 0.3 }));
+        texts.push(leftText(champ, 22, 60 / 1080, { start: tC, dur: wd, y: 390 / 1920, strokeW: 0.06, animIn: "fade", animInLen: 0.3 }));
+      } else if (F.win === "center") {
+        texts.push({ text: "WINNER!", start: tC, dur: wd, size: 150 / PXU, x: 0.5, y: 700 / 1920, color: GOLD, font: FONT, weight: 400, upper: true, strokeColor: "#000000", strokeW: 0.06, shadow: false, animIn: "pop", animInLen: 0.3 });
+        texts.push({ text: champ.toUpperCase(), start: tC, dur: wd, size: fitPx(champ, 100, 900) / PXU, x: 0.5, y: 850 / 1920, color: "#ffffff", font: FONT, weight: 400, upper: true, strokeColor: "#000000", strokeW: 0.07, shadow: false, animIn: "fade", animInLen: 0.3 });
+      } else if (F.win === "card") {
+        texts.push({ text: "Winner\n" + champ, start: tC, dur: wd, size: fitPx(champ, 60, 520) / PXU, x: 0.5, y: 330 / 1920, font: SANS, weight: 800, color: "#111111", boxOn: true, boxColor: "#ffffff", boxOpacity: 1, boxRadius: 0.25,
+          strokeW: 0, shadow: false, animIn: "pop", animInLen: 0.3 });
+      } else if (F.win === "small") {
+        texts.push(sans({ text: "Winner: " + champ, start: tC, dur: wd, size: 50 / PXU, y: 1250 / 1920, animInLen: 0.3 }));
+      }
+      if (F.ding || F.win === "left") sfx.push({ name: "ding", start: tC, gain: F.win === "left" ? 0.8 : 0.6, why: champ + " is the winner" });
 
-      overlays.unshift({ canvas: shade(1080, 520, 0.4), start: 0, dur: len, x: 0.5, y: 260 / 1920, scale: 1, name: "top shade" });
+      if (F.shade) overlays.unshift({ canvas: shade(1080, 520, 0.4), start: 0, dur: len, x: 0.5, y: 260 / 1920, scale: 1, name: "top shade" });
       return {
         clip: { ty: 0 },
         texts: texts, overlays: overlays,
         sfx: ed.hasSound("ding") ? sfx : [],
-        captions: null,   // the top bracket videos have none: the two names on screen are the words
+        // the first look leaves the captions as they are (the two names on screen are the words); the others pick a quiet style
+        captions: F.cap ? { style: (o && o.capStyle) || F.cap, y: F.capY } : null,
         summary: M.length + " matchups, " + champ + " wins"
       };
     }

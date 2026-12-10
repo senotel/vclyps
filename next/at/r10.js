@@ -37,24 +37,76 @@
       x: 0.5, y: 0.5, animIn: null, animOut: null }, o);
   }
 
-  // the empty row plates on the navy page, one picture for the top of the frame
-  function drawPlates(n, pitch) {
-    const cv = document.createElement("canvas"); cv.width = FW; cv.height = PLATE_H;
+  // the empty row plates on the navy page, one picture for the top of the frame (a format may move the page, leave a
+  // hole in it for the creator, draw no page, or no plates)
+  function drawPlates(n, pitch, F) {
+    const cv = document.createElement("canvas"); cv.width = FW; cv.height = F.ph;
     const g = cv.getContext("2d");
-    g.fillStyle = "#0c0f1e"; g.fillRect(0, 0, FW, PLATE_H);
-    g.fillStyle = "#1e223c";
-    for (let i = 0; i < n; i++) {
-      const y = LIST_Y + i * pitch, h = pitch - 14, r = 26;
-      g.beginPath();
-      if (g.roundRect) g.roundRect(ROW_X, y, ROW_W, h, r);
-      else g.rect(ROW_X, y, ROW_W, h);
-      g.fill();
+    if (F.page) { g.fillStyle = F.page; g.fillRect(0, 0, FW, F.ph); }
+    if (F.hole) { const h = F.hole; g.clearRect(h.x, h.y, h.w, h.h); }
+    if (F.plate) {
+      g.fillStyle = F.plate;
+      for (let i = 0; i < n; i++) {
+        const y = LIST_Y + i * pitch, h = pitch - 14, r = 26;
+        g.beginPath();
+        if (g.roundRect) g.roundRect(ROW_X, y, ROW_W, h, r);
+        else g.rect(ROW_X, y, ROW_W, h);
+        g.fill();
+      }
     }
     return cv;
   }
 
+  // a soft dark shade over the top of the frame (to `h` px), for formats that set the list straight on the footage
+  function shade(h) {
+    const cv = document.createElement("canvas"); cv.width = FW; cv.height = FH;
+    const g = cv.getContext("2d"), gr = g.createLinearGradient(0, 0, 0, h);
+    gr.addColorStop(0, "rgba(0,0,0,0.55)"); gr.addColorStop(0.75, "rgba(0,0,0,0.4)"); gr.addColorStop(1, "rgba(0,0,0,0)");
+    g.fillStyle = gr; g.fillRect(0, 0, FW, h);
+    return cv;
+  }
+
+  /* 0.128.0 formats: the same answer drawn in the look of one real "fixing their list" or tier-list video each
+     (FORMATS.md in ethlenos-dev examples/rank2/R10-fix-their-ranking says which). formats[0] is the look this
+     template always had. oy: where the list's page starts (frame px); ph: its height; clip: where the creator sits. */
+  const FORMATS = [
+    { id: "list-top", name: "List on top", ref: "made", oy: 0, ph: PLATE_H, page: "#0c0f1e", plate: "#1e223c", clip: { ty: 0.3 },
+      cap: "", capY: 0.93, colors: true, arrows: true, check: true, nums: true, topic: true, pills: ["THEIR LIST", "FIXED"] },
+    { id: "corner-cam", name: "White list, corner cam", ref: "https://www.tiktok.com/@maxs_watches/video/7687268793411751199",
+      oy: 0, ph: FH, page: "#000000", plate: "#f2f2f2", hole: { x: 22, y: 768, w: 432, h: 768 }, clip: { zoom: 0.4, tx: -0.28, ty: 0.1 },
+      pal: { plain: "#111111", grey: "#7a7a7a", gold: "#a87400", green: "#0f8a45", red: "#d11f2b", named: "#2f55d4", pill: "#ffffff", pillInk: "#111111", topic: "#ffffff" },
+      cap: "minimal", capY: 0.74, colors: true, arrows: true, check: true, nums: true, topic: true, pills: ["THEIR LIST", "FIXED"] },
+    { id: "pill-title", name: "Title pill", ref: "https://www.tiktok.com/@maxs_watches/video/7648825786996198670",
+      oy: 0, ph: FH, page: "#0b1424", plate: "#17243c", hole: { x: 20, y: 806, w: 518, h: 1114 }, clip: { zoom: 0.48, tx: -0.242, ty: 0.16 },
+      title: { y: 92, px: 46, box: { color: "#ffffff", ink: "#111111" } },
+      cap: "minimal", capY: 0.78, colors: true, arrows: true, check: false, nums: true, topic: false, pills: null },
+    { id: "cam-top", name: "You on top", ref: "https://www.tiktok.com/@finnmickk/video/7649541088864128287",
+      oy: 700, ph: 1220, page: "#111111", plate: "#262626", clip: { ty: -0.3 },
+      title: { y: 80, px: 40, stroke: 0.06 },
+      cap: "punch", capY: 0.31, colors: true, arrows: true, check: true, nums: true, topic: false, pills: ["THEIR LIST", "FIXED"] },
+    { id: "cam-strip", name: "Thin cam strip", ref: "https://www.tiktok.com/@austinfelt/video/7369338514397318443",
+      oy: 520, ph: 1400, page: "#141414", plate: "#232323", clip: { ty: -0.36 },
+      cap: "one-word", capY: 0.33, colors: true, arrows: false, check: false, nums: true, topic: false, pills: null },
+    { id: "inset-cam", name: "Cam top right", ref: "https://www.tiktok.com/@tier.list.everything/video/7639126045895036174",
+      oy: 600, ph: 1320, page: "#121212", plate: "#2a2a2a", hole: { x: 670, y: -600, w: 367, h: 653 + 600 }, clip: { zoom: 0.34, tx: 0.29, ty: -0.32 },
+      cap: "minimal", capY: 0.79, colors: true, arrows: true, check: true, nums: true, topic: false, pills: ["THEIR LIST", "FIXED"] },
+    { id: "on-footage", name: "List on the video", ref: "https://www.tiktok.com/@co_op64/video/7574902628509879583",
+      oy: 140, ph: PLATE_H, page: null, plate: null, shade: 1000, clip: {},
+      title: { y: 110, px: 54, stroke: 0.06 },
+      cap: "classic", capY: 0.72, colors: true, arrows: true, check: false, nums: true, topic: false, pills: null },
+    { id: "move-labels", name: "Move labels", ref: "https://www.tiktok.com/@baytakes/video/7189371245643697451",
+      mode: "chips", chips: { y: 820, px: 80, box: true, listY: 430, listPx: 84 }, page: null, plate: null, oy: 0, ph: PLATE_H, clip: {},
+      title: { y: 330, px: 40, box: { color: "#ffffff", ink: "#111111" } },
+      cap: "minimal", capY: 0.76, colors: true, arrows: false, check: false, nums: false, topic: false, pills: null },
+    { id: "quiet-moves", name: "Quiet moves", ref: "made",
+      mode: "chips", chips: { y: 1000, px: 88, box: false, listY: 330, listPx: 84 }, page: null, plate: null, oy: 0, ph: PLATE_H, clip: {},
+      cap: "minimal", capY: 0.78, colors: true, arrows: false, check: false, nums: false, topic: false, pills: null },
+    { id: "plain-list", name: "Plain list", ref: "made", oy: 0, ph: PLATE_H, page: "#0c0f1e", plate: "#1e223c", clip: { ty: 0.3 },
+      cap: "minimal", capY: 0.8, colors: false, arrows: false, check: false, nums: true, topic: true, pills: null }
+  ];
+
   T.add({
-    id: "rank-fix-theirs", name: "Fixing their ranking", lane: "rank",
+    id: "rank-fix-theirs", name: "Fixing their ranking", lane: "rank", formats: FORMATS,
     about: "React to someone else's list. Their list sits on top, and each thing slides to its new place as you say where it goes, green for up and red for down.",
     steps: ["Say whose list you're fixing, then name each thing and say where it moves: \"curls drop to number four\"", "Ethlenos listens for each thing and its new place", "Their list is drawn at the top and each thing slides as you talk. You can change any of it after"],
     needs: [
@@ -76,7 +128,10 @@
         (opt.note ? "This is a redo. The creator asked for this change, in their words (follow it where the transcript allows; it never overrides what they actually said): " + String(opt.note).slice(0, 400) + "\n" : "") +
         "TRANSCRIPT (index|start seconds|word):\n" + said;
     },
-    build(A, words, ed) {
+    build(A, words, ed, o) {
+      const F = Object.assign({}, FORMATS[0], (o && o.format) || {});
+      const OY = F.oy;
+      const P = Object.assign({ plain: PLAIN, grey: GREY, gold: GOLD, green: GREEN, red: RED, named: NAMED, pill: "#5a6082", pillInk: PLAIN, topic: "#bec4e1" }, F.pal || {});
       const len = ed.length;
       if (!A || !Array.isArray(A.picks) || A.picks.length < 3) throw new Error("Fewer than three moves were heard. Name each thing from their list and say where it goes (\"curls drop to number four\"), then try again.");
 
@@ -134,7 +189,7 @@
 
       // where each row is at any moment: their order, each thing taken out and put at its new place as it lands
       const pitch = n <= 5 ? 118 : 104, rowH = pitch - 14;
-      const slotY = (i) => LIST_Y + i * pitch + rowH / 2 + 3;            // centre of a row, frame pixels
+      const slotY = (i) => OY + LIST_Y + i * pitch + rowH / 2 + 3;            // centre of a row, frame pixels
       const byName = picks.map((p) => p.name);
       let cur = picks.slice().sort((a, b) => a.from - b.from).map((p) => p.name);
       const steps = [{ t: -1, order: cur.slice() }];
@@ -169,47 +224,79 @@
       const pill = (label, col, ink, start, dur) => {
         const sz = U(44), w = widthOf(label, sz), pad = 44 * 0.32 * 2;
         texts.push(text({ text: label, start: start, dur: dur, size: sz, color: ink, boxOn: true, boxColor: col, boxOpacity: 1, boxRadius: 0.5,
-          x: (ROW_X + (w + pad) / 2) / FW, y: 135 / FH }));
+          x: (ROW_X + (w + pad) / 2) / FW, y: (OY + 135) / FH }));
         return w + pad;
       };
-      const pw1 = pill("THEIR LIST", "#5a6082", PLAIN, 0, tFixed);
-      const pw2 = pill("FIXED", GOLD, "#14141e", tFixed, len - tFixed);
+      const PL = F.pills;
+      const pw1 = PL ? pill(PL[0], P.pill, P.pillInk, 0, tFixed) : 0;
+      const pw2 = PL ? pill(PL[1], P.gold, "#14141e", tFixed, len - tFixed) : 0;
       const topic = String(A.topic || "").replace(/[^\p{L}\p{N} '&-]/gu, "").trim().slice(0, 26).toUpperCase();
-      if (topic) {
+      if (topic && F.topic) {
         const tsz = fit(topic, U(40), FW - ROW_X * 2 - Math.max(pw1, pw2) - 50, U(24)), tw = widthOf(topic, tsz);
-        texts.push(text({ text: topic, start: 0, dur: len, size: tsz, color: "#bec4e1", x: (FW - ROW_X - tw / 2) / FW, y: 136 / FH }));
+        texts.push(text({ text: topic, start: 0, dur: len, size: tsz, color: P.topic, x: PL ? (FW - ROW_X - tw / 2) / FW : 0.5, y: (OY + 136) / FH }));
       }
 
-      // each row: its name in one plain text per state, all following the same path
-      picks.forEach((p) => {
-        const sz = fit(p.name, nameSize, NAME_MAXW, U(40)), w = widthOf(p.name, sz), x = (NAME_L + w / 2) / FW;
-        const kept = p.d === 0;
-        const segs = [[0, p.name_t, PLAIN], [p.name_t, p.land, NAMED], [p.land, tFixed, kept ? PLAIN : p.up ? GREEN : RED], [tFixed, p.final_t, PLAIN], [p.final_t, len, GOLD]];
-        segs.forEach((s, k) => {
-          const a = s[0], b = s[1];
-          if (b - a < 0.05) return;
-          const o = text({ text: p.name, start: a, dur: b - a, size: sz, color: s[2], x: x, y: yAt(p.name, a) / FH });
-          const keys = yKeys(p.name, a, b);
-          if (keys) o.kf = { y: keys };
-          if (k === 2 && !kept) o.kf = Object.assign(o.kf || {}, { scale: [[0, 1.1, "out"], [0.25, 1, "linear"]] });
-          texts.push(o);
-        });
-        // the arrow and the number of places it moved, from landing to the read-out
-        if (!kept && tFixed - p.land > 0.3) {
-          const o = text({ text: (p.up ? "▲ " : "▼ ") + p.d, start: p.land, dur: tFixed - p.land, size: U(n <= 5 ? 60 : 54), color: p.up ? GREEN : RED, x: (ROW_X + ROW_W - 110) / FW, y: yAt(p.name, p.land) / FH });
-          const keys = yKeys(p.name, p.land, tFixed);
-          if (keys) o.kf = { y: keys };
-          texts.push(o);
-        }
-      });
-      // the place numbers stay with their rows' slots; each turns gold as its row is read out
-      for (let s = 0; s < n; s++) {
-        const who = picks.find((p) => p.to === s + 1), y = slotY(s) / FH;
-        texts.push(text({ text: String(s + 1), start: 0, dur: len, size: U(n <= 5 ? 70 : 62), color: GREY, x: (ROW_X + 60) / FW, y: y }));
-        if (who && len - who.final_t > 0.05) texts.push(text({ text: String(s + 1), start: who.final_t, dur: len - who.final_t, size: U(n <= 5 ? 70 : 62), color: GOLD, x: (ROW_X + 60) / FW, y: y }));
+      if (F.title) {
+        // one plain title line (their topic, or a fixed label) in a fixed place
+        const TT = F.title, tt = (TT.text || topic || "THEIR LIST").toUpperCase(), tz = fit(tt, U(TT.px), FW - 120, U(24));
+        texts.push(text(Object.assign({ text: tt, start: 0, dur: TT.secs ? Math.min(TT.secs, len) : len, size: tz, y: TT.y / FH, color: TT.color || PLAIN },
+          TT.box ? { color: TT.box.ink, boxOn: true, boxColor: TT.box.color, boxOpacity: 1, boxRadius: 0.25 } : { strokeColor: "#000000", strokeW: TT.stroke || 0 },
+          TT.secs ? { animOut: "fade", animOutLen: 0.2 } : {})));
       }
-      // the check, right after FIXED, on the last word
-      if (len - tEnd > 0.3) texts.push(text({ text: "✓", start: tEnd, dur: len - tEnd, size: U(80), color: GREEN, x: (ROW_X + pw2 + 60) / FW, y: 135 / FH, animIn: "pop", animInLen: 0.25 }));
+      if (F.mode !== "chips") {
+        // each row: its name in one plain text per state, all following the same path
+        picks.forEach((p) => {
+          const sz = fit(p.name, nameSize, NAME_MAXW, U(40)), w = widthOf(p.name, sz), x = (NAME_L + w / 2) / FW;
+          const kept = p.d === 0;
+          const C = F.colors, segs = [[0, p.name_t, P.plain], [p.name_t, p.land, C ? P.named : P.plain], [p.land, tFixed, kept || !C ? P.plain : p.up ? P.green : P.red], [tFixed, p.final_t, P.plain], [p.final_t, len, C ? P.gold : P.plain]];
+          segs.forEach((s, k) => {
+            const a = s[0], b = s[1];
+            if (b - a < 0.05) return;
+            const o = text({ text: p.name, start: a, dur: b - a, size: sz, color: s[2], x: x, y: yAt(p.name, a) / FH });
+            const keys = yKeys(p.name, a, b);
+            if (keys) o.kf = { y: keys };
+            if (k === 2 && !kept && C) o.kf = Object.assign(o.kf || {}, { scale: [[0, 1.1, "out"], [0.25, 1, "linear"]] });
+            texts.push(o);
+          });
+          // the arrow and the number of places it moved, from landing to the read-out
+          if (F.arrows && !kept && tFixed - p.land > 0.3) {
+            const o = text({ text: (p.up ? "▲ " : "▼ ") + p.d, start: p.land, dur: tFixed - p.land, size: U(n <= 5 ? 60 : 54), color: p.up ? P.green : P.red, x: (ROW_X + ROW_W - 110) / FW, y: yAt(p.name, p.land) / FH });
+            const keys = yKeys(p.name, p.land, tFixed);
+            if (keys) o.kf = { y: keys };
+            texts.push(o);
+          }
+        });
+        // the place numbers stay with their rows' slots; each turns gold as its row is read out
+        for (let s = 0; s < n; s++) {
+          const who = picks.find((p) => p.to === s + 1), y = slotY(s) / FH;
+          if (!F.nums) continue;
+          texts.push(text({ text: String(s + 1), start: 0, dur: len, size: U(n <= 5 ? 70 : 62), color: P.grey, x: (ROW_X + 60) / FW, y: y }));
+          if (who && F.colors && len - who.final_t > 0.05) texts.push(text({ text: String(s + 1), start: who.final_t, dur: len - who.final_t, size: U(n <= 5 ? 70 : 62), color: P.gold, x: (ROW_X + 60) / FW, y: y }));
+        }
+        // the check, right after FIXED, on the last word
+        if (F.check && PL && len - tEnd > 0.3) texts.push(text({ text: "✓", start: tEnd, dur: len - tEnd, size: U(80), color: P.green, x: (ROW_X + pw2 + 60) / FW, y: (OY + 135) / FH, animIn: "pop", animInLen: 0.25 }));
+      } else {
+        // one move at a time, as two small labels in the middle of the frame (the thing, then where it goes); the fixed list at the end
+        const CH = F.chips;
+        picks.forEach((p, k) => {
+          const next = k + 1 < n ? picks[k + 1].name_t : tFixed;
+          const stop = Math.max(p.land + 0.6, Math.min(next - 0.05, p.land + 2.2, tFixed));
+          const sz = fit(p.name, U(CH.px), 900, U(30));
+          texts.push(text(Object.assign({ text: p.name, start: p.name_t, dur: stop - p.name_t, size: sz, y: CH.y / FH, animIn: "fade", animInLen: 0.15 },
+            CH.box ? { color: "#14141e", boxOn: true, boxColor: "#ffffff", boxOpacity: 1, boxRadius: 0.3 } : { strokeColor: "#000000", strokeW: 0.06 })));
+          const mv = p.d === 0 ? "STAYS AT " + p.to : (p.up ? "UP TO " : "DOWN TO ") + p.to;
+          const col = p.d === 0 ? "#5a6082" : p.up ? P.green : P.red;
+          texts.push(text(Object.assign({ text: mv, start: p.land, dur: stop - p.land, size: U(CH.px * 0.8), y: (CH.y + CH.px * 1.4) / FH, animIn: "pop", animInLen: 0.2 },
+            CH.box ? { color: "#ffffff", boxOn: true, boxColor: col, boxOpacity: 1, boxRadius: 0.3 } : { color: "#ffffff", strokeColor: "#000000", strokeW: 0.06 })));
+        });
+        const fin = picks.slice().sort((a, b) => a.to - b.to);
+        const fz = Math.min.apply(null, fin.map((p, i) => fit((i + 1) + "  " + p.name, U(CH.listPx), 900, U(28))));
+        fin.forEach((p, i) => {
+          const at = Math.min(p.final_t, tFixed + 0.6 + 0.15 * i);
+          texts.push(text({ text: (i + 1) + "  " + p.name, start: at, dur: Math.max(0.4, len - at), size: fz, y: (CH.listY + i * CH.listPx * 1.4) / FH,
+            strokeColor: "#000000", strokeW: 0.06, color: P.plain, animIn: "fade", animInLen: 0.2 }));
+        });
+      }
 
       // sparse sounds: one soft pop as each thing lands, one ding on the check
       const sfx = [];
@@ -217,11 +304,12 @@
       if (ed.hasSound("ding") && len - tEnd > 0.3) sfx.push({ name: "ding", start: tEnd, gain: 0.45, why: "the fixed list is done" });
 
       return {
-        clip: { ty: 0.3 },                       // the creator down under the list
-        overlays: [{ canvas: drawPlates(n, pitch), start: 0, dur: len, x: 0.5, y: PLATE_H / 2 / FH, scale: 1, name: "their list" }],
+        clip: Object.assign({}, F.clip),         // where the creator sits (today: down under the list)
+        overlays: (F.shade ? [{ canvas: shade(F.shade), start: 0, dur: len, x: 0.5, y: 0.5, scale: FH / FW, name: "soft shade" }] : [])
+          .concat(F.page || F.plate ? [{ canvas: drawPlates(n, pitch, F), start: 0, dur: len, x: 0.5, y: (OY + F.ph / 2) / FH, scale: F.ph > FW ? F.ph / FW : 1, name: "their list" }] : []),
         texts: texts,
         sfx: sfx,
-        captions: { style: T.CAPS[A.captionStyle] ? A.captionStyle : "minimal", y: 0.93 },
+        captions: { style: (o && o.capStyle) || F.cap || (T.CAPS[A.captionStyle] ? A.captionStyle : "minimal"), y: F.capY },
         summary: n + " moved: " + picks.map((p) => p.name + " " + p.from + " to " + p.to).join(", ")
       };
     }

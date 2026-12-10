@@ -76,17 +76,63 @@
       return n && rep / n > 0.3 ? "lyrics" : "";
     }
 
-    // the blank card: white, rounded, a soft shadow, a speech-bubble tail lower-left and a plain grey avatar dot
-    function drawCard(w, h) {
-      const cv = document.createElement("canvas"); cv.width = w + 16; cv.height = h + 34;
+    // the blank card: white, rounded, a soft shadow, a speech-bubble tail lower-left and a plain grey avatar dot (k: its scale)
+    function drawCard(w, h, k) {
+      k = k || 1;
+      const q = (v) => Math.round(v * k);
+      const cv = document.createElement("canvas"); cv.width = w + q(16); cv.height = h + q(34);
       const g = cv.getContext("2d");
       const rr = (x, y, ww, hh, r) => { g.beginPath(); if (g.roundRect) g.roundRect(x, y, ww, hh, r); else g.rect(x, y, ww, hh); g.fill(); };
-      g.fillStyle = "rgba(0,0,0,0.16)"; rr(4, 6, w, h, 22);
-      g.fillStyle = "rgba(255,255,255,0.98)"; rr(0, 0, w, h, 22);
-      g.beginPath(); g.moveTo(26, h - 2); g.lineTo(62, h - 2); g.lineTo(30, h + 24); g.closePath(); g.fill();
-      g.fillStyle = "#ceced4"; g.beginPath(); g.arc(PAD + AV / 2, PAD + AV / 2 - 2, AV / 2, 0, Math.PI * 2); g.fill();
+      g.fillStyle = "rgba(0,0,0,0.16)"; rr(q(4), q(6), w, h, q(22));
+      g.fillStyle = "rgba(255,255,255,0.98)"; rr(0, 0, w, h, q(22));
+      g.beginPath(); g.moveTo(q(26), h - q(2)); g.lineTo(q(62), h - q(2)); g.lineTo(q(30), h + q(24)); g.closePath(); g.fill();
+      g.fillStyle = "#ceced4"; g.beginPath(); g.arc(q(PAD + AV / 2), q(PAD + AV / 2 - 2), q(AV / 2), 0, Math.PI * 2); g.fill();
       return cv;
     }
+
+    /* 0.128.0 formats: more looks of the same reply, each copied from one real reply video (or made plain). build()
+       reads these; FORMATS[0] is the look this template always had. Sizes are pixels on the 1080 x 1920 frame.
+       card: form (card = the reply sticker / box = the comment in a white text box, centred / quote = the comment in
+             plain white words in quotes, no card), x ("left" or "right" for the sticker), y (its top; the box's and the
+             quote's centre), scale, hold (answer = until 3 s into the answer / all = the whole video / start = the first 3 s)
+       line: how the bottom line shows when said (box = a small white box / big = big plain white capitals at the chest /
+             none); cap / capY: the caption style (null = none) */
+    const FORMATS = [
+      // today's look: the sticker top-left until you're into the answer, plain captions, the bottom line in a white box
+      { id: "classic", name: "Reply card", ref: "https://www.tiktok.com/@tiktokcreators/video/7522521478789680439",
+        card: { form: "card", x: "left", y: 236, scale: 1, hold: "answer" }, line: "box", cap: "classic", capY: 0.65 },
+      // the sticker stays top-left the whole video, nothing else: no captions, no box
+      { id: "card-kept", name: "Card only", ref: "https://www.tiktok.com/@drterrysimpson/video/6977158718748167429",
+        card: { form: "card", x: "left", y: 236, scale: 1, hold: "all" }, line: "none", cap: null },
+      // the sticker by the chest, left, until you're into the answer; small quiet captions under it
+      { id: "card-chest", name: "Card by the chest", ref: "https://www.tiktok.com/@adityamadiraju/video/7525971820470635789",
+        card: { form: "card", x: "left", y: 860, scale: 0.9, hold: "answer" }, line: "none", cap: "minimal", capY: 0.72 },
+      // no sticker: the comment as a white text box at the top, then plain captions
+      { id: "question-box", name: "Question box", ref: "https://www.tiktok.com/@chelseadentalclinic/video/7294332085769129248",
+        card: { form: "box", y: 300, hold: "answer" }, line: "none", cap: "classic", capY: 0.7 },
+      // the sticker top-left all through, bold captions with the spoken word boxed
+      { id: "boxed-captions", name: "Card, bold captions", ref: "https://www.tiktok.com/@drerinsheffield/video/7544019791686667550",
+        card: { form: "card", x: "left", y: 236, scale: 1, hold: "all" }, line: "none", cap: "red-box", capY: 0.62 },
+      // the sticker low on the left all through, small captions under it
+      { id: "low-card", name: "Low card", ref: "https://www.tiktok.com/@dentiquesandiego/video/7358936481710329131",
+        card: { form: "card", x: "left", y: 1000, scale: 0.9, hold: "all" }, line: "none", cap: "minimal", capY: 0.76 },
+      // a small sticker beside the head all through, big two-line captions over the chest
+      { id: "side-card", name: "Small side card", ref: "https://www.tiktok.com/@melaniemhasson/video/7379035286753529134",
+        card: { form: "card", x: "left", y: 640, scale: 0.75, hold: "all" }, line: "none", cap: "punch", capY: 0.68 },
+      // the sticker top-right all through, small captions
+      { id: "right-card", name: "Card on the right", ref: "https://www.tiktok.com/@headlesshairdresser/video/7649789853483207966",
+        card: { form: "card", x: "right", y: 260, scale: 0.85, hold: "all" }, line: "none", cap: "minimal", capY: 0.64 },
+      // the sticker top-left all through and the bottom line in big plain capitals at the chest, no captions
+      { id: "big-line", name: "Big bottom line", ref: "https://www.tiktok.com/@headlesshairdresser/video/7055738343404997935",
+        card: { form: "card", x: "left", y: 236, scale: 1, hold: "all" }, line: "big", cap: null },
+      // a small sticker for the first 3 seconds only, then plain captions
+      { id: "short-card", name: "Card first", ref: "https://www.tiktok.com/@drelliephillips/video/7381868520734231838",
+        card: { form: "card", x: "left", y: 200, scale: 0.85, hold: "start" }, line: "none", cap: "classic", capY: 0.7 },
+      // made: no card, the comment quoted in plain white words at the top for the opening, then quiet captions
+      { id: "quoted", name: "Quoted line", ref: "made",
+        card: { form: "quote", y: 330, hold: "answer" }, line: "none", cap: "minimal", capY: 0.72 }
+    ];
+    const soft = { shadow: true, shOpacity: 0.55, shBlur: 0.3, shDist: 0.03, shAngle: 90 };
 
     function text(o) {
       return Object.assign({ color: INK, font: FONT, weight: 700, strokeW: 0, shadow: false, x: 0.5, y: 0.5, animIn: "fade", animInLen: 0.15 }, o);
@@ -103,6 +149,7 @@
         { id: "up", say: "Filmed upright works best", soft: true, check: (m) => m.length === 1 && (!m[0].w || m[0].h >= m[0].w) }
       ],
       tokens: 3,
+      formats: FORMATS,
       // 0.124.0: the comment may be typed instead of read out (most real replies never read it): it goes in opt.labels[0]
       labels: { say: "The comment, as the viewer wrote it", link: "Not reading the comment out loud? Type it", note: "The card shows what you type here. Your answer still follows what you say.", placeholder: "How often should I get my fade touched up?", min: 1, max: 1, maxLen: 90 },
       preview: "next/at/q01.mp4",
@@ -137,39 +184,51 @@
 
         // 1) when the card shows: from the first frame (or from the reading, if that comes later), until 3 s into the answer
         const tr = ri >= 0 ? words[ri].s : 0, ta = words[ai].s;
+        const F = Object.assign({}, FORMATS[0], op.format || {}), CD = Object.assign({}, FORMATS[0].card, F.card || {});
         const c0 = tr < 1.5 ? 0 : Math.max(0, tr - 0.1);
-        const c1 = Math.min(len, Math.max(c0 + 4, ta + 3), c0 + 12);
+        const c1 = CD.hold === "all" ? len : CD.hold === "start" ? Math.min(len, c0 + 3.2) : Math.min(len, Math.max(c0 + 4, ta + 3), c0 + 12);
         const shows = [[c0, c1]];
-        if (A.again) {
+        if (A.again && CD.hold !== "all") {
           let gi = findSaid(words, A.again, ai + 1);
           while (gi >= 0 && words[gi].s < c1 + 1) gi = findSaid(words, A.again, gi + 1);
           if (gi >= 0) shows.push([Math.max(0, words[gi].s - 0.1), Math.min(len, words[gi].s + 3)]);
         }
 
-        // 2) the card: the blank picture, then the grey line and the comment over it as texts
-        let px = 36, lines;
-        for (;;) { lines = wrap(comment, px, CARD_MAXW - 2 * PAD); if (lines.length <= 4 || px <= 28) break; px -= 2; }
-        lines = lines.slice(0, 4);
-        const tw = Math.max(widthOf(LABEL, 22, 600) + AV + 10, ...lines.map((l) => widthOf(l, px, 700)));
-        const cw = Math.round(Math.min(CARD_MAXW, tw + 2 * PAD)), lh = Math.round(px * LINE_H);
-        const ch = PAD + AV + 6 + lh * lines.length + PAD - 6;
+        // 2) the card: the blank picture, then the grey line and the comment over it as texts (or a box, or a quote)
         const texts = [], overlays = [];
-        shows.forEach((s, k) => {
-          const dur = Math.max(0.5, s[1] - s[0]);
-          const cv = drawCard(cw, ch);
-          overlays.push({ canvas: cv, start: s[0], dur: dur, x: (CARD_X + cv.width / 2) / FW, y: (CARD_Y + cv.height / 2) / FH, scale: cv.width / FW, name: k ? "reply card (again)" : "reply card" });
-          const lx = CARD_X + PAD + AV + 10, lw = widthOf(LABEL, 22, 600);
-          texts.push(text({ text: LABEL, start: s[0], dur: dur, size: U(22), weight: 600, color: GREY, x: (lx + lw / 2) / FW, y: (CARD_Y + PAD + AV / 2 - 2) / FH }));
-          const bw = Math.max(...lines.map((l) => widthOf(l, px, 700))), top = CARD_Y + PAD + AV + 6;
-          texts.push(text({ text: lines.join("\n"), start: s[0], dur: dur, size: U(px), align: "left", lineH: LINE_H,
-            x: (CARD_X + PAD + bw / 2) / FW, y: (top + (lh * lines.length) / 2) / FH }));
-        });
+        if (CD.form === "box" || CD.form === "quote") {
+          const box = CD.form === "box", t = box ? comment : "\u201c" + comment.replace(/\.\.\.$/, "...") + "\u201d";
+          let px = box ? 46 : 48, lines;
+          for (;;) { lines = wrap(t, px, 860); if (lines.length <= 3 || px <= 34) break; px -= 2; }
+          lines = lines.slice(0, 3);
+          shows.forEach((sh) => texts.push(text(Object.assign({ text: lines.join("\n"), start: sh[0], dur: Math.max(0.5, sh[1] - sh[0]), size: U(px), lineH: LINE_H, y: CD.y / FH,
+            animOut: "fade", animOutLen: 0.25 }, box ? { color: INK, boxOn: true, boxColor: "#ffffff", boxOpacity: 1, boxRadius: 0.3 } : Object.assign({ color: "#ffffff", weight: 600 }, soft)))));
+        } else {
+          const k = CD.scale || 1, cpad = PAD * k, cav = AV * k, lpx = 22 * k;
+          let px = Math.round(36 * k), lines;
+          for (;;) { lines = wrap(comment, px, CARD_MAXW * k - 2 * cpad); if (lines.length <= 4 || px <= Math.round(28 * k)) break; px -= 2; }
+          lines = lines.slice(0, 4);
+          const tw = Math.max(widthOf(LABEL, lpx, 600) + cav + 10 * k, ...lines.map((l) => widthOf(l, px, 700)));
+          const cw = Math.round(Math.min(CARD_MAXW * k, tw + 2 * cpad)), lh = Math.round(px * LINE_H);
+          const ch = Math.round(cpad + cav + 6 * k + lh * lines.length + cpad - 6 * k);
+          shows.forEach((sh, n) => {
+            const dur = Math.max(0.5, sh[1] - sh[0]);
+            const cv = drawCard(cw, ch, k);
+            const cx = CD.x === "right" ? FW - CARD_X - cv.width : CARD_X, cy = CD.y;
+            overlays.push({ canvas: cv, start: sh[0], dur: dur, x: (cx + cv.width / 2) / FW, y: (cy + cv.height / 2) / FH, scale: cv.width / FW, name: n ? "reply card (again)" : "reply card" });
+            const lx = cx + cpad + cav + 10 * k, lw = widthOf(LABEL, lpx, 600);
+            texts.push(text({ text: LABEL, start: sh[0], dur: dur, size: U(lpx), weight: 600, color: GREY, x: (lx + lw / 2) / FW, y: (cy + cpad + cav / 2 - 2 * k) / FH }));
+            const bw = Math.max(...lines.map((l) => widthOf(l, px, 700))), top = cy + cpad + cav + 6 * k;
+            texts.push(text({ text: lines.join("\n"), start: sh[0], dur: dur, size: U(px), align: "left", lineH: LINE_H,
+              x: (cx + cpad + bw / 2) / FW, y: (top + (lh * lines.length) / 2) / FH }));
+          });
+        }
 
         // 3) the bottom line: one white box when its own first word is said (never a line they didn't say)
         let chip = null;
         const bl = A.bottomLine || {};
         let bt = String(bl.text || "").replace(/\s+/g, " ").trim();
-        if (bt && bt.length <= MAX_LINE + 4 && bl.say) {
+        if (F.line !== "none" && bt && bt.length <= MAX_LINE + 4 && bl.say) {
           const bi = findSaid(words, bl.say, ai);
           if (bi >= 0 && saidIn(words, bt, bi - 2, bi + 16)) {
             const k0 = key(bt.split(" ")[0]);
@@ -179,6 +238,13 @@
               if (bt.length > MAX_LINE) bt = bt.slice(0, MAX_LINE).replace(/\s+\S*$/, "");
               const cpx = Math.min(50, Math.floor(50 * 900 / Math.max(900, widthOf(bt, 50, 800) + 70)));
               chip = { text: bt, t: t0 };
+              if (F.line === "big") {
+                // big plain white capitals at the chest, one or two lines
+                const up = bt.toUpperCase(); let bpx = 76, bl2;
+                for (;;) { bl2 = wrap(up, bpx, 880); if (bl2.length <= 2 || bpx <= 48) break; bpx -= 4; }
+                texts.push(text({ text: bl2.slice(0, 2).join("\n"), start: t0, dur: Math.min(CHIP_HOLD, len - t0), size: U(bpx), weight: 800, color: "#ffffff",
+                  strokeColor: "#000000", strokeW: 0.08, lineH: 1.12, x: 0.5, y: 1180 / FH, animIn: "fade", animInLen: 0.2 }));
+              } else
               texts.push(text({ text: bt, start: t0, dur: Math.min(CHIP_HOLD, len - t0), size: U(Math.max(34, cpx)), weight: 800,
                 boxOn: true, boxColor: "#ffffff", boxOpacity: 1, boxRadius: 0.44, x: 0.5, y: CHIP_Y / FH, animIn: "pop", animInLen: 0.25 }));
             }
@@ -190,7 +256,7 @@
           texts: texts,
           overlays: overlays,
           sfx: [],
-          captions: { style: "classic", y: 0.65 },
+          captions: F.cap ? { style: op.capStyle || F.cap, y: F.capY } : null,
           summary: "Reply card: \"" + comment + "\"" + (shows.length > 1 ? " (shown twice)" : "") + (chip ? "; bottom line: " + chip.text : "; no bottom line heard")
         };
       }

@@ -86,17 +86,21 @@
   }
 
   // the board, drawn once as a picture for the bottom half (1080 x 960, the bottom half of a 9:16 frame)
-  function drawBoard(tiers, colors) {
-    const COLS = colors && colors.length ? colors : TIER_COLORS;
-    const W = 1080, H = 960, n = tiers.length, rh = H / n, lw = 280;
+  /* 0.128.0 `look`, a format's board (optional; without it the board is exactly as before): H its height in pixels at
+     1080 wide, foot an empty strip under the rows (pixels; footColor its colour), lw the label column, see (0-1) the rows' darkness when the footage shows through them, dark (each label
+     in its tier colour on a dark cell instead of a coloured cell), cap the largest label size */
+  function drawBoard(tiers, colors, look) {
+    const COLS = colors && colors.length ? colors : TIER_COLORS, K = look || {};
+    const W = 1080, H = Math.round(K.H || 960), n = tiers.length, rh = (H - (K.foot || 0)) / n, lw = K.lw || 280;
     const cv = document.createElement("canvas"); cv.width = W; cv.height = H;
     const g = cv.getContext("2d");
-    g.fillStyle = "#1a1a1d"; g.fillRect(0, 0, W, H);
+    g.fillStyle = "#1a1a1d"; if (K.see == null) g.fillRect(0, 0, W, H);
+    if (K.foot && K.footColor) { g.fillStyle = K.footColor; g.fillRect(0, H - K.foot, W, K.foot); }
     const font = (z) => "800 " + z + 'px "Bricolage Grotesque", "Inter", system-ui, sans-serif';
     const fit = (lines, cap) => { let z = cap; g.font = font(z); while (z > 16 && lines.some((l) => g.measureText(l).width > lw - 30)) { z -= 2; g.font = font(z); } return z; };
     // each label as big as fits its cell: one line, or two when that lets a long name ("Super goated") stay big
     const plan = tiers.map((t) => {
-      let lines = [t], size = fit(lines, Math.min(rh * 0.5, 84));
+      let lines = [t], size = fit(lines, Math.min(rh * 0.5, K.cap || 84));
       const sp = t.indexOf(" ");
       if (sp > 0 && size < Math.min(rh * 0.3, 60)) {
         const cut = t.lastIndexOf(" ", Math.ceil(t.length / 2) + 2);
@@ -115,16 +119,17 @@
     plan.forEach((x) => { if (x.lines.length === 2 && g.measureText(x.lines.join(" ")).width <= lw - 30) x.lines = [x.lines.join(" ")]; });
     tiers.forEach((t, i) => {
       const y = i * rh;
-      g.fillStyle = COLS[Math.round((i / Math.max(1, n - 1)) * (COLS.length - 1))];
+      const col = COLS[Math.round((i / Math.max(1, n - 1)) * (COLS.length - 1))];
+      g.fillStyle = K.dark ? "#121214" : col;
       g.fillRect(0, y, lw, rh);
-      g.fillStyle = i % 2 ? "#232327" : "#1d1d21"; g.fillRect(lw, y, W - lw, rh);
-      g.fillStyle = "#0d0d0f"; g.fillRect(0, y + rh - 4, W, 4);
-      g.fillStyle = "#111111"; g.textAlign = "center"; g.textBaseline = "middle";
+      g.fillStyle = K.see != null ? "rgba(0,0,0," + K.see + ")" : i % 2 ? "#232327" : "#1d1d21"; g.fillRect(lw, y, W - lw, rh);
+      g.fillStyle = K.see != null ? "rgba(0,0,0,0.55)" : "#0d0d0f"; g.fillRect(0, y + rh - 4, W, 4);
+      g.fillStyle = K.dark ? col : "#111111"; g.textAlign = "center"; g.textBaseline = "middle";
       g.font = font(Z);
       const lines = plan[i].lines;
       lines.forEach((l, k) => g.fillText(l, lw / 2, y + rh / 2 + (k - (lines.length - 1) / 2) * Z * 1.02 + Z * 0.04));
     });
-    g.fillStyle = "#0d0d0f"; g.fillRect(lw - 2, 0, 4, H);
+    g.fillStyle = K.see != null ? "rgba(0,0,0,0.55)" : "#0d0d0f"; g.fillRect(lw - 2, 0, 4, H - (K.foot || 0));
     return { canvas: cv, labelW: lw / W };
   }
 
@@ -171,6 +176,47 @@
     });
   }
 
+  /* 0.128.0 formats of the ranking board: the same tier list laid out the way one real tier-list video lays it out
+     (ethlenos-dev NO UPLOAD/autotemplate examples/rank-board-split/FORMATS.md). formats[0] is the board as it always
+     was. board: where the board sits ({x, y, w, h} fractions of the frame; none = the bottom half), look: how it is
+     drawn (drawBoard), tile: white, dark, row (its tier's colour) or plain (outlined words, no box), land: "place" =
+     the tile appears on its row on the tier word (nothing waits over the board), title: { y, size, dur, chip, bar }
+     or null, cap: a caption style, "ai" (the answer's) or null, clip: the footage's place. */
+  const RANK_FORMATS = [
+    { id: "split", name: "Split board", ref: "https://www.tiktok.com/@austinfelt/video/7369338514397318443",
+      board: null, look: null, tile: "white", land: "hover", title: { y: 0.075, size: 26 }, cap: "ai", capY: 0.43, clip: { ty: -0.17 } }
+    ,
+    // a small face strip on top, a tall board under it with thin label cells; each thing appears on its row in its tier's colour
+    { id: "tall", name: "Tall board", ref: "https://www.tiktok.com/@austinfelt/video/7356021463977037098",
+      board: { x: 0, y: 0.25, w: 1, h: 0.57, foot: 0.18 }, look: { lw: 150, cap: 34 }, tile: "row", land: "place", title: null, cap: "one-word", capY: 0.2, clip: { ty: -0.22 } },
+    // face on top, a board green at the top and red at the bottom, the things waiting in a light tray under it; no captions
+    { id: "tray", name: "Board and tray", ref: "https://www.tiktok.com/@sammyshakiry/video/7651625327277509910",
+      board: { x: 0, y: 0.36, w: 1, h: 0.36, foot: 0.1 }, look: { lw: 230, cap: 48, footColor: "#f2f2f2" }, cols: ["#7fdf7f", "#c8f07f", "#ffbf7f", "#ff7f7f"],
+      tile: "dark", wait: { x: 0.5, y: 0.77 }, title: null, cap: null, sounds: false, clip: { ty: -0.2 } },
+    // a white title chip, a dark board with coloured letters over the top, the face lower down
+    { id: "chip", name: "Chip and dark board", ref: "https://www.tiktok.com/@maxs_watches/video/7648825786996198670",
+      board: { x: 0, y: 0.125, w: 1, h: 0.46 }, look: { dark: true, see: 0.82, lw: 200 }, tile: "white", title: { y: 0.085, size: 22, chip: true }, cap: "karaoke", capY: 0.78, clip: { ty: 0.3 } },
+    // a small board at the top with one quiet line over it; the things appear on their rows, nothing else
+    { id: "mini", name: "Small board", ref: "https://www.tiktok.com/@simsa.ladim/video/7591882164774456598",
+      board: { x: 0.04, y: 0.1, w: 0.92, h: 0.28 }, look: { lw: 150, cap: 30 }, tile: "white", land: "place", title: { y: 0.075, size: 16, plain: true }, cap: null, clip: { ty: 0.12 } },
+    // the title big for the first three seconds only, outlined words on the board, bold captions
+    { id: "title-first", name: "Title first", ref: "https://www.tiktok.com/@.ishoya/video/7370005523447532843",
+      board: null, tile: "plain", title: { y: 0.1, size: 40, dur: 3, plain: true }, cap: "punch", capY: 0.43, clip: { ty: -0.17 } },
+    // the plainest board: no title, no sounds, small captions, each thing just appears on its row
+    { id: "quiet", name: "Quiet board", ref: "made",
+      board: null, tile: "white", land: "place", title: null, cap: "minimal", capY: 0.44, sounds: false, clip: { ty: -0.17 } },
+    // the footage stays full frame; the board is see-through over the lower half, kept above the app's buttons
+    { id: "see-through", name: "See-through board", ref: "made",
+      board: { x: 0, y: 0.48, w: 1, h: 0.34 }, look: { see: 0.45, dark: true, lw: 220 }, tile: "white", title: { y: 0.1, size: 24, dur: 3 }, cap: "minimal", capY: 0.42, clip: {} },
+    // the board on top, the face under it
+    { id: "top-board", name: "Board on top", ref: "made",
+      board: { x: 0, y: 0.05, w: 1, h: 0.42 }, tile: "white", title: null, cap: "classic", capY: 0.58, clip: { ty: 0.2 } },
+    // a narrow board down the left side, the face on the right, a big title for the first seconds only
+    { id: "side-board", name: "Side board", ref: "https://www.tiktok.com/@ricoincarnati/video/7424968628166085930",
+      board: { x: 0.02, y: 0.16, w: 0.55, h: 0.5 }, look: { lw: 400, cap: 110 }, tile: "row", land: "place", title: { y: 0.1, size: 30, dur: 3 }, cap: "minimal", capY: 0.74, clip: { tx: 0.2, zoom: 1.45 } },
+    //RANK_FORMATS_MORE
+  ];
+
   const RANK = {
     id: "rank-board-split", name: "Ranking board", lane: "rank", look: "rank",
     about: "Your face on top, a tier list below. Each thing drops onto its row when you say its tier.",
@@ -182,6 +228,7 @@
       { id: "up", say: "Filmed upright works best", soft: true, check: (m) => m.length === 1 && (!m[0].w || m[0].h >= m[0].w) }
     ],
     tokens: 5,
+    formats: RANK_FORMATS,
     poster: "next/at/rank-board-split.jpg",   // the Work page's row picture: the last frame of the preview below
     /* the card's preview: a stock clip of someone talking to the camera, and a made-up list said in their own tier
        words. It is drawn with this template's own board and tile layout (next/flow.js atDemo). */
@@ -237,22 +284,43 @@
       });
       if (!items.length) throw new Error("The items and the tiers didn't match up. Say each tier clearly and try again.");
 
-      const B = drawBoard(tiers, PALETTES[o.palette]), n = tiers.length;
-      const slots = tileSlots(items, n, B.labelW);
+      /* 0.128.0 the format (formats[0] is the board as it always was): where the board sits (BR, fractions of the
+         frame), how it is drawn, the tiles, the title, the captions and the face */
+      const F = Object.assign({}, RANK_FORMATS[0], o.format || {});
+      const BR = F.board || { x: 0, y: 0.5, w: 1, h: 0.5 };
+      const PAL = PALETTES[o.palette] || F.cols || null;
+      const FOOT = BR.foot || 0;   // an empty strip of board under the rows (a fraction of the frame), so no tile sits under the app's buttons
+      const B = drawBoard(tiers, PAL, Object.assign({ H: ((BR.h + FOOT) * 1920) / BR.w, foot: (FOOT * 1920) / BR.w }, F.look || {})), n = tiers.length;
+      const COLS = PAL && PAL.length ? PAL : TIER_COLORS, rowCol = (r) => COLS[Math.round((r / Math.max(1, n - 1)) * (COLS.length - 1))];
+      // tileSlots lays tiles out on a board in the bottom half; the same layout moved and scaled onto this board
+      const bx = (x) => BR.x + x * BR.w, by = (y) => BR.y + (y - 0.5) * 2 * BR.h;
+      const slots = tileSlots(items, n, B.labelW).map((s) => ({ size: s.size * BR.w * (F.tileScale || 1), x: bx(s.x), y: by(s.y) }));
       const texts = [];
-      // the title, over the forehead line, the whole video
-      if (A.title && o.title !== false) texts.push({ text: String(A.title).slice(0, 24), start: 0, dur: len, size: 26, color: "#ffffff", x: 0.5, y: 0.075,
-        font: "Bricolage Grotesque", weight: 800, strokeColor: "#000000", strokeW: 0.1, shadow: false, animIn: "pop", animInLen: 0.5 });
+      // the title: over the forehead line the whole video, or the format's own
+      const TT = F.title;
+      if (A.title && o.title !== false && TT) texts.push(Object.assign({ text: String(A.title).slice(0, 24), start: 0, dur: TT.dur ? Math.min(TT.dur, len) : len, size: TT.size, color: "#ffffff", x: 0.5, y: TT.y,
+        font: "Bricolage Grotesque", weight: 800, strokeColor: "#000000", strokeW: 0.1, shadow: false, animIn: "pop", animInLen: 0.5 },
+        TT.chip ? { color: "#111111", strokeW: 0, boxOn: true, boxColor: "#ffffff", boxOpacity: 1, boxRadius: 0.25, animIn: "fade", animInLen: 0.3 } : {},
+        TT.bar ? { strokeW: 0, boxOn: true, boxColor: "#000000", boxOpacity: 0.85, boxRadius: 0.1, animIn: "fade", animInLen: 0.3 } : {},
+        TT.plain ? { animIn: "fade", animInLen: 0.3 } : {}));
+      const TS = { white: { color: "#111111", boxOn: true, boxColor: "#ffffff", boxOpacity: 1, boxRadius: 0.18 },
+        dark: { color: "#ffffff", boxOn: true, boxColor: "#111111", boxOpacity: 0.9, boxRadius: 0.18 },
+        plain: { color: "#ffffff", strokeColor: "#000000", strokeW: 0.12 } };
+      const hx = F.wait ? F.wait.x : bx(0.6), hy = F.wait ? F.wait.y : by(0.75);   // where a tile waits for its tier
       items.forEach((it, k) => {
         const size = slots[k].size, slotX = slots[k].x, y = slots[k].y;
         const hold = Math.max(0.05, it.land - 0.3 - it.appear), drop = it.land - it.appear;
-        texts.push({
+        const look = F.tile === "row" ? { color: "#111111", boxOn: true, boxColor: rowCol(it.row), boxOpacity: 1, boxRadius: 0.18 } : TS[F.tile] || TS.white;
+        // "place": nothing waits over the board, the tile appears on its row as the tier is said
+        if (F.land === "place") { texts.push(Object.assign({ text: it.name, start: it.land - 0.25, dur: Math.max(0.5, len - it.land + 0.25), size: size,
+          font: "Bricolage Grotesque", weight: 800, shadow: false, animIn: "pop", animInLen: 0.3, x: slotX, y: y }, look)); return; }
+        texts.push(Object.assign({
           text: it.name, start: it.appear, dur: Math.max(0.5, len - it.appear), size: size,
-          color: "#111111", font: "Bricolage Grotesque", weight: 800, boxOn: true, boxColor: "#ffffff", boxOpacity: 1, boxRadius: 0.18, shadow: false,
-          animIn: "pop", animInLen: 0.35, x: 0.6, y: 0.5 + 0.5 * 0.5,
+          font: "Bricolage Grotesque", weight: 800, shadow: false,
+          animIn: "pop", animInLen: 0.35, x: hx, y: hy,
           // it waits over the board, then slams onto its row as the tier is said
-          kf: { x: [[0, 0.6, "linear"], [hold, 0.6, "in"], [drop, slotX, "linear"]], y: [[0, 0.75, "linear"], [hold, 0.75, "in"], [drop, y, "linear"]] }
-        });
+          kf: { x: [[0, hx, "linear"], [hold, hx, "in"], [drop, slotX, "linear"]], y: [[0, hy, "linear"], [hold, hy, "in"], [drop, y, "linear"]] }
+        }, look));
       });
       // one hit as each one lands, heavier at the top, sadder at the bottom; and the AI's own, only with a reason
       const hit = (r) => { const p = n > 1 ? r / (n - 1) : 0; return p === 0 ? "boom" : p < 0.4 ? "ding" : p < 0.75 ? "punch" : p < 1 ? "error" : "sadtrombone"; };
@@ -265,12 +333,15 @@
         if (near) { const was = sfx.find((s) => Math.abs(s.start - (near.land - 0.02)) < 0.01); if (was) was.name = c.sound; return; }
         sfx.push({ name: c.sound, start: Math.max(0, t), gain: 0.8, why: c.why });
       });
+      const capStyle = o.capStyle || (F.cap === "ai" ? (CAPS[A.captionStyle] ? A.captionStyle : "punch") : F.cap);
       return {
-        clip: { ty: -0.17 },   // the face up into the top half
+        clip: Object.assign({}, F.clip),   // formats[0]: the face up into the top half
         texts: texts,
-        board: B.canvas,       // the bottom half, an overlay for the whole video
-        sfx: sfx,
-        captions: { style: CAPS[A.captionStyle] ? A.captionStyle : "punch", y: 0.43 },
+        board: F.board ? null : B.canvas,  // the bottom half, an overlay for the whole video
+        // a format's board sits where it says (a picture as wide as it is tall or wider is sized by its width)
+        overlays: F.board ? [{ canvas: B.canvas, start: 0, dur: len, x: BR.x + BR.w / 2, y: BR.y + (BR.h + FOOT) / 2, scale: B.canvas.height > 1080 ? ((BR.h + FOOT) * 1920) / 1080 : BR.w, name: "the board" }] : [],
+        sfx: F.sounds === false ? [] : sfx,
+        captions: capStyle ? { style: capStyle, y: F.capY } : null,
         summary: items.length + " ranked on " + n + " tiers: " + tiers.join(", ")
       };
     }
@@ -395,6 +466,30 @@
      template's id; the prompt text never leaves here. A made template (fromSpec) sends the built-in it wraps as `tpl`,
      its own id as `made` (a label only) and its own settings: the same values its prompt() passes to its base.
      words: the transcript, each word's start in seconds and the word (at most 40 characters). */
+  /* 0.128.0 formats: a template may carry `formats`, 10 or more looks of the same video, each copied from one real
+     video in its niche (or made plain when too few real ones fit). Only the look changes (where and how the words
+     sit, captions, title timing, punch-ins); the AI answer and its prompt are the same for every format, so the server
+     needs nothing new. A format is { id, name, ref } plus whatever the template's build() reads from opt.format.
+     Which one: the one asked for (opt.format, an id), else one this device hasn't used for that template lately, so
+     two videos in a row don't look like clones. */
+  const FMT_KEY = "vc-at-fmt";
+  function pickFormat(t, want) {
+    const F = t && Array.isArray(t.formats) ? t.formats.filter((f) => f && f.id) : [];
+    if (!F.length) return null;
+    const hit = want ? F.find((f) => f.id === want) : null;
+    let seen = {};
+    try { seen = JSON.parse(localStorage.getItem(FMT_KEY) || "{}") || {}; } catch (e) {}
+    const recent = Array.isArray(seen[t.id]) ? seen[t.id] : [];
+    let f = hit;
+    if (!f) {
+      const keep = Math.min(Math.max(0, F.length - 1), 4);
+      const fresh = F.filter((x) => recent.slice(-keep).indexOf(x.id) < 0);
+      const pool = fresh.length ? fresh : F;
+      f = pool[Math.floor(Math.random() * pool.length)];
+    }
+    try { seen[t.id] = recent.filter((x) => x !== f.id).concat(f.id).slice(-8); localStorage.setItem(FMT_KEY, JSON.stringify(seen)); } catch (e) {}
+    return f;
+  }
   const BASE_ID = { rank: RANK.id, talk: TALK.id };
   function request(t, words, opt) {
     opt = opt || {};
@@ -413,7 +508,7 @@
       labels: t && !t.made && t.labels && Array.isArray(opt.labels) ? opt.labels.slice(0, 8).map((x) => one(x, 120)).filter(Boolean) : []
     };
   }
-  window.EthAutoTemplates = { request: request, LANES: LANES, LANE_WORDS: LANE_WORDS, LIST: LIST, CAPS: CAPS, BASES: BASES, PALETTES: PALETTES, fromSpec: fromSpec, addMade: addMade, made: made, add: add, norm: norm, clamp: clamp,
+  window.EthAutoTemplates = { request: request, pickFormat: pickFormat, LANES: LANES, LANE_WORDS: LANE_WORDS, LIST: LIST, CAPS: CAPS, BASES: BASES, PALETTES: PALETTES, fromSpec: fromSpec, addMade: addMade, made: made, add: add, norm: norm, clamp: clamp,
     // the ones anyone can pick: the built-in ones, then the approved, then the published
     all: () => LIST.concat(made().filter((t) => t.official), made().filter((t) => !t.official && t.row.visibility === "public")),
     get: (id) => { madeGuard(); return LIST.find((t) => t.id === id) || MADE[id] || null; }, _boardTiers: boardTiers, _findSaid: findSaid, drawBoard: drawBoard, tileSlots: tileSlots };

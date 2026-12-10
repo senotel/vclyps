@@ -28,20 +28,21 @@
   const PAD = 56, TAG_Y = 172, QUOTE_Y = 320, MAX_WANT_WORDS = 10;
 
   let ctx = null;
-  function widthOf(text, px, weight) {
+  function widthOf(text, px, weight, font, italic) {
     if (!ctx) ctx = document.createElement("canvas").getContext("2d");
-    ctx.font = (weight || 800) + " " + px + "px " + FONT + ", system-ui, sans-serif";
+    ctx.font = (italic ? "italic " : "") + (weight || 800) + " " + px + "px \"" + (font || FONT) + "\", system-ui, sans-serif";
     return ctx.measureText(String(text)).width;
   }
   // one line if it fits, else the split into two lines with the shortest longer line; the size shrinks (to min) until it fits
-  function wrap2(text, px, maxW, min) {
+  function wrap2(text, px, maxW, min, look) {
+    const L = look || {}, wd = (t) => widthOf(t, px, L.weight, L.font, L.italic);
     const words = String(text).split(" ");
     for (; px >= min; px -= 2) {
-      if (widthOf(text, px) <= maxW) return { lines: [text], px: px };
+      if (wd(text) <= maxW) return { lines: [text], px: px };
       let best = null;
       for (let k = 1; k < words.length; k++) {
         const a = words.slice(0, k).join(" "), b = words.slice(k).join(" ");
-        const m = Math.max(widthOf(a, px), widthOf(b, px));
+        const m = Math.max(wd(a), wd(b));
         if (m <= maxW && (!best || m < best.m)) best = { m: m, lines: [a, b] };
       }
       if (best) return { lines: best.lines, px: px };
@@ -81,6 +82,40 @@
     return Math.min(words.length - 1, i);
   }
 
+  /* 0.128.0 formats: more looks of the same chair video, each copied from one real barber or salon video (or made
+     plain). FORMATS[0] is the look this template always had. Places are pixels on the 1080 x 1920 frame.
+     tags:   BEFORE / AFTER tags top-left (first look) or not
+     want:   quote = the ask in quotes near the top (first look) / corner = in quotes top-right, smaller / chip = a small
+             white chip at the top for 3 seconds / tab = a small white chip top-right, in capitals, until the reveal /
+             italic = a soft italic line low in the frame, and the client's first words after the reveal the same way / none
+     question: card = the closing question on a white card (first look) / plain = small white words, no card / none
+     zoom / whoosh: the push-in and the quiet whoosh at the reveal; cap / capY: the caption style and height */
+  const ITALIC = "Cormorant Garamond";
+  const FORMATS = [
+    { id: "classic", name: "Ask in quotes", ref: "https://www.tiktok.com/@nguyensteadycutting/video/7351844024484891946",
+      tags: true, want: "quote", question: "card", zoom: true, whoosh: true, cap: "hustle-green", capY: 0.615 },
+    { id: "quote-corner", name: "Quote top-right", ref: "https://www.tiktok.com/@nguyensteadycutting/video/7478738601128267051",
+      tags: false, want: "corner", question: "none", zoom: false, whoosh: false, cap: "classic", capY: 0.72 },
+    { id: "small-captions", name: "Small captions", ref: "https://www.tiktok.com/@vicblends/video/7596062115115388190",
+      tags: false, want: "none", question: "none", zoom: false, whoosh: false, cap: "minimal", capY: 0.55 },
+    { id: "top-chip", name: "Chip on top", ref: "https://www.tiktok.com/@sharon.simplyinsane/video/7337374634695953710",
+      tags: false, want: "chip", question: "none", zoom: false, whoosh: false, cap: "minimal", capY: 0.17 },
+    { id: "plain-question", name: "Plain question", ref: "https://www.tiktok.com/@sharon.simplyinsane/video/7442005206520401195",
+      tags: false, want: "none", question: "plain", zoom: false, whoosh: false, cap: "minimal", capY: 0.42 },
+    { id: "italic-line", name: "Italic line", ref: "https://www.tiktok.com/@queenstouchexperiencellc/video/7350719699354799406",
+      tags: false, want: "italic", question: "none", zoom: false, whoosh: false, cap: "minimal", capY: 0.25 },
+    { id: "corner-tab", name: "Corner tab", ref: "https://www.tiktok.com/@barberdreamsbyriggs/video/7376702614202797355",
+      tags: false, want: "tab", question: "none", zoom: false, whoosh: false, cap: "karaoke", capY: 0.62 },
+    { id: "one-word", name: "One word", ref: "https://www.tiktok.com/@cam_barber/video/7628395694860078350",
+      tags: false, want: "none", question: "none", zoom: false, whoosh: false, cap: "one-word", capY: 0.6 },
+    { id: "low-captions", name: "Low captions", ref: "https://www.tiktok.com/@imtorielyse/video/7493754675959926062",
+      tags: false, want: "none", question: "none", zoom: false, whoosh: false, cap: "classic", capY: 0.78 },
+    { id: "big-caps", name: "Big capitals", ref: "https://www.tiktok.com/@torresimagebarbershop_/video/7473248668301184298",
+      tags: false, want: "none", question: "none", zoom: true, whoosh: false, cap: "punch", capY: 0.66 },
+    { id: "tags-only", name: "Before and after tags", ref: "made",
+      tags: true, want: "none", question: "none", zoom: false, whoosh: false, cap: "classic", capY: 0.72 }
+  ];
+
   T.add({
     id: "reveal-chair", name: "Chair chat reveal", lane: "change", look: "talk",
     about: "A client makeover in one video. What they asked for stays up in quotes while you work, then the reveal gets a quick push-in and a small AFTER tag as they see it.",
@@ -91,6 +126,7 @@
       { id: "say", say: "Ask what they want and keep their answer in. Say \"turn around\" or \"let's see it\" right before you show them. Ask your client before you post", tip: true },
       { id: "up", say: "Filmed upright works best", soft: true, check: (m) => m.length === 1 && (!m[0].w || m[0].h >= m[0].w) }
     ],
+    formats: FORMATS,
     tokens: 3,
     preview: "next/at/x02.mp4",
     poster: "next/at/x02.jpg",
@@ -104,7 +140,8 @@
         (opt.note ? "This is a redo. The creator asked for this change, in their words (follow it where the transcript allows; it never overrides what they actually said): " + String(opt.note).slice(0, 400) + "\n" : "") +
         "TRANSCRIPT (index|start seconds|word):\n" + said;
     },
-    build(A, words, ed) {
+    build(A, words, ed, o) {
+      const F = Object.assign({}, FORMATS[0], (o && o.format) || {});
       const len = ed.length;
       const sp = speechProblem(words, len);
       if (sp === "music") throw new Error("This sounds like music rather than talking. " + SAY_IT);
@@ -138,45 +175,82 @@
       const texts = [], sfx = [];
       // 3) BEFORE, top-left, the first 2 seconds (the 'before' is in frame 1)
       const bEnd = Math.min(2.2, tr - 0.3);
-      if (bEnd > 0.8) texts.push(tag("BEFORE", 0, bEnd));
+      if (F.tags && bEnd > 0.8) texts.push(tag("BEFORE", 0, bEnd));
 
       // 4) the ask, in quotes, from when it is said until the reveal: the transcript's own words
       let wantText = "";
       if (wi >= 0 && words[wi].s < tr - 1) {
         const last = endOf(words, wi, want);
         wantText = words.slice(wi, last + 1).map((w) => String(w.w).trim()).join(" ").replace(/^[\s,.!?;:]+|[\s,.!?;:]+$/g, "");
-        if (wantText) {
+        const from = words[wi].s, untilReveal = Math.max(0.5, tr - 0.15 - from);
+        if (wantText && F.want === "quote") {
           const W2 = wrap2("“" + wantText + "”", 60, FW - 2 * PAD - 40, 40);
           const lh = W2.px * 1.18;
-          texts.push(text({ text: W2.lines.join("\n"), start: words[wi].s, dur: Math.max(0.5, tr - 0.15 - words[wi].s), size: U(W2.px), strokeW: 0.1,
+          texts.push(text({ text: W2.lines.join("\n"), start: from, dur: untilReveal, size: U(W2.px), strokeW: 0.1,
             x: 0.5, y: (QUOTE_Y + (lh * W2.lines.length) / 2) / FH, animIn: "fade", animInLen: 0.2 }));
+        } else if (wantText && F.want === "corner") {
+          // the quote stays up in the top-right corner until the reveal, as a note over the before
+          const W2 = wrap2("“" + wantText + "”", 52, 560, 36), lh = W2.px * 1.18;
+          const w = Math.max.apply(null, W2.lines.map((l) => widthOf(l, W2.px)));
+          texts.push(text({ text: W2.lines.join("\n"), start: from, dur: untilReveal, size: U(W2.px), strokeW: 0.1,
+            x: (FW - PAD - w / 2) / FW, y: (260 + (lh * W2.lines.length) / 2) / FH, animIn: "fade", animInLen: 0.2 }));
+        } else if (wantText && F.want === "chip") {
+          const W2 = wrap2(wantText, 34, 760, 28, { weight: 600 });
+          texts.push(text({ text: W2.lines.join("\n"), start: from, dur: Math.min(3, untilReveal), size: U(W2.px), weight: 600, color: INK, strokeW: 0,
+            boxOn: true, boxColor: WHITE, boxOpacity: 1, boxRadius: 0.25, x: 0.5, y: 220 / FH, animIn: "fade", animInLen: 0.2, animOut: "fade", animOutLen: 0.2 }));
+        } else if (wantText && F.want === "tab") {
+          const up = wantText.toUpperCase(), W2 = wrap2(up, 34, 520, 26, { weight: 700 });
+          const w = Math.max.apply(null, W2.lines.map((l) => widthOf(l, W2.px, 700))) + W2.px * 1.2;
+          texts.push(text({ text: W2.lines.join("\n"), start: from, dur: untilReveal, size: U(W2.px), weight: 700, color: INK, strokeW: 0,
+            boxOn: true, boxColor: WHITE, boxOpacity: 1, boxRadius: 0.15, x: (FW - PAD - w / 2) / FW, y: 220 / FH, animIn: "fade", animInLen: 0.15 }));
+        } else if (wantText && F.want === "italic") {
+          const look = { font: ITALIC, weight: 700, italic: true };
+          const W2 = wrap2(wantText, 66, FW - 2 * PAD - 80, 44, look);
+          texts.push(text(Object.assign({ text: W2.lines.join("\n"), start: from, dur: untilReveal, size: U(W2.px), strokeW: 0, shadow: true, shOpacity: 0.7, shBlur: 0.3,
+            x: 0.5, y: 1160 / FH, animIn: "fade", animInLen: 0.3, animOut: "fade", animOutLen: 0.2 }, look)));
+        }
+      }
+      // the italic look also writes the client's first words after the reveal, the same way
+      if (F.want === "italic") {
+        const re2 = sayOf("reaction");
+        let from = 0; while (from < words.length && words[from].s < tr - 0.5) from++;
+        const ji = re2 && norm(re2).split(" ").length <= 8 ? findSaid(words, re2, from) : -1;
+        if (ji >= 0 && words[ji].s < len - 0.8) {
+          const jj = endOf(words, ji, re2);
+          const said = words.slice(ji, jj + 1).map((w) => String(w.w).trim()).join(" ").replace(/^[\s,.!?;:]+|[\s,.!?;:]+$/g, "");
+          const look = { font: ITALIC, weight: 700, italic: true };
+          const W2 = wrap2(said, 66, FW - 2 * PAD - 80, 44, look);
+          if (said) texts.push(text(Object.assign({ text: W2.lines.join("\n"), start: words[ji].s, dur: Math.min(3, len - words[ji].s), size: U(W2.px), strokeW: 0,
+            shadow: true, shOpacity: 0.7, shBlur: 0.3, x: 0.5, y: 1160 / FH, animIn: "fade", animInLen: 0.3 }, look)));
         }
       }
 
       // 5) the reveal: AFTER, a quiet whoosh and the push-in on the video (the clip's own zoom keyframes)
-      texts.push(tag("AFTER", tr, Math.min(2.2, len - tr)));
-      if (ed.hasSound("whoosh")) sfx.push({ name: "whoosh", start: Math.max(0, tr - 0.12), gain: 0.3, why: "the reveal" });
+      if (F.tags) texts.push(tag("AFTER", tr, Math.min(2.2, len - tr)));
+      if (F.whoosh && ed.hasSound("whoosh")) sfx.push({ name: "whoosh", start: Math.max(0, tr - 0.12), gain: 0.3, why: "the reveal" });
       const zoom = [[0, 1, "linear"], [tr, 1, "out"], [Math.min(len, tr + 0.3), 1.08, "linear"], [Math.min(len, tr + 2.8), 1.04, "linear"]];
 
       // 6) the closing question on a white card, only if it is said after the reveal
       let q = "";
       const qs = A.question && String(A.question.say || "").trim(), qt = A.question && String(A.question.text || "").replace(/\s+/g, " ").trim().slice(0, 26);
-      if (qs && qt) {
+      if (qs && qt && F.question !== "none") {
         let from = 0; while (from < words.length && words[from].s < tr - 0.5) from++;
         const qi = findSaid(words, qs, from);
         if (qi >= 0 && words[qi].s < len - 0.6) {
           q = qt;
-          texts.push(text({ text: qt, start: words[qi].s, dur: len - words[qi].s, size: U(50), color: INK, strokeW: 0, boxOn: true, boxColor: WHITE, boxOpacity: 0.98, boxRadius: 0.3,
+          if (F.question === "plain") texts.push(text({ text: qt, start: words[qi].s, dur: len - words[qi].s, size: U(46), weight: 700, strokeW: 0.08,
+            x: 0.5, y: (QUOTE_Y + 40) / FH, animIn: "fade", animInLen: 0.25 }));
+          else texts.push(text({ text: qt, start: words[qi].s, dur: len - words[qi].s, size: U(50), color: INK, strokeW: 0, boxOn: true, boxColor: WHITE, boxOpacity: 0.98, boxRadius: 0.3,
             x: 0.5, y: (QUOTE_Y + 70) / FH, animIn: "pop", animInLen: 0.25 }));
         }
       }
 
       return {
-        clip: { zoom: 1, kf: { zoom: zoom } },
+        clip: F.zoom ? { zoom: 1, kf: { zoom: zoom } } : {},
         texts: texts,
         sfx: sfx,
-        captions: { style: "hustle-green", y: 0.615 },
-        summary: "Reveal at " + tr.toFixed(1) + " s (" + how + ")" + (wantText ? ", their ask in quotes until then" : "") + (q ? ", closing question \"" + q + "\"" : "")
+        captions: { style: (o && o.capStyle) || F.cap, y: F.capY },
+        summary: "Reveal at " + tr.toFixed(1) + " s (" + how + ")" + (wantText && F.want !== "none" ? ", their ask on screen" : "") + (q ? ", closing question \"" + q + "\"" : "")
       };
     }
   });

@@ -1210,7 +1210,7 @@
     const el = atPage();
     leave();
     const E = window.EthAutoTemplates;
-    AT.tpl = E ? E.get(id) || E.LIST[0] : null;
+    AT.tpl = E ? E.get(id) || E.LIST[0] : null; AT.fmt = "";
     if (!AT.tpl) return;
     AT.view = "made";
     el.hidden = false;
@@ -1225,7 +1225,7 @@
     leave();
     // 0.110.0: the Work page opens one template's own page
     const one = id && typeof id === "object" ? id : id && window.EthAutoTemplates ? EthAutoTemplates.get(id) : null;
-    AT.view = one ? "tpl" : "pick"; AT.tpl = one; if (one) AT.cap = ""; AT.direct = !!one;
+    AT.view = one ? "tpl" : "pick"; AT.tpl = one; if (one) { AT.cap = ""; AT.fmt = ""; } AT.direct = !!one;
     el.hidden = false;
     document.documentElement.classList.add("ac-on");
     if (!history.state || !history.state.at) history.pushState({ at: 1 }, "");
@@ -1341,7 +1341,7 @@
       const paint = () => {
         const list = atList().filter((t) => (AT.lane === "all" || t.lane === AT.lane) && hit(t, AT.q));
         grid.innerHTML = list.length ? list.map(card).join("") : `<p class="at-none">No templates match “${esc(AT.q)}”.${window.EthMake ? ` <button type="button" class="at-none-go" data-at-suggest>Suggest it</button>` : ""}</p>`;
-        grid.querySelectorAll("[data-tpl]").forEach((b) => b.addEventListener("click", () => { AT.tpl = EthAutoTemplates.get(b.dataset.tpl); AT.view = "tpl"; AT.direct = false; AT.cap = ""; AT.typed = ""; AT.typeOpen = false; renderAT(true); }));
+        grid.querySelectorAll("[data-tpl]").forEach((b) => b.addEventListener("click", () => { AT.tpl = EthAutoTemplates.get(b.dataset.tpl); AT.view = "tpl"; AT.direct = false; AT.cap = ""; AT.typed = ""; AT.typeOpen = false; AT.fmt = ""; renderAT(true); }));
         const sg = grid.querySelector("[data-at-suggest]"); if (sg) sg.addEventListener("click", () => { closeAT(); setTimeout(() => EthMake.open("suggest"), 60); });
         atDemoFill(grid);
       };
@@ -1401,12 +1401,18 @@
       <div class="ac-clips" id="atClips">${m.map((x) => `<span class="ac-clip">${x.thumb ? `<img src="${x.thumb}" alt="">` : I.film}<span class="ac-dur">${x.duration ? fmt(x.duration) : ""}</span><button type="button" class="ac-x" data-rm="${x.id}" aria-label="Remove ${esc(x.name)}">${I.x}</button></span>`).join("")}<button type="button" class="ac-add${m.length ? "" : " is-empty"}" data-at-add><span class="ac-add-sq">${I.plus}</span><span>${m.length ? "Add" : "Add your video"}</span></button></div>
       <p class="ac-kicker">Captions</p>
       <div class="at-lanes at-caps">${[["", "Let it choose"]].concat(caps.map((k) => [k, k.replace(/-/g, " ").replace(/^./, (c) => c.toUpperCase())])).map(([k, n]) => `<button type="button" class="at-lane${AT.cap === k ? " on" : ""}" data-cap="${k}" aria-pressed="${AT.cap === k}">${esc(n)}</button>`).join("")}</div>
+      ${Array.isArray(t.formats) && t.formats.length > 1 ? `<p class="ac-kicker">Look</p>
+      <div class="at-lanes at-caps">${[["", "New each time"]].concat(t.formats.map((f) => [f.id, f.name || f.id])).map(([k, n]) => `<button type="button" class="at-lane${(AT.fmt || "") === k ? " on" : ""}" data-fmt="${esc(k)}" aria-pressed="${(AT.fmt || "") === k}">${esc(n)}</button>`).join("")}</div>` : ""}
       ${t.labels ? `<div class="at-type${AT.typeOpen ? " on" : ""}"><button type="button" class="at-type-link" data-at-type aria-expanded="${!!AT.typeOpen}">${esc(t.labels.link || "No talking in your video? Type your " + (t.labels.what || "items"))}</button>
         <div class="at-type-box"><div class="at-type-in"><p class="at-type-note">${esc(t.labels.note || "This template follows what you say. If you don't talk, type each one on its own line and they are placed evenly.")}</p>
         <textarea data-at-typed rows="${Math.max(2, t.labels.max || 6)}" maxlength="${(t.labels.max || 6) * ((t.labels.maxLen || 18) + 1)}" placeholder="${esc(t.labels.placeholder || "One per line")}" aria-label="${esc(t.labels.say || "One per line")}">${esc(AT.typed || "")}</textarea></div></div></div>` : ""}`;
     atDemoFill(body);
     body.querySelectorAll("[data-rm]").forEach((b) => b.addEventListener("click", () => { window.vcFlow.removeMedia(+b.dataset.rm); renderAT(); }));
     body.querySelectorAll("[data-cap]").forEach((b) => b.addEventListener("click", () => { AT.cap = b.dataset.cap; renderAT(); }));
+    body.querySelectorAll("[data-fmt]").forEach((b) => b.addEventListener("click", () => { AT.fmt = b.dataset.fmt; renderAT(); }));
+    // the chosen look stays in view after the page is drawn again (its row would start back at the left)
+    const fOn = body.querySelector("[data-fmt].on");
+    if (fOn && fOn.parentNode) fOn.parentNode.scrollLeft = Math.max(0, fOn.offsetLeft - fOn.parentNode.offsetLeft - 20);
     // 0.124.0: typed labels, for a template that takes them (opt.labels), when nobody talks in the video
     const tb = body.querySelector("[data-at-type]");
     if (tb) tb.addEventListener("click", () => { AT.typeOpen = !AT.typeOpen; tb.parentNode.classList.toggle("on", AT.typeOpen); tb.setAttribute("aria-expanded", AT.typeOpen); if (AT.typeOpen) body.querySelector("[data-at-typed]").focus(); });
@@ -1500,7 +1506,7 @@
   // the red button: pick (sure: run it), or run the one the creator chose
   async function apGo() {
     if (AC.busy) return;
-    if (AP.state === "choose") { const t = apGet(AP.sel); if (!t) return; AT.tpl = t; AT.cap = ""; return runAT("", "Chosen from Ethlenos's picks: " + t.name); }
+    if (AP.state === "choose") { const t = apGet(AP.sel); if (!t) return; AT.tpl = t; AT.cap = ""; AT.fmt = ""; return runAT("", "Chosen from Ethlenos's picks: " + t.name); }
     const m = window.vcFlow.media().filter((x) => x.type === "video");
     const src = m.length === 1 && window.vcFlow.source ? window.vcFlow.source(m[0].id) : null;
     if (!src || !window.EthAutoPick) return;
@@ -1516,7 +1522,7 @@
       // 0.123.0: Ethlenos always makes the edit with its first pick; the other two stay listed here
       if (first) {
         AP.state = "choose"; AP.sel = first.id;   // coming back here shows what it chose
-        AT.tpl = first; AT.cap = ""; renderAT();   // if the run can't start (signed out), its choice is left showing
+        AT.tpl = first; AT.cap = ""; AT.fmt = ""; renderAT();   // if the run can't start (signed out), its choice is left showing
         return runAT("", "Ethlenos picked " + first.name + ". " + (res.top[0].why || ""));
       }
       AP.state = "nospeech"; renderAT();
@@ -1564,7 +1570,7 @@
     let failed = null, res = null, err = null, sent = false, run = null;
     const stopped = new Promise((r) => signal.addEventListener("abort", () => { if (window.vcFlow.aiCursorHide) window.vcFlow.aiCursorHide(); r(); }, { once: true }));
     const typed = t.labels && AT.typeOpen ? String(AT.typed || "").split("\n").map((x) => x.trim().slice(0, t.labels.maxLen || 18)).filter(Boolean).slice(0, t.labels.max || 6) : [];
-    const job = window.vcFlow.runTemplate({ tpl: t, prompt: change, opt: Object.assign({ capStyle: AT.cap || "" }, typed.length ? { labels: typed } : {}), signal, live: true, expectFree: !!(free && free.free),
+    const job = window.vcFlow.runTemplate({ tpl: t, prompt: change, opt: Object.assign({ capStyle: AT.cap || "" }, AT.fmt && !change ? { format: AT.fmt } : {}, typed.length ? { labels: typed } : {}), signal, live: true, expectFree: !!(free && free.free),
       onRun: (x) => { if (x && x.sent) sent = true; else if (x) run = x; },
       onProgress: (st) => { if (!signal.aborted) liveSay(st, t.name); } })
       .then((r) => { res = r; if (r && r.run) run = r.run; }).catch((e) => { err = e; failed = (e && e.message) || "Stopped."; if (e && e.run) run = e.run; });

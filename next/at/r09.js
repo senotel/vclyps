@@ -55,8 +55,49 @@
     return -1;
   }
 
+  /* 0.128.0 formats: the same answer drawn in the look of one real street-interview video each (FORMATS.md in
+     ethlenos-dev examples/rank2/R09-street-ranking says which). formats[0] is the look this template always had. */
+  const WHITE_BOX = { color: "#ffffff", ink: INK };
+  const FORMATS = [
+    { id: "label-chips", name: "Label and chips", ref: "made", cap: "classic", capY: CAP_Y,
+      label: { y: 330, px: 50, box: WHITE_BOX }, chip: { y: 1000, px: 56, box: WHITE_BOX },
+      list: { y: 620, step: 140, px: LIST_PX, gold: GOLD, pts: true } },
+    { id: "captions-only", name: "Captions only", ref: "https://www.tiktok.com/@josephgskim/video/7202851010484702510", cap: "classic", capY: 0.62,
+      label: null, chip: null, list: { y: 560, step: 110, px: 70, center: true, pts: false } },
+    { id: "label-green-words", name: "Label, green words", ref: "https://www.tiktok.com/@itsgoneviral/video/7312401605167500576", cap: "hustle-green", capY: 0.38,
+      label: { y: 600, px: 44, box: WHITE_BOX, text: "topic", w: 600 }, chip: { y: 1000, px: 56, w: 600 },
+      list: { y: 880, step: 110, px: 66, center: true, pts: true } },
+    { id: "middle-label", name: "One label all along", ref: "https://www.tiktok.com/@interviewingstrangers/video/7259975321544396074", cap: "minimal", capY: 0.8,
+      label: { y: 1330, px: 54, text: "topic", w: 600, all: true }, chip: null,
+      list: { y: 520, step: 110, px: 70, center: true, pts: false } },
+    { id: "big-pick", name: "Big pick", ref: "https://www.tiktok.com/@yami_club/video/7270163778627521825", cap: "punch", capY: 0.48,
+      label: null, chip: { y: 1180, px: 96, fmt: "hash", w: 900, upper: true },
+      list: { y: 420, step: 120, px: 76, center: true, pts: false } },
+    { id: "green-label", name: "Green label", ref: "https://www.tiktok.com/@streetcents/video/7164482078443048197", cap: "minimal", capY: 0.7,
+      label: { y: 110, px: 50, box: { color: "#3fbf6a", ink: "#ffffff" }, text: "topic", w: 600 }, chip: { y: 640, px: 54, box: { color: "#5b2bd6", ink: "#ffffff" } },
+      list: { y: 560, step: 110, px: 66, center: true, pts: true } },
+    { id: "or-chip", name: "This or that chip", ref: "https://www.tiktok.com/@interviewingstrangers/video/7188394027887381806", cap: "minimal", capY: 0.5,
+      label: { y: 1290, px: 46, box: WHITE_BOX, text: "stack", w: 600 }, chip: null,
+      list: { y: 520, step: 110, px: 70, center: true, pts: false } },
+    { id: "side-list", name: "List on the left", ref: "https://www.tiktok.com/@top6rankings/video/7490225022775217430", cap: "minimal", capY: 0.74,
+      label: { y: 140, px: 44, box: WHITE_BOX, w: 600 }, chip: null,
+      list: { y: 330, step: 104, px: 62, early: true, pts: false, numX: 60 / 1080, nameLeft: 120 } },
+    { id: "red-label", name: "Red label", ref: "https://www.tiktok.com/@jubilee/video/7304017464000630058", cap: "minimal", capY: 0.76,
+      label: { y: 1340, px: 46, box: { color: "#e5333f", ink: "#ffffff" }, w: 600 }, chip: { y: 330, px: 54, fmt: "ord", w: 600 },
+      list: { y: 560, step: 110, px: 66, center: true, pts: true } },
+    { id: "title-list", name: "Title and numbers", ref: "https://www.tiktok.com/@mindpopyo/video/7453792906458041646", cap: "one-word", capY: 0.55,
+      label: { y: 70, px: 42, w: 800, all: true }, chip: null,
+      list: { y: 210, step: 100, px: 64, early: true, pts: false, numColor: GOLD, numX: 60 / 1080, nameLeft: 120 } },
+    { id: "quiet-title", name: "Title, then quiet", ref: "made", cap: "classic", capY: 0.7,
+      label: { y: 300, px: 54, text: "topic", w: 700, secs: 3 }, chip: null,
+      list: { y: 560, step: 110, px: 66, center: true, pts: false } },
+    { id: "quiet-chips", name: "Small picks", ref: "made", cap: "minimal", capY: 0.78,
+      label: null, chip: { y: 1150, px: 50, w: 600 },
+      list: { y: 560, step: 110, px: 66, center: true, pts: false } }
+  ];
+
   const TPL = {
-    id: "rank-street", name: "Street ranking", lane: "rank", look: "rank",
+    id: "rank-street", formats: FORMATS, name: "Street ranking", lane: "rank", look: "rank",
     about: "A street poll: strangers each rank the same 3 things. A small label stays on, a chip shows each pick as it is said, and the host's result fills a plain numbered list.",
     steps: ["You upload one video already cut from your interviews: the question, each person's answer, the result", "Ethlenos listens for the 3 things, each person's order and the result", "The label, the pick chips and the list appear as it is said. You can change any of it after"],
     needs: [
@@ -80,7 +121,8 @@
         (opt.note ? "This is a redo. The creator asked for this change, in their words (follow it where the transcript allows; it never overrides what they actually said): " + String(opt.note).slice(0, 400) + "\n" : "") +
         "TRANSCRIPT (index|start seconds|word):\n" + said;
     },
-    build(A, words, ed) {
+    build(A, words, ed, o) {
+      const F = Object.assign({}, FORMATS[0], (o && o.format) || {});
       if (!A || !Array.isArray(A.things) || !Array.isArray(A.people)) throw new Error("No ranking was heard. Name the 3 things, let each person say their order, then read the result, and try again.");
       const len = ed.length;
       const things = [];
@@ -132,40 +174,66 @@
 
       // 4) the texts
       const texts = [];
+      const look = (bx) => bx ? { color: bx.ink, boxOn: true, boxColor: bx.color, boxOpacity: 1, boxRadius: bx.r == null ? 0.34 : bx.r, strokeW: 0 } : { color: "#ffffff", strokeColor: "#000000", strokeW: 0.07 };
       const topic = String(A.topic || "").replace(/\s+/g, " ").trim().slice(0, 22);
-      const label = people.length + " strangers rank 3" + (topic ? " " + topic : " things");
-      const labelPx = Math.min(50, 900 / (EM * label.length));
-      const labelEnd = Math.max(1, rs - 0.2);
-      texts.push({ text: label, start: 0, dur: labelEnd, size: labelPx / PX, color: INK, x: 0.5, y: LABEL_Y, font: FONT, weight: 800,
-        boxOn: true, boxColor: "#ffffff", boxOpacity: 1, boxRadius: 0.36, shadow: false, animIn: "fade", animInLen: 0.15, animOut: "fade", animOutLen: 0.2 });
+      const LB = F.label;
+      if (LB) {
+        // the premise label: one fixed place, from the first frame to the result (or the whole video)
+        const lines = LB.text === "topic" ? [topic ? topic.charAt(0).toUpperCase() + topic.slice(1) : "Street ranking"]
+          : LB.text === "things" ? [things.join(" or ")]
+          : LB.text === "stack" ? [things[0], "or " + things[1], "or " + things[2]]
+          : [people.length + " strangers rank 3" + (topic ? " " + topic : " things")];
+        const labelEnd = LB.secs ? Math.min(LB.secs, len) : LB.all ? len : Math.max(1, rs - 0.2);
+        const lpx = Math.min.apply(null, lines.map((l) => Math.min(LB.px, 900 / (EM * l.length))));
+        lines.forEach((l, i) => texts.push(Object.assign({ text: LB.upper ? l.toUpperCase() : l, start: 0, dur: labelEnd, size: lpx / PX, x: LB.x == null ? 0.5 : LB.x, y: (LB.y + i * lpx * 1.25) / 1920, font: FONT, weight: LB.w || 800,
+          shadow: false, animIn: "fade", animInLen: 0.15, animOut: "fade", animOutLen: 0.2 }, LB.box ? { color: LB.box.ink, boxOn: true, boxColor: LB.box.color, boxOpacity: 1, boxRadius: 0.36 } : look(null))));
+      }
 
       // a chip when a pick is said, one at a time, gone after about 1.3 s
       const sfx = [];
       const add = (name, start, gain, why) => { if (ed.hasSound(name)) sfx.push({ name: name, start: Math.max(0, start), gain: gain, why: why }); };
+      const CH = F.chip, ORD = ["", "1st", "2nd", "3rd"];
       people.forEach((p, pi) => {
         const end = pi + 1 < people.length ? people[pi + 1].start : rs;
         p.picks.forEach((x, i) => {
           const nxt = i + 1 < p.picks.length ? p.picks[i + 1].t : 1e9;
           const stop = Math.min(nxt, x.t + 1.3, end - 0.05, len);
           if (stop - x.t < 0.4) return;
-          texts.push({ text: x.slot + " · " + things[x.thing], start: x.t, dur: stop - x.t, size: 56 / PX, color: INK, x: 0.5, y: CHIP_Y, font: FONT, weight: 800,
-            boxOn: true, boxColor: "#ffffff", boxOpacity: 1, boxRadius: 0.32, shadow: false, animIn: "fade", animInLen: 0.18, animOut: "fade", animOutLen: 0.15 });
-          add("pop", x.t, 0.3, "person " + (pi + 1) + " says " + things[x.thing] + " (" + x.slot + ")");
+          if (CH) {
+            const label = CH.fmt === "hash" ? "#" + x.slot + " " + things[x.thing] : CH.fmt === "ord" ? ORD[x.slot] + "  " + things[x.thing] : x.slot + " · " + things[x.thing];
+            texts.push(Object.assign({ text: CH.upper ? label.toUpperCase() : label, start: x.t, dur: stop - x.t, size: CH.px / PX, x: 0.5, y: CH.y / 1920, font: FONT, weight: CH.w || 800,
+              shadow: false, animIn: "fade", animInLen: 0.18, animOut: "fade", animOutLen: 0.15 }, CH.box ? { color: CH.box.ink, boxOn: true, boxColor: CH.box.color, boxOpacity: 1, boxRadius: 0.32 } : look(null)));
+          }
+          add("pop", x.t, CH ? 0.3 : 0.2, "person " + (pi + 1) + " says " + things[x.thing] + " (" + x.slot + ")");
         });
       });
 
-      // the result: numbers first (dim), each line filled as the host says it, the crowd's number one in yellow
+      // the result: numbers first (dim), each line filled as the host says it, the crowd's number one in its colour
+      const LS = F.list;
       const longest = Math.max.apply(null, things.map((t) => t.length));
-      const px = clamp(Math.min(LIST_PX, 560 / (EM * longest)), 56, LIST_PX);
+      const lpx0 = LS.px || LIST_PX;
+      const px = clamp(Math.min(lpx0, (LS.center ? 760 : 560) / (EM * (longest + (LS.center ? 7 : 0)))), Math.min(56, lpx0), lpx0);
       const stroke = 7 / LIST_PX;
+      const rowY = (r) => (LS.y + r * LS.step) / 1920;
+      const numFrom = LS.early ? 0 : rs;
+      if (LS.title) texts.push(Object.assign({ text: LS.title === "topic" ? (topic ? "The crowd's " + topic : "The crowd's order") : LS.title, start: rs, dur: Math.max(0.5, len - rs), size: Math.round(px * 0.62) / PX,
+        x: 0.5, y: (LS.y - LS.step * 0.95) / 1920, font: FONT, weight: 800, shadow: false, animIn: "fade", animInLen: 0.2 }, look(LS.titleBox)));
       order.forEach((k, r) => {
-        const cy = LIST_Y[r] / 1920, ft = fill[r], rest = Math.max(0.5, len - rs), after = Math.max(0.5, len - ft);
+        const cy = rowY(r), ft = fill[r], after = Math.max(0.5, len - ft);
         const base = { font: FONT, weight: 800, strokeColor: "#000000", strokeW: stroke, shadow: false };
-        texts.push(Object.assign({}, base, { text: (r + 1) + ".", start: rs, dur: Math.max(0.3, ft - rs), size: px / PX, color: "#ffffff", opacity: 0.6, x: NUM_X, y: cy, animIn: "fade", animInLen: 0.2 }));
-        texts.push(Object.assign({}, base, { text: (r + 1) + ".", start: ft, dur: after, size: px / PX, color: "#ffffff", x: NUM_X, y: cy }));
-        const nw = EM * px * things[k].length, pw = EM * px * String(pts[k]).length;
-        texts.push(Object.assign({}, base, { text: things[k], start: ft, dur: after, size: px / PX, color: r === 0 ? GOLD : "#ffffff", x: (NAME_LEFT + nw / 2) / 1080, y: cy, animIn: "fade", animInLen: 0.18 }));
-        texts.push(Object.assign({}, base, { text: String(pts[k]), start: ft, dur: after, size: px / PX, color: "#ffffff", x: (PTS_RIGHT - pw / 2) / 1080, y: cy, animIn: "fade", animInLen: 0.18 }));
+        const nm = things[k] + (LS.pts && LS.center ? "  " + pts[k] : "");
+        if (LS.center) {
+          // one centred line per place: "1. Lemonade  10", the number dim until the host says it
+          if (LS.nums !== false) texts.push(Object.assign({}, base, { text: (r + 1) + ".", start: numFrom, dur: Math.max(0.3, ft - numFrom), size: px / PX, color: "#ffffff", opacity: 0.6, x: 0.5, y: cy, animIn: "fade", animInLen: 0.2 }));
+          texts.push(Object.assign({}, base, { text: (LS.nums !== false ? (r + 1) + ".  " : "") + nm, start: ft, dur: after, size: px / PX, color: r === 0 && LS.gold ? LS.gold : "#ffffff", x: 0.5, y: cy, animIn: "fade", animInLen: 0.18 }, LS.box ? look(LS.box) : {}));
+        } else {
+          const NX = LS.numX == null ? NUM_X : LS.numX, NL = LS.nameLeft == null ? NAME_LEFT : LS.nameLeft;
+          texts.push(Object.assign({}, base, { text: (r + 1) + ".", start: numFrom, dur: Math.max(0.3, ft - numFrom), size: px / PX, color: LS.numColor || "#ffffff", opacity: LS.numColor ? 1 : 0.6, x: NX, y: cy, animIn: "fade", animInLen: 0.2 }));
+          texts.push(Object.assign({}, base, { text: (r + 1) + ".", start: ft, dur: after, size: px / PX, color: LS.numColor || "#ffffff", x: NX, y: cy }));
+          const nw = EM * px * things[k].length, pw = EM * px * String(pts[k]).length;
+          texts.push(Object.assign({}, base, { text: things[k], start: ft, dur: after, size: px / PX, color: r === 0 && LS.gold ? LS.gold : "#ffffff", x: (NL + nw / 2) / 1080, y: cy, animIn: "fade", animInLen: 0.18 }));
+          if (LS.pts) texts.push(Object.assign({}, base, { text: String(pts[k]), start: ft, dur: after, size: px / PX, color: "#ffffff", x: (PTS_RIGHT - pw / 2) / 1080, y: cy, animIn: "fade", animInLen: 0.18 }));
+        }
         add(r === 0 ? "ding" : "pop", ft, r === 0 ? 0.5 : 0.4, "crowd #" + (r + 1) + " " + things[k]);
       });
 
@@ -173,7 +241,7 @@
         clip: {},
         texts: texts,
         sfx: sfx,
-        captions: { style: "classic", y: CAP_Y },
+        captions: { style: (o && o.capStyle) || F.cap, y: F.capY },
         summary: people.length + " people ranked " + things.join(", ") + ". The crowd's order: " + order.map((k) => things[k] + " (" + pts[k] + ")").join(", ")
       };
     }

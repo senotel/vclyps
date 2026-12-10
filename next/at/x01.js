@@ -37,20 +37,21 @@
     "the result", "and boom", "ready"];
 
   let ctx = null;
-  function widthOf(text, px, weight) {
+  function widthOf(text, px, weight, font, italic) {
     if (!ctx) ctx = document.createElement("canvas").getContext("2d");
-    ctx.font = (weight || 800) + " " + px + "px " + FONT + ", system-ui, sans-serif";
+    ctx.font = (italic ? "italic " : "") + (weight || 800) + " " + px + "px \"" + (font || FONT) + "\", system-ui, sans-serif";
     return ctx.measureText(String(text)).width;
   }
   // one line if it fits, else the split into two lines with the shortest longer line; the size shrinks (to min) until it fits
-  function wrap2(text, px, maxW, min) {
+  function wrap2(text, px, maxW, min, look) {
+    const L = look || {}, wd = (t) => widthOf(t, px, L.weight, L.font, L.italic);
     const words = String(text).split(" ");
     for (; px >= min; px -= 2) {
-      if (widthOf(text, px) <= maxW) return { lines: [text], px: px };
+      if (wd(text) <= maxW) return { lines: [text], px: px };
       let best = null;
       for (let k = 1; k < words.length; k++) {
         const a = words.slice(0, k).join(" "), b = words.slice(k).join(" ");
-        const m = Math.max(widthOf(a, px), widthOf(b, px));
+        const m = Math.max(wd(a), wd(b));
         if (m <= maxW && (!best || m < best.m)) best = { m: m, lines: [a, b] };
       }
       if (best) return { lines: best.lines, px: px };
@@ -104,6 +105,43 @@
     return ws.length > 0 && ws.every((w) => near.has(w));
   }
 
+  /* 0.128.0 formats: more looks of the same walk-through, each copied from one real job video (or made plain).
+     FORMATS[0] is the look this template always had. Sizes and places are pixels on the 1080 x 1920 frame.
+     hook:   top = the job line in two lines at the top (first look) / plain = a small light title, nothing round it /
+             chip = black words on a white chip / ybox = dark italic words in a pale yellow box, lower-left /
+             typed = typewriter words in two staggered lines / none; hookY its middle, hookMin its least seconds
+     step:   pill = a small white label lower-left (first look) / ybox = the pale yellow box, lower-left / plain = small
+             white words with a soft shadow, top-left / none
+     after:  big = one big AFTER (first look) / yellow = a big yellow slanted AFTER lower-right / serif = a small yellow
+             serif AFTER lower-left (and BEFORE there for the first seconds when before is on) / said = the reveal words
+             as heard, in the typed look / none
+     zoom:   the push-in at the reveal; whoosh: the quiet whoosh; cap / capY: the caption style and height */
+  const YBOX = "#f6d978", SERIF = "DM Serif Display", MONO = "Courier Prime", SLANT = "Montserrat";
+  const FORMATS = [
+    { id: "classic", name: "Job line on top", ref: "https://www.tiktok.com/@stoneagepc/video/7041668109018615045",
+      hook: "top", hookY: HOOK_Y, step: "pill", after: "big", zoom: true, whoosh: true, cap: "classic", capY: 0.615 },
+    { id: "captions-only", name: "Captions only", ref: "https://www.tiktok.com/@cleanwithbea/video/7486132431406337303",
+      hook: "none", step: "none", after: "none", zoom: false, whoosh: false, cap: "minimal", capY: 0.5 },
+    { id: "small-title", name: "Small title", ref: "https://www.tiktok.com/@thegardenbutler/video/7351138541616794912",
+      hook: "plain", hookY: 520, step: "none", after: "none", zoom: false, whoosh: false, cap: "classic", capY: 0.72 },
+    { id: "middle-line", name: "One middle line", ref: "https://www.tiktok.com/@thejetco/video/7159695070520691969",
+      hook: "plain", hookY: 860, hookMin: 4, step: "none", after: "none", zoom: false, whoosh: false, cap: "classic", capY: 0.7 },
+    { id: "yellow-steps", name: "Yellow step boxes", ref: "https://www.tiktok.com/@mountainrugcleaning/video/7415927338581380384",
+      hook: "none", step: "ybox", after: "yellow", zoom: false, whoosh: false, cap: "classic", capY: 0.3 },
+    { id: "yellow-intro", name: "Yellow first box", ref: "https://www.tiktok.com/@mountainrugcleaning/video/7426439282241424672",
+      hook: "ybox", hookMin: 4, step: "none", after: "yellow", zoom: false, whoosh: false, cap: "classic", capY: 0.3 },
+    { id: "title-chip", name: "Title chip", ref: "https://www.tiktok.com/@abundantlight/video/7272920339229855018",
+      hook: "chip", hookY: 1270, hookMin: 4, step: "none", after: "none", zoom: false, whoosh: false, cap: "classic", capY: 0.45 },
+    { id: "typed", name: "Typed lines", ref: "https://www.tiktok.com/@powerwashing.com/video/7112555958596881710",
+      hook: "typed", hookY: 900, step: "none", after: "said", zoom: false, whoosh: false, cap: "classic", capY: 0.72 },
+    { id: "before-after", name: "Before and after", ref: "https://www.tiktok.com/@detaildave/video/7443110379242147102",
+      hook: "none", step: "none", after: "serif", before: true, zoom: false, whoosh: false, cap: "classic", capY: 0.3 },
+    { id: "big-captions", name: "Big captions", ref: "https://www.tiktok.com/@powerwashlasvegasllc/video/7433957495745301803",
+      hook: "none", step: "none", after: "none", zoom: true, whoosh: false, cap: "classic", capY: 0.56 },
+    { id: "step-notes", name: "Step notes", ref: "made",
+      hook: "none", step: "plain", after: "none", zoom: false, whoosh: false, cap: "classic", capY: 0.72 }
+  ];
+
   T.add({
     id: "reveal-job", name: "Job walk-through", lane: "change", look: "talk",
     about: "One job from dirty to done, in your own words. The job line shows at the start, each step you name gets a small label, and the reveal gets a push-in and a big AFTER.",
@@ -114,6 +152,7 @@
       { id: "say", say: "Talk it through: say what the job is first, name each step as you start it, and say \"and here it is\" or \"all done\" as you show the result. Hold that last shot for 3 seconds", tip: true },
       { id: "up", say: "Filmed upright works best", soft: true, check: (m) => m.length === 1 && (!m[0].w || m[0].h >= m[0].w) }
     ],
+    formats: FORMATS,
     tokens: 3,
     preview: "next/at/x01.mp4",
     poster: "next/at/x01.jpg",
@@ -127,25 +166,54 @@
         (opt.note ? "This is a redo. The creator asked for this change, in their words (follow it where the transcript allows; it never overrides what they actually said): " + String(opt.note).slice(0, 400) + "\n" : "") +
         "TRANSCRIPT (index|start seconds|word):\n" + said;
     },
-    build(A, words, ed) {
+    build(A, words, ed, o) {
+      const F = Object.assign({}, FORMATS[0], (o && o.format) || {});
       const len = ed.length;
       const sp = speechProblem(words, len);
       if (sp) throw new Error(sp);
       if (!A || typeof A !== "object" || A.notTalk) throw new Error(SAY_IT);
       const texts = [], sfx = [];
+      // a box hugging its (one or two) lines, pushed against the left edge; y is its middle in pixels
+      const leftBox = (lines, px, y, look, extra) => {
+        const w = Math.max.apply(null, lines.map((l) => widthOf(l, px, look.weight, look.font, look.italic))) + px * 1.3;
+        return text(Object.assign({ text: lines.join("\n"), size: U(px), strokeW: 0, boxOn: true, boxOpacity: 0.96, x: (PAD + w / 2) / FW, y: y / FH,
+          animIn: "fade", animInLen: 0.15 }, look, extra));
+      };
+      const YLOOK = { font: SLANT, weight: 700, italic: true, color: "#1b1b1b", boxColor: YBOX, boxRadius: 0.12 };
+      const TYPED = { font: MONO, weight: 700, color: "#ff5a78", strokeColor: "#000000", strokeW: 0.06 };
 
-      // 1) the job line, as said, in the first 4 seconds: two short lines at the top for about 3 seconds
+      // 1) the job line, as said, in the first 4 seconds
       const hk = String((A.hook && A.hook.say) || "").trim();
       let hookText = "";
       const hi = hk && norm(hk).split(" ").length <= MAX_HOOK_WORDS ? findSaid(words, hk, 0) : -1;
       if (hi >= 0 && words[hi].s < 4) {
         const hj = endOf(words, hi, hk);
         hookText = heard(words, hi, hj);
-        if (hookText) {
+        const from = words[hi].s, to = Math.max(words[hj].e + 1.0, from + (F.hookMin || 3.0));
+        const at = { start: from, dur: to - from };
+        if (hookText && F.hook === "top") {
           const W2 = wrap2(hookText, 64, FW - 2 * PAD - 60, 44), lh = W2.px * 1.18;
-          const from = words[hi].s, to = Math.max(words[hj].e + 1.0, from + 3.0);
-          texts.push(text({ text: W2.lines.join("\n"), start: from, dur: to - from, size: U(W2.px), strokeW: 0.1,
-            x: 0.5, y: (HOOK_Y + 20 + (lh * W2.lines.length) / 2) / FH, animIn: "fade", animInLen: 0.2 }));
+          texts.push(text(Object.assign(at, { text: W2.lines.join("\n"), size: U(W2.px), strokeW: 0.1,
+            x: 0.5, y: (F.hookY + 20 + (lh * W2.lines.length) / 2) / FH, animIn: "fade", animInLen: 0.2 })));
+        } else if (hookText && F.hook === "plain") {
+          const W2 = wrap2(hookText, 50, FW - 2 * PAD - 120, 38, { weight: 700 });
+          texts.push(text(Object.assign(at, { text: W2.lines.join("\n"), size: U(W2.px), weight: 700, strokeW: 0.07, shadow: true, shOpacity: 0.55, shBlur: 0.35,
+            x: 0.5, y: F.hookY / FH, animIn: "fade", animInLen: 0.3, animOut: "fade", animOutLen: 0.3 })));
+        } else if (hookText && F.hook === "chip") {
+          const W2 = wrap2(hookText, 62, FW - 2 * PAD - 240, 44, { weight: 600 });
+          texts.push(text(Object.assign(at, { text: W2.lines.join("\n"), size: U(W2.px), weight: 600, color: INK, strokeW: 0, boxOn: true, boxColor: WHITE,
+            boxOpacity: 1, boxRadius: 0.25, x: 0.5, y: F.hookY / FH, animIn: "fade", animInLen: 0.2 })));
+        } else if (hookText && F.hook === "ybox") {
+          const W2 = wrap2(hookText, 36, 640, 30, YLOOK);
+          texts.push(leftBox(W2.lines, W2.px, 1420, YLOOK, at));
+        } else if (hookText && F.hook === "typed") {
+          // two typed lines, the first to the left and the second to the right, as a shout written over the job
+          const W2 = wrap2(hookText, 58, 700, 40, TYPED);
+          W2.lines.forEach((ln, k) => {
+            const w = widthOf(ln, W2.px, 700, MONO), x = k ? FW - PAD - 40 - w / 2 : PAD + 40 + w / 2;
+            texts.push(text(Object.assign({}, at, TYPED, { text: ln, size: U(W2.px), x: (W2.lines.length > 1 ? x : FW / 2) / FW, y: (F.hookY + k * W2.px * 1.3) / FH,
+              animIn: "fade", animInLen: 0.1 })));
+          });
         }
       }
 
@@ -169,28 +237,59 @@
       let ri = findSaid(words, rv, firstAt(Math.max(0.25 * len, steps.length ? steps[steps.length - 1].t + 0.5 : 0)));
       if (ri < 0 && steps.length) ri = findSaid(words, rv, firstAt(steps[steps.length - 1].t + 0.5));
       if (ri < 0) throw new Error(NO_REVEAL);
-      const tr = clamp(words[endOf(words, ri, rv)].e + 0.2, 1, Math.max(1, len - 1));
+      const rj = endOf(words, ri, rv);
+      const tr = clamp(words[rj].e + 0.2, 1, Math.max(1, len - 1));
 
-      // 4) the step labels, lower-left, from when each is said until the next (5 seconds at most)
+      // 4) the step labels, from when each is said until the next (5 seconds at most)
       const kept = steps.filter((s) => s.t < tr - 1);
       kept.forEach((s, k) => {
         const end = Math.min(k + 1 < kept.length ? kept[k + 1].t - 0.2 : tr, s.t + 5);
-        const px = 36, w = widthOf(s.label, px) + px * 1.3;
-        texts.push(text({ text: s.label, start: s.t, dur: Math.max(0.5, end - s.t), size: U(px), color: INK, strokeW: 0, boxOn: true, boxColor: WHITE,
-          boxOpacity: 0.96, boxRadius: 0.5, x: (PAD + w / 2) / FW, y: (STEP_Y + 32) / FH, animIn: "fade", animInLen: 0.15 }));
+        const at = { start: s.t, dur: Math.max(0.5, end - s.t) };
+        if (F.step === "pill") {
+          const px = 36, w = widthOf(s.label, px) + px * 1.3;
+          texts.push(text(Object.assign(at, { text: s.label, size: U(px), color: INK, strokeW: 0, boxOn: true, boxColor: WHITE,
+            boxOpacity: 0.96, boxRadius: 0.5, x: (PAD + w / 2) / FW, y: (STEP_Y + 32) / FH, animIn: "fade", animInLen: 0.15 })));
+        } else if (F.step === "ybox") texts.push(leftBox([s.label], 36, 1420, YLOOK, at));
+        else if (F.step === "plain") {
+          const px = 40, w = widthOf(s.label, px, 700);
+          texts.push(text(Object.assign(at, { text: s.label, size: U(px), weight: 700, strokeW: 0.07, shadow: true, shOpacity: 0.6, shBlur: 0.35,
+            x: (PAD + w / 2) / FW, y: 250 / FH, animIn: "fade", animInLen: 0.2, animOut: "fade", animOutLen: 0.2 })));
+        }
       });
 
-      // 5) the reveal: one big AFTER near the top, a quiet whoosh and the push-in on the video (the clip's own zoom keyframes)
-      texts.push(text({ text: "AFTER", start: tr, dur: Math.min(2.5, len - tr), size: U(150), weight: 900, strokeW: 0.08,
+      // 5) the reveal
+      const aDur = Math.min(2.5, len - tr);
+      if (F.after === "big") texts.push(text({ text: "AFTER", start: tr, dur: aDur, size: U(150), weight: 900, strokeW: 0.08,
         x: 0.5, y: AFTER_CY / FH, animIn: "pop", animInLen: 0.2 }));
-      if (ed.hasSound("whoosh")) sfx.push({ name: "whoosh", start: Math.max(0, tr - 0.12), gain: 0.3, why: "the reveal" });
+      else if (F.after === "yellow") {
+        // held on the finished job, as the rug videos do
+        const px = 110, w = widthOf("AFTER", px, 900, SLANT, true);
+        texts.push(text({ text: "AFTER", start: tr, dur: Math.max(0.5, len - tr), size: U(px), font: SLANT, weight: 900, italic: true, color: "#ffd21f",
+          strokeColor: "#1b1b1b", strokeW: 0.05, x: (FW - PAD - w / 2) / FW, y: 1450 / FH, animIn: "fade", animInLen: 0.2 }));
+      } else if (F.after === "serif" || F.before) {
+        const tag = (word, start, dur) => {
+          const px = 64, w = widthOf(word, px, 400, SERIF);
+          texts.push(text({ text: word, start: start, dur: dur, size: U(px), font: SERIF, weight: 400, color: "#ffd84a", strokeColor: "#000000", strokeW: 0.05,
+            shadow: true, shOpacity: 0.5, shBlur: 0.3, x: (PAD + w / 2) / FW, y: 1440 / FH, animIn: "fade", animInLen: 0.15 }));
+        };
+        if (F.before) tag("BEFORE", 0, Math.min(3, Math.max(0.8, tr - 0.5)));
+        if (F.after === "serif") tag("AFTER", tr, Math.max(0.5, len - tr));
+      } else if (F.after === "said") {
+        const said = heard(words, ri, rj);
+        if (said) {
+          const W2 = wrap2(said, 56, 820, 36, TYPED);
+          texts.push(text(Object.assign({}, TYPED, { text: W2.lines.join("\n"), start: tr - 0.2, dur: Math.min(2.5, len - tr + 0.2), size: U(W2.px), x: 0.5, y: F.hookY / FH,
+            animIn: "fade", animInLen: 0.1 })));
+        }
+      }
+      if (F.whoosh && ed.hasSound("whoosh")) sfx.push({ name: "whoosh", start: Math.max(0, tr - 0.12), gain: 0.3, why: "the reveal" });
       const zoom = [[0, 1, "linear"], [tr, 1, "out"], [Math.min(len, tr + 0.3), 1.08, "linear"], [Math.min(len, tr + 2.8), 1.04, "linear"]];
 
       return {
-        clip: { zoom: 1, kf: { zoom: zoom } },
+        clip: F.zoom ? { zoom: 1, kf: { zoom: zoom } } : {},
         texts: texts,
         sfx: sfx,
-        captions: { style: "classic", y: 0.615 },
+        captions: { style: (o && o.capStyle) || F.cap, y: F.capY },
         summary: "Reveal at " + tr.toFixed(1) + " s" + (hookText ? ", job line \"" + hookText + "\"" : "") +
           (kept.length ? ", steps: " + kept.map((s) => s.label).join(", ") : "")
       };

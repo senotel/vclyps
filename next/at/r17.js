@@ -60,8 +60,51 @@
     return cv;
   }
 
+  /* Formats: the same answer drawn the way one real save-one / one-gotta-go video draws it (ethlenos-dev, NO UPLOAD/
+     autotemplate, examples/rank2/R17-save-one/FORMATS.md). formats[0] is the look above, unchanged. What build() reads:
+       chip, round, tiles, list   the four pieces of formats[0]: the title chip, ROUND n OF m, the tile strip, the saved list
+       line   null | { text, y, px, box, ink, serif, two, max }: one plain line (two: with the edition under it) from the
+              first frame, for the whole video or `max` seconds
+       grid   null | { y, step, px, box, keep ("green" | "bold"), mid }: the round's names in two columns, each on its
+              word; at the pick the others fade (and the kept one turns green); mid = a small "Only one stays" between rows
+       slots  null | { x, y, step, px }: a numbered list "1. 2. 3." (one per round) low at the left; the kept name fills
+              its number in a small coloured pill at the pick
+       corner null | { x, y, px }: the round's names listed small in a box in the top-left corner; the others dim at the pick
+       saved  null | { y, px }: one "Saved: Pizza" line at each pick
+       cap, capY  captions (none unless the format or the person names a style) */
+  const FORMATS = [
+    { id: "tiles", name: "Tiles and list", ref: "https://www.tiktok.com/@woosanquiz/video/7708779725161876768", chip: true, round: true, tiles: true, list: true },
+    { id: "one-line", name: "One line", ref: "https://www.tiktok.com/@terrancethepro/video/7569822683551075598",
+      line: { text: "only one stays", y: 0.45, px: 48 } },
+    { id: "top-strip", name: "Title strip", ref: "https://www.tiktok.com/@s_johnson_voiceovers/video/6896235002183290117",
+      line: { text: "Save one", y: 0.045, px: 64, box: "#ffffff", ink: "#111111", serif: true, two: false } },
+    { id: "number-list", name: "Number list", ref: "https://www.tiktok.com/@cinecinzia/video/7121758428002798854",
+      slots: { x: 60, y: 1040, step: 66, px: 44 } },
+    { id: "name-grid", name: "Name grid", ref: "https://www.tiktok.com/@themakeshiftproject/video/7379356877219482910",
+      line: { text: "Only one stays", y: 0.42, px: 84, two: true, max: 3, ink: "#ffe14d", anton: true }, grid: { y: 0.6, step: 0.075, px: 46, box: true, keep: "green" } },
+    { id: "top-grid", name: "Names on top", ref: "https://www.tiktok.com/@thehungryfoodie/video/7209752440676224302",
+      line: { text: "save one", y: 0.04, px: 44 }, grid: { y: 0.1, step: 0.09, px: 48, keep: "bold", mid: "Only one stays" } },
+    { id: "pill", name: "One pill", ref: "https://www.tiktok.com/@allthingsrdc/video/7704168040610549006",
+      line: { text: "Save one", y: 0.63, px: 46, box: "#ffffff", ink: "#111111", two: true } },
+    { id: "rounds", name: "Rounds only", ref: "https://www.tiktok.com/@woosanquiz/video/7708779725161876768",
+      chip: true, round: true, saved: { y: 0.6, px: 64 } },
+    { id: "corner-box", name: "Corner box", ref: "https://www.tiktok.com/@cottonmoufofficial/video/7250302181511957806",
+      corner: { x: 44, y: 160, px: 44 } },
+    { id: "list-only", name: "Saved list", ref: "made", list: true, cap: "classic", capY: 0.72 },
+    { id: "captions-only", name: "Captions only", ref: "made", line: { text: "Save one", y: 0.12, px: 52, box: "#ffffff", ink: "#111111", max: 3 }, cap: "classic", capY: 0.72 }
+  ];
+  const QUIET = { chip: false, round: false, tiles: false, list: false, line: null, grid: null, slots: null, corner: null, saved: null, cap: null, capY: 0.72 };
+  const PLAIN = "Inter";
+  let pctx = null;
+  function pwide(str, size) {
+    try { if (!pctx) pctx = document.createElement("canvas").getContext("2d"); pctx.font = "700 " + size + 'px "Inter", system-ui, sans-serif'; return pctx.measureText(str).width; }
+    catch (e) { return str.length * size * 0.55; }
+  }
+  const sentence = (t) => { const l = String(t).toLowerCase(); return l.charAt(0).toUpperCase() + l.slice(1); };
+  const plain = (o) => Object.assign({ font: PLAIN, weight: 700, upper: false, color: "#ffffff", strokeColor: "#000000", strokeW: 0.08, shadow: false, x: 0.5, animIn: "fade", animInLen: 0.15 }, o);
+
   const TPL = {
-    id: "rank-save-one", name: "Save one", lane: "rank",
+    id: "rank-save-one", name: "Save one", lane: "rank", formats: FORMATS,
     about: "Groups of things, round after round: you keep ONE and the rest go. You fill the frame; small tiles show each group, the others get crossed out when you pick, and a tiny list of what you saved turns gold at the end.",
     steps: ["You say the rule, read out a group of things, then say which one stays. Repeat for each round", "Ethlenos listens for each name and each pick", "The tiles, crosses and list land on your words. You can change any of it after"],
     needs: [
@@ -82,7 +125,8 @@
         (opt.note ? "This is a redo. The creator asked for this change, in their words (follow it where the transcript allows; it never overrides what they actually said): " + String(opt.note).slice(0, 400) + "\n" : "") +
         "TRANSCRIPT (index|start seconds|word):\n" + heard;
     },
-    async build(A, words, ed) {
+    async build(A, words, ed, o) {
+      const F = Object.assign({}, QUIET, (o && o.format) || FORMATS[0]);
       const sorry = "No rounds were heard. Say the rule, name the things in each round, then say the one you keep, and try again.";
       if (!A || !Array.isArray(A.rounds)) throw new Error(sorry);
       const len = ed.length;
@@ -137,16 +181,16 @@
 
       // the title chip, from the first frame; big and on a dark box so it reads over the footage
       const title = String(A.title || "").replace(/\s+/g, " ").trim().slice(0, 18).toUpperCase();
-      texts.push({ text: "SAVE ONE" + (title ? ": " + title : ""), start: 0, dur: len, size: px(58), color: "#ffffff", x: 0.5, y: CHIP_Y / H,
+      if (F.chip) texts.push({ text: "SAVE ONE" + (title ? ": " + title : ""), start: 0, dur: len, size: px(58), color: "#ffffff", x: 0.5, y: CHIP_Y / H,
         font: FONT, weight: 400, upper: true, boxOn: true, boxColor: "#0a0c16", boxOpacity: 0.88, boxRadius: 0.5, shadow: false });
 
       rounds.forEach((r, n) => {
         // which round it is, under the chip, from the first thing of the round
-        texts.push({ text: "ROUND " + (n + 1) + " OF " + rounds.length, start: r.t0, dur: Math.max(0.2, r.end - r.t0), size: px(40), color: "#ffffff", x: 0.5, y: ROUND_Y / H,
+        if (F.round) texts.push({ text: "ROUND " + (n + 1) + " OF " + rounds.length, start: r.t0, dur: Math.max(0.2, r.end - r.t0), size: px(40), color: "#ffffff", x: 0.5, y: ROUND_Y / H,
           font: FONT, weight: 400, upper: true, boxOn: true, boxColor: "#0a0c16", boxOpacity: 0.7, boxRadius: 0.5, shadow: false, animIn: "fade", animInLen: 0.2 });
 
         const ts = tileSize(r.items.length), x0 = (W - (r.items.length * ts + (r.items.length - 1) * GAP)) / 2;
-        r.items.forEach((it) => {
+        if (F.tiles) r.items.forEach((it) => {
           const cx = (x0 + it.k * (ts + GAP) + ts / 2) / W, cy = (TY + ts / 2) / H;
           const kept = it.k === r.keepK;
           const out = r.land + 0.06 * it.k;                    // the crosses come in one after another, 60 ms apart
@@ -163,8 +207,8 @@
             font: FONT, weight: 400, upper: true, strokeColor: "#000000", strokeW: 0.1, shadow: false, animIn: "slam", animInLen: 0.25 });
           if (ed.hasSound("pop")) sfx.push({ name: "pop", start: it.appear, gain: 0.4 });
         });
-        if (ed.hasSound("bonk")) sfx.push({ name: "bonk", start: r.land, gain: 0.45 });
-        if (ed.hasSound("ding")) sfx.push({ name: "ding", start: r.land + 0.2, gain: 0.55 });
+        if (F.tiles && ed.hasSound("bonk")) sfx.push({ name: "bonk", start: r.land, gain: 0.45 });
+        if (ed.hasSound("ding")) sfx.push({ name: "ding", start: r.land + 0.2, gain: F.tiles ? 0.55 : 0.4 });
 
         // the tiny list: the round's small label, then the one that stayed; white, then gold on the closing line
         const from2 = r.land + 0.55, name = r.items[r.keepK].name.toUpperCase(), lab = r.label.toUpperCase();
@@ -178,10 +222,60 @@
           texts.push({ text: name, start: a, dur: b - a, size: px(56), color: c, x: nx, y: y, font: FONT, weight: 400, upper: true,
             strokeColor: "#000000", strokeW: 0.1, shadow: false, animIn: a === from2 ? "left" : null, animInLen: 0.25 });
         };
-        if (from2 < final) { dim("#ffffff", from2, final); dim(GOLD, final, len); } else dim(GOLD, from2, len);
+        if (F.list) { if (from2 < final) { dim("#ffffff", from2, final); dim(GOLD, final, len); } else dim(GOLD, from2, len); }
+
+        // the formats' plain pieces for this round
+        const kept = r.items[r.keepK], keptName = sentence(kept.name);
+        if (F.grid) {
+          const G = F.grid, rows = Math.ceil(r.items.length / 2);
+          r.items.forEach((it, k) => {
+            const col = r.items.length % 2 && k === r.items.length - 1 ? 0.5 : k % 2 ? 0.7 : 0.3;
+            const y = G.y + Math.floor(k / 2) * G.step + (G.mid && k >= 2 ? G.step * 0.45 : 0);
+            const nm = sentence(it.name), isKept = k === r.keepK, d = r.land - it.appear;
+            const box = G.box ? { boxOn: true, boxColor: "#ffffff", boxOpacity: 0.95, boxRadius: 0.25, color: "#141418", strokeW: 0 } : {};
+            const t = plain(Object.assign({ text: nm, start: it.appear, dur: Math.max(0.2, (isKept && G.keep === "green" ? r.land : r.end) - it.appear), size: px(G.px), x: col, y: y }, box));
+            if (!isKept) t.kf = { opacity: [[0, 1, "linear"], [Math.max(0.05, d), 1, "linear"], [Math.max(0.05, d) + 0.25, 0.3, "linear"]] };
+            texts.push(t);
+            if (isKept && G.keep === "green" && r.end - r.land > 0.1)
+              texts.push(plain(Object.assign({ text: nm, start: r.land, dur: r.end - r.land, size: px(G.px), x: col, y: y, animIn: null }, box, G.box ? { boxColor: "#3fcf62", color: "#ffffff" } : { color: "#3fcf62" })));
+          });
+          if (G.mid && r.items.length > 2) texts.push(plain({ text: G.mid, start: r.t0, dur: Math.max(0.2, r.end - r.t0), size: px(G.px * 0.8), y: G.y + G.step * 0.72 }));
+        }
+        if (F.corner) {
+          const C = F.corner, lines = r.items.map((it) => sentence(it.name));
+          const wmax = Math.max.apply(null, lines.map((l) => pwide(l, C.px)));
+          r.items.forEach((it, k) => {
+            const nm = lines[k], d = r.land - it.appear;
+            const t = plain({ text: nm, start: it.appear, dur: Math.max(0.2, r.end - it.appear), size: px(C.px), x: (C.x + 20 + pwide(nm, C.px) / 2) / W, y: (C.y + k * C.px * 1.7) / H,
+              color: "#141418", strokeW: 0, boxOn: true, boxColor: "#ffffff", boxOpacity: 0.92, boxRadius: 0.2 });
+            if (k !== r.keepK) t.kf = { opacity: [[0, 1, "linear"], [Math.max(0.05, d), 1, "linear"], [Math.max(0.05, d) + 0.25, 0.35, "linear"]] };
+            texts.push(t);
+          });
+        }
+        if (F.slots) {
+          const S = F.slots, cols = ["#e8453c", "#f08a24", "#3fa34d", "#5b5bd6"], y = (S.y + n * S.step) / H;
+          if (n === 0) rounds.forEach((q, m) => texts.push(plain({ text: (m + 1) + ".", start: r.t0, dur: Math.max(0.2, len - r.t0), size: px(S.px), x: (S.x + pwide((m + 1) + ".", S.px) / 2) / W, y: (S.y + m * S.step) / H,
+            color: "#141418", strokeW: 0, boxOn: true, boxColor: "#ffffff", boxOpacity: 0.92, boxRadius: 0.2 })));
+          const lx = S.x + pwide("0.", S.px) + 34;
+          if (len - r.land > 0.2) texts.push(plain({ text: keptName, start: r.land, dur: len - r.land, size: px(S.px), x: (lx + pwide(keptName, S.px) / 2) / W, y: y,
+            strokeW: 0, boxOn: true, boxColor: cols[n % cols.length], boxOpacity: 0.95, boxRadius: 0.2 }));
+        }
+        if (F.saved && r.end - r.land > 0.3) texts.push(plain({ text: "Saved: " + keptName, start: r.land, dur: r.end - r.land, size: px(F.saved.px), y: F.saved.y, animIn: "pop", animInLen: 0.2 }));
       });
+      // one plain line from the first frame (the rule, and the edition under it)
+      if (F.line) {
+        const Ln = F.line, ed2 = String(A.title || "").replace(/\s+/g, " ").trim().slice(0, 18);
+        const lines = [Ln.text].concat(Ln.two && ed2 ? [sentence(ed2)] : []).join("\n");
+        const dur = Ln.max ? Math.min(Ln.max, Math.max(0.8, rounds[0].t0 - 0.05)) : len;
+        let z = Ln.px; while (z > 30 && Math.max.apply(null, lines.split("\n").map((l) => pwide(l, z))) > W - 2 * PAD - 60) z -= 2;
+        const t = plain({ text: lines, start: 0, dur: dur, size: px(z), y: Ln.y, color: Ln.ink || "#ffffff" });
+        if (Ln.box) Object.assign(t, { boxOn: true, boxColor: Ln.box, boxOpacity: 0.96, boxRadius: 0.3, strokeW: 0 });
+        if (Ln.serif) Object.assign(t, { font: "DM Serif Display", weight: 400 });
+        if (Ln.anton) Object.assign(t, { font: FONT, weight: 400, upper: true, strokeW: 0.1 });
+        texts.push(t);
+      }
       texts.forEach((t) => { if (!t.animIn) { delete t.animIn; delete t.animInLen; } });
-      if (ed.hasSound("tada")) sfx.push({ name: "tada", start: final, gain: 0.5 });
+      if (F.list && ed.hasSound("tada")) sfx.push({ name: "tada", start: final, gain: 0.5 });
 
       // quiet sound: drop one that lands within a moment of another
       sfx.sort((a, b) => a.start - b.start);
@@ -191,7 +285,7 @@
         texts: texts,
         overlays: overlays,
         sfx: keep,
-        captions: null,   // none: the tiles and the list carry the words, and the top videos have no captions
+        captions: (o && o.capStyle) || F.cap ? { style: (o && o.capStyle) || F.cap, y: F.capY } : null,   // formats[0]: none, the tiles and the list carry the words
         summary: rounds.length + " rounds: " + rounds.map((r) => r.items[r.keepK].name).join(", ") + (notes.length ? " (a pick wasn't said again in " + notes.length + " round" + (notes.length > 1 ? "s" : "") + ")" : "")
       };
     }

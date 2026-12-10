@@ -66,8 +66,64 @@
 
   const base = (o) => Object.assign({ font: FONT, weight: 400, shadow: false, strokeColor: "#000000", strokeW: 0.08, animIn: null }, o);
 
+  /* Formats: the same answer drawn the way one real price video draws it (ethlenos-dev, NO UPLOAD/autotemplate,
+     examples/rank2/R19-price-ladder/FORMATS.md). formats[0] is the look above, unchanged. What build() reads:
+       main   "chip" (big price that slides into the lower-left chip, gold WORTH IT chip at the verdict) | "none"
+       shade  the soft bottom shade
+       pop    null | { px, y, color, item }: each price of the opening pops on its word (item: the thing under the first)
+       title  null | { y, px, box, stay, max }: "$1 vs $10 vs $100" over the thing's name, plain (box = a white pill);
+              shown from the start for `max` seconds (never into the first price's part), or the whole video (stay)
+       tag    null | { y, x, px, two, box, ink, color, hold, tint, shrink }: each price's own small label as its part
+              starts ("$10" and, with two, its name under it); hold 0 = the whole part; tint = the cheapest red, the
+              dearest green; shrink = it shows big, then shrinks to a small label in place
+       worth  null | { y, px }: one small "Worth it: $10" line at the verdict
+       cap, capY  captions (the person's own pick wins) */
+  const FORMATS = [
+    { id: "big-chip", name: "Big price chips", ref: "https://www.tiktok.com/@blatantreviews/video/7498841980470873387",
+      main: "chip", shade: true, pop: { px: BIG, y: STICK_CY / FH, color: WHITE, item: true }, cap: null, capY: 0.69 },
+    { id: "chest-price", name: "Price on the chest", ref: "https://www.tiktok.com/@blatantreviews/video/7498841980470873387",
+      pop: { px: 200, y: 0.46, color: "#35d04a", item: false }, cap: "minimal", capY: 0.72 },
+    { id: "title-stays", name: "Title stays", ref: "https://www.tiktok.com/@baileyr1111/video/7457275949542034734",
+      title: { y: 0.075, px: 50, stay: true }, cap: "minimal", capY: 0.74 },
+    { id: "green-tags", name: "Green price tags", ref: "https://www.tiktok.com/@lorynpowell/video/7187545450642263339",
+      title: { y: 0.08, px: 52, max: 3.5 }, tag: { x: 0.84, y: 0.5, px: 60, box: "#35c759", ink: WHITE, hold: 2.5 }, cap: "minimal", capY: 0.6 },
+    { id: "shelf-tag", name: "Shelf tags", ref: "https://www.tiktok.com/@michael.dicostanzo/video/7406018578761239839",
+      title: { y: 0.72, px: 54, max: 3 }, tag: { y: 0.72, px: 64, two: true, box: "#ffffff", ink: "#141418", hold: 0 }, cap: "minimal", capY: 0.6 },
+    { id: "small-label", name: "Small labels", ref: "https://www.tiktok.com/@jetbentlee/video/7380799729514319110",
+      title: { y: 0.6, px: 44, max: 3 }, tag: { y: 0.62, px: 54, two: true, tint: true, hold: 4 }, cap: "minimal", capY: 0.74 },
+    { id: "big-then-small", name: "Big then small", ref: "https://www.tiktok.com/@dannygrubs/video/7472431076711992618",
+      tag: { y: 0.4, px: 110, color: "#ffd21f", shrink: true, hold: 0, item: true }, cap: "minimal", capY: 0.56 },
+    { id: "plain-start", name: "Plain start", ref: "https://www.tiktok.com/@theitalianfoodaholic/video/7535607121975610647",
+      title: { y: 0.47, px: 46, max: 3 }, tag: { y: 0.55, px: 44, two: true, hold: 3 }, cap: "classic", capY: 0.73 },
+    { id: "low-pill", name: "Low pill", ref: "https://www.tiktok.com/@emiiyjade/video/7555910081599048982",
+      title: { y: 0.77, px: 46, box: true, max: 3, one: true }, cap: "classic", capY: 0.66 },
+    { id: "word-captions", name: "Word by word", ref: "https://www.tiktok.com/@robegrill/video/7411327397808672006",
+      tag: { x: 0.5, y: 0.08, px: 52, box: "#ffffff", ink: "#141418", hold: 0 }, cap: "one-word", capY: 0.5 },
+    { id: "corner-price", name: "Corner price", ref: "made",
+      tag: { x: 0.12, y: 0.08, px: 64, hold: 0 }, cap: "classic", capY: 0.72 },
+    { id: "verdict-only", name: "Verdict only", ref: "made",
+      worth: { y: 0.15, px: 56 }, cap: "classic", capY: 0.72 }
+  ];
+  // a format leaves out what it doesn't name
+  const QUIET = { main: "none", shade: false, pop: null, title: null, tag: null, worth: null, cap: null, capY: 0.72 };
+  const PLAIN = "Inter";
+  let pruler = null;
+  function plainW(text, size) {
+    if (!pruler) pruler = document.createElement("canvas").getContext("2d");
+    pruler.font = "700 " + size + 'px "Inter", system-ui, sans-serif';
+    return pruler.measureText(text).width;
+  }
+  function plainFit(text, size, maxW, min) {
+    let z = size;
+    const longest = String(text).split("\n").reduce((a, b) => (plainW(a, z) > plainW(b, z) ? a : b));
+    while (z > (min || 30) && plainW(longest, z) > maxW) z -= 2;
+    return z;
+  }
+  const plain = (o) => base(Object.assign({ font: PLAIN, weight: 700, color: WHITE, strokeW: 0.08, animIn: "fade", animInLen: 0.15, x: 0.5 }, o));
+  const cap1 = (s) => { const t = String(s || "").toLowerCase(); return t.charAt(0).toUpperCase() + t.slice(1); };
+
   ET.add({
-    id: "rank-price-ladder", name: "Price ladder ($1 vs $10 vs $100)", lane: "rank",
+    id: "rank-price-ladder", name: "Price ladder ($1 vs $10 vs $100)", lane: "rank", formats: FORMATS,
     about: "Try the same thing at rising prices and say which one is worth it. Each price pops up as you say it, rests as a small chip, and the worth-it price turns gold at your verdict.",
     steps: ["Say every price in one opening sentence, then go price by price, cheapest first, and end with your verdict", "Ethlenos listens for each price and where your verdict starts", "Each price pops up as you say it, a small price list fills in, and the worth-it one turns gold. You can change any of it after"],
     needs: [
@@ -97,7 +153,8 @@
         "TRANSCRIPT (index|start seconds|word):\n" + said;
     },
 
-    async build(A, words, ed) {
+    async build(A, words, ed, o) {
+      const F = Object.assign({}, QUIET, (o && o.format) || FORMATS[0]);
       if (!A || !Array.isArray(A.tiers) || A.tiers.length < 2) throw new Error("Fewer than two prices were heard. Say each price out loud, in one opening sentence, then go price by price and give your verdict, then try again.");
       const len = ed.length, sym = ["$", "£", "€"].indexOf(A.symbol) >= 0 ? A.symbol : "$";
 
@@ -140,18 +197,18 @@
       // 4. the opening: each price pops big on its word, until the next price word (never past the end of the opening)
       const hookEnd = tiers[0].t0;
       const hs = tiers.filter((t) => t.hi >= 0 && words[t.hi].s < hookEnd - 0.4);
-      hs.forEach((t, n) => {
+      if (F.pop) hs.forEach((t, n) => {
         const w = words[t.hi], h0 = w.s;
         const limit = n + 1 < hs.length ? words[hs[n + 1].hi].s - 0.03 : hookEnd - 0.05;
         const h1 = Math.min(Math.max(w.e + 0.35, h0 + 0.8), limit, h0 + 1.2);
         if (h1 - h0 < 0.3) return;
-        texts.push(base({ text: t.price, start: h0, dur: h1 - h0, size: px(BIG), color: WHITE, x: 0.5, y: STICK_CY / FH, strokeW: 0.05, animIn: "pop", animInLen: 0.2, animOut: "fade", animOutLen: 0.15 }));
-        if (item && n === 0) texts.push(base({ text: item, start: h0, dur: h1 - h0, size: px(ITEM), color: SOFT, x: 0.5, y: (STICK_CY + 190) / FH, strokeW: 0.09, animIn: "pop", animInLen: 0.2, animOut: "fade", animOutLen: 0.15 }));
+        texts.push(base({ text: t.price, start: h0, dur: h1 - h0, size: px(F.pop.px), color: F.pop.color, x: 0.5, y: F.pop.y, strokeW: 0.05, animIn: "pop", animInLen: 0.2, animOut: "fade", animOutLen: 0.15 }));
+        if (item && n === 0 && F.pop.item) texts.push(base({ text: item, start: h0, dur: h1 - h0, size: px(ITEM), color: SOFT, x: 0.5, y: F.pop.y + 190 / FH, strokeW: 0.09, animIn: "pop", animInLen: 0.2, animOut: "fade", animOutLen: 0.15 }));
       });
 
       // 6. each price's part: the big price for a second, which then slides down and shrinks into the lower-left chip
       const chipW = (t) => textW(t.price, CHIP_PRICE);
-      tiers.forEach((t) => {
+      if (F.main === "chip") tiers.forEach((t) => {
         const dur = Math.max(0.5, t.end - t.t0), cx = (PAD + chipW(t) / 2) / FW, cy = CHIP_CY / FH;
         texts.push(base({ text: t.price, start: t.t0, dur: dur, size: px(BIG), color: WHITE, x: 0.5, y: STICK_CY / FH, strokeW: 0.05, animIn: "pop", animInLen: 0.2,
           kf: { x: [[0, 0.5, "linear"], [STICK_HOLD, 0.5, "smooth"], [STICK_HOLD + SLIDE, cx, "linear"]],
@@ -164,7 +221,7 @@
       });
 
       // 7. the verdict: the worth-it chip in gold with a small WORTH IT label
-      {
+      if (F.main === "chip") {
         const dur = Math.max(0.5, len - vt0), cx = (PAD + chipW(win) / 2) / FW;
         texts.push(base({ text: win.price, start: vt0, dur: dur, size: px(CHIP_PRICE), color: GOLD, x: cx, y: CHIP_CY / FH, strokeW: 0.07, animIn: "pop", animInLen: 0.25 }));
         const nx = PAD + chipW(win) + 26, nz = fit(win.name, CHIP_NAME, FW - nx - PAD - 20, 36);
@@ -172,23 +229,58 @@
         texts.push(base({ text: "WORTH IT", start: vt0, dur: dur, size: px(LABEL), color: GOLD, strokeW: 0.09, x: (nx + textW("WORTH IT", LABEL) / 2) / FW, y: (CHIP_CY - 60) / FH, animIn: "fade", animInLen: 0.25 }));
       }
 
+      // 8. the formats' plain pieces: a title, each price's own small label, a "Worth it" line
+      if (F.title) {
+        const T = F.title, ladder = tiers.map((t) => t.price).join(" vs ");
+        const lines = T.one ? [ladder + (item ? " " + item.toLowerCase() : "")] : [ladder].concat(item ? [cap1(item)] : []);
+        const t0 = Math.max(0, words.length ? words[0].s - 0.05 : 0);
+        const t1 = T.stay ? len : Math.min(t0 + (T.max || 3), tiers[0].t0 - 0.05);
+        if (t1 - t0 >= 0.8) {
+          const z = plainFit(lines.join("\n"), T.px, FW - 2 * PAD - (T.box ? 60 : 0), 30);
+          texts.push(plain(Object.assign({ text: lines.join("\n"), start: t0, dur: t1 - t0, size: px(z), y: T.y },
+            T.box ? { color: "#141418", strokeW: 0, boxOn: true, boxColor: "#ffffff", boxOpacity: 0.96, boxRadius: 0.4 } : {})));
+        }
+      }
+      if (F.tag) tiers.forEach((t, k) => {
+        const G = F.tag, end = G.hold ? Math.min(t.end, t.t0 + G.hold) : t.end, dur = Math.max(0.5, end - t.t0);
+        const line = G.item && item ? t.price + " " + item : t.price;
+        const text = G.two ? line + "\n" + cap1(t.name) : line;
+        let color = G.box ? (G.ink || "#141418") : (G.color || WHITE);
+        if (G.tint) color = k === 0 ? "#ff4d4d" : k === tiers.length - 1 ? "#3fe06b" : WHITE;
+        const z = plainFit(text, G.px, FW - 2 * PAD - 40, 28);
+        const wide = Math.max.apply(null, text.split("\n").map((l) => plainW(l, z)));
+        let x = G.x == null ? 0.5 : G.x;
+        x = clamp(x, (PAD + wide / 2 + (G.box ? 24 : 0)) / FW, 1 - (PAD + wide / 2 + (G.box ? 24 : 0)) / FW);
+        const tx = plain(Object.assign({ text: text, start: t.t0, dur: dur, size: px(z), y: G.y, x: x, color: color, strokeW: G.box ? 0 : 0.08 },
+          G.box ? { boxOn: true, boxColor: G.box, boxOpacity: 0.96, boxRadius: 0.3 } : {}));
+        if (G.shrink) {
+          tx.font = FONT; tx.weight = 400; tx.strokeW = 0.1; tx.animIn = "pop"; tx.animInLen = 0.2;
+          tx.kf = { size: [[0, px(z), "linear"], [0.7, px(z), "smooth"], [1.0, px(z * 0.5), "linear"]] };
+        }
+        texts.push(tx);
+      });
+      if (F.worth && len - vt0 > 0.6) {
+        const line = "Worth it: " + win.price;
+        texts.push(plain({ text: line, start: vt0, dur: len - vt0, size: px(F.worth.px), y: F.worth.y }));
+      }
+
       // sounds: a pop as each price is said or named, a ta-da at the verdict
       const sfx = [], has = (n) => ed.hasSound(n);
       tiers.forEach((t) => {
-        if (has("pop")) {
-          if (t.hi >= 0 && words[t.hi].s < hookEnd - 0.4) sfx.push({ name: "pop", start: words[t.hi].s, gain: 0.6, why: t.price + " is said" });
-          sfx.push({ name: "pop", start: t.t0, gain: 0.7, why: t.price + " is named" });
+        if (has("pop") && (F.main === "chip" || F.pop)) {
+          if (F.pop && t.hi >= 0 && words[t.hi].s < hookEnd - 0.4) sfx.push({ name: "pop", start: words[t.hi].s, gain: 0.6, why: t.price + " is said" });
+          if (F.main === "chip") sfx.push({ name: "pop", start: t.t0, gain: 0.7, why: t.price + " is named" });
         }
       });
-      if (has("tada")) sfx.push({ name: "tada", start: vt0, gain: 0.6, why: "the verdict" });
+      if (has("tada") && (F.main === "chip" || F.worth)) sfx.push({ name: "tada", start: vt0, gain: 0.6, why: "the verdict" });
 
       return {
         clip: {},
         texts: texts,
         // a wide picture is sized by its width, so scale is its width over the frame width (1); it sits on the lowest third
-        overlays: [{ canvas: shade(), start: 0, dur: len, x: 0.5, y: 1 - 0.19, scale: 1, name: "bottom shade" }],
+        overlays: F.shade ? [{ canvas: shade(), start: 0, dur: len, x: 0.5, y: 1 - 0.19, scale: 1, name: "bottom shade" }] : [],
         sfx: sfx,
-        captions: { style: ET.CAPS[A.captionStyle] ? A.captionStyle : "punch", y: 0.69 },
+        captions: { style: (o && o.capStyle) || F.cap || (ET.CAPS[A.captionStyle] ? A.captionStyle : "punch"), y: F.capY },
         summary: tiers.length + " prices (" + tiers.map((t) => t.price).join(", ") + "), worth it: " + win.price
       };
     }

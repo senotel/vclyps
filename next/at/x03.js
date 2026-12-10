@@ -33,18 +33,19 @@
   const NO_RESULT = "The finished result wasn't heard. Say \"here it is\" or \"all done\" as you show the finished job, then try again.";
 
   let ctx = null;
-  function widthOf(text, px, weight) {
+  function widthOf(text, px, weight, font) {
     if (!ctx) ctx = document.createElement("canvas").getContext("2d");
-    ctx.font = (weight || 800) + " " + px + "px " + FONT + ", system-ui, sans-serif";
+    ctx.font = (weight || 800) + " " + px + "px \"" + (font || FONT) + "\", system-ui, sans-serif";
     return ctx.measureText(String(text)).width;
   }
   // the words on one line if they fit, else two balanced lines; the size shrinks (to min) until they fit
-  function split2(parts, px, maxW, min) {
+  function split2(parts, px, maxW, min, weight, font) {
+    const wd = (t) => widthOf(t, px, weight, font);
     for (; px >= min; px -= 2) {
-      if (widthOf(parts.join(" "), px) <= maxW) return { cut: parts.length, px: px };
+      if (wd(parts.join(" ")) <= maxW) return { cut: parts.length, px: px };
       let best = null;
       for (let k = 1; k < parts.length; k++) {
-        const m = Math.max(widthOf(parts.slice(0, k).join(" "), px), widthOf(parts.slice(k).join(" "), px));
+        const m = Math.max(wd(parts.slice(0, k).join(" ")), wd(parts.slice(k).join(" ")));
         if (m <= maxW && (!best || m < best.m)) best = { m: m, cut: k };
       }
       if (best) return { cut: best.cut, px: px };
@@ -85,6 +86,41 @@
   }
   const tidy = (w) => String(w).trim().replace(/^[\s,.!?;:"“”]+|[\s,.!?;:"“”]+$/g, "");
 
+  /* 0.128.0 formats: more looks of the same fix story, each copied from one real repair or service video (or made
+     plain). FORMATS[0] is the look this template always had. Places are pixels on the 1080 x 1920 frame.
+     hook:   big = the problem in two big white capital lines in the upper third, each as it is said (first look) /
+             cyan = the same in pale blue capitals at the middle / serif = a plain serif line, not in capitals /
+             chip = black words on a white chip at the top / plain = one small white line at the top / none
+     hookY:  the middle of the problem's lines
+     after:  plain = a plain white AFTER above the work (first look) / small = a small "After", not in capitals / none;
+             afterY its height, afterPx its size
+     zoom / whoosh: the push-in and the quiet whoosh at the result; cap / capY: the caption style and height */
+  const SERIF = "DM Serif Display";
+  const FORMATS = [
+    { id: "classic", name: "Big problem lines", ref: "https://www.tiktok.com/@sbmowing/video/7204648505346903342",
+      hook: "big", hookY: HOOK_CY, after: "plain", afterY: AFTER_CY, afterPx: 64, zoom: true, whoosh: true, cap: "classic", capY: 0.77 },
+    { id: "small-after", name: "Small After", ref: "https://www.tiktok.com/@massoyanjewelers/video/7659823550035021070",
+      hook: "none", after: "small", afterY: 470, afterPx: 56, zoom: false, whoosh: false, cap: "minimal", capY: 0.77 },
+    { id: "after-on-hand", name: "AFTER in the middle", ref: "https://www.tiktok.com/@massoyanjewelers/video/7411290302960405802",
+      hook: "none", after: "plain", afterY: 1100, afterPx: 80, zoom: false, whoosh: false, cap: "minimal", capY: 0.1 },
+    { id: "top-captions", name: "Captions on top", ref: "https://www.tiktok.com/@massoyanjewelers/video/7457641876615712046",
+      hook: "none", after: "plain", afterY: 440, afterPx: 64, zoom: false, whoosh: false, cap: "minimal", capY: 0.1 },
+    { id: "story-only", name: "Captions only", ref: "https://www.tiktok.com/@massoyanjewelers/video/7380914943446535467",
+      hook: "none", after: "none", zoom: false, whoosh: false, cap: "minimal", capY: 0.1 },
+    { id: "blue-caps", name: "Blue capitals", ref: "https://www.tiktok.com/@timthelawnmowerman/video/7156052992611945729",
+      hook: "cyan", hookY: 960, after: "none", zoom: false, whoosh: false, cap: "classic", capY: 0.77 },
+    { id: "quiet", name: "Low captions", ref: "https://www.tiktok.com/@thesweetimpact/video/7486282237554593066",
+      hook: "none", after: "none", zoom: false, whoosh: false, cap: "classic", capY: 0.8 },
+    { id: "serif-title", name: "Serif title", ref: "https://www.tiktok.com/@chuckthejeweler/video/7512481375656742187",
+      hook: "serif", hookY: 560, after: "none", zoom: false, whoosh: false, cap: "one-word", capY: 0.62 },
+    { id: "top-chip", name: "Chip on top", ref: "https://www.tiktok.com/@idoctoruk/video/7457563404836900129",
+      hook: "chip", hookY: 230, after: "none", zoom: false, whoosh: false, cap: "classic", capY: 0.77 },
+    { id: "to-camera", name: "Middle captions", ref: "https://www.tiktok.com/@cobblerexpress60/video/7509245834114960671",
+      hook: "none", after: "none", zoom: false, whoosh: false, cap: "minimal", capY: 0.6 },
+    { id: "problem-line", name: "Problem line", ref: "made",
+      hook: "plain", hookY: 250, after: "small", afterY: 250, afterPx: 56, zoom: false, whoosh: false, cap: "classic", capY: 0.77 }
+  ];
+
   T.add({
     id: "reveal-fix", name: "Customer fix story", lane: "change", look: "talk",
     about: "Tell a customer's job over the work: their problem shows big as you say it, then the finished result gets a gentle push-in and a plain AFTER.",
@@ -95,6 +131,7 @@
       { id: "say", say: "Talk all the way through: start with the customer's problem, say what you're doing, and say \"here it is\" or \"all done\" as you show the result. Use first names only, and ask your customer before you post", tip: true },
       { id: "up", say: "Filmed upright works best", soft: true, check: (m) => m.length === 1 && (!m[0].w || m[0].h >= m[0].w) }
     ],
+    formats: FORMATS,
     tokens: 3,
     preview: "next/at/x03.mp4",
     poster: "next/at/x03.jpg",
@@ -108,7 +145,8 @@
         (opt.note ? "This is a redo. The creator asked for this change, in their words (follow it where the transcript allows; it never overrides what they actually said): " + String(opt.note).slice(0, 400) + "\n" : "") +
         "TRANSCRIPT (index|start seconds|word):\n" + said;
     },
-    build(A, words, ed) {
+    build(A, words, ed, o) {
+      const F = Object.assign({}, FORMATS[0], (o && o.format) || {});
       const len = ed.length;
       const sp = speech(words, len);
       if (sp) throw new Error(sp);
@@ -138,25 +176,36 @@
       // 3) the problem, big, in the upper third: each line from when its first word is said (the transcript's own words)
       const parts = words.slice(pi, pe + 1).map((w) => tidy(w.w)).filter(Boolean);
       let hookText = "";
-      if (parts.length && parts.join(" ").length <= MAX_HOOK_CHARS) {
+      if (parts.length && parts.join(" ").length <= MAX_HOOK_CHARS && F.hook !== "none") {
         hookText = parts.join(" ");
-        const up = parts.map((p) => p.toUpperCase());
-        const sp2 = split2(up, HOOK_PX, FW - 2 * PAD - 20, HOOK_MIN);
-        const lines = sp2.cut < up.length ? [[0, sp2.cut], [sp2.cut, up.length]] : [[0, up.length]];
-        const lh = sp2.px * 1.12;
-        const top = HOOK_CY - (lh * lines.length) / 2;
         const hookEnd = Math.min(Math.max(probEnd + 1.2, 3.0), words[pi].s + 5.5, tr - 0.3);
-        // the start of each line: its first word, found among the hook's heard words
-        let wi = pi;
-        lines.forEach((ln, k) => {
-          let first = pi;
-          for (let n = 0, j = pi; j <= pe; j++) { if (!tidy(words[j].w)) continue; if (n === ln[0]) { first = j; break; } n++; }
-          wi = first;
-          const st = words[wi].s;
-          if (hookEnd - st < 0.4) return;
-          texts.push(text({ text: up.slice(ln[0], ln[1]).join(" "), start: st, dur: hookEnd - st, size: U(sp2.px), strokeW: 0.12,
-            x: 0.5, y: (top + lh * (k + 0.5)) / FH, animIn: "rise", animInLen: 0.2 }));
-        });
+        if (F.hook === "big" || F.hook === "cyan") {
+          const up = parts.map((p) => p.toUpperCase());
+          const sp2 = split2(up, HOOK_PX, FW - 2 * PAD - 20, HOOK_MIN);
+          const lines = sp2.cut < up.length ? [[0, sp2.cut], [sp2.cut, up.length]] : [[0, up.length]];
+          const lh = sp2.px * 1.12;
+          const top = F.hookY - (lh * lines.length) / 2;
+          // the start of each line: its first word, found among the hook's heard words
+          lines.forEach((ln, k) => {
+            let first = pi;
+            for (let n = 0, j = pi; j <= pe; j++) { if (!tidy(words[j].w)) continue; if (n === ln[0]) { first = j; break; } n++; }
+            const st = words[first].s;
+            if (hookEnd - st < 0.4) return;
+            texts.push(text({ text: up.slice(ln[0], ln[1]).join(" "), start: st, dur: hookEnd - st, size: U(sp2.px), strokeW: 0.12,
+              color: F.hook === "cyan" ? "#8fe3ff" : WHITE, x: 0.5, y: (top + lh * (k + 0.5)) / FH, animIn: "rise", animInLen: 0.2 }));
+          });
+        } else {
+          // one block for the whole problem, from its first word
+          const st = words[pi].s, dur = Math.max(0.5, hookEnd - st);
+          const look = F.hook === "serif" ? { font: SERIF, weight: 400, px: 72, min: 50, strokeW: 0.04, shadow: true, shOpacity: 0.6, shBlur: 0.3 }
+            : F.hook === "chip" ? { font: FONT, weight: 600, px: 54, min: 40, strokeW: 0, color: "#141418", boxOn: true, boxColor: WHITE, boxOpacity: 1, boxRadius: 0.25 }
+            : { font: FONT, weight: 700, px: 50, min: 36, strokeW: 0.09 };
+          const sp2 = split2(parts, look.px, F.hook === "chip" ? 760 : FW - 2 * PAD - 80, look.min, look.weight, look.font);
+          const txt = sp2.cut < parts.length ? parts.slice(0, sp2.cut).join(" ") + "\n" + parts.slice(sp2.cut).join(" ") : parts.join(" ");
+          const L = Object.assign({}, look); delete L.px; delete L.min;
+          texts.push(text(Object.assign(L, { text: txt, start: st, dur: dur, size: U(sp2.px), x: 0.5, y: F.hookY / FH, animIn: "fade", animInLen: 0.2,
+            animOut: "fade", animOutLen: 0.2 })));
+        }
       }
 
       // 4) the result: a plain AFTER above the work, the push-in (the clip's own zoom keyframes) and a quiet whoosh
@@ -170,17 +219,19 @@
           if (ci >= 0) aEnd = Math.max(aEnd, Math.min(len, words[endOf(words, ci, cl)].e + 0.6));
         }
       }
-      texts.push(text({ text: "AFTER", start: tr, dur: Math.max(0.5, aEnd - tr), size: U(64), strokeW: 0.07,
-        shadow: true, shOpacity: 0.5, shBlur: 0.3, shDist: 0.04, shAngle: 90, x: 0.5, y: AFTER_CY / FH, animIn: "fade", animInLen: 0.2 }));
-      if (ed.hasSound("whoosh")) sfx.push({ name: "whoosh", start: Math.max(0, tr - 0.12), gain: 0.2, why: "the result" });
+      if (F.after === "plain") texts.push(text({ text: "AFTER", start: tr, dur: Math.max(0.5, aEnd - tr), size: U(F.afterPx), strokeW: 0.07,
+        shadow: true, shOpacity: 0.5, shBlur: 0.3, shDist: 0.04, shAngle: 90, x: 0.5, y: F.afterY / FH, animIn: "fade", animInLen: 0.2 }));
+      else if (F.after === "small") texts.push(text({ text: "After", start: tr, dur: Math.max(0.5, aEnd - tr), size: U(F.afterPx), weight: 600, strokeW: 0.06,
+        shadow: true, shOpacity: 0.6, shBlur: 0.3, x: 0.5, y: F.afterY / FH, animIn: "fade", animInLen: 0.3 }));
+      if (F.whoosh && ed.hasSound("whoosh")) sfx.push({ name: "whoosh", start: Math.max(0, tr - 0.12), gain: 0.2, why: "the result" });
       const zoom = [[0, 1, "linear"], [tr, 1, "out"], [Math.min(len, tr + 0.3), 1.08, "linear"], [Math.min(len, tr + 2.8), 1.04, "linear"]];
 
       return {
-        clip: { zoom: 1, kf: { zoom: zoom } },
+        clip: F.zoom ? { zoom: 1, kf: { zoom: zoom } } : {},
         texts: texts,
         sfx: sfx,
-        captions: { style: "classic", y: 0.77 },
-        summary: "Result at " + tr.toFixed(1) + " s" + (hookText ? ", the problem big at the start (\"" + hookText + "\")" : "")
+        captions: { style: (o && o.capStyle) || F.cap, y: F.capY },
+        summary: "Result at " + tr.toFixed(1) + " s" + (hookText ? ", the problem at the start (\"" + hookText + "\")" : "")
       };
     }
   });

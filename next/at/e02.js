@@ -112,8 +112,47 @@
     return words.some((w) => MYTH_WORDS.has(norm(w.w)));
   }
 
+  /* Formats: the same answer drawn the way one real myth-or-fact video draws it (ethlenos-dev, NO UPLOAD/autotemplate,
+     examples/wave2/E02-myth-or-fact/FORMATS.md). formats[0] is the look above, unchanged. What build() reads:
+       series   "label" (plain white words) | "box" | "split" (a small yellow box over a big black one) | "big" (big plain capitals) | "none";
+                sBg, sFg, sY (top, px), sPx, sMax (seconds; 0 = to the end), sUpper
+       claim    "box" | "plain" | "none";  cBg, cFg, cY (top, px), cPx, cAsk ("Myth or fact?" over it), cNum ('#2. "..."'), cMax (seconds at most)
+       verdict  "stamp" (on the claim box's corner) | "under" (a small red box under it: "False. But ...") | "word" (a coloured word over it)
+                | "line" (one small coloured line: "Myth. ...") | "swap" (the claim box turns into the answer) | "top" (a stamp high up, 2 s) | "none"
+       why      the dark reason box under the claim (with "stamp");  list  every claim stays as a small line in a list
+       zoom     the punch-in on each verdict;  cap, capY  the caption style (the person's own pick wins) and height */
+  const SAYS = { MYTH: "False.", FACT: "True.", PARTLY: "Partly true." };
+  const FORMATS = [
+    { id: "stamp-card", name: "Claim card", ref: "https://www.tiktok.com/@tiktokcreators/video/7505127796306431274",
+      series: "label", claim: "box", verdict: "stamp", why: true, zoom: true, cap: "classic", capY: CAP_Y },
+    { id: "false-but", name: "False, but", ref: "https://www.tiktok.com/@dermdoctor/video/7006127030026652933",
+      series: "box", sBg: "#e5322d", sFg: WHITE, sY: 150, sPx: 50, sMax: 3, claim: "box", cBg: "#111114", cFg: WHITE, cY: 760, cPx: 46, verdict: "under", cap: "minimal", capY: 0.74 },
+    { id: "pink-line", name: "Title then a line", ref: "https://www.tiktok.com/@salty.beardo/video/6911483552576113925",
+      series: "box", sBg: "#e5322d", sFg: WHITE, sY: 200, sPx: 60, sMax: 3, claim: "none", verdict: "line", cap: "minimal", capY: 0.74 },
+    { id: "quoted-line", name: "Quoted line", ref: "https://www.tiktok.com/@drdrayzday/video/7273626623541267755",
+      series: "split", sY: 820, sMax: 3, claim: "box", cBg: WHITE, cFg: INK, cY: 1110, cPx: 36, cNum: true, verdict: "none", cap: "minimal", capY: 0.76 },
+    { id: "label-stays", name: "Label stays", ref: "https://www.tiktok.com/@ingletondermatology/video/7191910622437641518",
+      series: "label", sY: 190, sPx: 48, claim: "plain", cY: 1080, cPx: 50, verdict: "word", cap: "minimal", capY: 0.77 },
+    { id: "ask-box", name: "Question box", ref: "https://www.tiktok.com/@isomersskincare/video/7296703846372396294",
+      series: "none", claim: "box", cBg: "#111114", cFg: WHITE, cY: 760, cPx: 44, cAsk: true, cMax: 3.5, verdict: "none", cap: "minimal", capY: 0.74 },
+    { id: "big-word", name: "Big first word", ref: "https://www.tiktok.com/@propertywithharley/video/7426266579005902088",
+      series: "big", sY: 700, sPx: 120, sMax: 1.4, claim: "none", verdict: "none", cap: "punch", capY: 0.56 },
+    { id: "word-captions", name: "Word captions", ref: "https://www.tiktok.com/@instituteofhumananatomy/video/7457666997971619102",
+      series: "none", claim: "none", verdict: "none", cap: "one-word", capY: 0.5 },
+    { id: "swap-box", name: "Answer box", ref: "https://www.tiktok.com/@monatsutsui/video/7129256096027381035",
+      series: "none", claim: "box", cBg: WHITE, cFg: INK, cY: 1000, cPx: 42, verdict: "swap", cap: "minimal", capY: 0.77 },
+    { id: "running-list", name: "Running list", ref: "https://www.tiktok.com/@drdrayzday/video/7422062164149587230",
+      series: "label", sY: 240, sPx: 40, claim: "none", list: true, verdict: "none", cap: "minimal", capY: 0.74 },
+    { id: "captions-only", name: "Captions only", ref: "https://www.tiktok.com/@kadijahjohnson_/video/7190756283556039982",
+      series: "none", claim: "none", verdict: "none", cap: "classic", capY: 0.62 },
+    { id: "verdict-only", name: "Answer stamp", ref: "made", series: "none", claim: "none", verdict: "top", cap: "classic", capY: 0.7 }
+  ];
+  // a format leaves out what it doesn't name
+  const QUIET = { series: "none", sBg: WHITE, sFg: INK, sY: TOP, sPx: 52, sMax: 0, claim: "none", cBg: WHITE, cFg: INK, cY: CLAIM_TOP, cPx: 54,
+    cAsk: false, cNum: false, cMax: 0, verdict: "none", why: false, list: false, zoom: false, cap: "classic", capY: CAP_Y };
+
   T.add({
-    id: "tips-myth", name: "Myth or fact", lane: "talk", look: "talk",
+    id: "tips-myth", name: "Myth or fact", lane: "talk", look: "talk", formats: FORMATS,
     about: "You, to the camera: \"myth or fact: ...\", then the answer. A small box shows each claim as you say it, and a red MYTH or green FACT lands on it when you give the answer.",
     steps: ["For each myth you say the claim, a short pause, then \"myth\" or \"fact\" and why", "Ethlenos listens for each claim, answer and reason", "A small box shows each one as you say it. You can change any of it after"],
     needs: [
@@ -136,7 +175,8 @@
         (opt.note ? "This is a redo. The creator asked for this change, in their words (follow it where the transcript allows; it never overrides what they actually said): " + String(opt.note).slice(0, 400) + "\n" : "") +
         "TRANSCRIPT (index|start seconds|word):\n" + said;
     },
-    build(A, words, ed) {
+    build(A, words, ed, o) {
+      const F = Object.assign({}, QUIET, (o && o.format) || FORMATS[0]);
       const len = ed.length;
       if (!talked(words, len)) throw new Error(TALK);
       if (!A || !Array.isArray(A.items) || !A.items.length) throw new Error(NONE);
@@ -176,36 +216,104 @@
       const texts = [];
       const box = (o) => Object.assign({ font: FONT, weight: 700, color: INK, boxOn: true, boxColor: WHITE, boxOpacity: 1, boxRadius: 0.3,
         strokeW: 0, shadow: false, x: 0.5, animIn: "fade", animInLen: 0.2 }, o);
+      // plain words: white with a thin black outline and a soft shadow, no box
+      const plain = (o) => Object.assign({ font: FONT, weight: 700, color: WHITE, strokeColor: "#000000", strokeW: 0.07, shadow: true, shColor: "#000000",
+        shOpacity: 0.5, shBlur: 0.15, boxOn: false, x: 0.5, animIn: "fade", animInLen: 0.2 }, o);
+      const cap1 = (s) => String(s).replace(/^./, (c) => c.toUpperCase());
+      const fitPx = (lines, px, min) => { while (px > min && Math.max.apply(null, lines.map((l) => widthOf(l, px))) > MAXW) px -= 2; return px; };
 
-      // 2) the series label, quiet: white with a thin black outline, top, all the way through
+      // 2) the series name: a quiet label all the way through (or for its first seconds), a box, or big words
       let series = short(A.series || "Myth or fact", 24) || "Myth or fact";
-      series = series.charAt(0).toUpperCase() + series.slice(1);
-      let lpx = 52; while (lpx > 36 && widthOf(series, lpx) > MAXW) lpx -= 2;
-      texts.push({ text: series, start: 0, dur: len, size: U(lpx), x: 0.5, y: (TOP + lpx * LINE / 2) / FH, font: FONT, weight: 700, color: WHITE,
-        strokeColor: "#000000", strokeW: 0.07, shadow: true, shColor: "#000000", shOpacity: 0.5, shBlur: 0.15, boxOn: false, animIn: "fade", animInLen: 0.3 });
-
-      // 3) per myth: the claim box, the verdict stamp on its top left corner, the reason box under it
-      P.forEach((p) => {
-        const c = fitLines(p.claim, 54, MAXW, 40);
-        const ch = boxH(c.lines.length, c.px), cw = boxW(c.lines, c.px);
-        texts.push(box({ text: c.lines.join("\n"), start: p.show, dur: Math.max(0.5, p.end - p.show), size: U(c.px), y: (CLAIM_TOP + ch / 2) / FH, animIn: "pop", animInLen: 0.25 }));
-        if (p.vAt >= 0) {
-          const V = VERDICT[p.verdict], spx = 64, sh = boxH(1, spx), sw = boxW([p.verdict], spx, 800);
-          const left = Math.max(44, (FW - cw) / 2 - 14);
-          texts.push(box({ text: p.verdict, start: p.vAt, dur: Math.max(0.4, p.end - p.vAt), size: U(spx), weight: 800, color: V.fg, boxColor: V.bg, boxRadius: 0.2,
-            x: (left + sw / 2) / FW, y: (CLAIM_TOP + 6 - sh / 2) / FH, animIn: "slam", animInLen: 0.25 }));
+      series = cap1(series);
+      const sEnd = F.sMax ? Math.min(len, F.sMax) : len;
+      if (F.series === "label") {
+        const lpx = fitPx([series], F.sPx, 36);
+        texts.push(plain({ text: series, start: 0, dur: sEnd, size: U(lpx), y: (F.sY + lpx * LINE / 2) / FH, animInLen: 0.3 }));
+      } else if (F.series === "box") {
+        const lpx = fitPx([series], F.sPx, 36);
+        texts.push(box({ text: series, start: 0, dur: sEnd, size: U(lpx), color: F.sFg, boxColor: F.sBg, y: (F.sY + boxH(1, lpx) / 2) / FH, animInLen: 0.15 }));
+      } else if (F.series === "big") {
+        const t = series.toUpperCase(), bp = fitPx([t], F.sPx, 60);
+        texts.push(plain({ text: t, start: 0, dur: sEnd, size: U(bp), weight: 800, strokeW: 0.05, y: (F.sY + bp * LINE / 2) / FH, animIn: "pop" }));
+      } else if (F.series === "split") {
+        // "Retinol" small in yellow over a big black "MYTHS" (one word: only the black one)
+        const ws = series.split(" "), last = ws.pop().toUpperCase(), first = ws.join(" ").toUpperCase();
+        const bp = fitPx([last], 96, 50), bh = boxH(1, bp);
+        let y = F.sY;
+        if (first) {
+          const sp = fitPx([first], 44, 30), sh = boxH(1, sp), sw = widthOf(first, sp, 800) + sp * 0.64, bw = widthOf(last, bp, 800) + bp * 0.64;
+          texts.push(box({ text: first, start: 0, dur: sEnd, size: U(sp), weight: 800, color: INK, boxColor: "#ffd400", boxRadius: 0.05,
+            x: (FW / 2 - bw / 2 + sw / 2) / FW, y: (y + sh / 2) / FH }));
+          y += sh;
         }
-        if (p.whyAt >= 0) {
+        texts.push(box({ text: last, start: 0, dur: sEnd, size: U(bp), weight: 800, color: WHITE, boxColor: "#111114", boxRadius: 0.05, y: (y + bh / 2) / FH }));
+      }
+
+      // 3) per myth: the claim (a box, or plain words), and its answer the way the format shows it
+      const n = P.length;
+      P.forEach((p, k) => {
+        const end = F.cMax ? Math.min(p.end, p.show + F.cMax, p.vAt > p.show + 1 ? p.vAt : len) : p.end;
+        let ch = 0, cw = 0, cpx = F.cPx;
+        if (F.claim !== "none" && end - p.show >= 0.5) {
+          const boxed = F.claim === "box";
+          const body = F.cNum ? "#" + (k + 1) + '. "' + cap1(p.claim) + '"' : (F.claim === "plain" || F.cAsk || F.verdict === "under" ? cap1(p.claim) : p.claim);
+          const c = fitLines(body, F.cPx, MAXW, Math.min(40, F.cPx - 8));
+          const lines = F.cAsk ? ["Myth or fact?"].concat(c.lines) : c.lines;
+          cpx = c.px; ch = boxed ? boxH(lines.length, cpx) : lines.length * cpx * LINE; cw = boxW(lines, cpx);
+          // "swap": the claim box ends where the answer takes its place
+          const cEnd = F.verdict === "swap" && p.vAt >= 0 ? p.vAt : end;
+          const o = { text: lines.join("\n"), start: p.show, dur: Math.max(0.5, cEnd - p.show), size: U(cpx), y: (F.cY + ch / 2) / FH };
+          texts.push(boxed ? box(Object.assign(o, { color: F.cFg, boxColor: F.cBg, animIn: "pop", animInLen: 0.25 })) : plain(o));
+        }
+        if (p.vAt < 0) return;
+        const V = VERDICT[p.verdict], vd = Math.max(0.4, p.end - p.vAt);
+        if (F.verdict === "stamp" && ch) {
+          const spx = 64, sh = boxH(1, spx), sw = boxW([p.verdict], spx, 800);
+          const left = Math.max(44, (FW - cw) / 2 - 14);
+          texts.push(box({ text: p.verdict, start: p.vAt, dur: vd, size: U(spx), weight: 800, color: V.fg, boxColor: V.bg, boxRadius: 0.2,
+            x: (left + sw / 2) / FW, y: (F.cY + 6 - sh / 2) / FH, animIn: "slam", animInLen: 0.25 }));
+        } else if (F.verdict === "under" && ch) {
+          const t = SAYS[p.verdict] + (p.why ? " " + cap1(p.why) : ""), u = fitLines(t, 38, 560, 30), uh = boxH(u.lines.length, u.px), uw = boxW(u.lines, u.px);
+          const right = Math.min(FW - 44, (FW + cw) / 2);
+          texts.push(box({ text: u.lines.join("\n"), start: p.vAt, dur: vd, size: U(u.px), color: WHITE, boxColor: "#e5322d", boxRadius: 0.2,
+            x: (right - uw / 2) / FW, y: (F.cY + ch + 6 + uh / 2) / FH, animInLen: 0.2 }));
+        } else if (F.verdict === "word" && ch) {
+          const wpx = 46;
+          texts.push(plain({ text: cap1(p.verdict.toLowerCase()), start: p.vAt, dur: vd, size: U(wpx), color: V.bg === "#f0a01e" ? "#ffc44d" : V.bg === "#1e9650" ? "#5fe08f" : "#ff5a52",
+            y: (F.cY - 14 - wpx * LINE / 2) / FH, animIn: "pop", animInLen: 0.2 }));
+        } else if (F.verdict === "line") {
+          const t = SAYS[p.verdict] + (p.why ? " " + cap1(p.why) : ""), l = fitLines(t, 44, MAXW, 32);
+          texts.push(plain({ text: l.lines.join("\n"), start: p.vAt, dur: vd, size: U(l.px), color: "#ff9fbf", y: (700 + l.lines.length * l.px * LINE / 2) / FH }));
+        } else if (F.verdict === "swap") {
+          const t = SAYS[p.verdict] + (p.why ? " " + cap1(p.why) : ""), l = fitLines(t, F.cPx, MAXW, 32), lh = boxH(l.lines.length, l.px);
+          texts.push(box({ text: l.lines.join("\n"), start: p.vAt, dur: vd, size: U(l.px), color: F.cFg, boxColor: F.cBg, y: (F.cY + lh / 2) / FH, animIn: "pop", animInLen: 0.2 }));
+        } else if (F.verdict === "top") {
+          const spx = 60, d = Math.min(2, vd);
+          texts.push(box({ text: p.verdict, start: p.vAt, dur: d, size: U(spx), weight: 800, color: V.fg, boxColor: V.bg, boxRadius: 0.2, y: (300 + boxH(1, spx) / 2) / FH, animIn: "pop", animInLen: 0.2 }));
+        }
+        if (F.why && p.whyAt >= 0 && ch) {
           const w = fitLines(p.why, 44, MAXW - 80, 34), wh = boxH(w.lines.length, w.px);
           texts.push(box({ text: w.lines.join("\n"), start: p.whyAt, dur: Math.max(0.4, p.end - p.whyAt), size: U(w.px), color: WHITE, boxColor: INK, boxOpacity: 0.92,
-            y: (CLAIM_TOP + ch + 8 + wh / 2) / FH, animInLen: 0.2 }));
+            y: (F.cY + ch + 8 + wh / 2) / FH, animInLen: 0.2 }));
         }
       });
 
-      // 4) the punch-in: on each verdict the clip eases (0.3 s) in to 1.07, out to 1, in again ...
+      // 4) "running list": every claim stays as a small line under the series name; once answered it reads "Myth: ..."
+      if (F.list) {
+        const lpx = 38, step = Math.round(lpx * LINE * 1.25), top0 = F.sY + 64;
+        P.forEach((p, k) => {
+          const y = (top0 + k * step + lpx * LINE / 2) / FH;
+          const t1 = cap1(p.claim), cut = p.vAt >= 0 ? p.vAt : len;
+          const z = (t) => Math.min(lpx, fitPx([t], lpx, 26));
+          if (cut - p.show >= 0.3) texts.push(plain({ text: t1, start: p.show, dur: cut - p.show, size: U(z(t1)), y: y }));
+          if (p.vAt >= 0) { const t2 = cap1(p.verdict.toLowerCase()) + ": " + p.claim; texts.push(plain({ text: t2, start: p.vAt, dur: len - p.vAt, size: U(z(t2)), y: y, animIn: null })); }
+        });
+      }
+
+      // 5) the punch-in: on each verdict the clip eases (0.3 s) in to 1.07, out to 1, in again ...
       const zoom = [[0, 1, "linear"]];
       let prev = 1, k = 0;
-      P.forEach((p) => {
+      if (F.zoom) P.forEach((p) => {
         if (p.vAt < 0) return;
         const to = k % 2 === 0 ? 1.07 : 1, s = Math.max(0.01, p.vAt);
         zoom.push([s, prev, "out"], [s + 0.3, to, "linear"]);
@@ -213,10 +321,10 @@
       });
 
       return {
-        clip: { zoom: 1, kf: { zoom: zoom } },
+        clip: F.zoom ? { zoom: 1, kf: { zoom: zoom } } : {},
         texts: texts,
         sfx: [],
-        captions: { style: "classic", y: CAP_Y },
+        captions: { style: (o && o.capStyle) || F.cap, y: F.capY },
         summary: P.length + (P.length === 1 ? " myth: " : " myths: ") + P.map((p) => p.claim + (p.vAt >= 0 ? " (" + p.verdict.toLowerCase() + ")" : "")).join("; ")
       };
     }

@@ -18,14 +18,14 @@
 
   // how wide a line is (as a share of the frame width) at a text size, measured in the headline font
   let ctx = null;
-  function widthOf(text, size) {
+  function widthOf(text, size, F) {
     if (!ctx) ctx = document.createElement("canvas").getContext("2d");
     const px = (size / 420) * FH;
-    ctx.font = '400 ' + px + 'px "Anton", Impact, "Arial Narrow", sans-serif';
+    ctx.font = (F ? F.weight : 400) + ' ' + px + 'px ' + (F ? '"' + F.font + '", ' : "") + '"Anton", Impact, "Arial Narrow", sans-serif';
     return (ctx.measureText(String(text).toUpperCase()).width + px * 0.1) / FW;
   }
-  function fit(text, size, maxW, minSize) {
-    while (size > minSize && widthOf(text, size) > maxW) size -= 0.5;
+  function fit(text, size, maxW, minSize, F) {
+    while (size > minSize && widthOf(text, size, F) > maxW) size -= 0.5;
     return size;
   }
 
@@ -42,6 +42,57 @@
     return Object.assign({ color: "#ffffff", font: "Anton", weight: 400, upper: true, strokeColor: "#000000", strokeW: 0.09,
       shadow: false, x: 0.5, y: 0.5, animIn: "pop", animInLen: 0.3 }, o);
   }
+
+  /* 0.128.0 formats: the same draft drawn the way one real draft video draws it (ethlenos-dev NO UPLOAD/autotemplate
+     examples/rank2/R02-two-person-draft/FORMATS.md). formats[0] is the look this template always had. Pixels on a
+     1080 x 1920 frame. lists: each person's list, its top left corner; rh the row height; num the list's type size;
+     names: each list headed by its person's name; pop: big (in the person's half), small (at popAt) or none (the pick
+     just appears in its row); ask: the size of WHO WON? at the end (0 = none); cap: a caption style, "ai" or null. */
+  const FORMATS = [
+    { id: "halves", name: "Two halves", ref: "https://www.tiktok.com/@jackcote30/video/7369348555414228267",
+      font: "Anton", weight: 400, title: { y: 80, size: 70 }, lists: [{ x: LX, y: LY }, { x: LX, y: HALF + LY }], rh: RH, num: 44, names: true,
+      nums: "player", pop: "big", ask: 120, cap: "ai", capY: 0.5 }
+    ,
+    // a bold title on top, the two lists side by side low down, each pick shown small in the middle first
+    { id: "side-by-side", name: "Side-by-side lists", ref: "https://www.tiktok.com/@waterboyzshow/video/7662791960134044958",
+      font: "Montserrat", weight: 900, title: { y: 150, size: 56 }, lists: [{ x: 40, y: 1160 }, { x: 580, y: 1160 }], rh: 48, num: 34, names: false,
+      nums: "white", pop: "small", popAt: { x: 540, y: 980 }, popSize: 60, ask: 0, cap: null },
+    // the title across the middle with the two lists right under it, close together; the picks just fill in
+    { id: "middle", name: "Lists in the middle", ref: "https://www.tiktok.com/@themakeshiftproject/video/7439851903577558302",
+      font: "Anton", weight: 400, title: { y: 880, size: 76 }, lists: [{ x: 50, y: 930 }, { x: 560, y: 930 }], rh: 58, num: 44, names: false,
+      nums: "white", pop: "none", ask: 0, cap: null },
+    // a yellow title on the chest, two columns of plain names under it
+    { id: "yellow-title", name: "Yellow title", ref: "https://www.tiktok.com/@themakeshiftproject/video/7220521186327940394",
+      font: "Oswald", weight: 700, title: { y: 860, size: 64, color: "#ffd23f" }, lists: [{ x: 40, y: 910 }, { x: 560, y: 910 }], rh: 62, num: 42, names: false,
+      nums: "white", pop: "none", ask: 0, cap: null },
+    // a plain title on top, each person's name and list in the top corners, the right one mirrored
+    { id: "corners", name: "Top corners", ref: "https://www.tiktok.com/@breadbasketofficial/video/7364073957646929195",
+      font: "Inter", weight: 600, title: { y: 140, size: 56 }, lists: [{ x: 20, y: 200 }, { x: 20, y: 200, right: true }], rh: 56, num: 40, names: true,
+      cols: ["#ffffff", "#ffffff"], nums: "white", pop: "none", ask: 0, cap: null },
+    // a title on top, the lists low on the left and right edges (the right one mirrored), each pick big in the middle first
+    { id: "mirrored", name: "Mirrored lists", ref: "https://www.tiktok.com/@mercbros/video/7677706172039793951",
+      font: "Montserrat", weight: 900, title: { y: 110, size: 60 }, lists: [{ x: 24, y: 1060 }, { x: 24, y: 1060, right: true }], rh: 62, num: 48, names: false,
+      nums: "white", pop: "small", popAt: { x: 540, y: 900 }, popSize: 84, ask: 0, cap: null },
+    // the two names and lists in the middle, captions under them carry the talk
+    { id: "with-captions", name: "Lists and captions", ref: "https://www.tiktok.com/@brianfitt7/video/7673268208467463438",
+      font: "Montserrat", weight: 900, title: null, lists: [{ x: 24, y: 820 }, { x: 560, y: 820 }], rh: 54, num: 38, names: true, cols: ["#ffffff", "#ffffff"],
+      nums: "white", pop: "none", ask: 0, cap: "punch", capY: 0.72 },
+    // only one red tag in the middle the whole time; each pick shows for a moment as it is said
+    { id: "red-tag", name: "Red tag", ref: "https://www.tiktok.com/@you_shouldknow.fan/video/7287398858387148075",
+      font: "Montserrat", weight: 900, title: { y: 800, size: 46, bar: "#e5283a" }, lists: null, popAt: { x: 540, y: 1180 }, popSize: 64, ask: 0, cap: null },
+    // nothing but small captions; the picks are in the words
+    { id: "captions-only", name: "Captions only", ref: "https://www.tiktok.com/@karissaeats/video/7549671120983657758",
+      font: "Montserrat", weight: 800, title: { on: false }, lists: null, popAt: { x: 540, y: 1180 }, popSize: 0, ask: 0, cap: "minimal", capY: 0.62, sounds: false, noPicks: true },
+    // a yellow title on top, the lists low and side by side; picks just fill in, then WHO WON? in the title's place
+    { id: "yellow-top", name: "Yellow title on top", ref: "https://www.tiktok.com/@waterboyzshow/video/7661335118077807902",
+      font: "Montserrat", weight: 900, title: { y: 150, size: 60, color: "#ffd23f" }, lists: [{ x: 40, y: 1240 }, { x: 580, y: 1240 }], rh: 46, num: 34, names: false,
+      nums: "white", pop: "none", ask: 90, cap: null },
+    // made: the two lists in their halves as always, but no pop and no sounds: the names just appear in their rows
+    { id: "quiet-halves", name: "Quiet halves", ref: "made",
+      font: "Anton", weight: 400, title: { y: 140, size: 60 }, lists: [{ x: LX, y: LY }, { x: LX, y: HALF + LY }], rh: RH, num: 40, names: true,
+      nums: "player", pop: "none", ask: 0, cap: null, sounds: false }
+    //FORMATS_MORE
+  ];
 
   T.add({
     id: "rank-draft", name: "Two-person draft", lane: "rank",
@@ -66,7 +117,8 @@
         (opt.note ? "This is a redo. The creator asked for this change, in their words (follow it where the transcript allows; it never overrides what they actually said): " + String(opt.note).slice(0, 400) + "\n" : "") +
         "TRANSCRIPT (index|start seconds|word):\n" + said;
     },
-    build(A, words, ed) {
+    formats: FORMATS,
+    build(A, words, ed, o) {
       if (!A || !Array.isArray(A.picks) || !A.picks.length) throw new Error("No picks were heard. Take turns saying each pick out loud (one to three words each), then try again.");
       const len = ed.length;
       // each pick, timed to the moment it is said; five per person at most
@@ -97,42 +149,68 @@
       if (end > len - 0.4) end = len;  // no room: the title just stays
 
       const texts = [];
-      // the title: small, at the top, from the first frame until they ask
+      const F = Object.assign({}, FORMATS[0], (o && o.format) || {}), TI = F.title ? Object.assign({}, FORMATS[0].title, F.title) : { on: false, y: 80 };
+      const st = { font: F.font, weight: F.weight };
+      const W = (t, z) => widthOf(t, z, F), FIT = (t, z, m, mn) => fit(t, z, m, mn, F);
+      const cols = F.cols || COLS, ncol = (p) => (F.nums === "white" ? "#ffffff" : cols[p]);
+      // the title: small, at the top, from the first frame until they ask (or for its own few seconds)
       const title = cut(A.title || "Draft", 24);
-      texts.push(text({ text: title, start: 0, dur: Math.max(0.5, Math.min(end, len)), size: fit(title, U(70), 0.9, U(40)), y: 80 / FH, strokeW: 0.06, animIn: "fade", animInLen: 0.2 }));
-      if (end < len - 0.3) texts.push(text({ text: "Who won?", start: end, dur: len - end, size: U(120), y: 80 / FH, color: YEL, strokeW: 0.05, animInLen: 0.3 }));
+      const tEnd = TI.dur ? Math.min(TI.dur, end, len) : Math.min(end, len);
+      if (TI.on !== false) texts.push(text(Object.assign({ text: title, start: 0, dur: Math.max(0.5, tEnd), size: FIT(title, U(TI.size), 0.9, U(Math.round((TI.size * 4) / 7))), y: TI.y / FH, strokeW: 0.06, animIn: "fade", animInLen: 0.2 }, st,
+        TI.chip ? { color: "#111111", strokeW: 0, boxOn: true, boxColor: "#ffffff", boxOpacity: 1, boxRadius: 0.25 } : {},
+        TI.bar ? { strokeW: 0, boxOn: true, boxColor: TI.bar, boxOpacity: 1, boxRadius: 0.1 } : {}, TI.color ? { color: TI.color } : {})));
+      if (F.ask && end < len - 0.3) texts.push(text(Object.assign({ text: "Who won?", start: end, dur: len - end, size: U(F.ask), y: (F.askY || TI.y) / FH, color: YEL, strokeW: 0.05, animInLen: 0.3 }, st,
+        TI.chip ? { color: "#111111", strokeW: 0, boxOn: true, boxColor: "#ffffff", boxOpacity: 1, boxRadius: 0.25 } : {})));
 
-      // the two empty lists: a name and 1 to 5, from the first frame
-      const names = Array.isArray(A.players) ? A.players : [];
-      for (let p = 0; p < 2; p++) {
-        const nm = String(names[p] || "Player " + (p + 1)).slice(0, 14);
-        texts.push(text({ text: nm, start: 0, dur: len, size: U(46), color: COLS[p], x: (LX + widthOf(nm, U(46)) * FW / 2) / FW, y: (p * HALF + LY + 20) / FH, animIn: "fade", animInLen: 0.2 }));
-        texts.push(text({ text: "1.\n2.\n3.\n4.\n5.", start: 0, dur: len, size: U(44), color: COLS[p], lineH: RH / 44, x: (LX + 8 + 15) / FW, y: (p * HALF + LY + 50 + 2 * RH + RH / 2 - 4) / FH, animIn: "fade", animInLen: 0.2 }));
+      // the two empty lists: a name and 1 to 5, from the first frame. LS: each list's top left corner, in pixels
+      const LS = F.lists, RHs = F.rh, NZ = U(F.num), names = Array.isArray(A.players) ? A.players : [];
+      // a list with right: true is mirrored (numbers at the right edge, names ending before them)
+      const X = (L, x) => (L.right ? FW - x : x) / FW;
+      for (let p = 0; p < 2 && LS; p++) {
+        const L = LS[p], top = L.y + (F.names ? 50 : 0);
+        if (F.names) {
+          const nm = String(names[p] || "Player " + (p + 1)).slice(0, 14);
+          texts.push(text(Object.assign({ text: nm, start: 0, dur: len, size: U(F.num + 2), color: cols[p], x: X(L, L.x + W(nm, U(F.num + 2)) * FW / 2), y: (L.y + 20) / FH, animIn: "fade", animInLen: 0.2 }, st)));
+        }
+        texts.push(text(Object.assign({ text: "1.\n2.\n3.\n4.\n5.", start: 0, dur: len, size: NZ, color: ncol(p), lineH: RHs / F.num, x: X(L, L.x + 8 + (15 * F.num) / 44), y: (top + 2 * RHs + RHs / 2 - 4) / FH, animIn: "fade", animInLen: 0.2 }, st)));
       }
 
-      // each pick: pops big in its person's half, holds, then shrinks and travels into its row and stays
-      const fin = U(44);
+      // each pick: pops once (big in its person's half, or small in the middle), holds, then shrinks into its row and stays
+      const fin = NZ;
       picks.forEach((k) => {
-        const big = fit(k.name, U(120), 0.8, U(70));
-        const small = fin, w = widthOf(k.name, small);
-        const rx = (LX + 56 + (w * FW) / 2) / FW, ry = (k.by * HALF + LY + 50 + k.slot * RH + RH / 2 - 4) / FH;
-        const py = (k.by * HALF + HALF * 0.42) / FH;
-        texts.push(text({ text: k.name, start: k.at, dur: Math.max(0.5, len - k.at), size: big, x: 0.5, y: py, strokeW: 0.07, animInLen: 0.25,
-          kf: { x: [[0, 0.5, "linear"], [POP_HOLD, 0.5, "smooth"], [POP_HOLD + POP_MOVE, rx, "linear"]],
-                y: [[0, py, "linear"], [POP_HOLD, py, "smooth"], [POP_HOLD + POP_MOVE, ry, "linear"]],
-                size: [[0, big, "linear"], [POP_HOLD, big, "smooth"], [POP_HOLD + POP_MOVE, small, "linear"]] } }));
+        if (!LS) {
+          if (F.noPicks) return;
+          // no lists: the pick shows for a moment where it is said, then goes
+          const z = FIT(k.name, U(F.popSize), 0.8, U(40));
+          texts.push(text(Object.assign({ text: k.name, start: k.at, dur: Math.min(1.6, len - k.at), size: z, x: F.popAt.x / FW, y: F.popAt.y / FH, strokeW: 0.08, animIn: "fade", animInLen: 0.2 }, st)));
+          return;
+        }
+        const L = LS[k.by], top = L.y + (F.names ? 50 : 0);
+        const w = W(k.name, fin), small = fin;
+        const rx = X(L, L.x + (56 * F.num) / 44 + (w * FW) / 2), ry = (top + k.slot * RHs + RHs / 2 - 4) / FH;
+        if (F.pop === "none") { texts.push(text(Object.assign({ text: k.name, start: k.at, dur: Math.max(0.5, len - k.at), size: small, x: rx, y: ry, animIn: "fade", animInLen: 0.25 }, st))); return; }
+        const big = F.pop === "small" ? FIT(k.name, U(F.popSize), 0.6, U(40)) : FIT(k.name, U(120), 0.8, U(70));
+        const px0 = F.pop === "small" ? F.popAt.x / FW : 0.5, py = F.pop === "small" ? F.popAt.y / FH : (k.by * HALF + HALF * 0.42) / FH;
+        const hold = F.pop === "small" ? 1.3 : POP_HOLD;
+        texts.push(text(Object.assign({ text: k.name, start: k.at, dur: Math.max(0.5, len - k.at), size: big, x: px0, y: py, strokeW: 0.07, animInLen: 0.25,
+          kf: { x: [[0, px0, "linear"], [hold, px0, "smooth"], [hold + POP_MOVE, rx, "linear"]],
+                y: [[0, py, "linear"], [hold, py, "smooth"], [hold + POP_MOVE, ry, "linear"]],
+                size: [[0, big, "linear"], [hold, big, "smooth"], [hold + POP_MOVE, small, "linear"]] } }, st)));
       });
 
       const sfx = [];
-      picks.forEach((k) => { const n = k.by === 0 ? "pop" : "ding"; if (ed.hasSound(n)) sfx.push({ name: n, start: k.at, gain: 0.7, why: k.name + " is picked" }); });
-      if (end < len - 0.3 && ed.hasSound("pop")) sfx.push({ name: "pop", start: end, gain: 0.5, why: "the question" });
+      if (F.sounds !== false) {
+        picks.forEach((k) => { const n = k.by === 0 ? "pop" : "ding"; if (ed.hasSound(n)) sfx.push({ name: n, start: k.at, gain: 0.7, why: k.name + " is picked" }); });
+        if (F.ask && end < len - 0.3 && ed.hasSound("pop")) sfx.push({ name: "pop", start: end, gain: 0.5, why: "the question" });
+      }
+      const capStyle = (o && o.capStyle) || (F.cap === "ai" ? (T.CAPS[A.captionStyle] ? A.captionStyle : null) : F.cap);
 
       return {
         clip: { ty: 0 },     // the footage stays full frame, never dimmed
         texts: texts,
         sfx: sfx,
         // the pick pops already show each pick, so captions are off unless the creator chose a style (they would double the word)
-        captions: T.CAPS[A.captionStyle] ? { style: A.captionStyle, y: 0.5 } : null,
+        captions: capStyle ? { style: capStyle, y: F.capY } : null,
         summary: picks.length + " picks (" + slots[0] + " and " + slots[1] + ")"
       };
     }

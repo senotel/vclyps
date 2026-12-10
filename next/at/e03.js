@@ -78,8 +78,45 @@
       return n >= 12 && n / Math.max(1, len) >= 1.2 ? "" : TALK;
     }
 
+    /* Formats: the same answer drawn the way one real "did you know" video draws it (ethlenos-dev, NO UPLOAD/autotemplate,
+       examples/wave2/E03-did-you-know/FORMATS.md). formats[0] is the look above, unchanged. What build() reads (as G):
+         hook   "box" | "plain" | "none";  hBg, hFg, hY (top, px), hPx, hCase "as"|"lower"|"upper", hMax (seconds; 0 = until the
+                first fact), hStay (to the end)
+         part   the small "Part 3" tag under the hook (when said);  partBg;  corner  a small "Part 3" tag top left, all the way
+         fact   "box" | "plain" | "list" (each fact stays as a small numbered line) | "none";  fBg (one colour, or a list to take
+                in turn), fFg, fY (top, px), fPx, fNum ("1. ..."), fColors (plain words: colours in turn)
+         key    "chip" (a small box under the fact) | "big" (big plain words to the right, 2.5 s) | "none";  kBg
+         zoom   the punch-in on each fact;  cap, capY  the caption style (the person's own pick wins) and height */
+    const FW = 1080;
+    const FORMATS = [
+      { id: "red-box", name: "Red boxes", ref: "https://www.tiktok.com/@thelondondentist/video/7124742060971740422",
+        hook: "box", hBg: WHITE, hFg: INK, part: true, partBg: INK, fact: "box", fBg: RED, key: "chip", kBg: WHITE, zoom: true, cap: "classic", capY: CAP_Y },
+      { id: "numbered-top", name: "Numbered heading", ref: "https://www.tiktok.com/@thelondondentist/video/7568089802080324886",
+        hook: "plain", hY: 190, hPx: 38, hCase: "lower", fact: "plain", fY: 330, fPx: 56, fNum: true, fColors: ["#b78cff", "#6cb6ff", "#ff9a52", "#ff7ab0"], cap: "minimal", capY: 0.74 },
+      { id: "two-boxes", name: "Small colour boxes", ref: "https://www.tiktok.com/@thelondondentist/video/7008216984290643206",
+        hook: "box", hBg: "#2f8ff0", hFg: WHITE, hY: 1020, hPx: 42, part: true, partBg: "#2f8ff0", fact: "box", fBg: ["#e5322d", "#35b24a"], fY: 1020, fPx: 42,
+        key: "chip", kBg: "same", cap: "minimal", capY: 0.78 },
+      { id: "hook-only", name: "Opening line only", ref: "https://www.tiktok.com/@drzmackie/video/6839862361122278662",
+        hook: "box", hBg: "#1e88ff", hFg: WHITE, hY: 740, hPx: 52, hMax: 3, fact: "none", cap: "minimal", capY: 0.74 },
+      { id: "word-captions", name: "One word captions", ref: "https://www.tiktok.com/@homeloveconstruction/video/7470561692955544878",
+        hook: "none", fact: "none", cap: "one-word", capY: 0.55 },
+      { id: "hook-card", name: "Hook card", ref: "https://www.tiktok.com/@aprokodoctor/video/7229949973947780357",
+        hook: "box", hBg: WHITE, hFg: INK, hY: 900, hPx: 42, hCase: "upper", hMax: 2.5, fact: "none", key: "big", cap: "minimal", capY: 0.64 },
+      { id: "question-top", name: "Question on top", ref: "https://www.tiktok.com/@perfectcakesco/video/7485071175979191574",
+        hook: "box", hBg: WHITE, hFg: INK, hY: 130, hPx: 50, hMax: 4, fact: "none", cap: "minimal", capY: 0.74 },
+      { id: "fact-list", name: "Fact list", ref: "https://www.tiktok.com/@askthedentist/video/7514598307000421678",
+        hook: "plain", hY: 150, hPx: 42, hStay: true, fact: "list", fY: 1000, fPx: 36, cap: "minimal", capY: 0.77 },
+      { id: "low-captions", name: "Captions low", ref: "https://www.tiktok.com/@usplumbing.org/video/7550895437134302494",
+        hook: "none", fact: "none", cap: "karaoke", capY: 0.68 },
+      { id: "plain-lines", name: "Plain fact lines", ref: "made", hook: "none", fact: "plain", fY: 1330, fPx: 46, cap: "classic", capY: 0.58 },
+      { id: "part-tag", name: "Part tag", ref: "made", hook: "none", fact: "none", corner: true, cap: "classic", capY: 0.7 }
+    ];
+    // a format leaves out what it doesn't name
+    const QUIET = { hook: "none", hBg: WHITE, hFg: INK, hY: TOP, hPx: 56, hCase: "as", hMax: 0, hStay: false, part: false, partBg: INK, corner: false,
+      fact: "none", fBg: RED, fFg: WHITE, fY: TOP, fPx: 54, fNum: false, fColors: null, key: "none", kBg: WHITE, zoom: false, cap: "classic", capY: CAP_Y };
+
     T.add({
-      id: "tips-didyouknow", name: "Did you know?", lane: "talk", look: "talk",
+      id: "tips-didyouknow", name: "Did you know?", lane: "talk", look: "talk", formats: FORMATS,
       about: "You, to the camera: \"Why did no one tell me this? Part 3.\" Your opening line shows in a small box, then a small red box names each fact as you say it.",
       steps: ["You open with your question (and the part number, if it's a series), then say each fact in a sentence", "Ethlenos listens for your opening line, each fact and any number you say", "A small box shows each one as you say it. You can change any of it after"],
       needs: [
@@ -102,7 +139,8 @@
           (opt.note ? "This is a redo. The creator asked for this change, in their words (follow it where the transcript allows; it never overrides what they actually said): " + String(opt.note).slice(0, 400) + "\n" : "") +
           "TRANSCRIPT (index|start seconds|word):\n" + said;
       },
-      build(A, words, ed) {
+      build(A, words, ed, o) {
+        const G = Object.assign({}, QUIET, (o && o.format) || FORMATS[0]);
         const len = ed.length;
         const why = speech(words, len);
         if (why) throw new Error(why);
@@ -133,54 +171,83 @@
         const texts = [];
         const box = (o) => Object.assign({ font: FONT, weight: 700, color: WHITE, boxOn: true, boxColor: RED, boxOpacity: 1, boxRadius: 0.3,
           strokeW: 0, shadow: false, x: 0.5, animIn: "fade", animInLen: 0.2 }, o);
+        // plain words: white with a thin black outline, no box
+        const plain = (o) => Object.assign({ font: FONT, weight: 700, color: WHITE, boxOn: false, strokeColor: "#000000", strokeW: 0.08, shadow: false,
+          x: 0.5, animIn: "fade", animInLen: 0.2 }, o);
+        const pick = (c, k) => Array.isArray(c) ? c[k % c.length] : c;
 
-        // 2) the opening line, from the start until the first fact (left out when the first fact comes right away)
-        const hook = (Array.isArray(A.hook) ? A.hook : [A.hook]).map((x) => short(x, 26)).filter(Boolean).slice(0, 2);
-        const hEnd = F[0].t - 0.1;
-        let y = TOP;
-        if (hook.length && hEnd >= 1.0) {
-          let px = 56; while (px > 40 && Math.max.apply(null, hook.map((l) => widthOf(l, px))) > MAXW) px -= 2;
-          const h = boxH(hook.length, px);
-          texts.push(box({ text: hook.join("\n"), start: 0, dur: hEnd, size: U(px), color: INK, boxColor: WHITE, y: (y + h / 2) / FH, animInLen: 0.15 }));
+        // 2) the opening line, from the start until the first fact (left out when the first fact comes right away),
+        //    for its first seconds, or to the end
+        const hook = (Array.isArray(A.hook) ? A.hook : [A.hook]).map((x) => short(x, 26)).filter(Boolean).slice(0, 2)
+          .map((l) => G.hCase === "upper" ? l.toUpperCase() : G.hCase === "lower" ? l.toLowerCase() : l);
+        let hEnd = F[0].t - 0.1;
+        if (G.hMax) hEnd = Math.min(hEnd, G.hMax);
+        if (G.hStay) hEnd = len;
+        let y = G.hY;
+        if (G.hook !== "none" && hook.length && hEnd >= 1.0) {
+          let px = G.hPx; while (px > (G.hPx >= 50 ? 40 : 30) && Math.max.apply(null, hook.map((l) => widthOf(l, px))) > MAXW) px -= 2;
+          const boxed = G.hook === "box", h = boxed ? boxH(hook.length, px) : hook.length * px * LINE;
+          const o = { text: hook.join("\n"), start: 0, dur: hEnd, size: U(px), y: (y + h / 2) / FH, animInLen: 0.15 };
+          texts.push(boxed ? box(Object.assign(o, { color: G.hFg, boxColor: G.hBg })) : plain(o));
           y += h + 10;
         }
-        // 3) "Part 3" under it, from the moment it is said, only if it is said before the first fact
+        // 3) "Part 3": under the opening line from the moment it is said (only if said before the first fact), or a small
+        //    tag in the top left corner all the way through
         const part = String(A.part == null ? "" : A.part).replace(/[^0-9]/g, "");
-        if (part) {
+        if (part && (G.part || G.corner)) {
           let p = -1;
           for (const ph of [String(A.partSay || ""), "part " + part, NUMW[+part] ? "part " + NUMW[+part] : ""]) { if (ph.trim() && (p = findSaid(words, ph, 0)) >= 0) break; }
-          if (p >= 0 && words[p].s < hEnd - 0.5) {
-            const ph = 44, h = boxH(1, ph);
-            texts.push(box({ text: "Part " + part, start: words[p].s, dur: hEnd - words[p].s, size: U(ph), boxColor: INK, y: (y + h / 2) / FH, animIn: "pop", animInLen: 0.2 }));
+          if (G.corner) {
+            const ph = 40, t = "Part " + part;
+            texts.push(box({ text: t, start: 0, dur: len, size: U(ph), boxColor: INK, boxOpacity: 0.85, x: (70 + widthOf(t, ph) / 2 + ph * 0.32) / FW, y: (150 + boxH(1, ph) / 2) / FH }));
+          } else if (G.hook !== "none" && p >= 0 && words[p].s < hEnd - 0.5) {
+            const ph = Math.min(44, G.hPx), h = boxH(1, ph);
+            texts.push(box({ text: "Part " + part, start: words[p].s, dur: hEnd - words[p].s, size: U(ph), boxColor: G.partBg, y: (y + h / 2) / FH, animIn: "pop", animInLen: 0.2 }));
           }
         }
 
-        // 4) per fact: the red box, and the white number chip under it when the number is said
-        F.forEach((f) => {
-          const r = fitLines(f.text, 54, MAXW, 40);
-          const rh = boxH(r.lines.length, r.px);
-          texts.push(box({ text: r.lines.join("\n"), start: f.t, dur: Math.max(0.5, f.end - f.t), size: U(r.px), y: (TOP + rh / 2) / FH, animIn: "pop", animInLen: 0.25 }));
-          if (f.keyAt >= 0) {
-            const kp = 48, kh = boxH(1, kp);
-            texts.push(box({ text: f.key, start: f.keyAt, dur: Math.max(0.4, f.end - f.keyAt), size: U(kp), color: INK, boxColor: WHITE,
-              y: (TOP + rh + 10 + kh / 2) / FH, animInLen: 0.2 }));
+        // 4) per fact: its line (a box, plain words, or a line in a list that stays) and the number, when it is said
+        F.forEach((f, k) => {
+          const label = G.fNum ? (k + 1) + ". " + f.text : f.text;
+          let rh = 0;
+          if (G.fact === "box" || G.fact === "plain") {
+            const r = fitLines(label, G.fPx, MAXW, Math.min(40, G.fPx - 6));
+            const boxed = G.fact === "box";
+            rh = boxed ? boxH(r.lines.length, r.px) : r.lines.length * r.px * LINE;
+            const o = { text: r.lines.join("\n"), start: f.t, dur: Math.max(0.5, f.end - f.t), size: U(r.px), y: (G.fY + rh / 2) / FH };
+            texts.push(boxed ? box(Object.assign(o, { color: G.fFg, boxColor: pick(G.fBg, k), animIn: "pop", animInLen: 0.25 }))
+              : plain(Object.assign(o, G.fColors ? { color: pick(G.fColors, k) } : {})));
+          } else if (G.fact === "list") {
+            const lp = G.fPx, step = Math.round(lp * LINE * 1.2), t = (k + 1) + ". " + f.text;
+            let z = lp; while (z > 24 && widthOf(t, z) > MAXW) z -= 2;
+            texts.push(plain({ text: t, start: f.t, dur: Math.max(0.5, len - f.t), size: U(z), y: (G.fY + k * step + lp * LINE / 2) / FH }));
+          }
+          if (f.keyAt < 0) return;
+          if (G.key === "chip" && rh) {
+            const kp = Math.min(48, G.fPx + 4), kh = boxH(1, kp), dark = G.kBg === "same";
+            texts.push(box({ text: f.key, start: f.keyAt, dur: Math.max(0.4, f.end - f.keyAt), size: U(kp), color: dark ? WHITE : INK, boxColor: dark ? pick(G.fBg, k) : G.kBg,
+              y: (G.fY + rh + 10 + kh / 2) / FH, animInLen: 0.2 }));
+          } else if (G.key === "big") {
+            const kp = 76, d = Math.min(2.5, f.end - f.keyAt);
+            let z = kp; while (z > 40 && widthOf(f.key, z) > 560) z -= 2;
+            if (d >= 0.6) texts.push(plain({ text: f.key, start: f.keyAt, dur: d, size: U(z), weight: 800, strokeW: 0.06, x: (FW - 70 - widthOf(f.key, z, 800) / 2) / FW, y: 0.5, animIn: "pop", animInLen: 0.2 }));
           }
         });
 
         // 5) the punch-in: on each fact the clip eases (0.3 s) in to 1.07, out to 1, in again ...
         const zoom = [[0, 1, "linear"]];
         let prev = 1;
-        F.forEach((f, k) => {
+        if (G.zoom) F.forEach((f, k) => {
           const to = k % 2 === 0 ? 1.07 : 1, s = Math.max(0.01, f.t);
           zoom.push([s, prev, "out"], [s + 0.3, to, "linear"]);
           prev = to;
         });
 
         return {
-          clip: { zoom: 1, kf: { zoom: zoom } },
+          clip: G.zoom ? { zoom: 1, kf: { zoom: zoom } } : {},
           texts: texts,
           sfx: [],
-          captions: { style: "classic", y: CAP_Y },
+          captions: { style: (o && o.capStyle) || G.cap, y: G.capY },
           summary: (part ? "Part " + part + ", " : "") + F.length + (F.length === 1 ? " fact: " : " facts: ") + F.map((f) => f.text).join("; ")
         };
       }

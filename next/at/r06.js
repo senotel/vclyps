@@ -46,6 +46,45 @@
       shadow: false, x: 0.5, y: 0.5, animIn: "pop", animInLen: 0.22, animOut: "fade", animOutLen: 0.2 }, o);
   }
 
+  /* 0.128.0 formats: more looks of the same video, each copied from one real rating video (or made plain).
+     FORMATS[0] is the look this template always had. build() reads:
+     title: big = "RATING 5 SNACKS" near the top until the first score (the first look) / top = a small plain line near
+            the top for 3 s / low = a small plain line at chest height for 3 s / pill = a white pill near the top for 3 s /
+            boxed = a white boxed line at the top for the whole video / corner = a small dark label top-left for the whole
+            video / none
+     nameAt: big = each name near the top while it is rated (the first look) / none
+     score: big = one big coloured digit with "/10" (the first look) / corner = a small "8/10" upper left that stays until
+            the next score / small = a small "8/10" in the middle for a moment / block = "Pizza" and "8/10" as one small
+            block near the top until the next thing / top = "8/10" near the top for a moment / pill = a white pill
+            "8/10 Pizza" until the next thing / tag = a small dark label "Pizza 8/10" under the corner label / low = a
+            medium "8/10" low in the frame with the name over it / none
+     best:  big = the gold "BEST: …" line (the first look) / small = one small plain line / none
+     pop:   a pop on each score; cap / capY = the caption style (null keeps the captions as they are) */
+  const SANS = "Outfit";
+  const FORMATS = [
+    { id: "classic", name: "Big score digit", ref: "https://www.tiktok.com/@edsta/video/7372586578226482474",
+      title: "big", nameAt: "big", score: "big", best: "big", pop: true, cap: null },
+    { id: "corner-score", name: "Small score corner", ref: "https://www.tiktok.com/@bigdaddybsfoods/video/7555522392748248342",
+      title: "top", nameAt: "none", score: "corner", best: "none", pop: false, cap: "minimal", capY: 0.72 },
+    { id: "caption-title", name: "Caption title", ref: "https://www.tiktok.com/@adellacos/video/7505363215518321928",
+      title: "low", nameAt: "none", score: "small", best: "none", pop: false, cap: "classic", capY: 0.72 },
+    { id: "note-block", name: "Note block", ref: "https://www.tiktok.com/@disneydaydreamingg/video/7371521921353092384",
+      title: "top", nameAt: "none", score: "block", best: "none", pop: false, cap: "minimal", capY: 0.74 },
+    { id: "score-top", name: "Score up top", ref: "https://www.tiktok.com/@ballingerfamily/video/7467288347480755502",
+      title: "none", nameAt: "none", score: "top", best: "none", pop: true, cap: "red-box", capY: 0.7 },
+    { id: "white-pill", name: "White pills", ref: "https://www.tiktok.com/@basweetiecandy/video/7430102331334692139",
+      title: "pill", nameAt: "none", score: "pill", best: "none", pop: false, cap: "minimal", capY: 0.74 },
+    { id: "captions-only", name: "Captions only", ref: "https://www.tiktok.com/@keith_lee125/video/7186772307375885610",
+      title: "none", nameAt: "none", score: "none", best: "small", pop: false, cap: "classic", capY: 0.72 },
+    { id: "corner-tag", name: "Corner label", ref: "https://www.tiktok.com/@naughtyfork/video/7615662661417569550",
+      title: "corner", nameAt: "none", score: "tag", best: "none", pop: false, cap: "minimal", capY: 0.74 },
+    { id: "boxed-title", name: "Boxed title", ref: "https://www.tiktok.com/@cc.campbell/video/7562327715102067989",
+      title: "boxed", nameAt: "none", score: "none", best: "none", pop: false, cap: "classic", capY: 0.6 },
+    { id: "low-score", name: "Score down low", ref: "made",
+      title: "none", nameAt: "none", score: "low", best: "small", pop: false, cap: "minimal", capY: 0.3 },
+    { id: "title-and-best", name: "Title and best", ref: "made",
+      title: "top", nameAt: "none", score: "none", best: "small", pop: false, cap: "black-bar", capY: 0.72 }
+  ];
   T.add({
     id: "rank-rate-10", name: "Rate it out of 10", lane: "rank",
     about: "Try things one by one and rate each out of ten. Each score pops up big as you say it, and the best one gets its own line at the end.",
@@ -56,6 +95,7 @@
       { id: "say", say: "Say each thing's name, then its score: \"next, the burger… six out of ten\". At the end say \"the best\" and name it", tip: true },
       { id: "up", say: "Filmed upright works best, with your face in the middle of the frame", soft: true, check: (m) => m.length === 1 && (!m[0].w || m[0].h >= m[0].w) }
     ],
+    formats: FORMATS,
     tokens: 4,
     preview: "next/at/r06.mp4", poster: "next/at/r06.jpg",
     prompt(words, opt) {
@@ -69,7 +109,8 @@
         (opt.note ? "This is a redo. The creator asked for this change, in their words (follow it where the transcript allows; it never overrides what they actually said): " + String(opt.note).slice(0, 400) + "\n" : "") +
         "TRANSCRIPT (index|start seconds|word):\n" + said;
     },
-    build(A, words, ed) {
+    build(A, words, ed, o) {
+      const F = Object.assign({}, FORMATS[0], (o && o.format) || {});
       if (!A || !Array.isArray(A.items) || !A.items.length) throw new Error("No ratings were heard. Name each thing and say its score out of ten, then try again.");
       const len = ed.length;
 
@@ -112,41 +153,72 @@
       const texts = [];
       // each name and its digit leave together, a second after the score, and always before the best line
       const endOf = (it) => Math.min(it.stamp + HOLD, fin);
+      // a score's text stays until the next thing is named (else to the best line, or the end)
+      const untilNext = (k) => Math.min(k + 1 < items.length ? items[k + 1].at : fin, len);
       const first = endOf(items[0]);
       const what = String(A.what || "things").replace(/[^\p{L}\p{N} -]/gu, "").trim().slice(0, 14) || "things";
       const title = "RATING " + items.length + " " + what.toUpperCase();
-      texts.push(text({ text: title, start: 0, dur: Math.max(0.5, first), size: fit(title, U(76), FW - 140, U(40)), y: TITLE_Y / FH, animIn: "fade", animInLen: 0.2, animOutLen: 0.3 }));
+      const plainTitle = "Rating " + items.length + " " + what.toLowerCase();
+      const sans = (o) => Object.assign({ font: SANS, weight: 700, color: "#ffffff", upper: false, strokeColor: "#000000", strokeW: 0.04, shadow: true, shOpacity: 0.6, shBlur: 0.2,
+        x: 0.5, animIn: "fade", animInLen: 0.2, animOut: "fade", animOutLen: 0.2 }, o);
+      const pill = (o) => sans(Object.assign({ color: "#111111", strokeW: 0, shadow: false, boxOn: true, boxColor: "#ffffff", boxOpacity: 1, boxRadius: 0.35 }, o));
+      const dark = (o) => sans(Object.assign({ strokeW: 0, shadow: false, boxOn: true, boxColor: "#000000", boxOpacity: 0.6, boxRadius: 0.3, weight: 600 }, o));
+      const t3 = Math.min(3, Math.max(1, items[0].at > 1.2 ? Math.max(items[0].at, 2) : 3), len);
+      if (F.title === "big") texts.push(text({ text: title, start: 0, dur: Math.max(0.5, first), size: fit(title, U(76), FW - 140, U(40)), y: TITLE_Y / FH, animIn: "fade", animInLen: 0.2, animOutLen: 0.3 }));
+      else if (F.title === "top") texts.push(sans({ text: plainTitle, start: 0, dur: t3, size: U(52), y: 330 / FH }));
+      else if (F.title === "low") texts.push(sans({ text: plainTitle, start: 0, dur: t3, size: U(50), y: 850 / FH }));
+      else if (F.title === "pill") texts.push(pill({ text: plainTitle, start: 0, dur: t3, size: U(50), y: 420 / FH }));
+      else if (F.title === "boxed") texts.push(pill({ text: plainTitle, start: 0, dur: len, size: U(50), y: 210 / FH, boxRadius: 0.2, animOut: null }));
+      else if (F.title === "corner") texts.push(dark({ text: plainTitle, start: 0, dur: len, size: U(38), x: Math.min(0.5, (70 + plainTitle.length * 10.5) / FW), y: 170 / FH, animOut: null }));
 
-      items.forEach((it) => {
-        const end = endOf(it);
-        const nm = it.name.toUpperCase();
-        texts.push(text({ text: nm, start: it.at, dur: Math.max(0.5, end - it.at), size: fit(nm, U(84), FW - 140, U(40)), y: NAME_Y / FH, animIn: "fade", animInLen: 0.2 }));
-        const dur = end - it.stamp;
-        if (dur < 0.3) return;
-        // the big digit and the small "/10" side by side, centred as a pair
-        const col = COL[clamp(it.score, 0, 10)], ds = it.score < 10 ? 400 : 330;
-        const wd = widthOf(String(it.score), U(ds)), wt = widthOf("/10", U(110)), gap = 14;
-        const left = MID_X - (wd + gap + wt) / 2;
-        texts.push(text({ text: String(it.score), start: it.stamp, dur: dur, size: U(ds), color: col, strokeW: 0.06, x: (left + wd / 2) / FW, y: DIGIT_Y / FH,
-          animInLen: 0.22, kf: { scale: [[0, 1.35, "out"], [0.22, 1, "linear"]] } }));
-        texts.push(text({ text: "/10", start: it.stamp, dur: dur, size: U(110), strokeW: 0.07, x: (left + wd + gap + wt / 2) / FW, y: SLASH_Y / FH }));
+      items.forEach((it, k) => {
+        const end = endOf(it), dur = end - it.stamp, sc = it.score + "/10", nm = it.name;
+        if (F.nameAt === "big") {
+          const nu = nm.toUpperCase();
+          texts.push(text({ text: nu, start: it.at, dur: Math.max(0.5, end - it.at), size: fit(nu, U(84), FW - 140, U(40)), y: NAME_Y / FH, animIn: "fade", animInLen: 0.2 }));
+        }
+        const next = untilNext(k), long = next - it.stamp;
+        if (F.score === "big") {
+          if (dur < 0.3) return;
+          // the big digit and the small "/10" side by side, centred as a pair
+          const col = COL[clamp(it.score, 0, 10)], ds = it.score < 10 ? 400 : 330;
+          const wd = widthOf(String(it.score), U(ds)), wt = widthOf("/10", U(110)), gap = 14;
+          const left = MID_X - (wd + gap + wt) / 2;
+          texts.push(text({ text: String(it.score), start: it.stamp, dur: dur, size: U(ds), color: col, strokeW: 0.06, x: (left + wd / 2) / FW, y: DIGIT_Y / FH,
+            animInLen: 0.22, kf: { scale: [[0, 1.35, "out"], [0.22, 1, "linear"]] } }));
+          texts.push(text({ text: "/10", start: it.stamp, dur: dur, size: U(110), strokeW: 0.07, x: (left + wd + gap + wt / 2) / FW, y: SLASH_Y / FH }));
+        } else if (F.score === "corner" && long > 0.4) texts.push(sans({ text: sc, start: it.stamp, dur: long, size: U(48), x: 0.24, y: 560 / FH, animOut: null }));
+        else if (F.score === "small" && dur > 0.4) texts.push(sans({ text: sc, start: it.stamp, dur: dur + 0.3, size: U(56), y: 1060 / FH }));
+        else if (F.score === "block" && long > 0.4) texts.push(sans({ text: nm + "\n" + sc, start: it.stamp, dur: long, size: U(48), y: 560 / FH, weight: 600 }));
+        else if (F.score === "top" && dur > 0.4) texts.push(text({ text: sc, start: it.stamp, dur: dur + 0.3, size: U(120), y: 330 / FH, strokeW: 0.07, animIn: "pop", animInLen: 0.22 }));
+        else if (F.score === "pill" && long > 0.4) texts.push(pill({ text: sc + " " + nm, start: it.stamp, dur: long, size: U(46), y: 640 / FH, boxRadius: 0.3 }));
+        else if (F.score === "tag" && dur > 0.4) {
+          const tg = nm + " " + sc;
+          texts.push(dark({ text: tg, start: it.stamp, dur: dur + 0.8, size: U(38), x: Math.min(0.5, (70 + tg.length * 10.5) / FW), y: 250 / FH }));
+        } else if (F.score === "low" && dur > 0.4) {
+          texts.push(sans({ text: nm, start: it.stamp, dur: dur + 0.3, size: U(46), y: 1180 / FH }));
+          texts.push(text({ text: sc, start: it.stamp, dur: dur + 0.3, size: U(130), y: 1300 / FH, strokeW: 0.07, animIn: "fade", animInLen: 0.2 }));
+        }
       });
 
       // the one result line, from naming the best to the end
       if (win < len - 0.3) {
-        const line = "BEST: " + best.name.toUpperCase() + "  " + best.score + "/10";
-        texts.push(text({ text: line, start: win, dur: len - win, size: fit(line, U(84), FW - 140, U(40)), color: GOLD, y: TITLE_Y / FH, animIn: "pop", animInLen: 0.25, animOut: null }));
+        if (F.best === "big") {
+          const line = "BEST: " + best.name.toUpperCase() + "  " + best.score + "/10";
+          texts.push(text({ text: line, start: win, dur: len - win, size: fit(line, U(84), FW - 140, U(40)), color: GOLD, y: TITLE_Y / FH, animIn: "pop", animInLen: 0.25, animOut: null }));
+        } else if (F.best === "small") texts.push(sans({ text: "Best: " + best.name + " " + best.score + "/10", start: win, dur: len - win, size: U(52), y: 420 / FH, animOut: null }));
       }
 
       const sfx = [];
-      if (ed.hasSound("pop")) items.forEach((it) => sfx.push({ name: "pop", start: it.stamp, gain: 0.5, why: it.name + " " + it.score + "/10 lands" }));
-      if (win < len - 0.3 && ed.hasSound("ding")) sfx.push({ name: "ding", start: win, gain: 0.5, why: "the best one is named" });
+      if (F.pop && ed.hasSound("pop")) items.forEach((it) => sfx.push({ name: "pop", start: it.stamp, gain: 0.5, why: it.name + " " + it.score + "/10 lands" }));
+      if (F.best === "big" && win < len - 0.3 && ed.hasSound("ding")) sfx.push({ name: "ding", start: win, gain: 0.5, why: "the best one is named" });
 
       return {
         clip: { ty: 0 },     // the footage stays full frame, never dimmed
         texts: texts,
         sfx: sfx,
-        captions: null,     // the top rating videos show no captions: the name and the big digit already say it, and a caption would repeat both
+        // the first look leaves the captions as they are (the name and the big digit already say it); the others pick a quiet style
+        captions: F.cap ? { style: (o && o.capStyle) || F.cap, y: F.capY } : null,
         summary: items.length + " rated: " + items.map((it) => it.name + " " + it.score).join(", ") + ". Best: " + best.name
       };
     }

@@ -90,8 +90,45 @@
     return out;
   }
 
+  /* Formats: the same answer drawn the way one real "until it's a 10" video draws it (ethlenos-dev, NO UPLOAD/autotemplate,
+     examples/rank2/R15-until-its-a-10/FORMATS.md). formats[0] is the look above, unchanged. What build() reads (px on 1080 x 1920):
+       top     "lines" (Day and the goal, small, at the top) | "corner" (only "Day 5", top-left) | "none";  topY, topPx, topColor,
+               topUntil "score" | "end" | seconds;  topShade  the soft shade behind them
+       ask     the question note (askScreen: on the dark screen)
+       reveal  "note" (the score on a sticky note) | "plain" (the number in white words) | "pill" (a white pill) | "line" (one coloured line)
+               | "under" (one small line under the top lines);  revealY, revealPx, screen (the dark screen behind it), noteK, revealHold (s; 0 = on)
+       remarks the judge's remarks written in;  closing  the "NOT YET. DAY 6 TOMORROW." line
+       cap, capY  captions (the person's own pick wins; none set keeps the editor's own) */
+  const FORMATS = [
+    { id: "sticky-note", name: "Sticky note", ref: "https://www.tiktok.com/@flowcookofficial/video/7614623142111169822",
+      top: "lines", topShade: true, ask: true, askScreen: true, reveal: "note", screen: true, remarks: true, closing: true, cap: null },
+    { id: "note-on-footage", name: "Note on footage", ref: "https://www.tiktok.com/@flowcookofficial/video/7608710880548703518",
+      top: "lines", topShade: true, reveal: "note", noteK: 1.0, revealY: 960, remarks: true, cap: "minimal", capY: 0.8 },
+    { id: "low-caption", name: "Low caption", ref: "https://www.tiktok.com/@lauren_bakes_and_makes/video/7144871830011104517",
+      top: "lines", topY: 1330, topPx: 50, topColor: "#9ad8ff", topUntil: 4, reveal: "line", revealY: 560, revealPx: 64, cap: "minimal", capY: 0.5 },
+    { id: "top-lines-stay", name: "Top lines stay", ref: "https://www.tiktok.com/@rd_eats/video/7085704527122369835",
+      top: "lines", topUntil: "end", reveal: "under", revealPx: 46, cap: "classic", capY: 0.72 },
+    { id: "mid-lines", name: "Mid lines", ref: "https://www.tiktok.com/@nourished.by.mads/video/7093666811195051310",
+      top: "lines", topY: 560, topPx: 54, topUntil: 3, reveal: "plain", revealY: 640, revealPx: 120, cap: "classic", capY: 0.72 },
+    { id: "small-captions", name: "Small captions", ref: "https://www.tiktok.com/@itssandwichking/video/7649765671206800662",
+      top: "none", reveal: "pill", revealY: 1190, revealPx: 56, cap: "minimal", capY: 0.5 },
+    { id: "bold-words", name: "Bold words", ref: "https://www.tiktok.com/@amateajbben/video/7594119028130598174",
+      top: "none", reveal: "plain", revealY: 820, revealPx: 210, revealHold: 3, cap: "punch", capY: 0.72 },
+    { id: "score-pill", name: "Score pill", ref: "made",
+      top: "lines", topShade: true, reveal: "pill", revealY: 900, revealPx: 80, closing: true, cap: "classic", capY: 0.78 },
+    { id: "big-number", name: "Big number", ref: "made",
+      top: "lines", topShade: true, reveal: "plain", revealY: 820, revealPx: 230, screen: true, remarks: true, closing: true, cap: "classic", capY: 0.78 },
+    { id: "day-corner", name: "Day in the corner", ref: "made",
+      top: "corner", reveal: "note", screen: true, closing: true, cap: "classic", capY: 0.78 },
+    { id: "question-note", name: "Question note", ref: "made",
+      top: "none", ask: true, askScreen: false, reveal: "plain", revealY: 820, revealPx: 200, revealHold: 3, cap: "classic", capY: 0.72 }
+  ];
+  // what a format doesn't name it leaves out
+  const QUIET = { top: "none", topY: TOP_DAY_Y, topPx: TOP_PX, topColor: "#ffffff", topUntil: "score", topShade: false, ask: false, askScreen: false,
+    reveal: "note", revealY: SCORE.cy, revealPx: 190, revealHold: 0, screen: false, noteK: SCORE.k, remarks: false, closing: false, cap: null, capY: 0.72 };
+
   const TPL = {
-    id: "rank-until-10", name: "Until it's a 10", lane: "rank", look: "rank",
+    id: "rank-until-10", name: "Until it's a 10", lane: "rank", look: "rank", formats: FORMATS,
     about: "One day of a series: \"Day 5\" and your goal sit at the top from the first frame, then a sticky note shows the score you say, with a few of the judge's remarks and one plain line under it.",
     steps: ["You film one day, then say the goal, ask for the score and give the judge's score out loud", "Ethlenos listens for the day, the goal, the score and the remarks", "The score note lands when the score is said, the remarks are written in as they are said. You can change any of it after"],
     needs: [
@@ -113,7 +150,8 @@
         (opt.note ? "This is a redo. The creator asked for this change, in their words (follow it where the transcript allows; it never overrides what they actually said): " + String(opt.note).slice(0, 400) + "\n" : "") +
         "TRANSCRIPT (index|start seconds|word):\n" + said;
     },
-    build(A, words, ed) {
+    build(A, words, ed, o) {
+      const F = Object.assign({}, QUIET, (o && o.format) || FORMATS[0]);
       if (!A || typeof A !== "object") throw new Error("Nothing came back for this video. Try again.");
       const len = ed.length;
 
@@ -138,12 +176,12 @@
       const ai = A.ask && A.ask.say ? findSaid(words, A.ask.say, 0) : -1;
       if (ai >= 0 && words[ai].s < tScore - 1.0) ask = { t0: Math.max(0, words[ai].s - 0.05), t1: Math.min(words[ai].s + 2.4, tScore - 0.2) };
       else if (ai < 0 && tScore >= 5) ask = { t0: tScore - 2.0, t1: tScore - 0.3 };   // not asked out loud: a beat of the note before the score
-      if (ask && ask.t1 - ask.t0 < 1.0) ask = null;
+      if (ask && ask.t1 - ask.t0 < 1.0 || !F.ask) ask = null;
 
       // 3) the remarks: written on as they are said, after the score; one not said (or said before the score) comes a beat after the last
       const remarks = [];
       let from = at + 1, prev = tScore + 0.55;
-      (Array.isArray(A.remarks) ? A.remarks : []).slice(0, MAX_COMMENTS + 2).forEach((r) => {
+      (F.remarks && Array.isArray(A.remarks) ? A.remarks : []).slice(0, MAX_COMMENTS + 2).forEach((r) => {
         const text = cleanLine(r && r.text, 24);
         if (!text || remarks.length >= MAX_COMMENTS) return;
         const ri = r.say ? findSaid(words, r.say, from) : -1;
@@ -173,15 +211,26 @@
       const onNote = (n, dx, dy) => ({ cx: n.cx + dx * cos - dy * sin, cy: n.cy + dx * sin + dy * cos, rotate: ROT });
       const plain = { strokeColor: "#000000", strokeW: 0.08 };
 
-      if (day != null) texts.push(text(Object.assign({ text: "Day " + day, start: 0, dur: tScore, px: TOP_PX, cx: 540, cy: TOP_DAY_Y, weight: 700 }, plain)));
-      if (goalLines.length) texts.push(text(Object.assign({ text: goalLines.join("\n"), start: 0, dur: tScore, px: TOP_PX, cx: 540, lineH: TOP_STEP / TOP_PX,
-        cy: (day != null ? TOP_DAY_Y + TOP_STEP : TOP_DAY_Y) + ((goalLines.length - 1) * TOP_STEP) / 2, weight: 600 }, plain)));
-      if (day != null || goalLines.length) overlays.push({ canvas: shade(), start: 0, dur: tScore, x: 0.5, y: 288 / FH, scale: 1, name: "top shade" });
+      // the day and the goal: small plain lines (at the top, or where the format puts them), or "Day 5" alone in the corner
+      const topEnd = F.topUntil === "end" ? len : F.topUntil === "score" ? tScore : Math.min(F.topUntil, tScore);
+      const step = TOP_STEP * F.topPx / TOP_PX;
+      let underY = F.topY;
+      if (F.top === "lines") {
+        const col0 = F.topColor;
+        if (day != null) texts.push(text(Object.assign({ text: "Day " + day, start: 0, dur: topEnd, px: F.topPx, cx: 540, cy: F.topY, weight: 700, color: col0 }, plain)));
+        if (goalLines.length) texts.push(text(Object.assign({ text: goalLines.join("\n"), start: 0, dur: topEnd, px: F.topPx, cx: 540, lineH: step / F.topPx, color: col0,
+          cy: (day != null ? F.topY + step : F.topY) + ((goalLines.length - 1) * step) / 2, weight: 600 }, plain)));
+        underY = F.topY + step * ((day != null ? 1 : 0) + goalLines.length);
+        if (F.topShade && (day != null || goalLines.length)) overlays.push({ canvas: shade(), start: 0, dur: topEnd, x: 0.5, y: 288 / FH, scale: 1, name: "top shade" });
+      } else if (F.top === "corner" && day != null) {
+        const t = "Day " + day;
+        texts.push(text(Object.assign({ text: t, start: 0, dur: topEnd, px: F.topPx, cx: 56 + t.length * F.topPx * 0.3, cy: F.topY, weight: 700 }, plain)));
+      }
 
-      // 5) the question note on the dark screen
+      // 5) the question note (on the dark screen)
       if (ask) {
         const d = ask.t1 - ask.t0;
-        overlays.push({ canvas: screen(), start: ask.t0, dur: d, x: 0.5, y: 0.5, scale: FH / FW, name: "dark screen" });
+        if (F.askScreen) overlays.push({ canvas: screen(), start: ask.t0, dur: d, x: 0.5, y: 0.5, scale: FH / FW, name: "dark screen" });
         const pc = paper(ASK);
         overlays.push({ canvas: pc, start: ask.t0, dur: d, x: ASK.cx / FW, y: ASK.cy / FH, scale: pc.width / FW, name: "question note" });
         const lines = wrap(askText, 17).slice(0, 3), px = 70 * ASK.k, step = 100 * ASK.k;
@@ -192,25 +241,44 @@
         sfx.push({ name: "pop", start: ask.t0, gain: 0.4, why: "the question note shows" });
       }
 
-      // 6) the score note: the number is the one big thing; the remarks and the closing line stay quiet
-      const rd = revealEnd - tScore;
-      overlays.push({ canvas: screen(), start: tScore, dur: rd, x: 0.5, y: 0.5, scale: FH / FW, name: "dark screen" });
-      const sp = paper(SCORE);
-      overlays.push({ canvas: sp, start: tScore, dur: rd, x: SCORE.cx / FW, y: SCORE.cy / FH, scale: sp.width / FW, name: "score note" });
-      const num = fmtScore(score), nPx = 190 * SCORE.k, tPx = 84 * SCORE.k, wN = emHand(num) * nPx, wT = 1.55 * tPx, gap = 8;
-      const ny = (190 - 310) * SCORE.k;
-      texts.push(text(Object.assign({ text: num, start: tScore + 0.05, dur: rd - 0.05, px: nPx, font: HAND, weight: 400, color: col, animIn: "pop", animInLen: 0.4 },
-        onNote(SCORE, -(wN + gap + wT) / 2 + wN / 2, ny))));
-      texts.push(text(Object.assign({ text: "/10", start: tScore + 0.05, dur: rd - 0.05, px: tPx, color: INK, animIn: "pop", animInLen: 0.4 },
-        onNote(SCORE, -(wN + gap + wT) / 2 + wN + gap + wT / 2, ny + 32 * SCORE.k))));
-      remarks.forEach((r, i) => {
-        texts.push(text(Object.assign({ text: r.text, start: r.t, dur: revealEnd - r.t, px: 52 * SCORE.k, font: HAND, weight: 400, color: INK, animIn: "pop", animInLen: 0.25 },
-          onNote(SCORE, 0, (50 + 74 * i) * SCORE.k))));
-        sfx.push({ name: "pop", start: r.t, gain: 0.25, why: "a remark is written on the note" });
+      // 6) the score: the number is the one big thing (on a note, or in plain words); the remarks and the closing line stay quiet
+      const rEnd = F.revealHold ? Math.min(revealEnd, tScore + F.revealHold) : F.reveal === "note" || F.screen ? revealEnd : len;
+      const rd = rEnd - tScore, num = fmtScore(score);
+      if (F.screen) overlays.push({ canvas: screen(), start: tScore, dur: rd, x: 0.5, y: 0.5, scale: FH / FW, name: "dark screen" });
+      let remarkAt = null, closeY = FINAL_Y;
+      if (F.reveal === "note") {
+        const N = { cx: 540, cy: F.revealY, k: F.noteK, w: SCORE.w, h: SCORE.h };
+        const sp = paper(N);
+        overlays.push({ canvas: sp, start: tScore, dur: rd, x: N.cx / FW, y: N.cy / FH, scale: sp.width / FW, name: "score note" });
+        const nPx = 190 * N.k, tPx = 84 * N.k, wN = emHand(num) * nPx, wT = 1.55 * tPx, gap = 8;
+        const ny = (190 - 310) * N.k;
+        texts.push(text(Object.assign({ text: num, start: tScore + 0.05, dur: rd - 0.05, px: nPx, font: HAND, weight: 400, color: col, animIn: "pop", animInLen: 0.4 },
+          onNote(N, -(wN + gap + wT) / 2 + wN / 2, ny))));
+        texts.push(text(Object.assign({ text: "/10", start: tScore + 0.05, dur: rd - 0.05, px: tPx, color: INK, animIn: "pop", animInLen: 0.4 },
+          onNote(N, -(wN + gap + wT) / 2 + wN + gap + wT / 2, ny + 32 * N.k))));
+        remarkAt = (i) => Object.assign({ px: 52 * N.k, font: HAND, weight: 400, color: INK }, onNote(N, 0, (50 + 74 * i) * N.k));
+      } else if (F.reveal === "plain") {
+        const nPx = F.revealPx, tPx = Math.round(nPx * 0.42), wN = num.length * nPx * 0.56, wT = 3 * tPx * 0.56, gap = 10, x0 = 540 - (wN + gap + wT) / 2;
+        texts.push(text(Object.assign({ text: num, start: tScore + 0.05, dur: rd - 0.05, px: nPx, cx: x0 + wN / 2, cy: F.revealY, animIn: "pop", animInLen: 0.3 }, plain)));
+        texts.push(text(Object.assign({ text: "/10", start: tScore + 0.05, dur: rd - 0.05, px: tPx, cx: x0 + wN + gap + wT / 2, cy: F.revealY + nPx * 0.29 - tPx * 0.29 + nPx * 0.1, animIn: "pop", animInLen: 0.3 }, plain)));
+        remarkAt = (i) => Object.assign({ px: 50, cx: 540, cy: F.revealY + nPx * 0.6 + 40 + 72 * i, weight: 600 }, plain);
+        closeY = Math.max(FINAL_Y, F.revealY + nPx * 0.6 + 40 + 72 * remarks.length + 40);
+      } else {
+        const line = num + "/10";
+        const look = F.reveal === "pill" ? { color: INK, boxOn: true, boxColor: "#ffffff", boxOpacity: 0.96, boxRadius: 0.4, cy: F.revealY }
+          : F.reveal === "line" ? Object.assign({ color: "#ff8fab", cy: F.revealY }, plain)
+          : Object.assign({ cy: underY + 6, weight: 700 }, plain);   // "under": one more small line under the top lines
+        texts.push(text(Object.assign({ text: line, start: tScore + 0.05, dur: rd - 0.05, px: F.revealPx, cx: 540, animIn: F.reveal === "under" ? "fade" : "pop", animInLen: 0.3 }, look)));
+      }
+      if (remarkAt) remarks.forEach((r, i) => {
+        texts.push(text(Object.assign({ text: r.text, start: r.t, dur: rEnd - r.t, animIn: "pop", animInLen: 0.25 }, remarkAt(i))));
+        sfx.push({ name: "pop", start: r.t, gain: 0.25, why: "a remark is written in" });
       });
-      const closing = win ? "FINALLY. THAT'S A 10." : day != null ? "NOT YET. DAY " + (day + 1) + " TOMORROW." : "NOT YET.";
-      texts.push(text(Object.assign({ text: closing, start: tFinal, dur: revealEnd - tFinal, px: FINAL_PX, cx: 540, cy: FINAL_Y, color: win ? GOLD : "#ffffff" }, plain)));
-      sfx.push({ name: "pop", start: tScore, gain: 0.45, why: "the score note lands" });
+      if (F.closing && tFinal < rEnd - 0.5) {
+        const closing = win ? "FINALLY. THAT'S A 10." : day != null ? "NOT YET. DAY " + (day + 1) + " TOMORROW." : "NOT YET.";
+        texts.push(text(Object.assign({ text: closing, start: tFinal, dur: rEnd - tFinal, px: FINAL_PX, cx: 540, cy: closeY, color: win ? GOLD : "#ffffff" }, plain)));
+      }
+      sfx.push({ name: "pop", start: tScore, gain: 0.45, why: "the score lands" });
       sfx.push({ name: win ? "tada" : "ding", start: tScore + 0.6, gain: 0.5, why: win ? "a perfect score" : "the score is in" });
 
       const have = (n) => ed.hasSound(n);
@@ -219,7 +287,8 @@
         texts: texts,
         overlays: overlays,
         sfx: sfx.filter((x) => have(x.name)),
-        captions: null,   // the design has none: the goal, the question, the score, the remarks and the closing line are all on screen already (a caption would say each one twice)
+        // the first look has none of its own: the goal, the question, the score, the remarks and the closing line are all on screen already
+        captions: (o && o.capStyle) || F.cap ? { style: (o && o.capStyle) || F.cap, y: F.capY } : null,
         summary: (day != null ? "Day " + day + ": " : "") + num + "/10 at " + tScore.toFixed(1) + " s" + (remarks.length ? ", " + remarks.length + " remark" + (remarks.length === 1 ? "" : "s") : "") + (ask ? ", the question note" : "")
       };
     }

@@ -30,21 +30,24 @@
 
   let ruler = null;
   // the width in pixels (on a 1080 wide frame) one line of text takes
-  function textW(text, size) {
+  function textW(text, size, font) {
     if (!ruler) ruler = document.createElement("canvas").getContext("2d");
-    ruler.font = "400 " + size + "px " + STACK;
+    ruler.font = font ? "700 " + size + 'px "' + font + '", system-ui, sans-serif' : "400 " + size + "px " + STACK;
     return ruler.measureText(text).width + size * 0.06;
   }
   // the largest size (not above `size`, not under `min`) at which the text ends inside `maxW`
-  function fit(text, size, maxW, min) {
+  function fit(text, size, maxW, min, font) {
     let z = size;
-    while (z > (min || 40) && textW(text, z) > maxW) z -= 2;
+    while (z > (min || 40) && textW(text, z, font) > maxW) z -= 2;
     return z;
   }
   async function fontReady() {
     try { await Promise.race([document.fonts.load('400 56px "Anton"'), new Promise((r) => setTimeout(r, 1500))]); } catch (e) {}
   }
 
+  const PLAIN = "Inter";   // the formats' plain lines (as the reference videos' own plain type)
+  // "TASTING AND RANKING" as a person types it: "Tasting and ranking" (the first line capitalised)
+  const sentence = (l, first) => { const t = l.toLowerCase(); return first ? t.charAt(0).toUpperCase() + t.slice(1) : t; };
   const clean = (s, n) => String(s || "").replace(/\s+/g, " ").trim().toUpperCase().slice(0, n);
   const fmt = (v) => (v % 1 ? v.toFixed(1) : String(v));
   const base = (o) => Object.assign({ font: FONT, weight: 400, shadow: false, strokeColor: "#000000", strokeW: 0.08, animIn: null }, o);
@@ -67,8 +70,44 @@
     return cv;
   }
 
+  /* Formats: the same answer drawn the way one real tasting video draws it (ethlenos-dev, NO UPLOAD/autotemplate,
+     examples/rank2/R12-taste-and-rank/FORMATS.md). formats[0] is the look above, unchanged. What build() reads:
+       hook   "pill" (white box) | "plain" (white words, no box) | "none";  hookY, hookPx, hookMax (s), hookCase "upper"|"sentence", hookStay (to the end)
+       list   "corner" (the re-sorting list) | "end" (the order builds up from last to first, low and centred, at the recap) | "none"
+       chip   the lower-left NAME + score chip;  shade  the soft bottom shade
+       nameAt null | { y, px, hold }: the thing's name, plain, when it is named (hold 0 = until the next thing)
+       score  null | { x, y, px, hold, box }: "8/10" when the score is said (box = a white pill; hold 0 = until the next thing)
+       top1   a small "#1 NAME" line when the order is read out
+       cap, capY  the caption style (the person's own pick wins) and height;  sfx  the pop on each name */
+  const FORMATS = [
+    { id: "leaderboard", name: "Corner list", ref: "https://www.tiktok.com/@cc.campbell/video/7562327715102067989",
+      hook: "pill", list: "corner", chip: true, shade: true, nameAt: null, score: null, top1: false, cap: null, capY: 0.69, sfx: true },
+    { id: "corner-score", name: "Small corner score", ref: "https://www.tiktok.com/@bigdaddybsfoods/video/7555522392748248342",
+      hook: "plain", hookY: 860, hookPx: 58, hookMax: 3, hookCase: "sentence", list: "none",
+      score: { x: 0.2, y: 0.2, px: 50, hold: 5 }, cap: "minimal", capY: 0.7 },
+    { id: "pill-captions", name: "Pill and captions", ref: "https://www.tiktok.com/@cc.campbell/video/7562327715102067989",
+      hook: "pill", hookY: 215, hookPx: 50, hookMax: 3, hookCase: "sentence", list: "none", cap: "classic", capY: 0.74 },
+    { id: "end-list", name: "List at the end", ref: "https://www.tiktok.com/@paigeeatsgood/video/7641361346893843742",
+      hook: "plain", hookY: 1380, hookPx: 58, hookMax: 3, hookCase: "sentence", list: "end", cap: "minimal", capY: 0.42 },
+    { id: "name-on-top", name: "Name on top", ref: "https://www.tiktok.com/@abigailfmarquez/video/7487973893106355474",
+      hook: "none", list: "none", nameAt: { y: 0.12, px: 44, hold: 1.6 }, score: { x: 0.5, y: 0.12, px: 54, hold: 3 }, cap: "one-word", capY: 0.53 },
+    { id: "captions-only", name: "Captions only", ref: "https://www.tiktok.com/@loganconover_/video/7670574549838105886",
+      hook: "none", list: "none", top1: true, cap: "classic", capY: 0.72 },
+    { id: "score-pill", name: "Score pills", ref: "https://www.tiktok.com/@itscafesunday/video/7585409559888530718",
+      hook: "plain", hookY: 560, hookPx: 70, hookMax: 3, hookCase: "sentence", list: "none",
+      score: { x: 0.5, y: 0.5, px: 60, hold: 2.5, box: true }, cap: "minimal", capY: 0.1 },
+    { id: "name-score", name: "Name and score", ref: "https://www.tiktok.com/@thetacofiend/video/7631344421933534478",
+      hook: "none", list: "none", nameAt: { y: 0.16, px: 50, hold: 0 }, score: { x: 0.5, y: 0.195, px: 50, hold: 0 }, cap: "minimal", capY: 0.7 },
+    { id: "title-stays", name: "Title stays", ref: "https://www.tiktok.com/@jaceyadler/video/7350045071347338542",
+      hook: "plain", hookY: 450, hookPx: 52, hookStay: true, list: "none", score: { x: 0.5, y: 0.31, px: 52, hold: 3 }, cap: "minimal", capY: 0.76 },
+    { id: "list-only", name: "List only", ref: "made", hook: "none", list: "corner", cap: "classic", capY: 0.72 },
+    { id: "big-score", name: "Big score", ref: "made", hook: "none", list: "none", score: { x: 0.5, y: 0.42, px: 150, hold: 1.6 }, cap: "classic", capY: 0.72 }
+  ];
+  // a format leaves out what it doesn't name: no chip, no shade, no sounds on names
+  const QUIET = { hook: "none", hookY: HOOK.cy, hookPx: HOOK.size, hookMax: 3.8, hookCase: "upper", hookStay: false, list: "none", chip: false, shade: false, nameAt: null, score: null, top1: false, cap: null, capY: 0.69, sfx: false };
+
   ET.add({
-    id: "rank-taste", name: "Taste-and-rank leaderboard", lane: "rank",
+    id: "rank-taste", name: "Taste-and-rank leaderboard", lane: "rank", formats: FORMATS,
     about: "Taste or try things one at a time and say a score for each. A tiny list in the corner re-sorts itself by score, and when you read the order out it grows into your final ranking.",
     steps: ["Open with what you are ranking, then name each thing and say its score out loud", "Ethlenos listens for each name and each score you say", "Each score lands on a small chip and the list in the corner re-sorts. You can change any of it after"],
     needs: [
@@ -98,7 +137,8 @@
         "TRANSCRIPT (index|start seconds|word):\n" + said;
     },
 
-    async build(A, words, ed) {
+    async build(A, words, ed, o) {
+      const F = Object.assign({}, QUIET, (o && o.format) || FORMATS[0]);
       if (!A || !Array.isArray(A.picks) || !A.picks.length) throw new Error("No scores were heard. Name each thing and say its score out loud (“pizza… eight out of ten”), then try again.");
       const len = ed.length;
       // where each thing is named and where its score is said, in order; one that can't be matched is left out
@@ -141,22 +181,27 @@
       picks.forEach((p, k) => { p.end = k + 1 < picks.length ? Math.max(p.g + 0.7, picks[k + 1].t0 - 0.05) : tr; p.end = Math.min(p.end, tr); });
 
       const texts = [];
-      // 1) the opening line, a plain white pill from where it starts until the first thing is named
+      // 1) the opening line from where it starts until the first thing is named (a white pill, or plain words), or to the end
       const hl = A.hook && Array.isArray(A.hook.lines) ? A.hook.lines.map((l) => clean(l, 22)).filter(Boolean).slice(0, 2) : [];
       let hookEnd = 0;
-      if (hl.length) {
+      if (hl.length && F.hook !== "none") {
         const hi = A.hook.say ? findSaid(words, A.hook.say, 0) : -1;
         const hs = Math.max(0, (hi >= 0 && words[hi].s < picks[0].t0 ? words[hi].s : words[0].s) - 0.05);
-        const hd = Math.min(3.8, picks[0].t0 - 0.1 - hs);
+        const hd = F.hookStay ? len - hs : Math.min(F.hookMax, picks[0].t0 - 0.1 - hs);
         if (hd >= 0.8) {
-          const longest = hl.reduce((a, b) => (textW(a, HOOK.size) > textW(b, HOOK.size) ? a : b));
-          const z = fit(longest, HOOK.size, FW - 2 * PAD - 100, 44);
-          texts.push(base({ text: hl.join("\n"), start: hs, dur: hd, size: px(z), color: INK, x: 0.5, y: HOOK.cy / FH, strokeW: 0,
-            boxOn: true, boxColor: "#ffffff", boxOpacity: 0.96, boxRadius: 0.6, animIn: "pop", animInLen: 0.2, animOut: "fade", animOutLen: 0.25 }));
+          const lines = F.hookCase === "sentence" ? hl.map((l, i) => sentence(l, i === 0)) : hl;
+          const font = F.hookCase === "sentence" ? PLAIN : null;
+          const longest = lines.reduce((a, b) => (textW(a, F.hookPx, font) > textW(b, F.hookPx, font) ? a : b));
+          const z = fit(longest, F.hookPx, FW - 2 * PAD - 100, font ? 36 : 44, font);
+          const pill = F.hook === "pill";
+          texts.push(base(Object.assign({ text: lines.join("\n"), start: hs, dur: hd, size: px(z), color: pill ? INK : WHITE, x: 0.5, y: F.hookY / FH, strokeW: pill ? 0 : 0.08,
+            boxOn: pill, boxColor: "#ffffff", boxOpacity: 0.96, boxRadius: 0.6, animIn: pill && !font ? "pop" : "fade", animInLen: 0.2, animOut: "fade", animOutLen: 0.25 },
+            font ? { font: PLAIN, weight: 700 } : {})));
           hookEnd = hs + hd;
         }
       }
 
+      if (F.list === "corner") {
       // 2) the list. Each place is a row of three texts (its number, the dish, its score); a dish's row keeps its own
       // texts and steps down by whole rows when a higher score lands, so rows only ever move the same way, together.
       const slotY = (i) => LIST.y + i * LIST.step + LIST.mid;
@@ -227,8 +272,10 @@
         });
       });
 
+      }
+
       // 3) one chip per thing, lower left: NAME, then its score when it is said
-      picks.forEach((p) => {
+      if (F.chip) picks.forEach((p) => {
         const dur = Math.max(0.5, p.end - p.t0), cy = CHIP_CY / FH;
         const nz = fit(p.name, 84, 520, 40), nw = textW(p.name, nz);
         texts.push(base({ text: p.name, start: p.t0, dur: dur, size: px(nz), color: WHITE, strokeW: 0.08, x: (PAD + nw / 2) / FW, y: cy, animIn: "pop", animInLen: 0.2 }));
@@ -239,21 +286,54 @@
         texts.push(base({ text: tail, start: p.g, dur: sdur, size: px(50), color: "#e1e1e1", strokeW: 0.09, x: (left + sw + 8 + tw / 2) / FW, y: (CHIP_CY + 26) / FH, animIn: "pop", animInLen: 0.2 }));
       });
 
+      // 4) the formats' plain pieces: the name when it is named, the score when it is said (each its own small line)
+      const plain = (o) => base(Object.assign({ font: PLAIN, weight: 700, color: WHITE, strokeW: 0.08, animIn: "fade", animInLen: 0.15, x: 0.5 }, o));
+      const lastEnd = (p, k) => (k === picks.length - 1 && F.list !== "end" && !F.top1 ? len : p.end);
+      picks.forEach((p, k) => {
+        const sameRow = F.nameAt && F.score && Math.abs(F.nameAt.y - F.score.y) < 0.03;
+        if (F.nameAt) {
+          let e = F.nameAt.hold ? p.t0 + F.nameAt.hold : lastEnd(p, k);
+          if (sameRow) e = Math.min(e, p.g - 0.05);
+          e = Math.min(e, lastEnd(p, k));
+          const nm = sentence(p.name, true);
+          if (e - p.t0 >= 0.4) texts.push(plain({ text: nm, start: p.t0, dur: e - p.t0, size: px(fit(nm, F.nameAt.px, FW - 2 * PAD, 30, PLAIN)), y: F.nameAt.y }));
+        }
+        if (F.score) {
+          const S = F.score, sc = fmt(p.value) + tail;
+          const e = Math.max(p.g + 0.6, Math.min(S.hold ? p.g + S.hold : lastEnd(p, k), k + 1 < picks.length ? (sameRow ? picks[k + 1].t0 : picks[k + 1].g) - 0.1 : len, len));
+          texts.push(plain(Object.assign({ text: sc, start: p.g, dur: Math.min(e, len) - p.g, size: px(S.px), y: S.y,
+            x: S.x < 0.5 ? (PAD + textW(sc, S.px, PLAIN) / 2) / FW : S.x, animIn: S.px > 100 ? "pop" : "fade", animInLen: 0.2 },
+            S.box ? { color: INK, strokeW: 0, boxOn: true, boxColor: "#ffffff", boxOpacity: 0.96, boxRadius: 0.5 } : {})));
+        }
+      });
+      // 5) the order read out: built up from last place to first, low and centred (as the tasting videos type it)
+      if (F.list === "end") {
+        const n = finalOrder.length, step = 64, rpx = 50, bottom = 1470;
+        const room = Math.max(0.3, len - 0.4 - tr), gap = Math.min(0.5, room / n);
+        finalOrder.forEach((p, i) => {
+          const t = tr + (n - 1 - i) * gap, line = "#" + (i + 1) + " " + sentence(p.name, true);
+          texts.push(plain({ text: line, start: t, dur: Math.max(0.3, len - t), size: px(rpx), y: (bottom - (n - 1 - i) * step) / FH, color: i === 0 ? GOLD : WHITE }));
+        });
+      }
+      // 6) a small "#1 NAME" line once the order is read out
+      if (F.top1 && tr < len - 0.6) texts.push(plain({ text: "#1 " + sentence(win.name, true), start: tr, dur: len - tr, size: px(54), y: 0.6 }));
+
       // sounds, few and quiet: a pop as a thing is named, a ding as its score lands, a ta-da as the order is read out
       const sfx = [], has = (n) => ed.hasSound(n);
       picks.forEach((p) => {
-        if (has("pop")) sfx.push({ name: "pop", start: p.t0 + 0.05, gain: 0.5, why: p.name + " is named" });
+        if (F.sfx && has("pop")) sfx.push({ name: "pop", start: p.t0 + 0.05, gain: 0.5, why: p.name + " is named" });
         if (has("ding")) sfx.push({ name: "ding", start: p.g, gain: 0.5, why: p.name + "'s score lands" });
       });
-      if (grown && has("tada")) sfx.push({ name: "tada", start: tr, gain: 0.55, why: "the final order" });
+      const finale = F.list === "corner" ? grown : (F.list === "end" || F.top1) && tr < len - 0.6;
+      if (finale && has("tada")) sfx.push({ name: "tada", start: tr, gain: 0.55, why: "the final order" });
 
       return {
         clip: {},
         texts: texts,
         // a wide picture is sized by its width, so scale is its width over the frame width (1); it sits on the lowest third
-        overlays: [{ canvas: shade(), start: 0, dur: len, x: 0.5, y: 1 - 0.19, scale: 1, name: "bottom shade" }],
+        overlays: F.shade ? [{ canvas: shade(), start: 0, dur: len, x: 0.5, y: 1 - 0.19, scale: 1, name: "bottom shade" }] : [],
         sfx: sfx,
-        captions: { style: ET.CAPS[A.captionStyle] ? A.captionStyle : "classic", y: 0.69 },
+        captions: { style: (o && o.capStyle) || F.cap || (ET.CAPS[A.captionStyle] ? A.captionStyle : "classic"), y: F.capY },
         summary: picks.length + " ranked out of " + outOf + ", first place " + win.name + " (" + fmt(win.value) + ")"
       };
     }

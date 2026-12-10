@@ -13829,6 +13829,13 @@
       progress("Building the template…");
       const ed = { length: m.duration, hasSound: (n) => !!(X && X.has && X.has(n)) };
       ed.opt = Object.assign({}, o.opt || {});
+      /* 0.128.0: the template's look (formats). A change asked for on the same template keeps the look it had; a new
+         edit gets one this device hasn't used lately, unless one was chosen. */
+      if (Array.isArray(tpl.formats) && tpl.formats.length && window.EthAutoTemplates.pickFormat) {
+        const want = o.opt && o.opt.format ? o.opt.format : (o.prompt && S.tpl === tpl.id && S.tplFormat ? S.tplFormat : "");
+        ed.opt.format = window.EthAutoTemplates.pickFormat(tpl, want);
+      }
+      S.tplFormat = ed.opt.format ? ed.opt.format.id : "";
       const out = await tpl.build(answer, words, ed, ed.opt);
       if (stopped()) throw new Error("Stopped.");
       Object.assign(clip, out.clip || {});
@@ -13859,6 +13866,9 @@
       if (out.captions) {
         S.capOpts.style = out.captions.style || S.capOpts.style;
         if (out.captions.y != null) S.capOpts.y = out.captions.y;
+        /* 0.128.0: no emojis in a template's captions unless the template asks (the owner: "less is more"; real videos in
+           these niches have none). The captions sheet's emoji switch still turns them back on. */
+        S.capOpts.emoji = out.captions.emoji === true;
         remapCaptions();
         S.captions.forEach((c) => { c.by = "director"; });
       }
@@ -17080,7 +17090,7 @@
         by: window.SenotelVersion ? window.SenotelVersion.stamp() : null,
         name: $("projectName").value, pid: typeof projectId !== "undefined" ? projectId : null,
         owner: sessionOwner(),   // 0.122.1: whose project this is (pjVisible)
-        format: S.format, mode: S.mode, kind: S.kind || "manual", tpl: S.tpl || "", autoMade: !!S.autoMade, brief: S.brief, tbrief: S.tbrief, vertical: S.vertical, aspect: S.aspect, nextId: nextId,
+        format: S.format, mode: S.mode, kind: S.kind || "manual", tpl: S.tpl || "", tplFormat: S.tplFormat || "", autoMade: !!S.autoMade, brief: S.brief, tbrief: S.tbrief, vertical: S.vertical, aspect: S.aspect, nextId: nextId,
         media: S.media.map((m) => ({ id: m.id, name: m.name, type: m.type, duration: m.duration, w: m.w, h: m.h,
           fromVideo: !!m.fromVideo, soundSaved: !!m.soundSaved,
           // the transcript, so captions can be restyled after a reload without listening again
@@ -17369,7 +17379,7 @@
     S.mode = snap.mode === "business" || snap.mode === "trailer" ? snap.mode : "entertainment";
     S.autoMade = !!snap.autoMade;
     S.kind = snap.kind || (snap.autoMade ? "auto" : "manual");
-    S.tpl = snap.tpl || "";   // 0.111.0: which auto template made it (its page reopens it)   // 0.106.4: how the project was started (Work shows it)
+    S.tpl = snap.tpl || ""; S.tplFormat = snap.tplFormat || "";   // 0.111.0: which auto template made it (its page reopens it)   // 0.106.4: how the project was started (Work shows it)
     S.brief = Object.assign({ name: "", what: "", cta: "", tone: "polished" }, snap.brief && typeof snap.brief === "object" ? snap.brief : {});
     S.tbrief = Object.assign({ name: "", what: "", cta: "", tone: "epic" }, snap.tbrief && typeof snap.tbrief === "object" ? snap.tbrief : {});
     applyModeUI();
@@ -18036,7 +18046,7 @@
 
     S.media = [];
     S.lost = null;
-    S.tpl = "";
+    S.tpl = ""; S.tplFormat = "";
     S.clips = [];
     S.texts = [];
     S.broll = [];

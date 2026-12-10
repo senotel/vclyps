@@ -28,8 +28,11 @@
   const EM = 0.66;                                   // how wide the heavy capitals run, in em per character (a little generous)
   const PADX = 0.64;                                 // a box adds 0.32 em each side
   const RED = "#e2343c", GREEN = "#26aa5a", BLUE = "#3676e2";
-  const TITLE_Y = 160 / 1920, NAME_Y = 1010 / 1920, STAMP_Y = 1170 / 1920, CAP_Y = 1420 / 1920;
-  const NAME_PX = 72, STAMP_PX = 88, MAX_ITEMS = 6;
+  const MAX_ITEMS = 6;
+  const INK = "#141418", LOW = 0.56;                 // dark words on a white box; how wide mixed-case bold runs, in em per character
+  // one plain white line (bold, a thin black edge), centred at y
+  const plainText = (text, px, y, x, start, dur) => ({ text: text, start: start, dur: Math.max(0.3, dur), size: px / PX, color: "#ffffff", x: x, y: y, font: FONT, weight: 700,
+    strokeColor: "#000000", strokeW: 0.08, shadow: false, animIn: "fade", animInLen: 0.2 });
 
   const SETS = {
     overrated: { say: "overrated / underrated / rated right", labels: [["OVERRATED", RED], ["UNDERRATED", GREEN], ["RATED RIGHT", BLUE]] },
@@ -51,8 +54,46 @@
     return i;
   }
 
+  // the set as one plain question, for the formats that title it in words instead of the row of labels
+  const ASK = { overrated: "Overrated or underrated?", keeptoss: "Keep or toss?", flags: "Red flag or green flag?", worth: "Worth it or not?" };
+
+  /* Formats: the same answer drawn the way one real verdict video draws it (ethlenos-dev, NO UPLOAD/autotemplate,
+     examples/rank2/R13-verdict-stamps/FORMATS.md). formats[0] is the look above, unchanged. What build() reads (px on 1080 x 1920):
+       title  "row" (the labels as coloured chips) | "pill" (the question in a white box) | "plain" (the question, white words) | "none"
+              titleY, titlePx, titleDur (seconds; 0 = the whole video)
+       nameStyle "plain" | "box" (white box, dark words) | "none";  nameY, namePx
+       stamp  "box" (a solid coloured stamp) | "word" (the label in its colour, no box) | "line" ("Overrated: popcorn", one plain line);
+              stampY, stampPx, stampX (0.5 centre, else from the left edge), stampHold (seconds; 0 = until the next thing)
+       tally  the closing row of counts;  cap, capY  caption style (the person's own pick wins) and height;  sfx  the pop on each name */
+  const FORMATS = [
+    { id: "stamps", name: "Stamps", ref: "https://www.tiktok.com/@baytakes/video/7189371245643697451",
+      title: "row", titleY: 160, titleDur: 0, nameStyle: "plain", nameY: 1010, namePx: 72, stamp: "box", stampY: 1170, stampPx: 88, tally: true, cap: "classic", capY: 1420 / 1920, sfx: true },
+    { id: "coloured-word", name: "Coloured word", ref: "https://www.tiktok.com/@sohosoldiers/video/7195263248571059462",
+      title: "plain", titleY: 360, titlePx: 56, titleDur: 0, nameStyle: "none", stamp: "word", stampY: 1400, stampPx: 84, cap: "classic", capY: 0.5 },
+    { id: "pill-start", name: "Pill at the start", ref: "https://www.tiktok.com/@amrelhady_/video/6983814111951949062",
+      title: "pill", titleY: 1260, titlePx: 50, titleDur: 3, nameStyle: "none", stamp: "box", stampY: 1260, stampPx: 46, cap: "minimal", capY: 0.76 },
+    { id: "score-label", name: "Label under name", ref: "https://www.tiktok.com/@ricklox/video/7353115757162663214",
+      title: "pill", titleY: 1380, titlePx: 44, titleDur: 3, nameStyle: "plain", nameY: 1170, namePx: 50, stamp: "box", stampY: 1290, stampPx: 64, tally: true, cap: "minimal", capY: 0.4 },
+    { id: "question", name: "Question title", ref: "https://www.tiktok.com/@chefchrischo/video/7619444302887849230",
+      title: "plain", titleY: 900, titlePx: 66, titleDur: 3, nameStyle: "none", stamp: "word", stampY: 1130, stampPx: 54, cap: "classic", capY: 0.52 },
+    { id: "pill-stays", name: "Pill stays", ref: "https://www.tiktok.com/@sabrina.zohar/video/7274605269588380971",
+      title: "pill", titleY: 280, titlePx: 50, titleDur: 0, nameStyle: "none", stamp: "box", stampY: 390, stampPx: 38, cap: "classic", capY: 0.7 },
+    { id: "name-box", name: "Name in a box", ref: "https://www.tiktok.com/@co_op64/video/7574902628509879583",
+      title: "plain", titleY: 480, titlePx: 60, titleDur: 3, nameStyle: "box", nameY: 1270, namePx: 54, stamp: "box", stampY: 1390, stampPx: 48, tally: true, cap: "minimal", capY: 0.4 },
+    { id: "one-line", name: "One plain line", ref: "https://www.tiktok.com/@acentialdrinkware/video/7256136922853018923",
+      title: "plain", titleY: 940, titlePx: 50, titleDur: 3, nameStyle: "none", stamp: "line", stampY: 900, stampPx: 58, cap: "minimal", capY: 0.62 },
+    { id: "verdict-only", name: "Verdict only", ref: "made",
+      title: "none", nameStyle: "none", stamp: "word", stampY: 860, stampPx: 110, stampHold: 1.6, cap: "classic", capY: 0.7 },
+    { id: "corner", name: "Corner stamp", ref: "made",
+      title: "none", nameStyle: "plain", nameY: 190, namePx: 42, nameX: 0, stamp: "box", stampY: 262, stampPx: 36, stampX: 0, cap: "classic", capY: 0.72 },
+    { id: "quiet-title", name: "Quiet title", ref: "made",
+      title: "plain", titleY: 230, titlePx: 46, titleDur: 3, nameStyle: "none", stamp: "box", stampY: 1200, stampPx: 44, cap: "classic", capY: 0.7 }
+  ];
+  // what a format doesn't name it leaves out
+  const QUIET = { title: "none", titleY: 160, titlePx: 40, titleDur: 3, nameStyle: "none", nameY: 1010, namePx: 72, nameX: 0.5, stamp: "box", stampY: 1170, stampPx: 88, stampX: 0.5, stampHold: 0, tally: false, cap: null, capY: 1420 / 1920, sfx: false };
+
   const TPL = {
-    id: "rank-verdict", name: "Verdict stamps", lane: "rank", look: "rank",
+    id: "rank-verdict", name: "Verdict stamps", lane: "rank", look: "rank", formats: FORMATS,
     about: "You give a verdict on each thing you name. It gets one coloured stamp (overrated, underrated, rated right, or keep, toss, or red flag, green flag, or worth it, not) the moment you say it.",
     steps: ["You talk to the camera: name each thing and say your verdict out loud", "Ethlenos listens for each thing, your verdict on it, and which set of words you used", "The name shows as you say it and the stamp lands on your verdict. You can change any of it after"],
     needs: [
@@ -76,7 +117,8 @@
         (opt.note ? "This is a redo. The creator asked for this change, in their words (follow it where the transcript allows; it never overrides what they actually said): " + String(opt.note).slice(0, 400) + "\n" : "") +
         "TRANSCRIPT (index|start seconds|word):\n" + said;
     },
-    build(A, words, ed) {
+    build(A, words, ed, o) {
+      const F = Object.assign({}, QUIET, (o && o.format) || FORMATS[0]);
       if (!A || !Array.isArray(A.items) || !A.items.length) throw new Error("No verdicts were heard. Name each thing and say your verdict on it out loud (\"overrated\", \"keep\", \"red flag\", \"worth it\"), then try again.");
       const len = ed.length;
 
@@ -119,7 +161,7 @@
       // 3) the optional closing tally
       const lastV = items[items.length - 1].tv;
       const ti = A.tally && A.tally.start ? findSaid(words, A.tally.start, 0) : -1;
-      const tf = ti >= 0 && words[ti].s > lastV + 0.4 && words[ti].s < len - 0.8 ? words[ti].s : null;
+      const tf = F.tally && ti >= 0 && words[ti].s > lastV + 0.4 && words[ti].s < len - 0.8 ? words[ti].s : null;
       items.forEach((p, k) => { p.end = k + 1 < items.length ? items[k + 1].t0 - 0.05 : (tf != null ? tf - 0.05 : len); });
       items[items.length - 1].end = Math.max(items[items.length - 1].end, lastV + 1.5);
       if (tf != null) items[items.length - 1].end = Math.min(items[items.length - 1].end, tf - 0.05);
@@ -130,33 +172,59 @@
       const chip = (text, col, px, y, x, start, dur, inLen) => ({ text: text, start: start, dur: Math.max(0.3, dur), size: px / PX, color: "#ffffff", x: x, y: y, font: FONT, weight: 800,
         boxOn: true, boxColor: col, boxOpacity: 1, boxRadius: 0.4, shadow: false, animIn: "pop", animInLen: inLen });
 
-      // 4) the title row: the set's labels, from the first frame (sizes fit the row, never under 22 px)
+      // 4) the title: the set's labels as a row of chips from the first frame (sizes fit the row, never under 22 px),
+      // or the set as a question, in a white pill or plain words, for its first seconds or the whole video
       const labels = set.labels, nL = labels.length, SEP_PX = 30, GAP = 22;
-      const sepOf = (k) => (k === nL - 2 ? "OR" : "/");
-      let tpx = 40;
-      const rowW = (px) => labels.reduce((s, l, k) => s + EM * px * l[0].length + PADX * px + (k < nL - 1 ? GAP * 2 + EM * SEP_PX * sepOf(k).length : 0), 0);
-      while (tpx > 22 && rowW(tpx) > 960) tpx--;
-      let x = 540 - rowW(tpx) / 2;
-      labels.forEach((l, k) => {
-        const w = EM * tpx * l[0].length + PADX * tpx;
-        texts.push(Object.assign(chip(l[0], l[1], tpx, TITLE_Y, (x + w / 2) / 1080, 0, len, 0.2), { animIn: "fade" }));
-        x += w;
-        if (k < nL - 1) {
-          const sw = EM * SEP_PX * sepOf(k).length;
-          x += GAP;
-          texts.push({ text: sepOf(k), start: 0, dur: len, size: SEP_PX / PX, color: "#ffffff", x: (x + sw / 2) / 1080, y: TITLE_Y, font: FONT, weight: 800, strokeColor: "#000000", strokeW: 0.1, shadow: false, animIn: "fade", animInLen: 0.2 });
-          x += sw + GAP;
-        }
-      });
+      const tEnd = F.titleDur ? Math.min(len, F.titleDur) : len;
+      if (F.title === "row") {
+        const sepOf = (k) => (k === nL - 2 ? "OR" : "/");
+        const TY = F.titleY / 1920;
+        let tpx = 40;
+        const rowW = (px) => labels.reduce((s, l, k) => s + EM * px * l[0].length + PADX * px + (k < nL - 1 ? GAP * 2 + EM * SEP_PX * sepOf(k).length : 0), 0);
+        while (tpx > 22 && rowW(tpx) > 960) tpx--;
+        let x = 540 - rowW(tpx) / 2;
+        labels.forEach((l, k) => {
+          const w = EM * tpx * l[0].length + PADX * tpx;
+          texts.push(Object.assign(chip(l[0], l[1], tpx, TY, (x + w / 2) / 1080, 0, tEnd, 0.2), { animIn: "fade" }));
+          x += w;
+          if (k < nL - 1) {
+            const sw = EM * SEP_PX * sepOf(k).length;
+            x += GAP;
+            texts.push({ text: sepOf(k), start: 0, dur: tEnd, size: SEP_PX / PX, color: "#ffffff", x: (x + sw / 2) / 1080, y: TY, font: FONT, weight: 800, strokeColor: "#000000", strokeW: 0.1, shadow: false, animIn: "fade", animInLen: 0.2 });
+            x += sw + GAP;
+          }
+        });
+      } else if (F.title !== "none") {
+        const q = ASK[key], pill = F.title === "pill";
+        const tpx = clamp(Math.min(F.titlePx, 900 / (LOW * q.length + (pill ? PADX : 0))), 30, F.titlePx);
+        texts.push(Object.assign(plainText(q, tpx, F.titleY / 1920, 0.5, 0, tEnd), pill ? { color: INK, strokeW: 0, boxOn: true, boxColor: "#ffffff", boxOpacity: 0.96, boxRadius: 0.5 } : {}));
+      }
 
-      // 5) each thing: its name when said, then the stamp on the verdict, both until the next thing is named
-      const npx = (nm) => clamp(Math.min(NAME_PX, 900 / (EM * nm.length)), 40, NAME_PX);
+      // 5) each thing: its name when said, then its verdict, both until the next thing is named (or for stampHold seconds)
+      const xAt = (X, w) => (X === 0.5 ? 0.5 : (56 + w / 2) / 1080);
       items.forEach((p) => {
-        texts.push({ text: p.name, start: p.t0, dur: Math.max(0.5, p.end - p.t0), size: npx(p.name) / PX, color: "#ffffff", x: 0.5, y: NAME_Y, font: FONT, weight: 800, upper: true,
-          strokeColor: "#000000", strokeW: 0.1, shadow: false, animIn: "fade", animInLen: 0.15 });
-        const lab = labels[p.li], lpx = clamp(Math.min(STAMP_PX, 900 / (EM * lab[0].length + PADX)), 40, STAMP_PX);
-        texts.push(chip(lab[0], lab[1], lpx, STAMP_Y, 0.5, p.tv, p.end - p.tv, 0.28));
-        add("pop", p.t0, 0.3, p.name + " is named");
+        const lab = labels[p.li];
+        if (F.nameStyle !== "none") {
+          const box = F.nameStyle === "box";
+          const npx = clamp(Math.min(F.namePx, 900 / (EM * p.name.length + (box ? PADX : 0))), 30, F.namePx);
+          const w = EM * npx * p.name.length + (box ? PADX * npx : 0);
+          texts.push(Object.assign({ text: p.name, start: p.t0, dur: Math.max(0.5, p.end - p.t0), size: npx / PX, color: "#ffffff", x: xAt(F.nameX, w), y: F.nameY / 1920, font: FONT, weight: 800, upper: true,
+            strokeColor: "#000000", strokeW: 0.1, shadow: false, animIn: "fade", animInLen: 0.15 }, box ? { color: INK, strokeW: 0, boxOn: true, boxColor: "#ffffff", boxOpacity: 0.96, boxRadius: 0.35 } : {}));
+        }
+        const sEnd = F.stampHold ? Math.min(p.end, p.tv + F.stampHold) : p.end, sy = F.stampY / 1920;
+        if (F.stamp === "box") {
+          const lpx = clamp(Math.min(F.stampPx, 900 / (EM * lab[0].length + PADX)), 30, F.stampPx);
+          texts.push(chip(lab[0], lab[1], lpx, sy, xAt(F.stampX, EM * lpx * lab[0].length + PADX * lpx), p.tv, sEnd - p.tv, 0.28));
+        } else if (F.stamp === "word") {
+          const lpx = clamp(Math.min(F.stampPx, 960 / (EM * lab[0].length)), 30, F.stampPx);
+          texts.push({ text: lab[0], start: p.tv, dur: Math.max(0.3, sEnd - p.tv), size: lpx / PX, color: lab[1], x: 0.5, y: sy, font: FONT, weight: 800,
+            strokeColor: "#000000", strokeW: 0.12, shadow: false, animIn: "pop", animInLen: 0.25 });
+        } else {
+          const line = lab[0].charAt(0) + lab[0].slice(1).toLowerCase() + ": " + p.name;
+          const lpx = clamp(Math.min(F.stampPx, 960 / (LOW * line.length)), 30, F.stampPx);
+          texts.push(plainText(line, lpx, sy, 0.5, p.tv, sEnd - p.tv));
+        }
+        if (F.sfx) add("pop", p.t0, 0.3, p.name + " is named");
         add("ding", p.tv, 0.4, p.name + ": " + lab[0].toLowerCase());
       });
 
@@ -175,7 +243,7 @@
           const wi = findSaid(words, u.lab[0], ti >= 0 ? ti : 0);
           const st = clamp(wi >= 0 && words[wi].s >= tf ? words[wi].s : tf + 0.5 + k * 0.9, tf, len - 0.4);
           pos = st;
-          texts.push(chip(txt(u), u.lab[1], px, STAMP_Y, (xx + w / 2) / 1080, st, len - st, 0.25));
+          texts.push(chip(txt(u), u.lab[1], px, F.stampY / 1920, (xx + w / 2) / 1080, st, len - st, 0.25));
           if (k === 0) add("pop", st, 0.3, "the tally starts");
           xx += w + GAPT;
         });
@@ -185,7 +253,7 @@
         clip: {},
         texts: texts,
         sfx: sfx,
-        captions: { style: "classic", y: CAP_Y },
+        captions: { style: (o && o.capStyle) || F.cap || "classic", y: F.capY },
         summary: items.length + " verdicts (" + key + "): " + items.map((p) => p.name + " " + labels[p.li][0].toLowerCase()).join(", ") + (tallyN ? ", then a tally" : "")
       };
     }

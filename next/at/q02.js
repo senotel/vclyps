@@ -191,6 +191,73 @@
       return text({ text: t, start: start, dur: dur, size: U(px), weight: 800, boxOn: true, boxColor: WHITE, boxOpacity: 1, boxRadius: 0.44, x: 0.5, y: y / FH, animIn: "pop", animInLen: 0.25 });
     }
 
+    /* 0.128.0 formats: more looks of the same breakdown, each copied from one real price video. build() reads these;
+       FORMATS[0] is the look this template always had. The same numbers show in every look (only heard ones); a look
+       may show fewer of them, as its reference does.
+       card:  short = the reply card for the first seconds (only if a comment is read) / long = for about 30 s / none
+       price: box = a white box top-centre for 3.6 s / black = a black box top-left until the question / line = one small
+              plain line in the middle, kept to the end / label = a small dark label top-left, kept / serif = a small
+              serif line in the middle for 3.6 s / none
+       rows:  list = plain white lines stacking on the left / centre = one line at a time in the middle, the amount first /
+              notes = a small yellow box with what it is, the amount big under it, one at a time / tags = a tiny two-line
+              label beside the head, one at a time / serif = small serif lines stacking lower-left / none
+       total: shown in the rows' own style (list = the white box), only one the creator said
+       question: box = the white box at the top / black = a black box lower-left / none
+       end:   a plain centred "Price / Total" summary when the total (or the question) is said, nothing before
+       cap / capY: the caption style (null = none) */
+    const SERIF = "DM Serif Display";
+    const FORMATS = [
+      // today's look: the price in a white box, the costs stacking on the left, the total boxed, the question at the top
+      { id: "classic", name: "Cost list", ref: "https://www.tiktok.com/@favoredflavorsfl/video/7519580375299919117",
+        card: "short", price: "box", rows: "list", question: "box", cap: "classic", capY: 0.65 },
+      // one cost at a time in plain white words in the middle, amount first, then "= total"; no captions
+      { id: "centre-lines", name: "One line at a time", ref: "https://www.tiktok.com/@pamcakescb/video/7337065198617972014",
+        card: "short", price: "none", rows: "centre", question: "none", cap: null },
+      // only the price and the closing question, each in a white box; nothing else
+      { id: "price-question", name: "Price and question", ref: "https://www.tiktok.com/@thesweetimpact/video/7486282237554593066",
+        card: "short", price: "box", rows: "none", question: "box", cap: null },
+      // each cost: what it is in a small yellow box top-left, the amount big under it
+      { id: "yellow-notes", name: "Yellow notes", ref: "https://www.tiktok.com/@barellibakes/video/7427878595504262433",
+        card: "short", price: "box", rows: "notes", question: "none", cap: null },
+      // the reply card kept for the first 30 seconds, nothing else
+      { id: "card-only", name: "Reply card only", ref: "https://www.tiktok.com/@chris_mf_craig/video/7317043590276992299",
+        card: "long", price: "none", rows: "none", question: "none", cap: null },
+      // bold word captions only
+      { id: "bold-captions", name: "Bold captions", ref: "https://www.tiktok.com/@usplumbing.org/video/7550895437134302494",
+        card: "short", price: "none", rows: "none", question: "none", cap: "punch", capY: 0.72 },
+      // quiet captions and the price in one small label top-left
+      { id: "price-label", name: "Small price label", ref: "https://www.tiktok.com/@cowgirlbarista/video/7498010781880077614",
+        card: "short", price: "label", rows: "none", question: "none", cap: "minimal", capY: 0.74 },
+      // the price as one small plain line in the middle, kept to the end, nothing else
+      { id: "one-line", name: "One small line", ref: "https://www.tiktok.com/@microbakerygirl/video/7586888067240267039",
+        card: "none", price: "line", rows: "none", question: "none", cap: null },
+      // nothing while you work, then "Price / Total" in plain centred lines at the end
+      { id: "end-summary", name: "Summary at the end", ref: "https://www.tiktok.com/@muddlethroughmummy/video/7379709958369119520",
+        card: "short", price: "none", rows: "none", question: "none", end: true, cap: null },
+      // the price in a black box top-left, the question in a black box lower-left
+      { id: "black-boxes", name: "Black boxes", ref: "https://www.tiktok.com/@cakesbymelle/video/7370782411933830446",
+        card: "short", price: "black", rows: "none", question: "black", cap: null },
+      // the reply card first, then each cost as a tiny two-line label beside the head
+      { id: "side-tags", name: "Small side tags", ref: "https://www.tiktok.com/@nailsbyhotgirlhan/video/7437279495624609067",
+        card: "short", price: "none", rows: "tags", question: "none", cap: null },
+      // the price in a small serif line, then a small serif list lower-left ending on the total
+      { id: "serif-list", name: "Small serif list", ref: "https://www.tiktok.com/@dreasnails/video/7486692780362911022",
+        card: "short", price: "serif", rows: "serif", question: "none", cap: null }
+    ];
+    const soft = { shadow: true, shOpacity: 0.55, shBlur: 0.3, shDist: 0.03, shAngle: 90 };
+    // a plain white line with a soft shadow, its left edge at `left` (or centred when left is null)
+    function plain(t, px, start, dur, y, left, extra) {
+      const w = left == null ? 0 : widthOf(t, px, (extra && extra.weight) || 700);
+      return text(Object.assign({ text: t, start: start, dur: dur, size: U(px), color: WHITE, x: left == null ? 0.5 : (left + w / 2) / FW, y: y / FH,
+        align: left == null ? "center" : "left", animIn: "fade", animInLen: 0.2 }, soft, extra || {}));
+    }
+    // a black box with white words, its left edge at `left`
+    function blackBox(t, px, start, dur, y, left) {
+      const w = widthOf(t, px, 700) + px * 0.9;
+      return text({ text: t, start: start, dur: dur, size: U(px), weight: 700, color: WHITE, boxOn: true, boxColor: "#000000", boxOpacity: 0.92, boxRadius: 0.2,
+        x: (left + w / 2) / FW, y: y / FH, animIn: "fade", animInLen: 0.2 });
+    }
+
     T.add({
       id: "reply-price", name: "Price breakdown", lane: "reply", look: "talk",
       about: "Show why something costs what it does. Say the price and each cost over your video; each cost appears as you say it, and your question to viewers shows at the end.",
@@ -202,6 +269,7 @@
         { id: "up", say: "Filmed upright works best", soft: true, check: (m) => m.length === 1 && (!m[0].w || m[0].h >= m[0].w) }
       ],
       tokens: 3,
+      formats: FORMATS,
       preview: "next/at/q02.mp4",
       poster: "next/at/q02.jpg",
       prompt(words, opt) {
@@ -214,8 +282,10 @@
           (opt.note ? "This is a redo. The creator asked for this change, in their words (follow it where the transcript allows; it never overrides what they actually said): " + String(opt.note).slice(0, 400) + "\n" : "") +
           "TRANSCRIPT (index|start seconds|word):\n" + said;
       },
-      build(A, words, ed) {
+      build(A, words, ed, o) {
         const len = ed.length;
+        const op = o || ed.opt || {};
+        const F = Object.assign({}, FORMATS[0], op.format || {});
         const sp = speechOk(words, len);
         if (sp === "lyrics") throw new Error("This sounds like music more than talking. This template follows what you say: say the price and each cost out loud, then try again.");
         if (sp) throw new Error("This template follows what you say. Say the price and each cost out loud, then try again.");
@@ -246,6 +316,7 @@
             if (ct.split(" ").length >= 2) {
               const tr = words[ri].s, c0 = tr < 1.5 ? 0 : Math.max(0, tr - 0.1);
               card = { text: ct, s: c0, e: Math.min(len, Math.max(c0 + 4, words[k2].s + 1.5), c0 + 10) };
+              if (F.card === "long") card.e = Math.min(len, c0 + 30);
               from = k2;
             }
           }
@@ -258,7 +329,7 @@
         if (pl) {
           used.add(tag(pl.n));
           let t0 = words[pl.n.i].s;
-          if (card && t0 < card.e && card.e < len - 3) t0 = card.e;
+          if (card && F.card !== "long" && t0 < card.e && card.e < len - 3) t0 = card.e;
           price = { text: tidyAmount(P.text, pl.n), t: t0 };
         }
 
@@ -300,7 +371,7 @@
 
         const texts = [], overlays = [];
         // the card: the blank picture, then the grey line and the comment over it as texts
-        if (card) {
+        if (card && F.card !== "none") {
           let px = 36, lines;
           for (;;) { lines = wrap(card.text, px, CARD_MAXW - 2 * PAD); if (lines.length <= 4 || px <= 28) break; px -= 2; }
           lines = lines.slice(0, 4);
@@ -314,29 +385,74 @@
           const bw = Math.max(...lines.map((l) => widthOf(l, px, 700))), top = CARD_Y + PAD + AV + 6;
           texts.push(text({ text: lines.join("\n"), start: card.s, dur: dur, size: U(px), align: "left", lineH: LINE_H, x: (CARD_X + PAD + bw / 2) / FW, y: (top + (lh * lines.length) / 2) / FH }));
         }
-        // the price, top-centre (gone before the question takes its place)
-        if (price && price.t < len - 0.6) texts.push(box(price.text, 64, price.t, Math.max(0.6, Math.min(PRICE_HOLD, len - price.t, (question ? question.t : len) - price.t - 0.1)), PRICE_Y));
-        // the costs, one plain white line each, stacking on the left until the question
-        rows.forEach((r, k) => {
-          if (r.t >= listEnd - 0.3) return;
-          const s = r.label ? r.label + "  " + r.amount : r.amount, w = widthOf(s, ROW_PX, 800);
-          texts.push(text({ text: s, start: r.t, dur: listEnd - r.t, size: U(ROW_PX), weight: 800, color: WHITE, strokeColor: "#000000", strokeW: 0.1,
-            x: (LIST_X + w / 2) / FW, y: (LIST_Y + k * ROW_H) / FH, animIn: "fade", animInLen: 0.18 }));
-        });
-        if (total && total.t < listEnd - 0.3) {
-          const s = "Total  " + total.text, w = widthOf(s, TOTAL_PX, 800) + 56;
-          const t = box(s, TOTAL_PX, total.t, listEnd - total.t, LIST_Y + rows.length * ROW_H + 18);
-          t.x = (LIST_X + w / 2) / FW;
-          texts.push(t);
+        const rowsOn = rows.filter((r) => r.t < listEnd - 0.3);
+        const totalOn = total && total.t < listEnd - 0.3 ? total : null;
+        const nextT = (k) => k + 1 < rowsOn.length ? rowsOn[k + 1].t : totalOn ? totalOn.t : listEnd;
+        if (F.rows === "list" || F.price === "box" || F.question === "box") {
+          // today's look (and its parts other looks share)
+          if (F.price === "box" && price && price.t < len - 0.6) texts.push(box(price.text, 64, price.t, Math.max(0.6, Math.min(PRICE_HOLD, len - price.t, (question ? question.t : len) - price.t - 0.1)), PRICE_Y));
+          if (F.rows === "list") {
+            rowsOn.forEach((r, k) => {
+              const s = r.label ? r.label + "  " + r.amount : r.amount, w = widthOf(s, ROW_PX, 800);
+              texts.push(text({ text: s, start: r.t, dur: listEnd - r.t, size: U(ROW_PX), weight: 800, color: WHITE, strokeColor: "#000000", strokeW: 0.1,
+                x: (LIST_X + w / 2) / FW, y: (LIST_Y + k * ROW_H) / FH, animIn: "fade", animInLen: 0.18 }));
+            });
+            if (totalOn) {
+              const s = "Total  " + totalOn.text, w = widthOf(s, TOTAL_PX, 800) + 56;
+              const t = box(s, TOTAL_PX, totalOn.t, listEnd - totalOn.t, LIST_Y + rows.length * ROW_H + 18);
+              t.x = (LIST_X + w / 2) / FW;
+              texts.push(t);
+            }
+          }
+          if (F.question === "box" && question) texts.push(box(question.text, Q_PX, question.t, len - question.t, PRICE_Y));
         }
-        if (question) texts.push(box(question.text, Q_PX, question.t, len - question.t, PRICE_Y));
+        if (price && price.t < len - 0.6) {
+          const hold = Math.max(0.6, Math.min(PRICE_HOLD, len - price.t));
+          if (F.price === "black") texts.push(blackBox(price.text, 48, price.t, Math.max(0.6, (question ? question.t : len) - price.t), 330, 64));
+          if (F.price === "line") texts.push(plain(price.text, 46, price.t, len - price.t, 960, null, { weight: 600 }));
+          if (F.price === "label") texts.push(blackBox(price.text, 36, price.t, len - price.t, 300, 64));
+          if (F.price === "serif") texts.push(plain(price.text, 56, price.t, hold, 960, null, { font: SERIF, weight: 400 }));
+        }
+        if (F.rows === "centre") {
+          // one at a time in the middle, the amount first ("$30 Ingredients"), then "= $177"
+          rowsOn.forEach((r, k) => texts.push(plain(r.label ? r.amount + " " + r.label : r.amount, 58, r.t, Math.max(0.6, nextT(k) - r.t - 0.1), 1000, null, { weight: 700 })));
+          if (totalOn) texts.push(plain("= " + totalOn.text, 64, totalOn.t, Math.max(0.6, Math.min(4, listEnd - totalOn.t)), 1000, null, { weight: 700 }));
+        }
+        if (F.rows === "notes") {
+          // what it is in a small yellow box top-left, the amount big under it, one at a time
+          const note = (lab, amt, t0, dur) => {
+            if (lab) { const w = widthOf(lab, 38, 700) + 34; texts.push(text({ text: lab, start: t0, dur: dur, size: U(38), weight: 700, color: INK, boxOn: true, boxColor: "#ffd84a", boxOpacity: 1, boxRadius: 0.2, x: (64 + w / 2) / FW, y: 560 / FH, animIn: "fade", animInLen: 0.2 })); }
+            texts.push(plain(amt, 78, t0, dur, lab ? 660 : 600, 64, { weight: 800, strokeColor: "#000000", strokeW: 0.06 }));
+          };
+          rowsOn.forEach((r, k) => note(r.label, r.amount, r.t, Math.max(0.6, nextT(k) - r.t - 0.1)));
+          if (totalOn) note("Total", totalOn.text, totalOn.t, Math.max(0.6, Math.min(4, listEnd - totalOn.t)));
+        }
+        if (F.rows === "tags") {
+          // a tiny two-line label beside the head: what it is over the amount, one at a time
+          const tag = (lab, amt, t0, dur) => texts.push(plain(lab ? lab + "\n" + amt : amt, 46, t0, dur, 640, null, { x: 0.22, weight: 600, lineH: 1.1, strokeColor: "#000000", strokeW: 0.05 }));
+          rowsOn.forEach((r, k) => tag(r.label, r.amount, r.t, Math.max(0.6, Math.min(4, nextT(k) - r.t - 0.1))));
+          if (totalOn) tag("Total", totalOn.text, totalOn.t, Math.max(0.6, Math.min(4, listEnd - totalOn.t)));
+        }
+        if (F.rows === "serif") {
+          // small serif lines stacking lower-left, the total as the last line
+          const all = rowsOn.map((r) => ({ t: r.t, s: r.label ? r.label + " " + r.amount : r.amount })).concat(totalOn ? [{ t: totalOn.t, s: "Total: " + totalOn.text }] : []);
+          const top = 1360 - (all.length - 1) * 50;
+          all.forEach((r, k) => texts.push(plain(r.s, 40, r.t, Math.max(0.6, len - r.t), top + k * 50, 64, { font: SERIF, weight: 400 })));
+        }
+        if (F.question === "black" && question) texts.push(blackBox(question.text, 40, question.t, len - question.t, 1250, 64));
+        if (F.end && (price || total)) {
+          // the summary, when the total (or the question) is said, else for the last 4 s
+          const t0 = Math.max(0, Math.min(len - 1, total ? total.t : question ? question.t : len - 4));
+          const lines = (price ? ["Price: " + price.text] : []).concat(total ? ["Total: " + total.text] : []);
+          texts.push(plain(lines.join("\n"), 54, t0, len - t0, 560, null, { weight: 700, lineH: 1.2 }));
+        }
 
         return {
           clip: {},
           texts: texts,
           overlays: overlays,
           sfx: [],
-          captions: { style: "classic", y: 0.65 },
+          captions: F.cap ? { style: op.capStyle || F.cap, y: F.capY } : null,
           summary: (card ? "Reply card: \"" + card.text + "\"; " : "") + (price ? "price " + price.text : "no price heard") + "; " + rows.length + " cost" + (rows.length === 1 ? "" : "s") +
             (dropped ? " (" + dropped + " left out: number not heard or more than 6)" : "") + (total ? "; total " + total.text : "") + (question ? "; question: " + question.text : "")
         };

@@ -58,8 +58,44 @@
 
   const side = (v) => { const s = String(v == null ? "" : v).trim().toUpperCase(); return s === "A" ? 0 : s === "B" ? 1 : -1; };
 
+  /* Formats: the same answer drawn the way one real cheap-vs-expensive video draws it (ethlenos-dev, NO UPLOAD/autotemplate,
+     examples/rank2/R14-cheap-vs-expensive/FORMATS.md). formats[0] is the look above, unchanged. What build() reads (px on 1080 x 1920):
+       hook   "lines" (two plain lines) | "pill" (one small white pill) | "none";  hookY, hookPx, hookMax (s), hookStay (to the end)
+       round  "corner" (top-left line) | "center" (the round's name in the middle for 2 s) | "none";  chips  the Taste A / Taste B / My guess chip
+       tags   "card" (shelf tags) | "colour" ("$2 (cheap)" in red or green) | "plain" ("A  $2", white) | "big" (the price alone, big, for tagHold s)
+              | "pill" (white pill) | "none";  tagY, tagPx, tagSides (left and right, else one under the other), tagColor, tagHold
+       guess  the "Guess: B" pill at the guess and the "Answer: B $4" pill at the reveal;  mark  the tick or cross;  score  the small score
+       cap, capY  caption style (the person's own pick wins) and height;  sfx  the pops on each round, A and B */
+  const FORMATS = [
+    { id: "shelf-tags", name: "Shelf tags", ref: "https://www.tiktok.com/@michael.dicostanzo/video/7406018578761239839",
+      hook: "lines", hookStep: 84, round: "corner", chips: true, tags: "card", mark: true, score: true, cap: "classic", capY: 0.65, sfx: true },
+    { id: "colour-labels", name: "Coloured labels", ref: "https://www.tiktok.com/@jetbentlee/video/7380799729514319110",
+      hook: "lines", hookY: 1150, hookPx: 46, hookMax: 3, tags: "colour", tagY: 1330, tagPx: 54, tagSides: true, cap: "minimal", capY: 0.45 },
+    { id: "guess-answer", name: "Guess and answer", ref: "https://www.tiktok.com/@lorynpowell/video/7187545450642263339",
+      hook: "lines", hookY: 140, hookPx: 52, hookMax: 3, tags: "none", guess: true, cap: "minimal", capY: 0.74 },
+    { id: "big-price", name: "Big price", ref: "https://www.tiktok.com/@blatantreviews/video/7498841980470873387",
+      hook: "none", tags: "big", tagY: 860, tagPx: 130, tagColor: "#3ccd6e", tagHold: 1.6, cap: "classic", capY: 0.72 },
+    { id: "plain-prices", name: "Plain prices", ref: "https://www.tiktok.com/@eliza.co.uk/video/7336506671407107361",
+      hook: "lines", hookY: 900, hookPx: 54, hookMax: 3, tags: "plain", tagY: 1150, tagPx: 54, cap: "minimal", capY: 0.76 },
+    { id: "title-stays", name: "Title stays", ref: "https://www.tiktok.com/@baileyr1111/video/7457275949542034734",
+      hook: "lines", hookY: 150, hookPx: 46, hookStay: true, tags: "plain", tagY: 560, tagPx: 42, cap: "classic", capY: 0.72 },
+    { id: "small-pill", name: "Small pill", ref: "https://www.tiktok.com/@emiiyjade/video/7555910081599048982",
+      hook: "pill", hookY: 1470, hookPx: 34, hookMax: 3, tags: "pill", tagY: 1470, tagPx: 42, tagSides: true, cap: "minimal", capY: 0.6 },
+    { id: "side-labels", name: "Side labels", ref: "https://www.tiktok.com/@theitalianfoodaholic/video/7535607121975610647",
+      hook: "lines", hookY: 900, hookPx: 46, hookMax: 3, tags: "plain", tagY: 860, tagPx: 56, tagSides: true, cap: "minimal", capY: 0.74 },
+    { id: "one-word", name: "Word by word", ref: "https://www.tiktok.com/@rosannapansino/video/7475467600588229934",
+      hook: "none", tags: "big", tagY: 1240, tagPx: 50, tagColor: "#3ccd6e", tagHold: 0, cap: "one-word", capY: 0.76 },
+    { id: "round-score", name: "Round and score", ref: "made",
+      hook: "lines", round: "corner", score: true, tags: "plain", tagY: 1250, tagPx: 46, cap: "classic", capY: 0.72 },
+    { id: "round-title", name: "Round titles", ref: "made",
+      hook: "none", round: "center", tags: "plain", tagY: 1250, tagPx: 46, cap: "classic", capY: 0.72 }
+  ];
+  // what a format doesn't name it leaves out
+  const QUIET = { hook: "none", hookY: 390, hookPx: 66, hookStep: 0, hookMax: 0, hookStay: false, round: "none", chips: false, tags: "none", tagY: CARD_CY, tagPx: 96, tagSides: false,
+    tagColor: WHITE, tagHold: 0, guess: false, mark: false, score: false, cap: null, capY: 0.65, sfx: false };
+
   T.add({
-    id: "rank-cheap-expensive", name: "Cheap vs expensive", lane: "rank", look: "rank",
+    id: "rank-cheap-expensive", name: "Cheap vs expensive", lane: "rank", look: "rank", formats: FORMATS,
     about: "A taste test in rounds. Taste A, taste B, say which one you think costs more, then say the prices. A small price tag lands as each price is said, with a tick or a cross on your guess.",
     steps: ["You taste two versions of something, round by round: say A, then B, then your guess, then the prices", "Ethlenos listens for each round, your guess and each price", "Price tags land as you say them and a small score builds. You can change any of it after"],
     needs: [
@@ -82,7 +118,8 @@
         (opt.note ? "This is a redo. The creator asked for this change, in their words (follow it where the transcript allows; it never overrides what they actually said): " + String(opt.note).slice(0, 400) + "\n" : "") +
         "TRANSCRIPT (index|start seconds|word):\n" + said;
     },
-    build(A, words, ed) {
+    build(A, words, ed, o) {
+      const F = Object.assign({}, QUIET, (o && o.format) || FORMATS[0]);
       if (!A || !Array.isArray(A.rounds) || !A.rounds.length) throw new Error("No rounds were heard. Say \"round one\", taste A, taste B, give your guess, then say the prices, and try again.");
       const len = ed.length;
 
@@ -124,23 +161,34 @@
       const texts = [], overlays = [], sfx = [];
       const add = (name, start, gain, why) => { if (ed.hasSound(name)) sfx.push({ name: name, start: Math.max(0, start), gain: gain, why: why }); };
 
-      // 2) the hook: two plain lines at the start, until round one is named (left out when round one comes right away)
+      // 2) the hook: two plain lines (or one small pill) at the start, until round one is named (left out when round one comes right away)
       const hook = (Array.isArray(A.hook) ? A.hook : []).map((h) => String(h || "").replace(/\s+/g, " ").trim().slice(0, 24)).filter(Boolean).slice(0, 2);
-      const hookEnd = R[0].tIntro - 0.1;
-      if (hook.length && hookEnd > 1.2) {
-        const hpx = fitPx(hook.reduce((a, b) => (b.length > a.length ? b : a), ""), 66, FW - 2 * PAD - 40, 40, 700);
-        hook.forEach((h, i) => texts.push(text({ text: h, start: 0, dur: hookEnd, size: U(hpx), x: 0.5, y: (390 + 84 * i) / FH, strokeW: 0.1, animInLen: 0.15 })));
+      const hookEnd = F.hookStay ? len : F.hookMax ? Math.min(R[0].tIntro - 0.1, F.hookMax) : R[0].tIntro - 0.1;
+      if (hook.length && F.hook !== "none" && hookEnd > 1.2) {
+        if (F.hook === "pill") {
+          const line = hook.join(" ");
+          texts.push(text({ text: line, start: 0, dur: hookEnd, size: U(fitPx(line, F.hookPx, FW - 2 * PAD - 60, 24, 700)), y: F.hookY / FH, color: INK, strokeW: 0,
+            boxOn: true, boxColor: WHITE, boxOpacity: 0.96, boxRadius: 0.4, animInLen: 0.15 }));
+        } else {
+          const hpx = fitPx(hook.reduce((a, b) => (b.length > a.length ? b : a), ""), F.hookPx, FW - 2 * PAD - 40, 32, 700);
+          hook.forEach((h, i) => texts.push(text({ text: h, start: 0, dur: hookEnd, size: U(hpx), x: 0.5, y: (F.hookY + (F.hookStep || Math.round(hpx * 1.3)) * i) / FH, strokeW: 0.1, animInLen: 0.15 })));
+        }
       }
 
       R.forEach((r, k) => {
-        const n = k + 1;
-        // 3) the round line, top-left, from the moment the round is named
+        const n = k + 1, L = ["A", "B"];
+        // 3) the round line: top-left from the moment the round is named, or its name in the middle for two seconds
         const label = "Round " + n + (r.name ? ": " + r.name : "");
-        const lpx = fitPx(label, 44, FW - 2 * PAD - 220, 30, 700);
-        texts.push(text({ text: label, start: r.tIntro, dur: Math.max(0.5, r.end - r.tIntro), size: U(lpx), x: (PAD + widthOf(label, lpx, 700) / 2) / FW, y: ROUND_Y / FH, animInLen: 0.25 }));
+        if (F.round === "corner") {
+          const lpx = fitPx(label, 44, FW - 2 * PAD - 220, 30, 700);
+          texts.push(text({ text: label, start: r.tIntro, dur: Math.max(0.5, r.end - r.tIntro), size: U(lpx), x: (PAD + widthOf(label, lpx, 700) / 2) / FW, y: ROUND_Y / FH, animInLen: 0.25 }));
+        } else if (F.round === "center") {
+          const lpx = fitPx(label, 64, FW - 2 * PAD, 34, 800);
+          texts.push(text({ text: label, start: r.tIntro, dur: Math.min(2, Math.max(0.6, r.tA - r.tIntro + 1)), size: U(lpx), weight: 800, y: 0.42, animInLen: 0.2 }));
+        }
 
         // 4) the lower-left chip: a round letter badge and one short word, while A is tasted, B is tasted and the guess is said
-        const chips = [["A", "Taste A", r.tA, r.tB], ["B", "Taste B", r.tB, r.tGuess], [["A", "B"][r.gs], "My guess", r.tGuess, r.tFirst]];
+        const chips = F.chips ? [["A", "Taste A", r.tA, r.tB], ["B", "Taste B", r.tB, r.tGuess], [L[r.gs], "My guess", r.tGuess, r.tFirst]] : [];
         chips.forEach((c) => {
           const dur = c[3] - c[2];
           if (dur < 0.4) return;
@@ -150,33 +198,55 @@
           const x0 = PAD + bw + 22;
           texts.push(text({ text: c[1], start: c[2], dur: dur, size: U(54), x: (x0 + widthOf(c[1], 54, 700) / 2) / FW, y: CHIP_Y / FH, animInLen: 0.2 }));
         });
-        add("pop", r.tIntro, 0.45, "round " + n + " is named");
-        add("pop", r.tA, 0.35, "A is tasted");
-        add("pop", r.tB, 0.35, "B is tasted");
+        if (F.sfx) { add("pop", r.tIntro, 0.45, "round " + n + " is named"); add("pop", r.tA, 0.35, "A is tasted"); add("pop", r.tB, 0.35, "B is tasted"); }
 
-        // 5) the two price tags, each as its own price is said; a tick or cross follows on the guessed side
+        // 5) the prices, each as it is said: shelf tags (a tick or cross follows on the guessed side), or a plainer label
         [0, 1].forEach((s) => {
-          const t0 = r.tPrice[s], dur = Math.max(0.5, r.end - t0), exp = r.ex === s;
-          const cx = CARD_CX[s], x0 = cx - CARD_W / 2 + 6;
-          overlays.push({ canvas: drawCard(), start: t0, dur: dur, x: cx / FW, y: CARD_CY / FH, scale: CARD_W / FW, name: "price tag " + n + ["A", "B"][s] });
-          const letter = ["A", "B"][s];
-          texts.push(text({ text: letter, start: t0, dur: dur, size: U(42), color: GREY, weight: 800, strokeW: 0, x: (x0 + 28 + widthOf(letter, 42, 800) / 2) / FW, y: (CARD_CY - 65) / FH, animIn: "fade" }));
-          const ppx = fitPx(r.price[s], 96, 270, 40, 800);
-          texts.push(text({ text: r.price[s], start: t0, dur: dur, size: U(ppx), color: INK, weight: 800, strokeW: 0, x: cx / FW, y: (CARD_CY - 21) / FH, animIn: "pop", animInLen: 0.25 }));
-          texts.push(text({ text: exp ? "EXPENSIVE" : "CHEAP", start: t0, dur: dur, size: U(30), color: GREY, strokeW: 0, x: cx / FW, y: (CARD_CY + 45) / FH, animIn: "fade" }));
+          const t0 = r.tPrice[s], dur = Math.max(0.5, r.end - t0), exp = r.ex === s, letter = L[s];
+          if (F.tags === "card") {
+            const cx = CARD_CX[s], x0 = cx - CARD_W / 2 + 6;
+            overlays.push({ canvas: drawCard(), start: t0, dur: dur, x: cx / FW, y: CARD_CY / FH, scale: CARD_W / FW, name: "price tag " + n + letter });
+            texts.push(text({ text: letter, start: t0, dur: dur, size: U(42), color: GREY, weight: 800, strokeW: 0, x: (x0 + 28 + widthOf(letter, 42, 800) / 2) / FW, y: (CARD_CY - 65) / FH, animIn: "fade" }));
+            const ppx = fitPx(r.price[s], 96, 270, 40, 800);
+            texts.push(text({ text: r.price[s], start: t0, dur: dur, size: U(ppx), color: INK, weight: 800, strokeW: 0, x: cx / FW, y: (CARD_CY - 21) / FH, animIn: "pop", animInLen: 0.25 }));
+            texts.push(text({ text: exp ? "EXPENSIVE" : "CHEAP", start: t0, dur: dur, size: U(30), color: GREY, strokeW: 0, x: cx / FW, y: (CARD_CY + 45) / FH, animIn: "fade" }));
+            return;
+          }
+          if (F.tags === "none") return;
+          const x = F.tagSides ? [0.28, 0.72][s] : 0.5;
+          const y = (F.tagY + (!F.tagSides && F.tags !== "big" ? (s - 0.5) * F.tagPx * 1.4 : 0)) / FH;   // one under the other, A above B
+          let t = { start: t0, dur: dur, x: x, y: y, size: U(F.tagPx), animInLen: 0.2 };
+          if (F.tags === "colour") t = Object.assign(t, { text: r.price[s] + "\n(" + (exp ? "expensive" : "cheap") + ")", color: exp ? GREEN : RED, strokeW: 0.08 });
+          else if (F.tags === "plain") t = Object.assign(t, { text: F.tagSides ? letter + "\n" + r.price[s] : letter + "  " + r.price[s], strokeW: 0.1 });
+          else if (F.tags === "pill") t = Object.assign(t, { text: letter + "  " + r.price[s], color: INK, strokeW: 0, weight: 800, boxOn: true, boxColor: WHITE, boxOpacity: 0.96, boxRadius: 0.4 });
+          else {   // "big": the price alone, in the middle, each in turn
+            const next = s === 0 && r.tPrice[1] > t0 ? r.tPrice[1] : r.end;
+            const e = Math.min(F.tagHold ? t0 + F.tagHold : r.end, next - 0.05, r.end);
+            t = Object.assign(t, { text: r.price[s], dur: Math.max(0.5, e - t0), size: U(fitPx(r.price[s], F.tagPx, FW - 2 * PAD, 40, 800)), color: F.tagColor, weight: 800, strokeW: 0.1, animIn: "pop" });
+          }
+          texts.push(text(t));
         });
-        if (r.mk) {
+        // the guess and the answer, as two small pills (white for the guess, green or red for the answer)
+        if (F.guess) {
+          const gEnd = r.end, gq = "Guess: " + L[r.gs], an = "Answer: " + L[r.ex] + " " + r.price[r.ex];
+          texts.push(text({ text: gq, start: r.tGuess, dur: Math.max(0.5, gEnd - r.tGuess), size: U(44), color: INK, strokeW: 0, weight: 800, boxOn: true, boxColor: WHITE, boxOpacity: 0.96, boxRadius: 0.4, y: 1180 / FH, animIn: "pop", animInLen: 0.2 }));
+          const ta = r.tPrice[r.ex];
+          texts.push(text({ text: an, start: ta, dur: Math.max(0.5, gEnd - ta), size: U(44), weight: 800, strokeW: 0, boxOn: true, boxColor: r.right ? GREEN : RED, boxOpacity: 1, boxRadius: 0.4, y: 1262 / FH, animIn: "pop", animInLen: 0.2 }));
+        }
+        if (F.mark && r.mk) {
           texts.push(text({ text: r.right ? "✓" : "✕", start: r.tMark, dur: Math.max(0.3, r.end - r.tMark), size: U(34), weight: 800, strokeW: 0,
             boxOn: true, boxColor: r.right ? GREEN : RED, boxOpacity: 1, boxRadius: 0.5,
             x: (CARD_CX[r.gs] + CARD_W / 2 - 42) / FW, y: (CARD_CY - 67) / FH, animIn: "pop", animInLen: 0.25 }));
-          if (r.right) add("ding", r.tMark, 0.5, "a right guess"); else add("buzz", r.tMark, 0.25, "a wrong guess");
         }
+        if ((F.mark && r.mk) || F.guess) { if (r.right) add("ding", r.tMark, 0.5, "a right guess"); else add("buzz", r.tMark, 0.25, "a wrong guess"); }
 
         // 6) the small score, top-right, from the first reveal; gold after the last round
-        const sc = r.score + " / " + R.length, last = k === R.length - 1, spx = 52;
-        const sEnd = last ? len : Math.max(r.tScore + 0.4, R[k + 1].tScore);
-        texts.push(text({ text: sc, start: r.tScore, dur: sEnd - r.tScore, size: U(spx), weight: 800,
-          color: last ? GOLD : WHITE, x: (FW - PAD - widthOf(sc, spx, 800) / 2) / FW, y: SCORE_Y / FH, animIn: "pop", animInLen: 0.25 }));
+        if (F.score) {
+          const sc = r.score + " / " + R.length, last = k === R.length - 1, spx = 52;
+          const sEnd = last ? len : Math.max(r.tScore + 0.4, R[k + 1].tScore);
+          texts.push(text({ text: sc, start: r.tScore, dur: sEnd - r.tScore, size: U(spx), weight: 800,
+            color: last ? GOLD : WHITE, x: (FW - PAD - widthOf(sc, spx, 800) / 2) / FW, y: SCORE_Y / FH, animIn: "pop", animInLen: 0.25 }));
+        }
       });
 
       return {
@@ -184,7 +254,7 @@
         texts: texts,
         overlays: overlays,
         sfx: sfx,
-        captions: { style: "classic", y: 0.65 },
+        captions: { style: (o && o.capStyle) || F.cap || "classic", y: F.capY },
         summary: R.length + " rounds, " + score + " guessed right: " + R.map((r) => (r.name || "round") + " " + (r.right ? "right" : "wrong")).join(", ")
       };
     }
