@@ -40,6 +40,13 @@
     if (/expired|invalid.*otp|token/i.test(m)) return "That code doesn't match or has expired. Use the newest email.";
     return fallback;
   };
+  /* 0.125.0 Cloudflare Turnstile (next/trust.js). Supabase asks for a token on sign-up, password sign-in and password
+     reset once its captcha is on. With no site key in next/config.js this is always "" and nothing is added. */
+  const NOT_PERMANENT = "Use a permanent email address.";
+  async function captcha() {
+    try { return window.vcTrust && vcTrust.turnstile ? (await vcTrust.turnstile()) || "" : ""; } catch (_) { return ""; }
+  }
+  const withCaptcha = (opts, tok) => (tok ? Object.assign({}, opts || {}, { captchaToken: tok }) : opts);
 
   const auth = {
     preview: false,
@@ -47,7 +54,10 @@
     // 0.92.0: with Supabase's "Confirm email" off, signUp returns a session at once
     async signUp(email, password) {
       const c = await sb();
-      const { data, error } = await c.auth.signUp({ email, password });
+      const tok = await captcha();
+      const { data, error } = await c.auth.signUp(tok ? { email, password, options: { captchaToken: tok } } : { email, password });
+      // the server refuses throwaway email domains (its "before user created" hook): say so in our words
+      if (error && /permanent email|disposable|throwaway/i.test(error.message || "")) return { ok: false, message: NOT_PERMANENT };
       if (error) return { ok: false, message: /registered|exists/i.test(error.message || "") ? "This email already has an account. Sign in instead." : plain(error, "Couldn't create the account. Try again.") };
       return data && data.session ? { ok: true } : { ok: false, message: "Check your email to confirm, then sign in." };
     },
@@ -58,14 +68,17 @@
     },
     async signIn(email, password) {
       const c = await sb();
-      const { error } = await c.auth.signInWithPassword({ email, password });
+      const tok = await captcha();
+      const { error } = await c.auth.signInWithPassword(tok ? { email, password, options: { captchaToken: tok } } : { email, password });
       return error ? { ok: false, message: plain(error, "That password doesn't match this email.") } : { ok: true };
     },
     async sendCode(email, purpose) {
       const c = await sb();
+      const tok = await captcha();
       const r = purpose === "reset"
-        ? await c.auth.resetPasswordForEmail(email, { redirectTo: location.origin + location.pathname })
-        : await c.auth.signInWithOtp({ email, options: { shouldCreateUser: purpose === "signup", emailRedirectTo: location.origin + location.pathname } });   // until the code template is on, the email carries a link back to this page
+        ? await c.auth.resetPasswordForEmail(email, withCaptcha({ redirectTo: location.origin + location.pathname }, tok))
+        : await c.auth.signInWithOtp({ email, options: withCaptcha({ shouldCreateUser: purpose === "signup", emailRedirectTo: location.origin + location.pathname }, tok) });   // until the code template is on, the email carries a link back to this page
+      if (r.error && purpose === "signup" && /permanent email|disposable|throwaway/i.test(r.error.message || "")) return { ok: false, message: NOT_PERMANENT };
       return r.error ? { ok: false, message: plain(r.error, "We couldn't send a code. Check the address and try again.") } : { ok: true };
     },
     async verify(email, token, purpose) {
@@ -90,12 +103,24 @@
       const { error } = await c.auth.signInWithIdToken({ provider, token, nonce });
       return error ? { ok: false, message: plain(error, "Google sign-in didn't go through. Try again or use your email.") } : { ok: true };
     },
+    // 0.125.0: false only when the server says this is a throwaway email domain (sign-up would be refused there).
+    // Any error, or a server that doesn't have the check yet, counts as fine.
+    async emailOk(email) {
+      try {
+        const c = await sb();
+        const { data, error } = await c.rpc("eth_email_ok", { e: String(email || "") });
+        return error ? true : data !== false;
+      } catch (_) { return true; }
+    },
     async signOut() { const c = await sb(); await c.auth.signOut(); }
   };
 
-  /* The account's numbers live in Postgres (supabase/schema.sql). The browser
-     can read its own row and ask for the welcome Tokens or spend Tokens through
-     functions that check everything on the server; it can never add Tokens. */
+  /* The account's numbers live in Postgres (supabase/schema.sql). The browser can read its own row; it can never
+     add Tokens and, since 0.125.0, never takes them either: the SERVER takes an edit's Tokens before the edit
+     starts (free-run.sql: the at-run function for an Auto template, eth_clip_begin for Auto clip) and decides who
+     gets the one free Auto template. Everything below that touches a run fails soft: a plain { ok: false, why },
+     never a throw. */
+  const OFF = { ok: false, why: "offline" };
   const data = {
     async me() {
       const c = await sb();
@@ -149,15 +174,61 @@
         return error ? { ok: false, status: "offline" } : { ok: true, status: "ok" };
       } catch (_) { return { ok: false, status: "offline" }; }
     },
-    async claimWelcome(signals) {
-      const c = await sb();
-      const { data: g } = await c.rpc("outclip_claim_welcome", { device: signals.device || "", fp: signals.fp || "" });
-      return { grant: g || 0 };
+    // the signed-in session's access token ("" when signed out or unreachable): the AI relay asks for it (intelligence.js)
+    async accessToken() {
+      try { const c = await sb(); const { data: s } = await c.auth.getSession(); return (s && s.session && s.session.access_token) || ""; } catch (_) { return ""; }
     },
-    async spend(n, reason) {
-      const c = await sb();
-      const { data: left, error } = await c.rpc("outclip_spend", { n, reason });
-      return error ? null : left;
+    /* An Auto template's one AI call (the at-run edge function). body: { tpl, made, words, capStyle, tiers, rules,
+       note, name, device, fp, turnstile }. The server reserves the run (the free one, or Tokens), writes the prompt
+       itself and answers { ok: true, answer, mode, cost, left, free_why }, or { ok: false, why, free_why, cost, message }. */
+    async atRun(body) {
+      try {
+        const c = await sb();
+        const { data: r, error } = await c.functions.invoke("at-run", { body: body || {} });
+        if (!error) return r && typeof r === "object" ? r : { ok: false, why: "server" };
+        // a refusal (402, 400, 401, 502...) arrives as an error; its JSON says why
+        let j = null;
+        try { if (error.context && typeof error.context.json === "function") j = await error.context.json(); } catch (_) { j = null; }
+        if (j && typeof j === "object") return Object.assign({ ok: false, why: "server" }, j, { ok: false });
+        return { ok: false, why: error.context ? "server" : "offline" };
+      } catch (_) { return OFF; }
+    },
+    // is my free Auto template there? { free: true } or { free: false, why }
+    async freeState() {
+      try {
+        const c = await sb();
+        const { data: r, error } = await c.rpc("eth_free_state");
+        if (error || !r || typeof r !== "object") return { free: false, why: "offline" };
+        return { free: r.free === true, why: r.free === true ? null : r.why || "off" };
+      } catch (_) { return { free: false, why: "offline" }; }
+    },
+    // Auto clip: the server works out the price and takes it before the edit starts
+    async clipBegin(level, model, fast, secs) {
+      try {
+        const c = await sb();
+        const { data: r, error } = await c.rpc("eth_clip_begin", { p_level: String(level || ""), p_model: String(model || ""), p_fast: !!fast, p_secs: Number.isFinite(+secs) ? +secs : 0 });
+        if (error || !r || typeof r !== "object") return OFF;
+        return r;
+      } catch (_) { return OFF; }
+    },
+    // Auto clip ended: ok = it finished; false = stopped or failed (the server may give the Tokens back)
+    async clipEnd(run, ok) {
+      try {
+        if (!run) return { ok: false, why: "bad" };
+        const c = await sb();
+        const { data: r, error } = await c.rpc("eth_clip_end", { p_run: run, p_ok: !!ok });
+        if (error || !r || typeof r !== "object") return OFF;
+        return r;
+      } catch (_) { return OFF; }
+    },
+    emailOk(e) { return auth.emailOk(e); },
+    // the admin page's Free templates numbers; null when it can't be read
+    async adminFree() {
+      try {
+        const c = await sb();
+        const { data: r, error } = await c.rpc("eth_admin_free");
+        return error || !r || typeof r !== "object" ? null : r;
+      } catch (_) { return null; }
     },
     async checkout(body) {
       const c = await sb();
@@ -516,7 +587,6 @@
     teamLeave() { return this.teamCall("eth_team_leave", {}); },
     teamRemove(id) { return this.teamCall("eth_team_remove", { who: id }); },
     teamClose() { return this.teamCall("eth_team_close", {}); },
-    async teamSpend(n, reason) { try { return await this.teamCall("eth_team_spend", { n, reason }); } catch (_) { return null; } },
     async teamExported() { try { await this.teamCall("eth_team_exported", {}); } catch (_) {} },
     teamShare(p, on, row) { row = row || {}; return this.teamCall("eth_team_share", { p, on_off: !!on, p_name: row.name || null, p_kind: row.kind || null, p_thumb: row.thumb || null }); },
     // a teammate's shared project, read from the maker's backup (allowed by the share; see the migration's storage policy)

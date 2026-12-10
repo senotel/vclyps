@@ -6,7 +6,7 @@
    anyone else. This page holding no secrets is the point: the browser only shows
    what the server already decided to hand over.
 
-   Top to bottom: the numbers, Where people found us (the onboarding's answers), Projects (the latest AI runs on the server, and
+   Top to bottom: the numbers, Where people found us (the onboarding's answers), Free templates (0.125.0), Projects (the latest AI runs on the server, and
    the projects on this device), Auto templates (each one and how often it was
    used), then Submitted for approval.
    ═══════════════════════════════════════════════════════════════════════ */
@@ -53,9 +53,11 @@
     let o = null;
     // 0.120.0 the onboarding's answers load alongside; if eth_admin_onboarding isn't there yet, the section says so
     const obP = vcAccount.adminOnboarding ? Promise.resolve().then(() => vcAccount.adminOnboarding()).catch(() => null) : Promise.resolve(null);
+    // 0.125.0 the free template's numbers load alongside too (eth_admin_free); null when they can't be read
+    const frP = vcAccount.adminFree ? Promise.resolve().then(() => vcAccount.adminFree()).catch(() => null) : Promise.resolve(null);
     try { o = await vcAccount.adminOverview(); } catch (e) { body.innerHTML = `<p class="adm-wait">${esc(e.message)}</p>`; return; }
     const local = window.vcProjects ? await vcProjects.list().catch(() => []) : [];
-    render(body, Object.assign({}, o || {}, { onboarding: await obP }), local || []);
+    render(body, Object.assign({}, o || {}, { onboarding: await obP, free: await frP }), local || []);
   }
 
   /* 0.120.0 "Where people found us": what new people answered in the onboarding (onboarding.sql). Counts only, a
@@ -79,6 +81,29 @@
       ${more}`;
   }
 
+  /* 0.125.0 "Free templates": each person's one free Auto template (free-run.sql, eth_admin_free). Used today against
+     the daily limit (a thin ink bar), this week, all time, failed, today's refusals by reason, how many who had the
+     free one later subscribed, and new accounts in the last hour. One quiet line once today reaches 80% of the limit. */
+  const FREE_REFUSED = [["device", "Device already used one"], ["device_missing", "No device id sent"], ["network", "VPN or server network"], ["budget", "Daily limit reached"],
+    ["busy", "Too many at once"], ["bot", "Browser check failed"], ["used", "Already used"], ["needs_google", "No Google sign-in"], ["off", "Switched off"]];
+  function freeSection(fr) {
+    const n = (x) => Math.max(0, Math.round(+x || 0));
+    const head = '<h2 class="adm-h">Free templates</h2>';
+    if (!fr || typeof fr !== "object") return head + '<ul class="adm-list"><li class="adm-empty">These numbers couldn\'t be read.</li></ul>';
+    const cap = n(fr.cap), today = n(fr.today), share = cap ? Math.min(1, today / cap) : 0;
+    const bar = `<span aria-hidden="true" style="display:block;height:3px;margin-top:6px;border-radius:2px;background:var(--s-line);overflow:hidden"><span style="display:block;height:100%;width:${Math.round(share * 100)}%;background:var(--s-ink)"></span></span>`;
+    const ref = fr.refusals && typeof fr.refusals === "object" ? fr.refusals : {};
+    const known = FREE_REFUSED.map(([k]) => k);
+    const rows = FREE_REFUSED.filter(([k]) => n(ref[k])).map(([k, label]) => [label, n(ref[k])])
+      .concat(Object.keys(ref).filter((k) => known.indexOf(k) < 0 && n(ref[k])).map((k) => [String(k).slice(0, 40), n(ref[k])]));
+    const li = (label, val, extra) => `<li><span class="adm-tx"><b>${esc(label)}</b>${extra || ""}</span><span class="adm-when">${esc(val)}</span></li>`;
+    return head + `<p class="adm-note">${fr.on === false ? "Switched off. " : ""}One free Auto template for each person, up to a daily limit for everyone together.</p>
+      ${cap && today >= cap * 0.8 ? `<p class="adm-note" role="status">${today >= cap ? "Today's limit is reached. New people see \"back tomorrow\"." : "Today's free templates are past 80% of the limit."}</p>` : ""}
+      <ul class="adm-list">${li("Used today", today.toLocaleString() + " of " + cap.toLocaleString(), bar)}${li("This week", n(fr.week).toLocaleString())}${li("All time", n(fr.all).toLocaleString())}${li("Failed", n(fr.failed).toLocaleString())}${li("Later subscribed", n(fr.subscribed).toLocaleString())}${li("New accounts, last hour", n(fr.new_hour).toLocaleString())}</ul>
+      <p class="adm-note">Refused today</p>
+      <ul class="adm-list">${rows.length ? rows.map(([label, v]) => li(label, v.toLocaleString())).join("") : '<li class="adm-empty">None today.</li>'}</ul>`;
+  }
+
   function render(body, o, local) {
     const tpls = window.EthAutoTemplates ? EthAutoTemplates.LIST : [];
     const runs = (o.runs || []).filter((r) => r.kind !== "auto_done");
@@ -96,6 +121,8 @@
       <dl class="adm-nums"><div><dt>Accounts</dt><dd>${(o.accounts || 0).toLocaleString()}</dd></div><div><dt>Paying</dt><dd>${(o.paid || 0).toLocaleString()}</dd></div><div><dt>AI edits</dt><dd>${runs.length >= 40 ? "40+" : runs.length}</dd></div></dl>
 
       ${onboardSection(o.onboarding)}
+
+      ${freeSection(o.free)}
 
       <h2 class="adm-h">Projects</h2>
       <p class="adm-note">The latest AI edits, from everyone. What is in them stays on each person's device.</p>

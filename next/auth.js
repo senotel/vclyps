@@ -35,6 +35,7 @@
   const still = () => matchMedia("(prefers-reduced-motion: reduce)").matches;
   const esc = (s) => String(s == null ? "" : s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
   const emailOk = (v) => /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(v);
+  const NOT_PERMANENT = "Use a permanent email address.";
 
   /* ── the preview backend (this device only, clearly labelled) ── */
   const P = (function () {
@@ -119,7 +120,8 @@
   const busy = (btn, on, label) => { btn.disabled = on; if (label) btn.textContent = on ? label : btn.dataset.label; };
 
   /* ── 1. email first ── */
-  function emailStep() {
+  function emailStep(problem) {
+    problem = typeof problem === "string" ? problem : "";   // also a click handler: an event is not a message
     step(`<p class="auth-eyebrow">Account</p><h1 id="authTitle">${S.reason === "edit" ? "One step before your edit" : "Welcome to Ethlenos"}</h1>
       ${!OAUTH.length ? "" : inApp ? `<p class="auth-note">Google and Apple sign-in don't work inside this app's browser. Use your email below, or open Ethlenos in Safari or Chrome.</p>` : `
       ${OAUTH.includes("google") ? `<button type="button" class="auth-alt auth-google" data-provider="google">${I.google}Continue with Google</button>` : ""}
@@ -127,7 +129,7 @@
       <div class="auth-or"><span>or use your email</span></div>`}
       <form class="auth-form" novalidate><label for="authEmail">Email</label>
         <input id="authEmail" type="email" inputmode="email" autocomplete="username email" autocapitalize="off" spellcheck="false" placeholder="you@example.com" value="${esc(S.email || "")}" required${OAUTH.length && !inApp ? "" : " autofocus"}>
-        <p class="auth-err" role="alert" hidden></p>
+        <p class="auth-err" role="alert"${problem ? "" : " hidden"}>${esc(problem)}</p>
         <button type="submit" class="${OAUTH.length && !inApp ? "auth-alt auth-quiet" : "auth-primary"}" data-label="Continue">Continue</button></form>
       <p class="auth-fine">By continuing you agree to the <a href="terms.html" target="_blank" rel="noopener">terms</a> and the <a href="privacy.html" target="_blank" rel="noopener">privacy policy</a>.</p>`,
       { progress: S.flow === "new" ? 0.2 : null, wire(el) {
@@ -138,7 +140,12 @@
           if (!emailOk(v)) { el.querySelector("#authEmail").setAttribute("aria-invalid", "true"); return err(el, "Enter an email address like name@example.com."); }
           S.email = v; busy(btn, true, "Checking");
           const r = await A.lookup(v);
+          // 0.125.0: a new account needs a permanent address (the server refuses throwaway email domains at sign-up).
+          // An address that already has an account goes on to sign in as always; a check that can't be made counts as fine.
+          let permanent = true;
+          if (!r.exists && A.emailOk) { try { permanent = (await A.emailOk(v)) !== false; } catch (x) { permanent = true; } }
           busy(btn, false, "Continue");
+          if (!permanent) { el.querySelector("#authEmail").setAttribute("aria-invalid", "true"); return err(el, NOT_PERMANENT); }
           if (r.exists) { S.flow = "back"; passwordStep(); } else { S.flow = "new"; createStep(); }
         });
         el.querySelectorAll("[data-provider]").forEach((b) => b.addEventListener("click", async () => { markRedirect(); const r = await A.redirect(b.dataset.provider); if (r && !r.ok) { clearRedirect(); err(el, r.message); } }));
@@ -231,6 +238,8 @@
             busy(btn, true, "Creating");
             const r = await A.signUp(S.email, S.pw);
             busy(btn, false, "Continue");
+            // the server's own refusal of a throwaway address: back to the email, with the message under the field
+            if (!r.ok && r.message === NOT_PERMANENT) return emailStep(NOT_PERMANENT);
             if (!r.ok) return err(el, r.message);
             S.pw = null; return done(true);
           }

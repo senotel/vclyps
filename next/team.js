@@ -4,7 +4,7 @@
    The owner's decisions (Studio team plan brief):
    - Studio is the team plan: 4 people (the owner and 3 more); each extra person is vcAccount.EXTRA_SEAT dollars a
      month (next/account.js, beside PLANS).
-   - One shared Token pool: every member's AI edits spend from the team balance (vcAccount.charge asks here first).
+   - One shared Token pool: every member's AI edits spend from the team balance (the server takes them; the preview asks here).
    - Everyone keeps their own account, projects and history. Nothing is seen by the team unless its maker turns on
      "Share with team" for that project (Work, a project's menu). Teammates open a shared project as a copy of their
      own; only its maker changes the original. Someone who leaves or is removed takes their projects with them;
@@ -86,13 +86,16 @@
   const who = (m) => m.name || (m.handle ? "@" + m.handle : "") || m.email || "Teammate";
 
   /* ── the pool (next/account.js asks before every AI edit) ── */
+  /* 0.125.0: with real accounts the SERVER takes a team edit's Tokens itself, before the edit starts (eth_clip_begin
+     and the at-run function), so nothing is taken from here: the team's numbers are simply read again. Only the
+     preview's team on this device is charged here. */
   function spend(n, why) {
     if (!T) return 0;
+    if (live()) { load(); return 0; }
     n = Math.max(0, Math.min(n, T.tokens));
     T.tokens -= n;
     const me = T.members.find((m) => m.me); if (me) { me.edits++; me.used += n; }
-    if (live()) DATA().teamSpend(n, why).then((left) => { if (left != null && T) { T.tokens = left; done(); } });
-    else { const s = pMine(); if (s) { s.tokens = Math.max(0, s.tokens - n); (s.ledger = s.ledger || []).push({ at: Date.now(), user: "me", d: -n, why }); pSave(s); } }
+    const s = pMine(); if (s) { s.tokens = Math.max(0, s.tokens - n); (s.ledger = s.ledger || []).push({ at: Date.now(), user: "me", d: -n, why }); pSave(s); }
     done();
     return n;
   }

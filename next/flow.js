@@ -457,9 +457,56 @@
     if (F.screen === "agent") estimate();
   }
 
+  /* ── 0.125.0 Tokens are taken by the server BEFORE an Auto clip edit starts (next/account.js begin / end) ──
+     beginEdit asks the server to take the edit's Tokens (it works out the price itself, the same sum as need()) and
+     hands the run's id to the AI calls (IntelligenceEngine.setRun), so the relay knows which run each one belongs
+     to. endEdit closes the run: finished, or stopped / failed (the server may give the Tokens back). In the preview
+     nothing is taken until the edit is finished, as before. Not enough Tokens opens the same top-up sheet. */
+  const aiRun = (id) => { try { if (window.IntelligenceEngine && IntelligenceEngine.setRun) IntelligenceEngine.setRun(id || null); } catch (e) {} };
+  async function beginEdit(lighter) {
+    const A = window.vcAccount;
+    if (!A || !A.begin) return { ok: true, run: null, mode: "none", cost: 0 };
+    const meta = () => { const [a, b] = need(); return { level: (LEVELS.find((l) => l.id === F.level) || LEVELS[2]).id, model: (MODELS.find((m) => m.id === F.model) || MODELS[2]).id, fast: !!F.fast,
+      secs: window.vcFlow.media().reduce((t, m) => t + (m.duration || 0), 0), cost: Math.round((a + b) / 2) }; };
+    let r = await A.begin(meta());
+    if (r && !r.ok && r.why === "tokens") {
+      // the server's balance is the true one: read it again, then the same sheet as the check before an edit
+      try { if (A.reload) await A.reload(); } catch (e) {}
+      const [a, b] = need(), want = Math.max(b, +r.cost || 0);
+      const ok = await A.ready({ reason: "edit", need: want, low: Math.min(a, want), lighter });
+      if (!ok) return { ok: false, why: "tokens", quiet: true };
+      r = await A.begin(meta());
+    }
+    if (r && r.ok) { aiRun(r.mode === "preview" ? null : r.run); return r; }
+    return r && typeof r === "object" ? r : { ok: false, why: "offline" };
+  }
+  // -> { spent, back }: what the edit took in the end, and the plain words for a stopped or failed one
+  async function endEdit(B, ok) {
+    aiRun(null);
+    const A = window.vcAccount;
+    if (!B || !B.run || !A || !A.end) return { spent: 0, back: "Nothing was charged." };
+    const r = await A.end(B.run, !!ok);
+    if (B.mode === "preview") return { spent: (r && r.spent) || 0, back: "Nothing was charged." };
+    const cost = B.mode === "unlimited" ? 0 : +B.cost || 0;
+    if (ok) return { spent: cost, back: "" };
+    if (!cost) return { spent: 0, back: "Nothing was charged." };
+    if (r && r.refunded) return { spent: 0, back: "Your Tokens are back." };
+    if (r && r.ok) return { spent: cost, back: "The " + cost + " Tokens for this edit were not returned." };
+    return { spent: cost, back: "Couldn't reach Ethlenos to return the Tokens for this edit." };
+  }
+  const startText = (r) => (window.vcAccount && vcAccount.runText ? vcAccount.runText(r && r.why) : "That didn't start. Try again.");
+  // a short line over a page's bottom bar (it floats, so nothing moves), gone after a few seconds
+  function footSay(foot, text) {
+    if (!foot) return;
+    let n = foot.querySelector(".foot-say");
+    if (!n) { n = document.createElement("p"); n.className = "foot-say"; n.setAttribute("role", "alert"); foot.appendChild(n); }
+    n.textContent = text || ""; n.classList.toggle("on", !!text);
+    clearTimeout(n._t); if (text) n._t = setTimeout(() => n.classList.remove("on"), 7000);
+  }
+
   /* ── Edit ── */
   // Stop at any moment (owner: interruptible, like a chat): the edit ends at its next step,
-  // a cut already on the timeline is rolled back, and nothing is charged
+  // a cut already on the timeline is rolled back, and the run is closed as stopped (edit() below)
   function stop() {
     if (!F.ctrl || F.ctrl.signal.aborted) return;
     F.ctrl.abort();
@@ -468,8 +515,9 @@
     const now = document.querySelector(".flow-step.now");
     if (now) { now.classList.remove("now"); const sp = now.querySelector(".ldr-line-spinner"); if (sp) sp.outerHTML = "<span class=\"flow-done\"></span>"; }
     setBusy(false);
-    record("agent", "Stopped. Nothing was changed or charged.");
-    say(`<p>Stopped. Nothing was changed or charged.</p>`, "agent");
+    // the Tokens for this edit were taken when it started: edit() closes the run and says what came back
+    record("agent", "Stopped. Nothing was changed.");
+    say(`<p>Stopped. Nothing was changed.</p>`, "agent");
     $("flowPrompt").focus();
   }
   /* 0.105.20 (admin: "the stop button shouldnt be in the same place as the create button"): the send button no
@@ -497,6 +545,13 @@
       const ok = await vcAccount.ready({ reason: "edit", need: hi, low: lo, lighter });
       if (!ok) return;
     }
+    // 0.125.0: the server takes the Tokens now, before the edit starts
+    if (F.busy) return;
+    F.busy = true;   // held while the server answers, so a second press can't start a second run
+    const lighterB = (bal) => { const fit = LEVELS.slice(0, LEVELS.findIndex((l) => l.id === F.level)).reverse().find((l) => need(l.id)[1] <= bal); return fit && { name: fit.name, low: need(fit.id)[0], need: need(fit.id)[1], apply: () => { F.level = fit.id; store.set("level", F.level); renderEffort(); estimate(); } }; };
+    const B = await beginEdit(lighterB);
+    F.busy = false;
+    if (!B.ok) { if (!B.quiet) { record("agent", startText(B)); say(`<p>${esc(startText(B))}</p>`, "agent"); } return; }
     const lv = LEVELS.find((l) => l.id === F.level);
     [lo, hi] = need();   // the level may have changed at the gate
     F.ctrl = new AbortController();
@@ -544,7 +599,12 @@
       await new Promise((r) => setTimeout(r, 1000));
       step("Trying again");
     }
-    if (signal.aborted || !mine()) return;
+    if (signal.aborted || !mine()) {
+      // stopped: the run is closed as not finished, and the thread says what happened to its Tokens
+      const e = await endEdit(B, false);
+      if (e.back && B.mode !== "preview" && B.mode !== "none") { record("agent", e.back); say(`<p>${esc(e.back)}</p>`, "agent"); }
+      return;
+    }
     const now = steps.querySelector(".now");
     if (now) { now.classList.remove("now"); now.querySelector(".ldr-line-spinner").outerHTML = `<span class="flow-done">${failed ? "" : I.check}</span>`; }
     setBusy(false);
@@ -552,11 +612,12 @@
     record("steps", [...steps.querySelectorAll(".flow-step")].map((x) => x.textContent.trim()).join(" · "));
     if (failed || !st.clips) {
       // a plain sentence; the technical reason folds away for support
-      record("agent", "No edit this time. Nothing was charged.");
-      say(`<p>No edit this time. Nothing was charged.</p>${failed ? `<details class="flow-why"><summary>What happened</summary><p>${esc(failed)}</p></details>` : ""}`, "agent");
+      const e = await endEdit(B, false);
+      record("agent", "No edit this time. " + e.back);
+      say(`<p>No edit this time. ${esc(e.back)}</p>${failed ? `<details class="flow-why"><summary>What happened</summary><p>${esc(failed)}</p></details>` : ""}`, "agent");
       return;
     }
-    const spent = window.vcAccount ? vcAccount.charge(Math.round((lo + hi) / 2), { level: F.level, model: F.model, fast: F.fast }) : null;
+    const spent = (await endEdit(B, true)).spent || null;
     result(st, spent);
   }
   function result(st, spent) {
@@ -977,9 +1038,14 @@
       const ok = await vcAccount.ready({ reason: "edit", need: hi, low: lo, lighter });
       if (!ok) return;
     }
+    // 0.125.0: the server takes the Tokens now, before the edit starts (this page stays until it has)
+    AC.busy = true;
+    const lighterB = (bal) => { const fit = LEVELS.slice(0, LEVELS.findIndex((l) => l.id === F.level)).reverse().find((l) => need(l.id)[1] <= bal); return fit && { name: fit.name, low: need(fit.id)[0], need: need(fit.id)[1], apply: () => { F.level = fit.id; store.set("level", F.level); renderAutocut(); } }; };
+    const B = await beginEdit(lighterB);
+    if (!B.ok) { AC.busy = false; if (AC.el && !AC.el.hidden) renderAutocut(); if (!B.quiet) footSay(AC.el && AC.el.querySelector(".ac-foot"), startText(B)); return; }
     [lo, hi] = need();
     const lv = LEVELS.find((l) => l.id === F.level) || LEVELS[2];
-    AC.busy = true; AC.ctrl = new AbortController();
+    AC.ctrl = new AbortController();
     const signal = AC.ctrl.signal;
     F.chat = { id: Date.now(), title: "Auto clip, " + lv.name, tpl: null, at: Date.now(), items: [] };
     record("you", change || ("Auto clip: " + media.length + " file" + (media.length > 1 ? "s" : "") + ", " + lv.name + (F.fast ? ", Fast" : "")));
@@ -1006,10 +1072,13 @@
     clearInterval(tick);
     const st = window.vcFlow.state();
     if (signal.aborted || failed || !st.clips) {
+      const was = signal.aborted;
+      liveDone(false, was ? "Stopped" : "No edit this time");   // at once; what happened to the Tokens follows
+      const e = await endEdit(B, false);
       AC.busy = false;
-      record("agent", signal.aborted ? "Stopped. Nothing was charged." : "No edit this time. Nothing was charged.");
-      if (change) talk(pid, signal.aborted ? "ai" : "err", signal.aborted ? "Stopped. Nothing was charged." : "That didn't work. Nothing was charged.");
-      liveDone(false, signal.aborted ? "Stopped. Nothing was charged" : "No edit this time. Nothing was charged");
+      record("agent", (was ? "Stopped. " : "No edit this time. ") + e.back);
+      if (change) talk(pid, was ? "ai" : "err", (was ? "Stopped. " : "That didn't work. ") + e.back);
+      const ls = $("acLiveStep"); if (ls && e.back) ls.textContent = (was ? "Stopped. " : "No edit this time. ") + e.back.replace(/\.$/, "");
       return;
     }
     // every move, onto the timeline, by the AI's cursor. The AI is done by now, so Stop becomes Skip: it jumps to the finished edit
@@ -1017,7 +1086,7 @@
     const sk = $("acLive") && $("acLive").querySelector("[data-ac-stop]"); if (sk) { sk.textContent = "Skip"; sk.classList.remove("ac-live-stop"); }
     if (WATCH.el) { const ws = WATCH.el.querySelector("[data-aw-stop]"); ws.querySelector("span").textContent = "Skip to the end"; ws.classList.add("is-skip"); }
     await window.vcFlow.reveal((say, n, all) => { if (!AC.ctrl.signal.aborted) liveSay(say, n + " of " + all); }, { seconds: F.fast ? 4 : 12, fast: !!F.fast, signal: AC.ctrl.signal });
-    const spent = window.vcAccount ? vcAccount.charge(Math.round((lo + hi) / 2), { level: F.level, model: F.model, fast: F.fast }) : null;
+    const spent = (await endEdit(B, true)).spent || null;
     record("agent", "Edit ready: " + fmt(st.seconds) + ", " + st.clips + " clips" + (spent ? ", " + spent + " Tokens" : ""));
     if (change) talk(pid, "ai", "Done. " + fmt(st.seconds) + ", " + st.clips + " clip" + (st.clips === 1 ? "" : "s") + (spent ? ", " + spent + " Tokens" : "") + ".");
     AC.busy = false;
@@ -1128,7 +1197,7 @@
     el.innerHTML = `<header class="ac-head"><button class="ac-icon" type="button" data-at-back aria-label="Back">${I.back}</button>
         <h1 id="atTitle">Templates</h1><button class="ac-bal" type="button" data-at-bal></button></header>
       <div class="ac-body at-body" id="atBody"></div>
-      <div class="ac-foot at-foot" id="atFoot" hidden><p class="at-cost" id="atCost"></p><button class="ac-go" type="button" id="atGo">Make my edit</button></div>`;
+      <div class="ac-foot at-foot" id="atFoot" hidden><p class="at-cost" id="atCost"></p><p class="at-free" id="atFree" hidden></p><button class="ac-go" type="button" id="atGo">Make my edit</button></div>`;
     document.body.appendChild(el);
     el.querySelector("[data-at-back]").addEventListener("click", () => { if ((AT.view === "tpl" && !AT.direct) || (AT.view === "auto" && !AT.direct)) { apStop(); AT.view = "pick"; renderAT(true); } else closeAT(); });   // 0.115.0: a template opened from Work goes back to Work
     el.querySelector("[data-at-bal]").addEventListener("click", () => window.vcAccount && vcAccount.openPlans());
@@ -1183,6 +1252,47 @@
   }
   window.addEventListener("popstate", () => { if (AT.el && !AT.el.hidden && !(history.state && history.state.at)) closeAT(true); });
   // the footage this template has, and each of its needs: ok, not met, waiting for the length, or a tip
+  /* 0.125.0 the one free Auto template. Only the server knows whether this account still has it (eth_free_state), so
+     the page asks, keeps the answer for this account, and says "free" only when the answer was yes. Until it is
+     known the Token price shows, as always. The line under the price is there in every state of the page (empty
+     most of the time), so the bar never changes height when the answer arrives. */
+  const FREE = { key: "", val: null, at: 0, busy: false };
+  const freeKey = () => { const a = acState(); return a.signedIn && !a.preview ? String(a.id || a.email || "") : ""; };
+  const freeNow = () => (FREE.key && FREE.key === freeKey() ? FREE.val : null);
+  const isFree = () => { const f = freeNow(); return !!(f && f.free); };
+  function freeAsk(force) {
+    const k = freeKey(), A = window.vcAccount;
+    if (!k || !A || !A.freeState) { FREE.key = ""; FREE.val = null; return Promise.resolve(null); }
+    if (!force && FREE.key === k && FREE.val && Date.now() - FREE.at < 60000) return Promise.resolve(FREE.val);
+    if (FREE.key !== k) { FREE.key = k; FREE.val = null; }
+    if (FREE.busy) return FREE.busy;
+    const was = FREE.val ? FREE.val.free + "|" + FREE.val.why : "";
+    FREE.busy = Promise.resolve(A.freeState()).then((r) => r, () => null).then((r) => {
+      FREE.busy = false;
+      if (freeKey() !== k) return null;
+      // the server refused the free run when one was tried (the device or the network): the price shows from then on
+      if (r && r.free && FREE.no && FREE.no.key === k) r = { free: false, why: FREE.no.why };
+      FREE.val = r && typeof r === "object" ? r : { free: false, why: "offline" }; FREE.at = Date.now();
+      // repaint only when the answer changed (the bar keeps its height: only its words change)
+      if (FREE.val.free + "|" + FREE.val.why !== was && AT.el && !AT.el.hidden && AT.view !== "pick") renderAT();
+      return FREE.val;
+    });
+    return FREE.busy;
+  }
+  // what one run costs, in words: free only when the server said so
+  const atPrice = (t) => { const acc = acState(); return acc.unlimited ? "Unlimited" : isFree() ? "Your first Auto template is free." : t.tokens + " Tokens"; };
+  function atFreeLine() {
+    const el = $("atFree"); if (!el) return;
+    const a = acState(), live = !!(a.signedIn && !a.preview), f = freeNow();
+    el.hidden = !live;   // the preview has no free template: no line, in every state
+    const google = live && f && !f.free && f.why === "needs_google" && window.vcAccount && vcAccount.canGoogle && vcAccount.canGoogle();
+    if (google) {
+      if (!el.querySelector("button")) {
+        el.innerHTML = '<button type="button" class="at-free-go">Sign in with Google to get your free template.</button>';
+        el.firstChild.addEventListener("click", async () => { const r = await vcAccount.googleSignIn(); if (r && !r.ok) footSay($("atFoot"), r.message || "Google sign-in isn't available right now."); });
+      }
+    } else el.textContent = "";
+  }
   function atNeeds(t) {
     const m = window.vcFlow.media().filter((x) => x.type !== "audio");
     return t.needs.map((n) => {
@@ -1196,6 +1306,7 @@
     if (!AT.el) return;
     const body = $("atBody"), acc = window.vcAccount && vcAccount.state();
     AT.el.querySelector("[data-at-bal]").textContent = acc && acc.signedIn ? (acc.unlimited ? "Unlimited Tokens" : acc.tokens.toLocaleString() + " Tokens") : "Tokens";
+    if (AT.view !== "pick") { freeAsk(); atFreeLine(); }
     if (AT.view === "pick") {
       $("atTitle").textContent = "Templates";
       $("atFoot").hidden = true;
@@ -1260,13 +1371,13 @@
     $("atTitle").textContent = t.name;
     if (AT.view === "made") {
       const st = window.vcFlow.state(), pid = curPid();
-      const sig = [pid, st.clips, st.lost, Math.round(st.seconds), PCHAT(pid).length, thumbsOf(window.vcFlow.media()), AC.busy].join("|");
-      $("atFoot").hidden = false; $("atCost").hidden = true;
+      const sig = [pid, st.clips, st.lost, Math.round(st.seconds), PCHAT(pid).length, thumbsOf(window.vcFlow.media()), AC.busy, isFree()].join("|");
+      $("atFoot").hidden = false; $("atCost").hidden = true; $("atFree").hidden = true;
       $("atGo").disabled = false;
       $("atGo").textContent = st.lost || !st.clips ? "Add your video" : "Open my edit";
       if (!fresh && body.dataset.sig === sig) return;
       body.dataset.sig = sig;
-      body.innerHTML = madeHTML(st, pid, "Ask for a change", (acc && acc.unlimited) ? "" : t.tokens + " Tokens") +
+      body.innerHTML = madeHTML(st, pid, "Ask for a change", (acc && acc.unlimited) ? "" : isFree() ? "Free" : t.tokens + " Tokens") +
         `<button type="button" class="mv-link" data-at-fresh>Make another ${esc(t.name.toLowerCase())}</button>`;
       const h = body.querySelector("[data-mv-open]"); if (h) h.addEventListener("click", () => madeGo(closeAT));
       wireAsk(body, (x) => runAT(x));
@@ -1313,7 +1424,8 @@
     if (fresh) body.scrollTop = 0;
     const ready = needs.every((x) => x.st === "ok" || x.st === "soft" || x.st === "tip");
     $("atFoot").hidden = false;
-    $("atCost").textContent = (acc && acc.unlimited ? "Unlimited" : t.tokens + " Tokens") + (ready ? "" : m.length ? " · " + (needs.find((x) => x.st === "no" || x.st === "todo").n.say) : " · add your video first");
+    // the free line stands alone (What it needs, above, says what is missing); a price is followed by what is still missing
+    $("atCost").textContent = isFree() && !(acc && acc.unlimited) ? atPrice(t) : (acc && acc.unlimited ? "Unlimited" : t.tokens + " Tokens") + (ready ? "" : m.length ? " · " + (needs.find((x) => x.st === "no" || x.st === "todo").n.say) : " · add your video first");
     $("atGo").disabled = !ready || AC.busy;
   }
   /* ═══ 0.120.0 Let Ethlenos pick (next/autopick.js) ═══
@@ -1351,8 +1463,8 @@
     const acc = window.vcAccount && vcAccount.state(), sel = AP.state === "choose" ? apGet(AP.sel) : null;
     const one = m.filter((x) => x.type === "video").length === 1 && m.length === 1;
     $("atFoot").hidden = false; $("atCost").hidden = false;
-    $("atCost").textContent = AP.state === "choose" ? (sel ? (acc && acc.unlimited ? "Unlimited" : sel.tokens + " Tokens") + " · " + sel.name : "Choose one")
-      : AP.state === "picking" ? "Nothing is charged until your edit is made" : AP.state === "nospeech" ? "Choose a template yourself" : !m.length ? "Add your video first" : !one ? "Add one video" : "The Tokens depend on the template it picks";
+    $("atCost").textContent = AP.state === "choose" ? (sel ? (acc && acc.unlimited ? "Unlimited" : isFree() ? "Free" : sel.tokens + " Tokens") + " · " + sel.name : "Choose one")
+      : AP.state === "picking" ? "Nothing is charged while it chooses" : AP.state === "nospeech" ? "Choose a template yourself" : !m.length ? "Add your video first" : !one ? "Add one video" : isFree() ? "Your first Auto template is free." : "The Tokens depend on the template it picks";
     $("atGo").textContent = "Make my edit";
     $("atGo").disabled = AC.busy || AP.state === "picking" || AP.state === "nospeech" || (AP.state === "choose" ? !sel : !one);
   }
@@ -1419,7 +1531,23 @@
     if (!t || AC.busy) return;
     change = typeof change === "string" ? change.trim() : "";
     if (AC.pending) { try { await AC.pending; } catch (e) {} AC.pending = null; }
-    if (window.vcAccount) { const ok = await vcAccount.ready({ reason: "edit", need: t.tokens, low: t.tokens }); if (!ok) return; }
+    /* 0.125.0: who pays is the server's call. Signed in first; then the server is asked whether this account still has
+       its free template. Yes: no Tokens check, the run is free. No: the usual Tokens check, with the reason and, when
+       Google sign-in would unlock it, that way in. The server decides again when the run is made (the device and the
+       network are only known then), so what the run really was (free, or how many Tokens) is read from its answer. */
+    const A = window.vcAccount;
+    let free = null;
+    if (A) {
+      if (!A.state().signedIn) { const ok = await A.openSignIn("edit"); if (!ok) return; }
+      const a0 = A.state();
+      if (!a0.preview && !a0.unlimited && A.freeState) free = await freeAsk(true);
+      if (!(free && free.free)) {
+        const why = free && A.freeText ? A.freeText(free.why) : "";
+        const ok = await A.ready({ reason: "edit", need: t.tokens, low: t.tokens, note: why, google: !!(free && free.why === "needs_google") });
+        if (!ok) return;
+      }
+    }
+    if (AC.busy) return;
     AC.busy = true; AC.ctrl = new AbortController();
     const signal = AC.ctrl.signal;
     F.chat = { id: Date.now(), title: "Auto template, " + t.name, tpl: t.id, at: Date.now(), items: [] };
@@ -1433,30 +1561,68 @@
     enterWatch(true);
     const head = WATCH.el && WATCH.el.querySelector(".aw-top b"); if (head) head.textContent = "Auto template";
     liveSay("Getting started", t.name);
-    let failed = null, res = null;
+    let failed = null, res = null, err = null, sent = false, run = null;
     const stopped = new Promise((r) => signal.addEventListener("abort", () => { if (window.vcFlow.aiCursorHide) window.vcFlow.aiCursorHide(); r(); }, { once: true }));
     const typed = t.labels && AT.typeOpen ? String(AT.typed || "").split("\n").map((x) => x.trim().slice(0, t.labels.maxLen || 18)).filter(Boolean).slice(0, t.labels.max || 6) : [];
-    const job = window.vcFlow.runTemplate({ tpl: t, prompt: change, opt: Object.assign({ capStyle: AT.cap || "" }, typed.length ? { labels: typed } : {}), signal, live: true, onProgress: (st) => { if (!signal.aborted) liveSay(st, t.name); } })
-      .then((r) => { res = r; }).catch((e) => { failed = (e && e.message) || "Stopped."; });
+    const job = window.vcFlow.runTemplate({ tpl: t, prompt: change, opt: Object.assign({ capStyle: AT.cap || "" }, typed.length ? { labels: typed } : {}), signal, live: true, expectFree: !!(free && free.free),
+      onRun: (x) => { if (x && x.sent) sent = true; else if (x) run = x; },
+      onProgress: (st) => { if (!signal.aborted) liveSay(st, t.name); } })
+      .then((r) => { res = r; if (r && r.run) run = r.run; }).catch((e) => { err = e; failed = (e && e.message) || "Stopped."; if (e && e.run) run = e.run; });
     AC.pending = job;
     await Promise.race([job, stopped]);
+    // what a run took, in words. A run the server answered is used, whatever happened after.
+    const tookText = (x) => (!x ? "" : x.mode === "free" ? "Your free template was used." : (x.mode === "paid" || x.mode === "team") && x.cost ? "This edit used " + x.cost + " Tokens." : "");
     if (signal.aborted || failed) {
       AC.busy = false;
+      FREE.at = 0;   // the answer may have changed: ask again next time
       if (head) setTimeout(() => { head.textContent = "Auto clip"; }, 500);
-      record("agent", signal.aborted ? "Stopped. Nothing was charged." : failed + " Nothing was charged.");
-      if (change) talk(pid, signal.aborted ? "ai" : "err", signal.aborted ? "Stopped. Nothing was charged." : String(failed).replace(/\.$/, "") + ". Nothing was charged.");
-      liveDone(false, signal.aborted ? "Stopped. Nothing was charged" : String(failed).replace(/\.$/, "") + ". Nothing was charged");
+      const was = signal.aborted, base = was ? "Stopped" : String(failed).replace(/\.$/, "");
+      // nothing sent, or the server refused before taking anything: nothing was charged. Answered: the run is used.
+      // Sent but not answered yet (a stop in between, or the connection dropped): it can't be known here.
+      const tail = run ? tookText(run) : (!sent || (err && err.notTaken)) ? "Nothing was charged." : was ? "The edit had already been sent, so it may still count." : "";
+      /* told free, and the server said no when it saw the device and the network: nothing is taken. The reason and
+         the price are said, the price shows on the page from now on, and the next tap is the person's own choice. */
+      const notFree = !!(err && err.code === "not_free" && !was);
+      if (notFree) FREE.no = { key: freeKey(), why: err.freeWhy || "used" };
+      const short = err && err.code === "tokens" && !was;
+      const whyFree = (short || notFree) && A && A.freeText ? A.freeText(err.freeWhy) : "";
+      const text = notFree ? (whyFree ? whyFree + " " : "") + "This edit costs " + Math.max(t.tokens, +err.cost || 0) + " Tokens. Nothing was charged."
+        : (short && whyFree ? whyFree : base + ".") + (tail ? " " + tail : "");
+      record("agent", text);
+      if (change) talk(pid, was ? "ai" : "err", text);
+      liveDone(false, text.replace(/\.$/, ""));
+      /* the free template was not given and there are not enough Tokens: the reason, then the usual way on (the
+         top-up sheet, with Google sign-in when that is what is missing). Topped up: the edit is made. */
+      if (short && A) {
+        try { if (A.reload) await A.reload(); } catch (e) {}
+        const need1 = Math.max(t.tokens, +err.cost || 0);
+        const ok = await A.ready({ reason: "edit", need: need1, low: need1, note: whyFree, google: err.freeWhy === "needs_google" });
+        if (ok && A.state().tokens >= need1) { const lb = $("acLive"); if (lb) lb.remove(); return runAT(change, picked); }
+      }
       return;
     }
     AC.ctrl = new AbortController();
     const sk = $("acLive") && $("acLive").querySelector("[data-ac-stop]"); if (sk) { sk.textContent = "Skip"; sk.classList.remove("ac-live-stop"); }
     if (WATCH.el) { const ws = WATCH.el.querySelector("[data-aw-stop]"); ws.querySelector("span").textContent = "Skip to the end"; ws.classList.add("is-skip"); }
     await window.vcFlow.reveal((say, n, all) => { if (!AC.ctrl.signal.aborted) liveSay(say, n + " of " + all); }, { seconds: 10, signal: AC.ctrl.signal });
-    const spent = window.vcAccount ? vcAccount.charge(t.tokens, { template: t.id }) : null;
+    /* what the run was: with real accounts the server's answer (free, or the Tokens it took before the AI was
+       called); in the preview the Tokens come off the balance on this device now, as before */
+    let spent = null, how = "";
+    if (run) {
+      spent = (run.mode === "paid" || run.mode === "team") && run.cost ? run.cost : null;
+      how = run.mode === "free" ? "free" : spent ? spent + " Tokens" : "";
+      // told it would be free, and the server decided otherwise: say why, beside what it used
+      if (spent && free && free.free && run.freeWhy && A && A.freeText && A.freeText(run.freeWhy)) record("agent", A.freeText(run.freeWhy) + " This edit used " + spent + " Tokens.");
+    } else if (A && A.begin && A.state().preview) {
+      const b = await A.begin({ cost: t.tokens, template: t.id });
+      if (b && b.ok) spent = ((await A.end(b.run, true)) || {}).spent || null;
+      how = spent ? spent + " Tokens" : "";
+    }
+    FREE.at = 0; freeAsk(true);
     if (t.made && t.uid !== "draft") { const D = (window.OUTCLIP_ACCOUNTS || {}).data; if (D && D.tplUsed) D.tplUsed(t.uid); }   // 0.112.0: how often a made template is used
     const st = window.vcFlow.state();
-    record("agent", "Edit ready: " + fmt(st.seconds) + (res && res.summary ? ", " + res.summary : "") + (spent ? ", " + spent + " Tokens" : ""));
-    if (change) talk(pid, "ai", "Done." + (res && res.summary ? " " + String(res.summary).replace(/\.?$/, ".") : "") + (spent ? " " + spent + " Tokens." : ""));
+    record("agent", "Edit ready: " + fmt(st.seconds) + (res && res.summary ? ", " + res.summary : "") + (how ? ", " + how : ""));
+    if (change) talk(pid, "ai", "Done." + (res && res.summary ? " " + String(res.summary).replace(/\.?$/, ".") : "") + (how ? " " + (how === "free" ? "Free." : how + ".") : ""));
     AC.busy = false;
     liveDone(true, "Your edit is ready");
     if (head) setTimeout(() => { head.textContent = "Auto clip"; }, 500);

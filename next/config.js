@@ -10,5 +10,6 @@ window.OUTCLIP_CONFIG = {
   googleClientId: "110039088688-2qju7s9634hlrg5seq2ohprpgkd490gf.apps.googleusercontent.com",     // 0.105.10: the Google OAuth "Web application" client ID (the one in Supabase > Auth > Google). Set it and Google's screen says Ethlenos, not supabase.co
   oauth: ["google"],       // 0.94.1: Google on (admin enabled it 2026-11-23); add "apple" once it is switched on in Supabase
   instantSignup: true,   // 0.92.0: sign up with email + password, no code (Supabase "Confirm email" is off until our own email domain works)
-  payments: false        // true once Polar is connected (the bank account is linked)
+  payments: false,       // true once Polar is connected (the bank account is linked)
+  turnstileSiteKey: ""   // 0.125.0: Cloudflare Turnstile's site key (public). Empty: no bot check is loaded or sent (next/trust.js)
 };

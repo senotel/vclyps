@@ -13765,7 +13765,7 @@
       if (o.live && !stopped()) AIC.step(t);
       if (stopped()) throw new Error("Stopped.");
     };
-    let before = histIdx, dataRun = null;
+    let before = histIdx, dataRun = null, taken = null;
     if (o.live) { S.kind = "autotpl"; S.tpl = tpl.id; AIC.start(); if (sig) sig.addEventListener("abort", () => AIC.hide(), { once: true }); }
     try {
       progress("Getting started…");
@@ -13798,7 +13798,33 @@
       progress("Planning the template…");
       const X = sfxEngine();
       const sounds = X && X.names ? [].concat(X.names).map((n) => { const f = X.info(n); return n + " (" + String((f && f.about) || "").replace(/\.$/, "") + ")"; }) : [];
-      const answer = await IntelligenceEngine.askTemplate(tpl.prompt(words, Object.assign({ sounds: sounds, note: o.prompt || "" }, o.opt || {})), { fast: !!o.fast });
+      /* 0.125.0 with real accounts the SERVER makes this call (the at-run function): it reserves the run first (the
+         person's one free template, or Tokens), writes the prompt itself from the template's id and answers with the
+         same JSON. Only the transcript and the template's settings are sent, never a prompt. The preview (no
+         accounts) keeps the call from this device. o.onRun hears { sent } when the request leaves and the server's
+         { mode, cost, left, free_why } when it answers: from then on the run is used, even if what follows fails. */
+      const ACC = window.vcAccount, accSt = ACC && ACC.state ? ACC.state() : null;
+      let answer = null;
+      if (ACC && ACC.atRun && accSt && !accSt.preview) {
+        const ET = window.EthAutoTemplates;
+        if (words.length > 1500 || words.some((w) => !(w.s <= 300))) { const x = new Error(ACC.runText("too_long")); x.code = "too_long"; throw x; }
+        const req = ET.request(tpl, words, Object.assign({ note: o.prompt || "" }, o.opt || {}));
+        if (o.expectFree) req.expect = "free";   // a hint for the server: this person was told the run is free
+        if (o.onRun) o.onRun({ sent: true });
+        const r = await ACC.atRun(req);
+        if (!r || !r.ok) {
+          const why = (r && r.why) || "offline";
+          const x = new Error(ACC.runText(why));
+          x.code = why; x.freeWhy = (r && r.free_why) || null; x.cost = r && r.cost != null ? +r.cost : null; x.detail = (r && r.message) || "";
+          x.notTaken = why !== "offline";   // the server said no before taking anything (or gave it back); a lost connection can't say
+          throw x;
+        }
+        taken = { mode: String(r.mode || ""), cost: +r.cost || 0, left: r.left, freeWhy: r.free_why || null };
+        if (o.onRun) o.onRun(taken);
+        answer = r.answer;
+      } else {
+        answer = await IntelligenceEngine.askTemplate(tpl.prompt(words, Object.assign({ sounds: sounds, note: o.prompt || "" }, o.opt || {})), { fast: !!o.fast });
+      }
       if (stopped()) throw new Error("Stopped.");
       progress("Building the template…");
       const ed = { length: m.duration, hasSound: (n) => !!(X && X.has && X.has(n)) };
@@ -13841,8 +13867,9 @@
       commit("auto template");
       renderTimeline(); syncOverlays();
       writeSession();
-      return { summary: out.summary || "" };
+      return { summary: out.summary || "", run: taken };
     } catch (e) {
+      if (e && taken && !e.run) { try { e.run = taken; } catch (e3) {} }   // the server had already answered: the run is used
       // anything that failed or was stopped leaves the project as it was
       if (hist[before]) { histIdx = before; restore(hist[histIdx]); renderTimeline(); syncOverlays(); }
       try { if (window.EthData) window.EthData.runEnd(dataRun, { ok: 0, stopped: stopped(), why: String((e && e.message) || "").slice(0, 200) }); } catch (e2) {}

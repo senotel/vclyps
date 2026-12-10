@@ -81,6 +81,24 @@
     return message;
   }
 
+  /* 0.125.0 the run an AI call belongs to. During an Auto clip edit the server has opened a run (eth_clip_begin) and
+     taken its Tokens; the relay's AI routes want to know which run, and who is asking: `run=<id>` in the address and
+     the signed-in session's token as Authorization. Those two and nothing else (the relay's CORS allows only
+     Content-Type and Authorization). With no run only the token goes (the editor's small AI helpers: a daily
+     allowance per account). With no session nothing extra is sent. */
+  let RUN_ID = null;
+  function setRun(id) { RUN_ID = typeof id === "string" && /^[0-9a-f-]{8,64}$/i.test(id) ? id : null; }
+  async function relayAuth() {
+    const run = RUN_ID;
+    try {
+      const D = (window.OUTCLIP_ACCOUNTS || {}).data;
+      const tok = D && D.accessToken ? await D.accessToken() : "";
+      return tok ? { run: run, token: tok } : null;
+    } catch (_) { return null; }
+  }
+  const relayUrl = (url, a) => (a && a.run ? url + (url.indexOf("?") >= 0 ? "&" : "?") + "run=" + encodeURIComponent(a.run) : url);
+  const relayHead = (a) => (a ? { "Content-Type": "application/json", "Authorization": "Bearer " + a.token } : { "Content-Type": "application/json" });
+
   async function checkAccess() {
     if (navigator.onLine === false) throw directorError("You are offline. Reconnect to use the AI Director; your timeline has not been changed.");
     if (getKey() || !PROXY_URL) return;
@@ -144,9 +162,10 @@
   }
 
   async function callChat(prompt, maxTokens, path, model) {
-    const res = await fetch(PROXY_URL.replace(/\/+$/, "") + path, {
+    const auth = await relayAuth();
+    const res = await fetch(relayUrl(PROXY_URL.replace(/\/+$/, "") + path, auth), {
       method: "POST",
-      headers: { "Content-Type": "application/json" },
+      headers: relayHead(auth),
       body: JSON.stringify({
         model: model,
         max_tokens: maxTokens || 4096,
@@ -1143,8 +1162,10 @@
     const url = key
       ? "https://generativelanguage.googleapis.com/v1beta/models/" + m + ":generateContent?key=" + encodeURIComponent(key)
       : PROXY_URL + (PROXY_URL.indexOf("?") >= 0 ? "&" : "?") + "model=" + encodeURIComponent(m);
-    const res = await fetch(url, {
-      method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body)
+    // the run and the session go only to our own relay, never to Google with a person's own key
+    const auth = key ? null : await relayAuth();
+    const res = await fetch(relayUrl(url, auth), {
+      method: "POST", headers: relayHead(auth), body: JSON.stringify(body)
     });
     if (!res.ok) {
       let msg = "HTTP " + res.status;
@@ -1811,6 +1832,7 @@
 
   window.IntelligenceEngine = {
     askTemplate: askTemplate,
+    setRun: setRun,
     checkAccess: checkAccess,
     plan: plan,
     findClips: findClips,

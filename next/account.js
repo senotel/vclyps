@@ -95,8 +95,7 @@
   // 0.105.18: subscriptions only; nobody is given Tokens on sign-up (preview or server)
   async function adopt(email, opts) {
     if (DATA) {   // real account: the server keeps the balance
-      // 0.105.13: the public site has no AI, so no welcome Tokens and no device check (trust.js is not shipped there)
-      // 0.105.18 (admin: "do not promise anything for free"): subscriptions only, no welcome Tokens; the server grants 0 too
+      // 0.125.0: nobody is given Tokens on sign-up. The one free Auto template is a run the server reserves (at-run), never Tokens
       const me = fromServer(await DATA.me());
       acc = Object.assign({ signedIn: !!me, preview: false, ledger: [] }, me || {});
       changed();
@@ -246,7 +245,7 @@
   }
 
   /* ── the gate before an AI edit: enough Tokens for the UPPER estimate ── */
-  async function ready({ reason, need, low, lighter }) {
+  async function ready({ reason, need, low, lighter, note, google }) {
     if (!acc || !acc.signedIn) { const ok = await openSignIn(reason); if (!ok) return false; }
     if (acc.unlimited || balance() >= need) return true;   // 0.105.0: the owner's accounts are unlimited
     const have = balance(), member = team() && !EthTeam.isOwner();
@@ -258,13 +257,16 @@
       const fin = (v) => { if (!settled) { settled = true; res(v); } };
       open(`
       <h2 id="accTitle" class="acc-h2">${member ? "Not enough team Tokens" : "Top up first"}</h2>
-      <p class="acc-lead">Needs ${low}-${need} Tokens. ${team() ? "The team has" : "You have"} ${have.toLocaleString()}.${member ? " The team owner can top up the team balance." : ""}</p>
+      ${note ? `<p class="acc-lead acc-why">${esc(note)}</p>` : ""}${google && canGoogle() ? '<button type="button" class="acc-btn acc-ghost acc-wide acc-google" data-google>Continue with Google</button><p class="acc-err" data-google-err role="alert"></p>' : ""}
+      <p class="acc-lead">Needs ${low === need ? need : low + "-" + need} Tokens. ${team() ? "The team has" : "You have"} ${have.toLocaleString()}.${member ? " The team owner can top up the team balance." : ""}</p>
       ${member ? "" : calcHtml(Math.max(100, Math.ceil((need - have) / 100) * 100))}
       ${lighter ? `<button type="button" class="acc-btn acc-ghost acc-wide" data-lighter>Use ${esc(lighter.name)} instead (${lighter.low}-${lighter.need})</button>` : `<p class="acc-fine">Or choose a lighter effort level: Low edits use about ${LOW} Tokens.</p>`}`,
         (box) => {
           if (!member) calcWire(box, start, (v) => fin(!!v && balance() >= need));
           const l = box.querySelector("[data-lighter]");
           if (l) l.addEventListener("click", () => { lighter.apply(); close(true); fin(true); });
+          const g = box.querySelector("[data-google]");
+          if (g) g.addEventListener("click", async () => { g.disabled = true; const r = await googleSignIn(); if (r && !r.ok) { g.disabled = false; box.querySelector("[data-google-err]").textContent = r.message || "Google sign-in isn't available right now."; } });
         }).then((v) => { if (!v) fin(false); });
     });
   }
@@ -279,27 +281,125 @@
     return open(`<h2 id="accTitle" class="acc-h2">Top up</h2><p class="acc-lead">${team() ? "Added to the team balance. The team has" : "You have"} ${balance().toLocaleString()} Tokens. Bought Tokens never expire.</p>${calcHtml(1000)}`,
       (box) => calcWire(box, 1000, () => {}));
   }
-  function charge(n, meta) {
-    if (!acc) return null;
-    if (acc.unlimited) {   // logged on the server as a 0 (unlimited); the balance never moves
-      const w = meta && meta.level ? meta.level[0].toUpperCase() + meta.level.slice(1) + (meta.fast ? " + Fast" : "") + " edit" : "Edit";
-      (acc.ledger = acc.ledger || []).push({ at: Date.now(), d: 0, why: w + " (unlimited)" }); changed();
-      if (DATA) DATA.spend(n, w).catch(() => {});
-      return 0;
-    }
-    const why0 = meta && meta.level ? meta.level[0].toUpperCase() + meta.level.slice(1) + (meta.fast ? " + Fast" : "") + " edit" : "Edit";
+  /* ── 0.125.0 the server takes an edit's Tokens BEFORE it starts (free-run.sql) ──
+     Live accounts: begin(meta) asks the server (eth_clip_begin), which works out the price itself and takes it from
+     the right balance (the team's, the person's, or nothing for an unlimited account); end(run, ok) closes the run,
+     and a stopped or failed one may get its Tokens back. An Auto template goes through atRun (the at-run function),
+     which reserves the free run or the Tokens and makes the AI call in one step. The browser decides no price.
+     The preview (no accounts, DATA null) has no server: begin takes nothing and end(run, true) takes the Tokens
+     from the balance on this device, exactly as the old charge did after an edit. */
+  const whyOf = (meta) => (meta && meta.level ? meta.level[0].toUpperCase() + meta.level.slice(1) + (meta.fast ? " + Fast" : "") + " edit" : meta && meta.template ? "Auto template" : "Edit");
+  const PREVIEW_RUNS = {};
+  let previewSeq = 0;
+  // after the server answered: its number is the balance; the history and the team's numbers are read again
+  function settle(r) {
+    if (!acc) return;
+    if (r && typeof r.left === "number" && isFinite(r.left)) acc.tokens = r.left;
+    changed();
+    if (DATA) DATA.me().then(fromServer).then((me) => { if (me && acc && acc.signedIn && me.id === acc.id) { acc = Object.assign({ signedIn: true, preview: false }, me); changed(); } }).catch(() => {});
+    if (window.EthTeam && EthTeam.load && (team() || (r && r.mode === "team"))) { try { EthTeam.load(); } catch (e) {} }
+  }
+  function localCharge(n, meta) {
+    if (!acc) return 0;
+    const why0 = whyOf(meta);
+    if (acc.unlimited) { (acc.ledger = acc.ledger || []).push({ at: Date.now(), d: 0, why: why0 + " (unlimited)" }); changed(); return 0; }
     if (team()) {   // from the team balance; this person's own history notes the edit, their own Tokens don't move
       n = EthTeam.spend(n, why0);
       (acc.ledger = acc.ledger || []).push({ at: Date.now(), d: 0, why: why0 + " (team Tokens)" }); changed();
       return n;
     }
     n = Math.min(n, acc.tokens);
-    const why = meta && meta.level ? meta.level[0].toUpperCase() + meta.level.slice(1) + (meta.fast ? " + Fast" : "") + " edit" : "Edit";
-    // instant on screen; the server confirms the real balance a moment later
-    acc.tokens -= n; (acc.ledger = acc.ledger || []).push({ at: Date.now(), d: -n, why });
+    acc.tokens -= n; (acc.ledger = acc.ledger || []).push({ at: Date.now(), d: -n, why: why0 });
     changed();
-    if (DATA) DATA.spend(n, why).then((left) => { if (left != null && acc) { acc.tokens = left; changed(); } });
     return n;
+  }
+  // meta: { level, model, fast, secs, cost } (cost: the preview's price; the server works out its own)
+  async function begin(meta) {
+    meta = meta || {};
+    if (!acc || !acc.signedIn) return { ok: false, why: "signin" };
+    if (!DATA) {
+      const run = "preview-" + (++previewSeq);
+      PREVIEW_RUNS[run] = { cost: Math.max(0, Math.round(+meta.cost || 0)), meta: meta };
+      return { ok: true, run: run, cost: PREVIEW_RUNS[run].cost, mode: "preview", left: balance() };
+    }
+    if (!DATA.clipBegin) return { ok: false, why: "offline" };
+    let r = null;
+    try { r = await DATA.clipBegin(meta.level, meta.model, !!meta.fast, meta.secs); } catch (e) { r = null; }
+    if (!r || typeof r !== "object") return { ok: false, why: "offline" };
+    if (r.ok) settle(r);
+    return r;
+  }
+  // ok: the edit finished. Returns { ok, refunded, left, spent }: spent is what the edit took in the end
+  async function end(run, ok) {
+    if (!run) return { ok: false, refunded: false, spent: 0 };
+    if (!DATA) {
+      const p = PREVIEW_RUNS[run]; delete PREVIEW_RUNS[run];
+      if (!p) return { ok: false, refunded: false, spent: 0 };
+      const spent = ok ? localCharge(p.cost, p.meta) : 0;
+      return { ok: true, refunded: false, left: balance(), spent: spent };
+    }
+    if (!DATA.clipEnd) return { ok: false, refunded: false, why: "offline" };
+    let r = null;
+    try { r = await DATA.clipEnd(run, !!ok); } catch (e) { r = null; }
+    if (!r || typeof r !== "object") r = { ok: false, why: "offline" };
+    settle(r);
+    return Object.assign({ refunded: false }, r);
+  }
+  // an Auto template's AI call, live accounts only (the preview keeps the on-device path in app.js)
+  async function atRun(body) {
+    if (!DATA || !DATA.atRun) return { ok: false, why: "offline" };
+    if (!acc || !acc.signedIn) return { ok: false, why: "signin" };
+    let sig = { device: "", fp: "" }, tok = "";
+    try { if (window.vcTrust && vcTrust.signals) sig = await vcTrust.signals(); } catch (e) {}
+    try { if (window.vcTrust && vcTrust.turnstile) tok = (await vcTrust.turnstile()) || ""; } catch (e) { tok = ""; }
+    let r = null;
+    try { r = await DATA.atRun(Object.assign({}, body || {}, { device: (sig && sig.device) || "", fp: (sig && sig.fp) || "", turnstile: tok })); } catch (e) { r = null; }
+    if (!r || typeof r !== "object") r = { ok: false, why: "offline" };
+    settle(r);   // a refusal carries no balance; the read that follows still brings the true one
+    return r;
+  }
+  // is the one free Auto template there for this account? Only ever "free" when the server says so.
+  async function freeState() {
+    if (!DATA || !DATA.freeState) return { free: false, why: "preview" };
+    if (!acc || !acc.signedIn) return { free: false, why: "signin" };
+    if (acc.unlimited) return { free: false, why: "unlimited" };
+    try { const r = await DATA.freeState(); return r && typeof r === "object" ? { free: r.free === true, why: r.free === true ? null : r.why || "off" } : { free: false, why: "offline" }; }
+    catch (e) { return { free: false, why: "offline" }; }
+  }
+  /* The words for why the free template was not given (the server's free_why), and for a run that could not start.
+     Plain, and none of them promises anything. "" when there is nothing to say (signed out, switched off). */
+  const FREE_WHY = {
+    needs_google: "Sign in with Google to get your free template.",
+    used: "Your free template has been used.",
+    device: "This device has already used its free template.",
+    device_missing: "This device has already used its free template.",
+    network: "Free templates aren't available on a VPN or a server network. Turn it off and try again.",
+    budget: "Free templates are done for today. Back tomorrow.",
+    busy: "Busy right now. Try again in a minute.",
+    bot: "Couldn't check this browser. Reload and try again."
+  };
+  const freeText = (why) => FREE_WHY[why] || "";
+  const RUN_WHY = {
+    tokens: "Not enough Tokens for this edit.",
+    busy: "Busy right now. Try again in a minute.",
+    account: "Your account isn't ready yet. Sign out, sign in again and try once more.",
+    signin: "Sign in to make this edit.",
+    no_speech: "No speech was heard. This template needs you talking.",
+    too_long: "This video is too long for a template. Use one under 4 minutes.",
+    bad: "This template couldn't be started. Reload the app and try again.",
+    plan: "Khlon is part of Pro and Studio.",
+    ai: "The AI couldn't fill the template this time. Try again.",
+    offline: "Couldn't reach Ethlenos. Check your connection and try again.",
+    server: "Something went wrong on our side. Try again in a minute."
+  };
+  const runText = (why) => RUN_WHY[why] || RUN_WHY.server;
+  // Google sign-in from a sheet (the free template needs it): the same email lands on the same account
+  const canGoogle = () => { const C = window.OUTCLIP_CONFIG || {}; return !!(CFG.auth && CFG.auth.redirect && DATA && (C.oauth || []).indexOf("google") >= 0); };
+  async function googleSignIn() {
+    if (!canGoogle()) return { ok: false, message: "Google sign-in isn't available right now." };
+    try { sessionStorage.setItem("eth-auth-redirect", JSON.stringify({ reason: "edit", at: Date.now() })); } catch (e) {}
+    try { const r = await CFG.auth.redirect("google"); if (r && !r.ok) { try { sessionStorage.removeItem("eth-auth-redirect"); } catch (e) {} } return r || { ok: true }; }
+    catch (e) { return { ok: false, message: "Google sign-in isn't available right now." }; }
   }
 
   /* ── account ── */
@@ -329,7 +429,8 @@
     DATA ? ["Works", "Sign up, sign in, reset password", "Real accounts on Ethlenos's server. Codes arrive by email."] : ["Preview", "Sign up, sign in, reset password", "Every screen works on this device. The code shows as an in-app notice instead of an email."],
     ["Preview", "Plans, top-ups and checkout", "Every step works and adds to a preview balance; nothing is charged until payments are connected."],
     DATA ? ["Works", "Tokens balance", "Kept on the server with your account."] : ["Preview", "Tokens balance", "Kept on this device only."],
-    ["Works", "No free Tokens", "Plans are subscriptions only. Sign-up gives no Tokens, on this device or on the server."],
+    ["Works", "One free Auto template", "Each person can get one free Auto template, after signing in with Google. It is a single run, never Tokens. Auto clip needs Tokens, and plans are subscriptions."],
+    DATA ? ["Works", "Tokens are taken on the server", "The server takes an edit's Tokens before the edit starts. A stopped or failed Auto clip gets them back, a limited number of times a day."] : ["Preview", "Tokens are taken on the server", "With real accounts the server takes an edit's Tokens before it starts. On this device the preview balance stands in."],
     ["Works", "Yearly plans", "10% off, paid once a year. The Tokens arrive one month at a time, with the same one-month rollover."],
     ["Not yet", "Apple and Google sign-in", "Needs the sign-in service and Apple and Google developer accounts (owner)."]
   ];
@@ -438,6 +539,8 @@
     // a place for one more person on a Studio team (next/team.js): the same checkout, nothing charged in preview
     buySeat: (yearly) => checkout({ kind: "seat", yearly: !!yearly }), EXTRA_SEAT, seatPrice: (yearly) => (yearly ? yearOf({ month: EXTRA_SEAT }) : EXTRA_SEAT), money,
     handleCheck, handleSuggest, handleSet, markOnboarded,
-    ready, charge, continueSheet, openPlans, openTopUp, openAccount, openSignIn, openStatus, adopt, signOut, deleteAccount, isAdmin, adminOverview: () => DATA.adminOverview(), adminOnboarding: () => (DATA && DATA.adminOnboarding ? DATA.adminOnboarding() : Promise.resolve(null)), PLANS, FLEX
+    ready, begin, end, atRun, freeState, freeText, runText, googleSignIn, canGoogle,
+    adminFree: () => (DATA && DATA.adminFree ? Promise.resolve(DATA.adminFree()).catch(() => null) : Promise.resolve(null)),
+    continueSheet, openPlans, openTopUp, openAccount, openSignIn, openStatus, adopt, signOut, deleteAccount, isAdmin, adminOverview: () => DATA.adminOverview(), adminOnboarding: () => (DATA && DATA.adminOnboarding ? DATA.adminOnboarding() : Promise.resolve(null)), PLANS, FLEX
   };
 })();

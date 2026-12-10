@@ -390,7 +390,30 @@
     const i = LIST.findIndex((x) => x.id === t.id);
     if (i >= 0) LIST[i] = t; else LIST.push(t);
   }
-  window.EthAutoTemplates = { LANES: LANES, LANE_WORDS: LANE_WORDS, LIST: LIST, CAPS: CAPS, BASES: BASES, PALETTES: PALETTES, fromSpec: fromSpec, addMade: addMade, made: made, add: add, norm: norm, clamp: clamp,
+  /* 0.125.0 what the server is sent for an Auto template (the at-run function; next/account.js atRun adds the device
+     and the bot check). The server holds every built-in template's prompt and price, keyed by `tpl`, a BUILT-IN
+     template's id; the prompt text never leaves here. A made template (fromSpec) sends the built-in it wraps as `tpl`,
+     its own id as `made` (a label only) and its own settings: the same values its prompt() passes to its base.
+     words: the transcript, each word's start in seconds and the word (at most 40 characters). */
+  const BASE_ID = { rank: RANK.id, talk: TALK.id };
+  function request(t, words, opt) {
+    opt = opt || {};
+    const sp = (t && t.made && t.spec) || {};
+    const one = (v, n) => String(v == null ? "" : v).replace(/\s+/g, " ").trim().slice(0, n);
+    return {
+      tpl: t && t.made ? BASE_ID[t.base === "talk" ? "talk" : "rank"] : String((t && t.id) || ""),
+      made: t && t.made ? String(t.uid || "").slice(0, 60) : "",
+      words: (words || []).map((w) => ({ s: Math.round((+w.s || 0) * 100) / 100, w: String(w.w == null ? "" : w.w).slice(0, 40) })),
+      capStyle: one(opt.capStyle || sp.cap, 24),
+      tiers: t && t.made && t.base !== "talk" && Array.isArray(sp.tiers) ? sp.tiers.slice(0, 8) : [],
+      rules: t && t.made ? one(sp.rules, 300) : "",
+      note: one(opt.note, 400),
+      name: t && t.made ? one(t.name, 40) : "",
+      // 0.127.0: typed lines (a template with `labels`): the items, the steps, or the comment
+      labels: t && !t.made && t.labels && Array.isArray(opt.labels) ? opt.labels.slice(0, 8).map((x) => one(x, 120)).filter(Boolean) : []
+    };
+  }
+  window.EthAutoTemplates = { request: request, LANES: LANES, LANE_WORDS: LANE_WORDS, LIST: LIST, CAPS: CAPS, BASES: BASES, PALETTES: PALETTES, fromSpec: fromSpec, addMade: addMade, made: made, add: add, norm: norm, clamp: clamp,
     // the ones anyone can pick: the built-in ones, then the approved, then the published
     all: () => LIST.concat(made().filter((t) => t.official), made().filter((t) => !t.official && t.row.visibility === "public")),
     get: (id) => { madeGuard(); return LIST.find((t) => t.id === id) || MADE[id] || null; }, _boardTiers: boardTiers, _findSaid: findSaid, drawBoard: drawBoard, tileSlots: tileSlots };

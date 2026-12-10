@@ -707,6 +707,22 @@ html.ai-watch .ac-live { display: none; }
 .at-foot { gap: 10px; }
 .at-foot[hidden] { display: none; }
 .at-cost { margin: 0; font-size: 14px; font-weight: 600; color: var(--s-t2); text-align: center; font-variant-numeric: tabular-nums; }
+/* 0.125.0 the line under the price: there in every state (so the bar keeps its height), empty unless Google sign-in
+   would unlock the free template; then one quiet link */
+.at-free { margin: -4px 0 0; min-height: 20px; font-size: 13px; line-height: 20px; color: var(--s-t2); text-align: center; }
+.at-free[hidden] { display: none; }
+.at-free-go { padding: 0; border: 0; background: none; color: inherit; font: inherit; text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
+.at-free-go:hover { color: var(--s-ink); }
+/* a short message over a page's bottom bar: it floats above the bar, so nothing below or beside it moves */
+.ac-foot { position: relative; }
+.foot-say { position: absolute; left: 20px; right: 20px; bottom: 100%; margin: 0 0 10px; padding: 11px 14px; border-radius: 12px; background: var(--s-ink); color: var(--s-bg); font-size: 14px; line-height: 1.4; text-align: center;
+  opacity: 0; translate: 0 6px; pointer-events: none; transition: opacity 200ms ease, translate 260ms cubic-bezier(0.2, 0, 0, 1); }
+.foot-say.on { opacity: 1; translate: 0 0; }
+@media (prefers-reduced-motion: reduce) { .foot-say { transition: none; translate: none; } }
+/* the top-up sheet when the free template was not given: the reason, quiet, above the Tokens line */
+.acc-why { margin-bottom: 14px; color: var(--f-t2); font-size: 15px; }
+.acc-google { margin: 0 0 6px; }
+.acc-google + .acc-err { min-height: 1.4em; margin-bottom: 8px; }   /* the line is always there, so the sheet keeps its height */
 /* the moving picture of a format */
 .at-mock { position: relative; display: block; width: 100%; aspect-ratio: 9 / 16; border-radius: 16px; overflow: hidden; background: #16161a; box-shadow: 0 1px 2px rgba(0, 0, 0, 0.08), 0 8px 24px rgba(0, 0, 0, 0.08); }
 .at-mock.big { max-width: 240px; margin: 6px auto 0; border-radius: 22px; }
