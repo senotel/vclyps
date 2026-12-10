@@ -111,7 +111,8 @@
     if (old && !still()) { old.classList.add("out"); setTimeout(() => old.remove(), 220); } else if (old) old.remove();
     body.appendChild(el);
     if (wire) wire(el);
-    const f = el.querySelector("[autofocus]") || el.querySelector("input, button.auth-primary");
+    // 0.120.0: with Google on top nothing takes focus, so no phone keyboard opens over it
+    const f = el.querySelector("[autofocus]") || (el.querySelector("[data-provider]") ? null : el.querySelector("input, button.auth-primary"));
     if (f) setTimeout(() => f.focus({ preventScroll: true }), still() ? 0 : 120);
     return el;
   }
@@ -121,13 +122,14 @@
   /* ── 1. email first ── */
   function emailStep() {
     step(`<p class="auth-eyebrow">Account</p><h1 id="authTitle">${S.reason === "edit" ? "One step before your edit" : "Welcome to Ethlenos"}</h1>
-      <form class="auth-form" novalidate><label for="authEmail">Email</label>
-        <input id="authEmail" type="email" inputmode="email" autocomplete="username email" autocapitalize="off" spellcheck="false" placeholder="you@example.com" value="${esc(S.email || "")}" required autofocus>
-        <p class="auth-err" role="alert" hidden></p>
-        <button type="submit" class="auth-primary" data-label="Continue">Continue</button></form>
-      ${!OAUTH.length ? "" : inApp ? `<p class="auth-note">Apple and Google sign-in don't work inside this app's browser. Use your email, or open Ethlenos in Safari or Chrome.</p>` : `<div class="auth-or"><span>or</span></div>
+      ${!OAUTH.length ? "" : inApp ? `<p class="auth-note">Google and Apple sign-in don't work inside this app's browser. Use your email below, or open Ethlenos in Safari or Chrome.</p>` : `
+      ${OAUTH.includes("google") ? `<button type="button" class="auth-alt auth-lead" data-provider="google">${I.google}Continue with Google</button>` : ""}
       ${OAUTH.includes("apple") ? `<button type="button" class="auth-alt" data-provider="apple">${I.apple}Continue with Apple</button>` : ""}
-      ${OAUTH.includes("google") ? `<button type="button" class="auth-alt" data-provider="google">${I.google}Continue with Google</button>` : ""}`}
+      <div class="auth-or"><span>or use your email</span></div>`}
+      <form class="auth-form" novalidate><label for="authEmail">Email</label>
+        <input id="authEmail" type="email" inputmode="email" autocomplete="username email" autocapitalize="off" spellcheck="false" placeholder="you@example.com" value="${esc(S.email || "")}" required${OAUTH.length && !inApp ? "" : " autofocus"}>
+        <p class="auth-err" role="alert" hidden></p>
+        <button type="submit" class="${OAUTH.length && !inApp ? "auth-alt auth-quiet" : "auth-primary"}" data-label="Continue">Continue</button></form>
       <p class="auth-fine">By continuing you agree to the <a href="terms.html" target="_blank" rel="noopener">terms</a> and the <a href="privacy.html" target="_blank" rel="noopener">privacy policy</a>.</p>`,
       { progress: S.flow === "new" ? 0.2 : null, wire(el) {
         const f = el.querySelector("form"), btn = f.querySelector("button");

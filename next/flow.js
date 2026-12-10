@@ -618,7 +618,7 @@
     // the model: a quiet line that opens a short list (the red button stays the one thing that stands out)
     const mOpen = (on) => { $("acModels").hidden = !on; $("acModel").setAttribute("aria-expanded", String(on)); if (on) paintModels(); };
     $("acModel").addEventListener("click", () => mOpen($("acModels").hidden));
-    $("acModels").addEventListener("click", (e) => { const b = e.target.closest("[data-model]"); if (!b) return; F.model = b.dataset.model; store.set("model", F.model); mOpen(false); renderAutocut(); $("acModel").focus(); });
+    $("acModels").addEventListener("click", (e) => { const b = e.target.closest("[data-model]"); if (!b || b.disabled) return; F.model = b.dataset.model; store.set("model", F.model); mOpen(false); renderAutocut(); $("acModel").focus(); });
     $("acModels").addEventListener("keydown", (e) => { if (e.key === "Escape") { mOpen(false); $("acModel").focus(); } });
     // Fast is a big button that charges up, not a plain switch
     $("acFast").addEventListener("click", () => {
@@ -690,10 +690,14 @@
     s.querySelectorAll(".ac-dot").forEach((d, k) => { d.classList.toggle("in", k <= i); d.classList.toggle("at", k === i); });
   }
   function paintModels() {
+    // Khlon is Pro and up (Pro, Studio, everyone on a Studio team: vcAccount.can). Below that it stays in the list,
+    // quietly marked "Pro and up", and can't be picked; a saved Khlon choice falls back to Arc.
+    const can = (m) => m.id !== "khlon" || !!(window.vcAccount && vcAccount.can && vcAccount.can("khlon"));
+    if (!can({ id: F.model })) F.model = "arc";
     const md = MODELS.find((m) => m.id === F.model) || MODELS[2];
     $("acModel").innerHTML = `<span class="ac-model-k">Model</span><b>${esc(md.name)}</b>${I.chev}`;
-    $("acModels").innerHTML = MODELS.map((m) => `<button type="button" role="option" class="ac-mopt${m.id === md.id ? " on" : ""}" aria-selected="${m.id === md.id}" data-model="${m.id}">
-      <span class="ac-mopt-tx"><b>${esc(m.name)}</b>${m.rec ? '<span class="ac-eff-rec">Recommended</span>' : ""}<small>${esc(m.about)}</small></span>${m.id === md.id ? I.check : ""}</button>`).join("");
+    $("acModels").innerHTML = MODELS.map((m) => `<button type="button" role="option" class="ac-mopt${m.id === md.id ? " on" : ""}" aria-selected="${m.id === md.id}" data-model="${m.id}"${can(m) ? "" : ' disabled aria-disabled="true"'}>
+      <span class="ac-mopt-tx"><b>${esc(m.name)}</b>${m.rec ? '<span class="ac-eff-rec">Recommended</span>' : ""}${can(m) ? "" : '<span class="ac-mopt-tier">Pro and up</span>'}<small>${esc(m.about)}</small></span>${m.id === md.id ? I.check : ""}</button>`).join("");
   }
   function paintEffort() {
     const lv = LEVELS.find((l) => l.id === F.level) || LEVELS[2];
@@ -1082,9 +1086,9 @@
       <div class="ac-body at-body" id="atBody"></div>
       <div class="ac-foot at-foot" id="atFoot" hidden><p class="at-cost" id="atCost"></p><button class="ac-go" type="button" id="atGo">Make my edit</button></div>`;
     document.body.appendChild(el);
-    el.querySelector("[data-at-back]").addEventListener("click", () => { if (AT.view === "tpl" && !AT.direct) { AT.view = "pick"; renderAT(true); } else closeAT(); });   // 0.115.0: a template opened from Work goes back to Work
+    el.querySelector("[data-at-back]").addEventListener("click", () => { if ((AT.view === "tpl" && !AT.direct) || AT.view === "auto") { apStop(); AT.view = "pick"; renderAT(true); } else closeAT(); });   // 0.115.0: a template opened from Work goes back to Work
     el.querySelector("[data-at-bal]").addEventListener("click", () => window.vcAccount && vcAccount.openPlans());
-    $("atGo").addEventListener("click", () => { const go = () => (AT.view === "made" ? madeGo(closeAT) : runAT()); if (window.ethPress) window.ethPress($("atGo"), go); else go(); });
+    $("atGo").addEventListener("click", () => { const go = () => (AT.view === "made" ? madeGo(closeAT) : AT.view === "auto" ? apGo() : runAT()); if (window.ethPress) window.ethPress($("atGo"), go); else go(); });
     AT.el = el;
     return el;
   }
@@ -1169,8 +1173,10 @@
       const grid = body.querySelector("[data-at-grid]");
       const paint = () => {
         const list = atList().filter((t) => (AT.lane === "all" || t.lane === AT.lane) && hit(t, AT.q));
-        grid.innerHTML = list.length ? list.map(card).join("") : `<p class="at-none">No templates match “${esc(AT.q)}”.${window.EthMake ? ` <button type="button" class="at-none-go" data-at-suggest>Suggest it</button>` : ""}</p>`;
+        const pickCard = AT.lane === "all" && !AT.q && window.EthAutoPick ? apCard() : "";
+        grid.innerHTML = list.length ? pickCard + list.map(card).join("") : `<p class="at-none">No templates match “${esc(AT.q)}”.${window.EthMake ? ` <button type="button" class="at-none-go" data-at-suggest>Suggest it</button>` : ""}</p>`;
         grid.querySelectorAll("[data-tpl]").forEach((b) => b.addEventListener("click", () => { AT.tpl = EthAutoTemplates.get(b.dataset.tpl); AT.view = "tpl"; AT.direct = false; AT.cap = ""; renderAT(true); }));
+        const ap = grid.querySelector("[data-at-auto]"); if (ap) ap.addEventListener("click", () => { AT.view = "auto"; renderAT(true); });
         const sg = grid.querySelector("[data-at-suggest]"); if (sg) sg.addEventListener("click", () => { closeAT(); setTimeout(() => EthMake.open("suggest"), 60); });
         atDemoFill(grid);
       };
@@ -1195,6 +1201,7 @@
       if (fresh) body.scrollTop = 0;
       return;
     }
+    if (AT.view === "auto") { renderPick(fresh); return; }
     const t = AT.tpl;
     $("atTitle").textContent = t.name;
     if (AT.view === "made") {
@@ -1247,7 +1254,108 @@
     $("atCost").textContent = (acc && acc.unlimited ? "Unlimited" : t.tokens + " Tokens") + (ready ? "" : m.length ? " · " + (needs.find((x) => x.st === "no" || x.st === "todo").n.say) : " · add your video first");
     $("atGo").disabled = !ready || AC.busy;
   }
-  async function runAT(change) {
+  /* ═══ 0.120.0 Let Ethlenos pick (next/autopick.js) ═══
+     The first card on the Auto templates page. The creator adds a video; Ethlenos cleans a copy of its sound, listens,
+     looks at a few frames and asks the AI once. Sure (clearly ahead): straight into that template's edit. Not sure:
+     its top three, each with why, and the creator taps one. No speech: it says so and the creator chooses by hand.
+     The stage below the footage keeps one height in every state, so nothing jumps. */
+  const AP = { state: "idle", step: "", res: null, sel: "", ctrl: null, key: "" };
+  const AP_STEPS = [["clean", "Cleaning up a copy of the sound"], ["listen", "Listening to what you say"], ["look", "Looking at how it is filmed"], ["choose", "Choosing the template that fits"]];
+  const AP_SPARK = '<svg viewBox="0 0 24 24" width="28" height="28" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round" aria-hidden="true"><path d="M12 3.5c.5 3.9 2.6 6 6.5 6.5-3.9.5-6 2.6-6.5 6.5-.5-3.9-2.6-6-6.5-6.5 3.9-.5 6-2.6 6.5-6.5Z"/><path d="M18.5 15.5c.2 1.6 1 2.4 2.5 2.5-1.5.2-2.3 1-2.5 2.5-.2-1.5-1-2.3-2.5-2.5 1.5-.1 2.3-.9 2.5-2.5Z"/></svg>';
+  function apCard() {
+    return `<button type="button" class="at-card ap-card" data-at-auto><span class="at-mock ap-mock" aria-hidden="true"><span class="ap-mock-ic">${AP_SPARK}</span><span class="ap-mock-lines"><i></i><i></i><i></i></span></span><span class="at-card-tx"><b>Let Ethlenos pick</b><span>Add your video. Ethlenos listens and suggests the template that fits.</span><em>Suggests, you decide</em></span></button>`;
+  }
+  // the templates it may suggest: the built-in ones and the plain talking video (made ones are chosen by hand)
+  const apList = () => (window.EthAutoTemplates ? EthAutoTemplates.LIST.concat(EthAutoTemplates.BASES && EthAutoTemplates.BASES.talk ? [EthAutoTemplates.BASES.talk] : []) : []);
+  const apGet = (id) => apList().find((t) => t.id === id) || null;
+  function apStop() { if (AP.ctrl) AP.ctrl.abort(); AP.ctrl = null; if (AP.state === "picking") AP.state = "idle"; }
+  function apStage() {
+    if (AP.state === "choose") {
+      const top = (AP.res && AP.res.top || []).map((x) => Object.assign({}, x, { t: apGet(x.id) })).filter((x) => x.t);
+      return `<p class="ac-kicker">Ethlenos suggests</p><p class="ap-note">Not sure enough to choose for you. Tap the one you meant.</p>
+        <div class="ap-picks" role="radiogroup" aria-label="Suggested templates">${top.map((x) => `<button type="button" class="ap-pick${AP.sel === x.id ? " on" : ""}" role="radio" aria-checked="${AP.sel === x.id}" data-ap="${esc(x.id)}">
+          <span class="ap-thumb">${atMock(x.t)}</span><span class="ap-tx"><b>${esc(x.t.name)}</b><span>${esc(x.why || x.t.about)}</span></span><span class="ap-tick">${ATI.check}</span></button>`).join("")}</div>
+        <button type="button" class="ap-link" data-ap-all>See all templates</button>`;
+    }
+    if (AP.state === "nospeech" || AP.state === "error") {
+      return `<div class="ap-msg"><span class="ap-msg-ic">${AP_SPARK}</span><p>${AP.state === "nospeech" ? "We couldn't hear anyone talking in this video. These templates are filled from what is said, so choose one yourself, or add a video with speech." : esc(AP.err || "That didn't work this time.") + " Nothing was charged. Try again, or choose a template yourself."}</p>
+        <button type="button" class="ap-ghost" data-ap-all>Choose a template</button></div>`;
+    }
+    const at = AP_STEPS.findIndex((x) => x[0] === AP.step);
+    return `<p class="ac-kicker">${AP.state === "picking" ? "Working on it" : "What happens"}</p><ol class="ap-steps">${AP_STEPS.map((x, i) => {
+      const st = AP.state !== "picking" ? "" : i < at ? " done" : i === at ? " now" : "";
+      return `<li class="ap-step${st}"><span class="ap-dot">${st === " done" ? ATI.check : ""}</span><span>${esc(x[1])}</span></li>`; }).join("")}
+      <li class="ap-step ap-then"><span class="ap-dot"></span><span>Sure? It starts your edit. Not sure? It shows you its top three</span></li></ol>
+      ${AP.state === "picking" ? `<button type="button" class="ap-link" data-ap-stop>Stop</button>` : ""}`;
+  }
+  function apFoot(m) {
+    const acc = window.vcAccount && vcAccount.state(), sel = AP.state === "choose" ? apGet(AP.sel) : null;
+    const one = m.filter((x) => x.type === "video").length === 1 && m.length === 1;
+    $("atFoot").hidden = false; $("atCost").hidden = false;
+    $("atCost").textContent = AP.state === "choose" ? (sel ? (acc && acc.unlimited ? "Unlimited" : sel.tokens + " Tokens") + " · " + sel.name : "Choose one")
+      : AP.state === "picking" ? "Nothing is charged until your edit is made" : AP.state === "nospeech" ? "Choose a template yourself" : !m.length ? "Add your video first" : !one ? "Add one video" : "Ethlenos suggests a template first";
+    $("atGo").textContent = "Make my edit";
+    $("atGo").disabled = AC.busy || AP.state === "picking" || AP.state === "nospeech" || (AP.state === "choose" ? !sel : !one);
+  }
+  function renderPick(fresh) {
+    const body = $("atBody");
+    $("atTitle").textContent = "Let Ethlenos pick";
+    const m = window.vcFlow.media().filter((x) => x.type !== "audio");
+    // a different video starts over
+    const key = m.map((x) => x.id).join(",");
+    if (key !== AP.key && AP.state !== "picking") { AP.key = key; AP.state = "idle"; AP.res = null; AP.sel = ""; }
+    body.dataset.sig = "";
+    body.innerHTML = `<div class="ap-head"><span class="ap-head-ic">${AP_SPARK}</span><p>Add your video, even a rough one. Ethlenos listens to what you say and suggests the template that fits. When it isn't sure, it asks.</p></div>
+      <p class="ac-kicker">Your video</p>
+      <div class="ac-clips" id="atClips">${m.map((x) => `<span class="ac-clip">${x.thumb ? `<img src="${x.thumb}" alt="">` : I.film}<span class="ac-dur">${x.duration ? fmt(x.duration) : ""}</span><button type="button" class="ac-x" data-rm="${x.id}" aria-label="Remove ${esc(x.name)}"${AP.state === "picking" ? " disabled" : ""}>${I.x}</button></span>`).join("")}${m.length ? "" : `<button type="button" class="ac-add is-empty" data-at-add><span class="ac-add-sq">${I.plus}</span><span>Add your video</span></button>`}</div>
+      <div class="ap-stage" data-state="${AP.state}" aria-live="polite">${apStage()}</div>`;
+    atDemoFill(body);
+    body.querySelectorAll("[data-rm]").forEach((b) => b.addEventListener("click", () => { window.vcFlow.removeMedia(+b.dataset.rm); renderAT(); }));
+    const add = body.querySelector("[data-at-add]");
+    if (add) add.addEventListener("click", () => {
+      const got = (f) => {
+        if (!f || !f.length) return;
+        if (window.vcProjects && vcProjects.fresh && !vcProjects.fresh("autotpl")) return;
+        window.vcFlow.addFiles(f); renderAT(); setTimeout(renderAT, 900); setTimeout(renderAT, 2500);
+      };
+      if (window.EthAdd) EthAdd.open({ title: "Add your video", onFiles: got });
+    });
+    body.querySelectorAll("[data-ap]").forEach((b) => b.addEventListener("click", () => { AP.sel = b.dataset.ap; renderAT(); }));
+    body.querySelectorAll("[data-ap-all]").forEach((b) => b.addEventListener("click", () => { AT.view = "pick"; renderAT(true); }));
+    const st = body.querySelector("[data-ap-stop]"); if (st) st.addEventListener("click", () => { apStop(); renderAT(); });
+    apFoot(m);
+    if (fresh) body.scrollTop = 0;
+  }
+  // the red button: pick (sure: run it), or run the one the creator chose
+  async function apGo() {
+    if (AC.busy) return;
+    if (AP.state === "choose") { const t = apGet(AP.sel); if (!t) return; AT.tpl = t; AT.cap = ""; return runAT("", "Chosen from Ethlenos's suggestions: " + t.name); }
+    const m = window.vcFlow.media().filter((x) => x.type === "video");
+    const src = m.length === 1 && window.vcFlow.source ? window.vcFlow.source(m[0].id) : null;
+    if (!src || !window.EthAutoPick) return;
+    AP.state = "picking"; AP.step = "clean"; AP.ctrl = new AbortController();
+    const signal = AP.ctrl.signal;
+    renderAT();
+    try {
+      const res = await EthAutoPick.pick(src, { list: apList(), signal, say: (step) => { if (signal.aborted) return; AP.step = step; if (AT.view === "auto") renderAT(); } });
+      if (signal.aborted) return;
+      AP.res = res; AP.ctrl = null;
+      if (res.status === "nospeech") { AP.state = "nospeech"; renderAT(); return; }
+      const first = res.top[0] && apGet(res.top[0].id);
+      if (res.status === "sure" && first) {
+        AP.state = "choose"; AP.sel = first.id;   // coming back here shows what it chose
+        AT.tpl = first; AT.cap = ""; renderAT();   // if the run can't start (signed out), its choice is left showing
+        return runAT("", "Ethlenos picked " + first.name + ". " + (res.top[0].why || ""));
+      }
+      if (!res.top.length) { AP.state = "nospeech"; renderAT(); return; }
+      AP.state = "choose"; AP.sel = ""; renderAT();
+    } catch (e) {
+      if (signal.aborted) return;
+      AP.ctrl = null; AP.state = "error"; AP.err = String((e && e.message) || "").replace(/\.?$/, ".");
+      renderAT();
+    }
+  }
+  async function runAT(change, picked) {
     const t = AT.tpl;
     if (!t || AC.busy) return;
     change = typeof change === "string" ? change.trim() : "";
@@ -1257,6 +1365,7 @@
     const signal = AC.ctrl.signal;
     F.chat = { id: Date.now(), title: "Auto template, " + t.name, tpl: t.id, at: Date.now(), items: [] };
     record("you", change || "Auto template: " + t.name);
+    if (picked) record("agent", picked);   // 0.120.0: how Let Ethlenos pick chose it
     const pid = curPid();
     if (change) talk(pid, "you", change);
     closeAT(true); try { history.replaceState({ ethEditor: 1 }, ""); } catch (e) {}

@@ -143,3 +143,8 @@ button.auth-brand:hover .bm-cut { transform: translateX(1.5px); }
 
 /* 0.105.10 Google's own button (googleButton in auth.js) sits where ours was, same width, centred */
 .auth-gsi { display: flex; justify-content: center; width: 100%; min-height: 44px; }
+
+/* 0.120.0 (owner: "google sign in on top and email at the bottom"): Google leads as the one standout, email waits below */
+.auth-lead { background: #111; color: #fff; }
+.auth-lead:hover { background: #2a2a2a; }
+.auth-quiet { margin-top: 20px; margin-bottom: 0; }

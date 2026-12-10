@@ -655,6 +655,8 @@
     setMode: (mode) => { S.mode = mode || "entertainment"; applyModeUI(); },
     runEdit: (o) => runEdit(o || {}),
     runTemplate: (o) => runAutoTemplate(o || {}),   // 0.109.0 Auto templates (next/autotemplates.js)
+    // 0.120.0 Let Ethlenos pick (next/autopick.js): where a video's file is, to listen to a copy of its sound
+    source: (id) => { const m = mediaById(id); return m && m.url ? { url: m.url, name: m.name, duration: m.duration || 0, w: m.w || 0, h: m.h || 0 } : null; },
     mountPreview: (el) => mountPreview(el),
     // the player goes home to the editor before a card that borrowed it is cleared
     returnPreview: () => { const st = $("editorStage"); if (st) mountPreview(st); },
@@ -17578,6 +17580,7 @@
     await pjDo("meta", "readwrite", (st) => st.delete(pid)).catch(() => {});
     historyForget(pid);
     try { localStorage.removeItem("eth-bk-" + pid); } catch (e) {}
+    if (window.EthTeam && EthTeam.forget) EthTeam.forget(pid);   // a deleted project is no longer shared with the team
     if (await cloudCan()) CLOUD().backupDrop(pid).catch(() => {});
     return true;
   }
@@ -17630,7 +17633,55 @@
     }
     return npid;
   }
+  /* Studio teams (next/team.js): sharing a project with the team goes through its maker's backup, so "Share with
+     team" sends it now and waits (true once it is there). A teammate's copy comes back as a new project of theirs,
+     with its own pid and its own copy of the footage; the maker's original is never touched. */
+  async function projectPush(pid) {
+    if (!pid || !(await cloudCan())) return false;
+    const open = pid === projectId && S.media.length > 0;
+    let snap = null, meta = null;
+    const files = [];
+    try {
+      if (open) { snap = JSON.parse(JSON.stringify(snapshotNow())); meta = projectMeta(); meta.thumb = await projectThumb().catch(() => null); }
+      else { snap = await pjDo("snap", "readonly", (st) => st.get(pid)); meta = await pjDo("meta", "readonly", (st) => st.get(pid)); }
+      if (!snap || !meta) return false;
+      for (const m of snap.media || []) {
+        const live = open ? S.media.find((x) => x.id === m.id) : null;
+        const f = open ? ((live && live.file) || (await idbGet("m" + m.id).catch(() => null))) : await pjDo("files", "readonly", (st) => st.get(pid + ":m" + m.id)).catch(() => null);
+        const l = open ? await idbGet("l" + m.id).catch(() => null) : await pjDo("files", "readonly", (st) => st.get(pid + ":l" + m.id)).catch(() => null);
+        if (f) files.push({ key: "m" + m.id, blob: f, size: f.size, same: cloudSent(pid)["m" + m.id] === f.size });
+        if (l) files.push({ key: "l" + m.id, blob: l, size: l.size, same: cloudSent(pid)["l" + m.id] === l.size });
+      }
+      const thumb = meta.thumb && meta.thumb.length <= 60000 ? meta.thumb : null;
+      const kept = await CLOUD().backupPut(pid, { name: meta.name || "Untitled", kind: meta.kind || "manual", tpl: snap.tpl || "", at: new Date(meta.at || Date.now()).toISOString(), thumb: thumb }, snap, files);
+      const now = {}; kept.forEach((k) => { if (k.stored) now[k.key] = k.size; });
+      try { localStorage.setItem("eth-bk-" + pid, JSON.stringify(now)); } catch (e) {}
+      return true;
+    } catch (e) { return false; }
+  }
+  async function projectAdopt(snap, files, row) {
+    if (!snap) return false;
+    const npid = newProjectId(), name = String((row && row.name) || snap.name || "Untitled").slice(0, 80);
+    const nm = {}; (snap.media || []).forEach((m) => { nm["m" + m.id] = m; });
+    const put = [];
+    try {
+      for (const k of Object.keys(files || {})) {
+        let b = files[k];
+        if (nm[k] && !(b instanceof File)) b = new File([b], nm[k].name || k, { type: b.type || "" });
+        await pjDo("files", "readwrite", (st) => st.put(b, npid + ":" + k)); put.push(npid + ":" + k);
+      }
+      const s2 = Object.assign({}, snap, { pid: npid, name: name });
+      await pjDo("snap", "readwrite", (st) => st.put(s2, npid));
+      await pjDo("meta", "readwrite", (st) => st.put({ pid: npid, name: name, at: Date.now(), clips: (snap.clips || []).length, seconds: 0, kind: (row && row.kind) || snap.kind || "manual", thumb: (row && row.thumb) || null }, npid));
+    } catch (e) {
+      pjDo("files", "readwrite", (st) => { put.forEach((k) => st.delete(k)); }).catch(() => {});
+      toast("There isn't room on this device for a copy of that project.");
+      return false;
+    }
+    return npid;
+  }
   window.vcProjects = {
+    push: projectPush, adopt: projectAdopt,
     list: projectList, cloud: cloudList, canBackup: cloudCan, open: projectOpen, remove: projectDelete, rename: projectRename, duplicate: projectDuplicate,
     current: () => (S.media.length ? projectId : null),
     working: () => !!generating,

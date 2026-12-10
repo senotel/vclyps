@@ -667,7 +667,7 @@
     const edits = (a.ledger || []).filter((l) => /edit/i.test(l.why || "")).length;
     // 0.115.0: Following and Followers, as on TikTok
     const nums = own
-      ? [["0", "Following", "following"], ["0", "Followers", "followers"], [tokensText(a), "Tokens"]]
+      ? [["0", "Following", "following"], ["0", "Followers", "followers"], [tokensText(a), "Tokens", "tokens"]]
       : [["0", "Following", "following"], ["0", "Followers", "followers"], [count(likes), "Likes"]];
     void edits;
     return `<div class="pf-top">${avatar(who, "sh-av-lg")}
@@ -683,6 +683,7 @@
       <div class="pf-tpls" data-pf-p="t" hidden></div>
       <div class="pf-grid" data-pf-p="r" hidden></div>
       ${own ? `<div class="pf-grid" data-pf-p="s" hidden></div>` : ""}
+      ${own ? `<div class="tm" data-pf-p="m" hidden></div>` : ""}
 `;
   }
   /* 0.112.0 (admin: "make the me page more like TikTok, where there's your videos, your flicks, and then your
@@ -691,7 +692,8 @@
   /* 0.114.0 (admin: "videos, auto templates, reposts and saved", like TikTok but more minimal): icon tabs.
      Saved is only on my own profile; no Likes tab. */
   function pfTabs(own) {
-    const t = [["v", "Videos", IC.grid], ["t", "Auto templates", IC.tpls], ["r", "Reposts", IC.repost]].concat(own ? [["s", "Saved", IC.save]] : []);
+    const t = [["v", "Videos", IC.grid], ["t", "Auto templates", IC.tpls], ["r", "Reposts", IC.repost]].concat(own ? [["s", "Saved", IC.save]] : [])
+      .concat(own && window.EthTeam && EthTeam.tab() ? [["m", "Team", EthTeam.icon]] : []);   // Studio teams (next/team.js): mine only
     return `<div class="pf-tabs pf-tabs-ic" role="tablist">${t.map(([k, n, ic], i) => `<button type="button" role="tab" class="pf-tab${i ? "" : " on"}" aria-selected="${!i}" aria-label="${n}" title="${n}" data-pf-tab="${k}">${ic}</button>`).join("")}</div>`;
   }
   // 0.115.0: a still picture, not a video, in the grid (a dozen videos loading at once made the profile slow)
@@ -755,6 +757,7 @@
     pfFlicks(root.querySelector('[data-pf-p="r"]'), () => (D && D.flickRepostIds && isUser ? D.flickRepostIds(who.id) : Promise.resolve([])), own ? "Videos you repost show here." : "No reposts yet.");
     if (own) pfFlicks(root.querySelector('[data-pf-p="s"]'), () => (D && D.flickSavedIds ? D.flickSavedIds() : Promise.resolve([])), "Videos you save show here. Only you can see them.");
     if (window.EthMake) EthMake.load();
+    if (own && window.EthTeam) EthTeam.mount(root.querySelector('[data-pf-p="m"]'));
     root.querySelectorAll("[data-pf-flick]").forEach((b) => b.addEventListener("click", () => openFlickFrom(b.dataset.pfFlick)));
     const q = (s, f) => { const b = root.querySelector(s); if (b) b.addEventListener("click", f); };
     wireFollow(root, who, own);
@@ -1193,6 +1196,7 @@
         if (x.clips > 0) facts.push(x.clips + (x.clips === 1 ? " clip" : " clips"));
         if (x.seconds > 0.5) facts.push(wkLen(x.seconds));
         if (x.cloud) facts.splice(1, facts.length, "Backed up");
+        if (window.EthTeam && EthTeam.shared(x.pid)) facts.push("Shared with team");
         const meta = live ? '<span class="wk-now">AI is editing</span>' : esc(facts.join(" · "));
         if (editing) return `<div class="wk-row is-edit"><span class="wk-pic">${x.thumb ? `<img src="${x.thumb}" alt="" loading="lazy">` : IC.work}</span>
           <span class="wk-tx"><b>${esc(x.name || "Untitled")}</b><i>${meta}</i></span>${live ? '<span class="wk-when">Working</span>' : `<button type="button" class="wk-del" data-w-del="${esc(x.pid)}" aria-label="Delete ${esc(x.name || "Untitled")}">Delete</button>`}</div>`;
@@ -1208,6 +1212,7 @@
         wkMenu(b, [
           { label: "Rename", run: () => wkAskName(b.dataset.name).then((name) => { if (name == null || name === b.dataset.name) return; Promise.resolve(vcProjects.rename(pid, name)).then(again); }) },
           { label: "Duplicate", run: () => { if (row) row.classList.add("busy"); Promise.resolve(vcProjects.duplicate(pid)).then((ok) => { if (ok && box._all !== true && o.limit) box._all = box._all || false; again(); }); } },
+          ...(window.EthTeam && EthTeam.active() ? [{ label: EthTeam.shared(pid) ? "Shared with team" : "Share with team", run: () => EthTeam.openShare(pid, b.dataset.name) }] : []),
           { label: "Delete", danger: true, confirm: "Delete for good?", run: () => { if (row) row.classList.add("going"); Promise.resolve(vcProjects.remove(pid)).then((ok) => { if (!ok && row) row.classList.remove("going"); setTimeout(again, ok ? 220 : 0); }); } }
         ]);
       }));
@@ -1295,6 +1300,14 @@
     p.querySelector("[data-me-gear]").addEventListener("click", openGear);
   }
   if (window.vcAccount && vcAccount.onChange) vcAccount.onChange(() => { checkUnread(); });
+  // Studio teams (next/team.js): Me gains or drops its Team tab; the Tokens number follows the team balance
+  document.addEventListener("eth-team", () => {
+    const p = pages.me;
+    if (!p || p.hidden || tab !== "me") return;
+    const has = !!p.querySelector('[data-pf-tab="m"]');
+    if (has !== !!(window.EthTeam && EthTeam.tab())) { renderMe(); return; }
+    const n = p.querySelector('[data-pf-n="tokens"]'); if (n) n.textContent = tokensText(accState());
+  });
   if (window.vcAccount && vcAccount.onChange) vcAccount.onChange(() => { if (tab === "me" && pages.me && !pages.me.hidden) renderMe(); if (pages.flicks) loadStats(); });
 
   /* 0.113.0: a shared link (#flick=<id>) opens that flick, like TikTok's links; also when the link changes */

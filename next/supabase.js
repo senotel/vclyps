@@ -432,6 +432,50 @@
         for (const r of rows || []) await this.backupDrop(r.pid);
       } catch (_) { /* the account's rows go with it on the server */ }
     },
+    /* Studio teams (NO UPLOAD/backend/supabase/teams-2026-12.sql). The server decides everything: who is on which
+       team, who owns it, how many places and Tokens there are. Until that migration is applied these calls fail and
+       next/team.js says so plainly; nothing here pretends. */
+    async teamCall(fn, args, fallback) {
+      const c = await sb();
+      const { data, error } = await c.rpc(fn, args || {});
+      if (error) {
+        const m = String(error.message || "");
+        if (/does not exist|schema cache|not find the function/i.test(m)) throw new Error("Teams aren't switched on yet.");
+        throw new Error(/no free places/i.test(m) ? "All places on the team are taken." : /expired|already used/i.test(m) ? "This invite has expired or was already used."
+          : /another email/i.test(m) ? "This invite is for a different email. Sign in with that one." : /already on a team/i.test(m) ? "You're already on a team. Leave it first."
+          : /already on the team/i.test(m) ? "They're already on the team." : /look right/i.test(m) ? "That email doesn't look right."
+          : /paused/i.test(m) ? "The team is paused until Studio is renewed." : /part of Studio/i.test(m) ? "Teams are part of Studio."
+          : /back the project up/i.test(m) ? "That project isn't backed up yet. Try again in a moment." : fallback || "Couldn't do that. Check your connection and try again.");
+      }
+      return data;
+    },
+    teamState() { return this.teamCall("eth_team_state", {}, "Couldn't load your team."); },
+    teamCreate(name) { return this.teamCall("eth_team_create", { team_name: name || null }); },
+    teamRename(name) { return this.teamCall("eth_team_rename", { team_name: name }); },
+    teamInvite(email) { return this.teamCall("eth_team_invite", { invite_email: email || null }, "Couldn't make the invite. Try again."); },
+    teamCancelInvite(id) { return this.teamCall("eth_team_cancel_invite", { iid: id }); },
+    teamPeek(tok) { return this.teamCall("eth_team_invite_peek", { tok }); },
+    teamAccept(tok) { return this.teamCall("eth_team_accept", { tok }, "Couldn't join the team. Try again."); },
+    teamLeave() { return this.teamCall("eth_team_leave", {}); },
+    teamRemove(id) { return this.teamCall("eth_team_remove", { who: id }); },
+    teamClose() { return this.teamCall("eth_team_close", {}); },
+    async teamSpend(n, reason) { try { return await this.teamCall("eth_team_spend", { n, reason }); } catch (_) { return null; } },
+    async teamExported() { try { await this.teamCall("eth_team_exported", {}); } catch (_) {} },
+    teamShare(p, on, row) { row = row || {}; return this.teamCall("eth_team_share", { p, on_off: !!on, p_name: row.name || null, p_kind: row.kind || null, p_thumb: row.thumb || null }); },
+    // a teammate's shared project, read from the maker's backup (allowed by the share; see the migration's storage policy)
+    async teamShareGet(owner, pid) {
+      const c = await sb();
+      const dir = owner + "/" + pid + "/", bk = c.storage.from("backups");
+      const { data: row } = await c.from("project_backups").select("files, name, kind, thumb").eq("user_id", owner).eq("pid", pid).maybeSingle();
+      const { data: js, error } = await bk.download(dir + "snap.json");
+      if (error || !js) throw new Error("That project couldn't be downloaded. Check your connection and try again.");
+      const snap = JSON.parse(await js.text()), out = {};
+      for (const f of ((row && row.files) || []).filter((x) => x.stored)) {
+        const { data } = await bk.download(dir + f.key);
+        if (data) out[f.key] = data;
+      }
+      return { snap, files: out, row: row || {} };
+    },
     async onSignedIn(fn) { const c = await sb(); c.auth.onAuthStateChange((ev) => { if (ev === "SIGNED_IN") fn(); }); }
   };
 

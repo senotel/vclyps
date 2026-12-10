@@ -23,8 +23,11 @@
     { id: "free", name: "Free", month: 0, tokens: 0, for: "The editor", lines: ["Free manual editing"] },
     { id: "creator", name: "Creator", month: 9.99, tokens: 1000, for: "Posting every week", lines: ["1,000 Tokens a month", "About 18 edits"] },
     { id: "pro", name: "Pro", month: 24.99, tokens: 2800, rec: true, for: "Posting most days", lines: ["2,800 Tokens a month", "About 50 edits"] },
-    { id: "studio", name: "Studio", month: 59.99, tokens: 7500, for: "Teams and agencies", lines: ["7,500 Tokens a month", "About 130 edits"] }
+    // the team plan (next/team.js): 4 people (the owner and 3 more) share one Token balance; each keeps their own projects
+    { id: "studio", name: "Studio", month: 59.99, tokens: 7500, seats: 4, for: "Teams and agencies", lines: ["7,500 Tokens a month, shared by the team", "4 people included", "About 130 edits"] }
   ];
+  // each person beyond Studio's 4, dollars a month (owner decides; a year follows yearOf, like the plans)
+  const EXTRA_SEAT = 6;
   // pay per edit: no bundle, a card on file, each edit billed at its Token price monthly
   const FLEX = { id: "flex", name: "Flex", perToken: 0.012, lines: ["No monthly bundle", "Pay only for the edits you make", "Billed once a month, cancel any time"] };
   // 0.106.6 (admin: "yearly drip yes and 10 percent discount"): a year is 12 months less 10 percent, paid once;
@@ -39,6 +42,9 @@
   const esc = (s) => String(s == null ? "" : s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
   const money = (n) => "$" + (Math.round(n * 100) / 100).toFixed(n % 1 ? 2 : 0);
   const KEY = "vc-account-preview";
+  // Studio teams (next/team.js): while someone is on an active team, their AI edits use the team's Tokens, not their own
+  const team = () => (window.EthTeam && EthTeam.active && EthTeam.active() ? window.EthTeam : null);
+  const balance = () => { const t = team(); return t ? t.tokens() : (acc ? acc.tokens : 0); };
   const load = () => { try { return JSON.parse(localStorage.getItem(KEY)) || null; } catch (e) { return null; } };
   const save = (a) => { try { localStorage.setItem(KEY, JSON.stringify(a)); } catch (e) {} };
   let acc = load();
@@ -108,7 +114,7 @@
     const row = (p) => `<button type="button" class="pl-row" role="radio" data-pick="${p.id}" aria-checked="${p.id === pick}" tabindex="${p.id === pick ? 0 : -1}"${mine(p) ? " disabled" : ""}>
         <span class="pl-dot" aria-hidden="true"></span>
         <span class="pl-what"><span class="pl-name">${esc(p.name)}${p.rec ? '<span class="pl-rec">Recommended</span>' : ""}</span>
-          <span class="pl-meta">${mine(p) ? "Your plan" : p.tokens.toLocaleString() + " Tokens · " + edits(p)}</span></span>
+          <span class="pl-meta">${mine(p) ? "Your plan" : p.tokens.toLocaleString() + " Tokens · " + (p.seats ? p.seats + " people" : edits(p))}</span></span>
         <span class="pl-cost"><span class="pl-amt">${money(total(p))}</span><span class="pl-per">${per(p)}</span></span>
       </button>`;
     const still = () => window.matchMedia && matchMedia("(prefers-reduced-motion: reduce)").matches;
@@ -132,7 +138,8 @@
         const words = () => {
           const p = subs.find((x) => x.id === pick);
           box.querySelector("[data-upgrade]").textContent = "Continue with " + p.name;
-          box.querySelector(".pl-fine").textContent = yearly ? `${money(total(p))} a year. Cancel any time.` : `${money(total(p))} ${per(p)}. Cancel any time. Tokens roll over 1 month.`;
+          box.querySelector(".pl-fine").textContent = (yearly ? `${money(total(p))} a year. Cancel any time.` : `${money(total(p))} ${per(p)}. Cancel any time. Tokens roll over 1 month.`)
+            + (p.seats ? ` Includes ${p.seats} people sharing the Tokens; each extra person is ${yearly ? money(yearOf({ month: EXTRA_SEAT })) + " a year" : money(EXTRA_SEAT) + " a month"}.` : "");
         };
         const choosePlan = (id, focus) => {
           pick = id;
@@ -148,7 +155,7 @@
         box.querySelectorAll("[data-bill]").forEach((b) => b.addEventListener("click", () => {
           yearly = b.dataset.bill === "y";
           box.querySelectorAll("[data-bill]").forEach((x) => x.setAttribute("aria-pressed", String(x === b)));
-          list.querySelectorAll(".pl-row").forEach((r) => { const p = subs.find((x) => x.id === r.dataset.pick); r.querySelector(".pl-amt").textContent = money(total(p)); r.querySelector(".pl-per").textContent = per(p); if (!mine(p)) r.querySelector(".pl-meta").textContent = p.tokens.toLocaleString() + (yearly ? " Tokens every month" : " Tokens · " + edits(p)); });
+          list.querySelectorAll(".pl-row").forEach((r) => { const p = subs.find((x) => x.id === r.dataset.pick); r.querySelector(".pl-amt").textContent = money(total(p)); r.querySelector(".pl-per").textContent = per(p); if (!mine(p)) r.querySelector(".pl-meta").textContent = p.tokens.toLocaleString() + (yearly ? " Tokens every month" : " Tokens · " + (p.seats ? p.seats + " people" : edits(p))); });
           words();
         }));
         box.querySelector("[data-upgrade]").addEventListener("click", () => choose(pick, yearly));
@@ -173,22 +180,25 @@
      Pay, Google Pay, local tax); Ethlenos never sees card details, so this
      preview shows the order and hands over, exactly as the live one will. */
   function checkout(o) {
-    const isPlan = o.kind === "plan", flex = isPlan && o.plan.id === "flex";
-    const amount = isPlan ? (flex ? 0 : (o.yearly ? yearOf(o.plan) : o.plan.month)) : Math.max(MIN_TOPUP, o.tokens * TOKEN_PRICE);
-    const what = isPlan ? (flex ? "Flex, pay per edit" : `${o.plan.name}, ${o.yearly ? "yearly" : "monthly"}`) : `${o.tokens.toLocaleString()} Tokens`;
-    const gets = isPlan ? (flex ? "Edits billed at $0.012 a Token, once a month" : `${(o.plan.tokens || 0).toLocaleString()} Tokens ${o.yearly ? "every month for a year" : "every month"}`) : `About ${Math.floor(o.tokens / STANDARD)} Standard edits; never expire`;
+    const isPlan = o.kind === "plan", flex = isPlan && o.plan.id === "flex", seat = o.kind === "seat";
+    const amount = seat ? (o.yearly ? yearOf({ month: EXTRA_SEAT }) : EXTRA_SEAT) : isPlan ? (flex ? 0 : (o.yearly ? yearOf(o.plan) : o.plan.month)) : Math.max(MIN_TOPUP, o.tokens * TOKEN_PRICE);
+    const what = seat ? "One more person on Studio" : isPlan ? (flex ? "Flex, pay per edit" : `${o.plan.name}, ${o.yearly ? "yearly" : "monthly"}`) : `${o.tokens.toLocaleString()} Tokens`;
+    const gets = seat ? "A place on your team for one more person" : isPlan ? (flex ? "Edits billed at $0.012 a Token, once a month" : `${(o.plan.tokens || 0).toLocaleString()} Tokens ${o.yearly ? "every month for a year" : "every month"}${o.plan.seats ? ", shared by up to " + o.plan.seats + " people" : ""}`) : `About ${Math.floor(o.tokens / STANDARD)} Standard edits; never expire${team() ? ", added to the team balance" : ""}`;
     return open(`
       <p class="acc-eyebrow">Checkout</p>
       <h2 id="accTitle" class="acc-h1">Review and pay</h2>
       <dl class="acc-order"><div><dt>Item</dt><dd>${esc(what)}</dd></div><div><dt>You get</dt><dd>${esc(gets)}</dd></div>
-        <div><dt>${flex ? "Today" : "Total"}</dt><dd><b>${money(amount)}</b>${isPlan && !flex ? (o.yearly ? " a year" : " a month") : ""}</dd></div></dl>
+        <div><dt>${flex ? "Today" : "Total"}</dt><dd><b>${money(amount)}</b>${(isPlan && !flex) || seat ? (o.yearly ? " a year" : " a month") : ""}</dd></div></dl>
       <button type="button" class="acc-btn acc-wide" data-pay>Continue to secure checkout</button>
-      ${LIVE ? "" : DATA ? `<p class="acc-preview-note">Payments open soon. Nothing is charged.</p>` : `<p class="acc-preview-note">Preview: the live site opens the provider's checkout here. This one charges nothing and adds ${isPlan ? "the plan" : "the Tokens"} to your preview balance.</p>`}`,
+      ${LIVE ? "" : DATA ? `<p class="acc-preview-note">Payments open soon. Nothing is charged.</p>` : `<p class="acc-preview-note">Preview: the live site opens the provider's checkout here. This one charges nothing and adds ${seat ? "the place to your preview team" : (isPlan ? "the plan" : "the Tokens") + " to your preview balance"}.</p>`}`,
       (box) => box.querySelector("[data-pay]").addEventListener("click", () => {
         if (LIVE) return CFG.pay.checkout(o);
         // real accounts, payments not connected yet: no pretend Tokens on a real balance
         if (DATA) { const b = box.querySelector("[data-pay]"); b.disabled = true; b.textContent = "Payments open soon"; return; }
-        if (isPlan) { acc.plan = o.plan.id; if (!flex) { acc.tokens += o.plan.tokens; acc.ledger.push({ at: Date.now(), d: o.plan.tokens, why: o.plan.name + " plan (preview, nothing charged)" }); } }
+        // Studio's Tokens and a team owner's top-ups go into the team balance (next/team.js), as on the server
+        if (seat) { if (window.EthTeam) EthTeam.addSeat(); }
+        else if (isPlan) { acc.plan = o.plan.id; if (!flex) { if (o.plan.seats && window.EthTeam) { acc.ledger.push({ at: Date.now(), d: 0, why: o.plan.name + " plan (preview, nothing charged; Tokens to the team)" }); changed(); EthTeam.fund(o.plan.tokens, o.plan.name + " plan (preview, nothing charged)"); } else { acc.tokens += o.plan.tokens; acc.ledger.push({ at: Date.now(), d: o.plan.tokens, why: o.plan.name + " plan (preview, nothing charged)" }); } } }
+        else if (team() && EthTeam.isOwner()) EthTeam.fund(o.tokens, "Top-up (preview, nothing charged)");
         else { acc.tokens += o.tokens; acc.ledger.push({ at: Date.now(), d: o.tokens, why: "Top-up (preview, nothing charged)" }); }
         changed();
         paid(o, what);
@@ -197,8 +207,8 @@
   function paid(o, what) {
     const r = resolveIt; resolveIt = null;
     open(`<div class="acc-done" aria-hidden="true"><svg viewBox="0 0 52 52" width="64" height="64"><circle cx="26" cy="26" r="24" fill="none"/><path d="M15 27l7 7 15-16" fill="none"/></svg></div>
-      <h2 id="accTitle" class="acc-h1">${o.kind === "plan" ? "You're on " + esc(o.plan.name) : "Tokens added"}</h2>
-      <p class="acc-lead">${esc(what)}. Your balance is ${acc.tokens.toLocaleString()} Tokens.${LIVE ? "" : " Preview: nothing was charged."}</p>
+      <h2 id="accTitle" class="acc-h1">${o.kind === "plan" ? "You're on " + esc(o.plan.name) : o.kind === "seat" ? "Place added" : "Tokens added"}</h2>
+      <p class="acc-lead">${esc(what)}. ${team() ? "The team balance is " : "Your balance is "}${balance().toLocaleString()} Tokens.${LIVE ? "" : " Preview: nothing was charged."}</p>
       <button type="button" class="acc-btn acc-wide" data-back>Back to editing</button>`,
       (box) => box.querySelector("[data-back]").addEventListener("click", () => close(true)), true).then((v) => { if (r) r(v); });
   }
@@ -228,20 +238,21 @@
   /* ── the gate before an AI edit: enough Tokens for the UPPER estimate ── */
   async function ready({ reason, need, low, lighter }) {
     if (!acc || !acc.signedIn) { const ok = await openSignIn(reason); if (!ok) return false; }
-    if (acc.unlimited || acc.tokens >= need) return true;   // 0.105.0: the owner's accounts are unlimited
-    if (typeof lighter === "function") lighter = lighter(acc.tokens);
-    const start = Math.max(1000, Math.ceil((need - acc.tokens) / 100) * 100);
+    if (acc.unlimited || balance() >= need) return true;   // 0.105.0: the owner's accounts are unlimited
+    const have = balance(), member = team() && !EthTeam.isOwner();
+    if (typeof lighter === "function") lighter = lighter(have);
+    const start = Math.max(1000, Math.ceil((need - have) / 100) * 100);
     // its own promise: a checkout opened from here replaces the sheet, and its result decides
     return new Promise((res) => {
       let settled = false;
       const fin = (v) => { if (!settled) { settled = true; res(v); } };
       open(`
-      <h2 id="accTitle" class="acc-h2">Top up first</h2>
-      <p class="acc-lead">Needs ${low}-${need} Tokens. You have ${acc.tokens.toLocaleString()}.</p>
-      ${calcHtml(Math.max(100, Math.ceil((need - acc.tokens) / 100) * 100))}
+      <h2 id="accTitle" class="acc-h2">${member ? "Not enough team Tokens" : "Top up first"}</h2>
+      <p class="acc-lead">Needs ${low}-${need} Tokens. ${team() ? "The team has" : "You have"} ${have.toLocaleString()}.${member ? " The team owner can top up the team balance." : ""}</p>
+      ${member ? "" : calcHtml(Math.max(100, Math.ceil((need - have) / 100) * 100))}
       ${lighter ? `<button type="button" class="acc-btn acc-ghost acc-wide" data-lighter>Use ${esc(lighter.name)} instead (${lighter.low}-${lighter.need})</button>` : `<p class="acc-fine">Or choose a lighter effort level: Low edits use about ${LOW} Tokens.</p>`}`,
         (box) => {
-          calcWire(box, start, (v) => fin(!!v && acc.tokens >= need));
+          if (!member) calcWire(box, start, (v) => fin(!!v && balance() >= need));
           const l = box.querySelector("[data-lighter]");
           if (l) l.addEventListener("click", () => { lighter.apply(); close(true); fin(true); });
         }).then((v) => { if (!v) fin(false); });
@@ -252,6 +263,12 @@
     return open(`<p class="acc-eyebrow">Almost done</p><h2 id="accTitle" class="acc-h2">Keep going?</h2><p class="acc-lead">The edit needs about ${more} more Tokens to finish. Top up and it carries on from where it stopped; nothing done so far is lost.</p>${calcHtml(Math.max(100, Math.ceil(more / 100) * 100))}`,
       (box) => calcWire(box, Math.max(1000, Math.ceil(more / 100) * 100), () => {}));
   }
+  // a top-up on its own (the Team tab's Top up: a team owner's top-up goes to the team balance)
+  function openTopUp() {
+    if (!acc || !acc.signedIn) return openSignIn("plans");
+    return open(`<h2 id="accTitle" class="acc-h2">Top up</h2><p class="acc-lead">${team() ? "Added to the team balance. The team has" : "You have"} ${balance().toLocaleString()} Tokens. Bought Tokens never expire.</p>${calcHtml(1000)}`,
+      (box) => calcWire(box, 1000, () => {}));
+  }
   function charge(n, meta) {
     if (!acc) return null;
     if (acc.unlimited) {   // logged on the server as a 0 (unlimited); the balance never moves
@@ -259,6 +276,12 @@
       (acc.ledger = acc.ledger || []).push({ at: Date.now(), d: 0, why: w + " (unlimited)" }); changed();
       if (DATA) DATA.spend(n, w).catch(() => {});
       return 0;
+    }
+    const why0 = meta && meta.level ? meta.level[0].toUpperCase() + meta.level.slice(1) + (meta.fast ? " + Fast" : "") + " edit" : "Edit";
+    if (team()) {   // from the team balance; this person's own history notes the edit, their own Tokens don't move
+      n = EthTeam.spend(n, why0);
+      (acc.ledger = acc.ledger || []).push({ at: Date.now(), d: 0, why: why0 + " (team Tokens)" }); changed();
+      return n;
     }
     n = Math.min(n, acc.tokens);
     const why = meta && meta.level ? meta.level[0].toUpperCase() + meta.level.slice(1) + (meta.fast ? " + Fast" : "") + " edit" : "Edit";
@@ -274,7 +297,7 @@
     if (!acc || !acc.signedIn) return openSignIn("account");
     const plan = acc.plan === "flex" ? "Flex" : (PLANS.find((p) => p.id === acc.plan) || PLANS[0]).name;
     return open(`<p class="acc-eyebrow">Account</p><h2 id="accTitle" class="acc-h1 acc-mail" style="--n:${(acc.email || "Your account").length}" title="${esc(acc.email || "")}">${esc(acc.email || "Your account")}</h2>
-      <dl class="acc-order"><div><dt>Plan</dt><dd>${esc(plan)}</dd></div>${window.ETH_PUBLIC ? "" : `<div><dt>Tokens</dt><dd><b>${acc.unlimited ? "Unlimited" : acc.tokens.toLocaleString()}</b></dd></div>`}<div><dt>Member since</dt><dd>${acc.since ? new Date(acc.since).toLocaleDateString([], { day: "numeric", month: "long", year: "numeric" }) : "Today"}</dd></div><div><dt>Edits made</dt><dd>${(acc.ledger || []).filter((l) => /edit/i.test(l.why || "")).length}</dd></div></dl>
+      <dl class="acc-order"><div><dt>Plan</dt><dd>${esc(plan)}</dd></div>${window.ETH_PUBLIC ? "" : `<div><dt>${team() ? "Team Tokens" : "Tokens"}</dt><dd><b>${acc.unlimited ? "Unlimited" : balance().toLocaleString()}</b></dd></div>`}<div><dt>Member since</dt><dd>${acc.since ? new Date(acc.since).toLocaleDateString([], { day: "numeric", month: "long", year: "numeric" }) : "Today"}</dd></div><div><dt>Edits made</dt><dd>${(acc.ledger || []).filter((l) => /edit/i.test(l.why || "")).length}</dd></div></dl>
       <div class="acc-actions">${acc.unlimited || window.ETH_PUBLIC ? "" : '<button type="button" class="acc-btn" data-plans>Upgrade</button>'}<button type="button" class="acc-btn acc-ghost" data-out>Sign out</button></div>${DATA ? '<button type="button" class="acc-del" data-del>Delete account</button>' : ""}
       <p class="acc-eyebrow acc-mt">History</p><ul class="acc-ledger">${acc.ledger.filter((l) => !(l.d === 0 && /welcome/i.test(l.why || ""))).map((l) => (/welcome/i.test(l.why || "") ? Object.assign({}, l, { why: "Free Tokens" }) : l)).slice(-20).reverse().map((l) => `<li><span>${esc(l.why)}</span><b>${l.d > 0 ? "+" : ""}${l.d}</b></li>`).join("")}</ul>`,
       (box) => {
@@ -345,7 +368,7 @@
   const isAdmin = () => (DATA && DATA.isAdmin && acc && acc.signedIn ? DATA.isAdmin() : Promise.resolve(false));
 
   window.vcAccount = {
-    state: () => ({ signedIn: !!(acc && acc.signedIn), tokens: acc ? acc.tokens : 0, plan: acc && acc.plan, preview: !DATA,
+    state: () => ({ signedIn: !!(acc && acc.signedIn), tokens: balance(), ownTokens: acc ? acc.tokens : 0, team: !!team(), plan: acc && acc.plan, preview: !DATA,
       // 0.105.0: who they are (Me and the profile page), and the owner's unlimited tokens
       email: acc && acc.email, unlimited: !!(acc && acc.unlimited), since: acc && acc.since, profile: acc && acc.profile, id: acc && acc.id, ledger: (acc && acc.ledger) || [],
       // 0.94.0: paid = a paid plan or Tokens bought; everyone else exports with the Ethlenos mark
@@ -353,6 +376,11 @@
     onChange: (f) => subs.push(f),
     // 0.105.0: read the account again (after the profile is saved)
     reload: () => (DATA ? DATA.me().then((me) => { if (me) { acc = Object.assign({ signedIn: true, preview: false }, me); changed(); } }) : Promise.resolve()),
-    ready, charge, continueSheet, openPlans, openAccount, openSignIn, openStatus, adopt, signOut, deleteAccount, isAdmin, adminOverview: () => DATA.adminOverview(), PLANS, FLEX
+    /* what a plan may use. Khlon is Pro and up: Pro, Studio, and everyone on an active Studio team (the server's
+       eth_can_khlon says the same). Free and Creator see it in the list but can't pick it. */
+    can: (what) => what !== "khlon" || !!(acc && acc.signedIn && (acc.unlimited || acc.plan === "pro" || acc.plan === "studio" || team())),
+    // a place for one more person on a Studio team (next/team.js): the same checkout, nothing charged in preview
+    buySeat: (yearly) => checkout({ kind: "seat", yearly: !!yearly }), EXTRA_SEAT, seatPrice: (yearly) => (yearly ? yearOf({ month: EXTRA_SEAT }) : EXTRA_SEAT), money,
+    ready, charge, continueSheet, openPlans, openTopUp, openAccount, openSignIn, openStatus, adopt, signOut, deleteAccount, isAdmin, adminOverview: () => DATA.adminOverview(), PLANS, FLEX
   };
 })();

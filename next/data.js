@@ -217,6 +217,8 @@
   }
   function runEnd(run, info) { try { if (run) log("auto_done", Object.assign({ run: run }, info || {})); } catch (e) {} }
   function exported(info) {
+    // the Team tab counts videos exported (next/team.js), whether or not "Help improve Ethlenos" is on
+    try { document.dispatchEvent(new CustomEvent("eth-exported")); } catch (e) {}
     try {
       stepsOut();
       const i = info || {}, r = runs[String(i.project || "")];

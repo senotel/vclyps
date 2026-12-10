@@ -921,3 +921,56 @@ html.ai-watch .ac-live { display: none; }
 .ac-mopt-tx small { flex-basis: 100%; font-size: 13px; color: var(--s-t2, #6e6e73); }
 .ac-mopt svg { color: #dc143c; flex: none; }
 .ac-mopt:active { background: rgba(120, 120, 128, 0.12); }
+
+/* 0.120.0 Let Ethlenos pick (next/autopick.js): the first card, and its page. Calm: one red button (the foot's),
+   everything else ink and grey. The stage keeps one height in every state, so nothing below the footage jumps. */
+.ap-mock { display: grid; place-items: center; align-content: center; gap: 18px; background: linear-gradient(160deg, var(--s-bg2), var(--s-bg)); color: var(--s-ink); box-shadow: inset 0 0 0 1px var(--s-line); }
+.ap-mock-ic { display: grid; place-items: center; width: 56px; height: 56px; border-radius: 18px; background: var(--s-bg); box-shadow: 0 1px 2px rgba(0, 0, 0, 0.06), 0 6px 18px rgba(0, 0, 0, 0.06); }
+.ap-mock-lines { display: grid; gap: 7px; width: 58%; }
+.ap-mock-lines i { display: block; height: 7px; border-radius: 4px; background: var(--s-line); }
+.ap-mock-lines i:nth-child(2) { width: 78%; }
+.ap-mock-lines i:nth-child(3) { width: 52%; }
+@media (prefers-reduced-motion: no-preference) { .ap-mock-ic svg { animation: apBreathe 3.2s ease-in-out infinite; } }
+@keyframes apBreathe { 50% { transform: scale(0.9) rotate(-8deg); opacity: 0.75; } }
+.ap-head { display: flex; gap: 14px; align-items: flex-start; margin: 6px 0 4px; }
+.ap-head-ic { flex: none; display: grid; place-items: center; width: 48px; height: 48px; border-radius: 15px; background: var(--s-bg2); color: var(--s-ink); }
+.ap-head-ic svg { width: 24px; height: 24px; }
+.ap-head p { margin: 0; font-size: 15px; line-height: 1.45; color: var(--s-t2); }
+.ap-stage { min-height: 452px; margin-top: 6px; }
+.ap-steps { margin: 0; padding: 0; list-style: none; display: grid; gap: 4px; }
+.ap-step { display: flex; align-items: center; gap: 12px; min-height: 44px; font-size: 15px; line-height: 1.35; color: var(--s-t2); transition: color 240ms ease; }
+.ap-dot { flex: none; display: grid; place-items: center; width: 24px; height: 24px; border-radius: 50%; box-shadow: inset 0 0 0 1.5px var(--s-line); color: var(--s-ink); transition: background-color 240ms ease, box-shadow 240ms ease; }
+.ap-step.now { color: var(--s-ink); font-weight: 600; }
+.ap-step.now .ap-dot { box-shadow: inset 0 0 0 1.5px var(--s-ink); }
+.ap-step.now .ap-dot::after { content: ""; width: 8px; height: 8px; border-radius: 50%; background: var(--s-ink); animation: apPulse 1.2s ease-in-out infinite; }
+.ap-step.done { color: var(--s-ink); }
+.ap-step.done .ap-dot { background: var(--s-bg2); box-shadow: none; }
+.ap-step.done .ap-dot svg { width: 14px; height: 14px; }
+.ap-then { margin-top: 6px; padding-top: 10px; border-top: 1px solid var(--s-line); font-size: 14px; }
+.ap-then .ap-dot { box-shadow: none; }
+.ap-then .ap-dot::after { content: ""; width: 5px; height: 5px; border-radius: 50%; background: var(--s-t2); }
+@keyframes apPulse { 50% { transform: scale(0.55); opacity: 0.5; } }
+@media (prefers-reduced-motion: reduce) { .ap-step.now .ap-dot::after { animation: none; } }
+.ap-note { margin: -4px 0 12px; font-size: 14px; line-height: 1.4; color: var(--s-t2); }
+.ap-picks { display: grid; gap: 8px; }
+.ap-pick { display: grid; grid-template-columns: 48px minmax(0, 1fr) 24px; align-items: center; gap: 14px; width: 100%; min-height: 101px; padding: 8px 14px 8px 8px; border: 0; border-radius: 18px;
+  background: var(--s-bg2); box-shadow: inset 0 0 0 1.5px transparent; color: var(--s-ink); font: inherit; text-align: left; cursor: pointer; -webkit-tap-highlight-color: transparent;
+  transition: box-shadow 200ms ease, scale 260ms cubic-bezier(0.34, 1.56, 0.64, 1); }
+.ap-pick:active { scale: 0.98; }
+.ap-pick.on { box-shadow: inset 0 0 0 1.5px var(--s-ink); background: var(--s-bg); }
+.ap-pick:focus-visible { outline: 2px solid var(--s-ink); outline-offset: 2px; }
+/* each preview drawn at card size and shrunk, so its words keep their proportions */
+.ap-thumb { position: relative; width: 48px; height: 85px; border-radius: 10px; overflow: hidden; }
+.ap-thumb > .at-mock, .ap-thumb > [data-demo] { position: absolute; top: 0; left: 0; width: 120px; border-radius: 0; box-shadow: none; transform: scale(0.4); transform-origin: 0 0; }
+.ap-tx { display: grid; gap: 4px; min-width: 0; }
+.ap-tx b { font-size: 16px; font-weight: 650; letter-spacing: -0.01em; }
+.ap-tx span { font-size: 14px; line-height: 1.35; color: var(--s-t2); display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.ap-tick { display: grid; place-items: center; width: 24px; height: 24px; border-radius: 50%; box-shadow: inset 0 0 0 1.5px var(--s-line); color: transparent; transition: background-color 200ms ease, color 200ms ease, box-shadow 200ms ease; }
+.ap-tick svg { width: 14px; height: 14px; }
+.ap-pick.on .ap-tick { background: var(--s-ink); color: var(--s-bg); box-shadow: none; }
+.ap-link { display: block; min-height: 44px; margin: 8px auto 0; padding: 0 12px; border: 0; background: none; color: var(--s-t2); font: inherit; font-size: 14px; font-weight: 600; cursor: pointer; }
+.ap-link:hover { color: var(--s-ink); }
+.ap-msg { display: grid; justify-items: center; gap: 14px; padding: 36px 8px 0; text-align: center; }
+.ap-msg-ic { display: grid; place-items: center; width: 56px; height: 56px; border-radius: 18px; background: var(--s-bg2); color: var(--s-t2); }
+.ap-msg p { margin: 0; max-width: 30em; font-size: 15px; line-height: 1.5; color: var(--s-t2); }
+.ap-ghost { min-height: 48px; padding: 0 22px; border: 1px solid var(--s-line); border-radius: 14px; background: none; color: var(--s-ink); font: inherit; font-size: 15px; font-weight: 600; cursor: pointer; }
