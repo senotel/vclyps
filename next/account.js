@@ -381,6 +381,6 @@
     can: (what) => what !== "khlon" || !!(acc && acc.signedIn && (acc.unlimited || acc.plan === "pro" || acc.plan === "studio" || team())),
     // a place for one more person on a Studio team (next/team.js): the same checkout, nothing charged in preview
     buySeat: (yearly) => checkout({ kind: "seat", yearly: !!yearly }), EXTRA_SEAT, seatPrice: (yearly) => (yearly ? yearOf({ month: EXTRA_SEAT }) : EXTRA_SEAT), money,
-    ready, charge, continueSheet, openPlans, openTopUp, openAccount, openSignIn, openStatus, adopt, signOut, deleteAccount, isAdmin, adminOverview: () => DATA.adminOverview(), PLANS, FLEX
+    ready, charge, continueSheet, openPlans, openTopUp, openAccount, openSignIn, openStatus, adopt, signOut, deleteAccount, isAdmin, adminOverview: () => DATA.adminOverview(), adminOnboarding: () => (DATA && DATA.adminOnboarding ? DATA.adminOnboarding() : Promise.resolve(null)), PLANS, FLEX
   };
 })();

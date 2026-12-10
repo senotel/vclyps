@@ -6,7 +6,7 @@
    anyone else. This page holding no secrets is the point: the browser only shows
    what the server already decided to hand over.
 
-   Top to bottom: the numbers, Projects (the latest AI runs on the server, and
+   Top to bottom: the numbers, Where people found us (the onboarding's answers), Projects (the latest AI runs on the server, and
    the projects on this device), Auto templates (each one and how often it was
    used), then Submitted for approval.
    ═══════════════════════════════════════════════════════════════════════ */
@@ -51,9 +51,32 @@
     const body = p.querySelector("#admBody");
     body.innerHTML = '<p class="adm-wait">Loading</p>';
     let o = null;
+    // 0.120.0 the onboarding's answers load alongside; if eth_admin_onboarding isn't there yet, the section says so
+    const obP = vcAccount.adminOnboarding ? Promise.resolve().then(() => vcAccount.adminOnboarding()).catch(() => null) : Promise.resolve(null);
     try { o = await vcAccount.adminOverview(); } catch (e) { body.innerHTML = `<p class="adm-wait">${esc(e.message)}</p>`; return; }
     const local = window.vcProjects ? await vcProjects.list().catch(() => []) : [];
-    render(body, o || {}, local || []);
+    render(body, Object.assign({}, o || {}, { onboarding: await obP }), local || []);
+  }
+
+  /* 0.120.0 "Where people found us": what new people answered in the onboarding (onboarding.sql). Counts only, a
+     thin ink bar for each answer's share, the newest "Other" answers as typed (escaped), then why, pain and goal. */
+  const OB_FOUND = [["instagram", "Instagram"], ["tiktok", "TikTok"], ["youtube", "YouTube"], ["ai", "An AI assistant"], ["other", "Other"], ["none", "Skipped"]];
+  const OB_MORE = [["why", "Why", [["business", "My business"], ["brand", "My brand"], ["clients", "Clients"], ["fun", "For fun"]]],
+    ["pain", "Slowed by", [["time", "Time"], ["ideas", "Ideas"], ["consistency", "Consistency"], ["polish", "Polish"]]],
+    ["goal", "Wants to post", [["w1", "Once a week"], ["w3", "3 a week"], ["w5", "5 a week"], ["daily", "Daily"]]]];
+  function onboardSection(ob) {
+    const n = (x) => Math.max(0, Math.round(+x || 0));
+    const head = '<h2 class="adm-h">Where people found us</h2>';
+    if (!ob || typeof ob !== "object" || !n(ob.total)) return head + '<ul class="adm-list"><li class="adm-empty">No answers yet.</li></ul>';
+    const total = n(ob.total), f = ob.found || {}, wk = ob.last7 || {};
+    const bar = (v) => `<span aria-hidden="true" style="display:block;height:3px;margin-top:6px;border-radius:2px;background:var(--s-line);overflow:hidden"><span style="display:block;height:100%;width:${Math.round((v / total) * 100)}%;background:var(--s-ink)"></span></span>`;
+    const rows = OB_FOUND.map(([k, label]) => { const v = n(f[k]); return `<li><span class="adm-tx"><b>${esc(label)}</b>${bar(v)}</span><span class="adm-when">${v.toLocaleString()} · ${Math.round((v / total) * 100)}%</span></li>`; }).join("");
+    const texts = (Array.isArray(ob.other_texts) ? ob.other_texts : []).filter((t) => typeof t === "string" && t.trim()).slice(0, 30);
+    const more = OB_MORE.map(([k, label, opts]) => { const x = ob[k] || {}; return `<p class="adm-note">${esc(label)}: ${opts.map(([v, l]) => esc(l) + " " + n(x[v]).toLocaleString()).join(" · ")}</p>`; }).join("");
+    return head + `<p class="adm-note">${total.toLocaleString()} started, ${n(ob.finished).toLocaleString()} finished, ${n(ob.demo_done).toLocaleString()} tried the demo.${n(wk.total) ? " " + n(wk.total).toLocaleString() + " in the last 7 days." : ""}</p>
+      <ul class="adm-list">${rows}</ul>
+      ${texts.length ? `<p class="adm-note">Recent "Other" answers</p><ul class="adm-list">${texts.map((t) => `<li><span class="adm-tx"><span class="adm-say">${esc(t)}</span></span></li>`).join("")}</ul>` : ""}
+      ${more}`;
   }
 
   function render(body, o, local) {
@@ -71,6 +94,8 @@
     const lv = (s) => (s ? s[0].toUpperCase() + s.slice(1) : "");
     body.innerHTML = `
       <dl class="adm-nums"><div><dt>Accounts</dt><dd>${(o.accounts || 0).toLocaleString()}</dd></div><div><dt>Paying</dt><dd>${(o.paid || 0).toLocaleString()}</dd></div><div><dt>AI edits</dt><dd>${runs.length >= 40 ? "40+" : runs.length}</dd></div></dl>
+
+      ${onboardSection(o.onboarding)}
 
       <h2 class="adm-h">Projects</h2>
       <p class="adm-note">The latest AI edits, from everyone. What is in them stays on each person's device.</p>

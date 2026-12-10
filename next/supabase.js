@@ -17,6 +17,8 @@
 (function () {
   "use strict";
   const C = window.OUTCLIP_CONFIG || {};
+  // 0.120.0 the onboarding's answers: a harmless no-op in the preview (replaced at the end when accounts are on)
+  if (!window.ethOnboardSave) window.ethOnboardSave = function () { return Promise.resolve({ ok: false }); };
   if (!C.supabaseUrl || !C.supabaseKey) return;   // preview stays on
 
   const SDK = "https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.min.js";
@@ -26,7 +28,7 @@
     return new Promise((ok, no) => {
       const s = document.createElement("script");
       s.src = SDK; s.async = true;
-      s.onload = () => { client = window.supabase.createClient(C.supabaseUrl, C.supabaseKey, { auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: true, flowType: "pkce" } }); ok(client); };
+      s.onload = () => { client = window.supabase.createClient(C.supabaseUrl, C.supabaseKey, { auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: true, flowType: "pkce" } }); obRelink(client); ok(client); };
       s.onerror = () => no(new Error("Couldn't reach the sign-in service. Check your connection."));
       document.head.appendChild(s);
     });
@@ -169,6 +171,15 @@
     // 0.111.0 the admin: the server alone decides (eth_is_admin: one confirmed address)
     async isAdmin() {
       try { const c = await sb(); const { data } = await c.rpc("eth_is_admin"); return data === true; } catch (_) { return false; }
+    },
+    /* 0.120.0 the onboarding's answers (NO UPLOAD/backend/supabase/onboarding.sql): one row per browser, keyed by
+       EthData's anonymous id, so it works before sign-up; the server links it to the account once signed in */
+    async saveOnboarding(record) { return obSend(obPayload(record, true)); },
+    async adminOnboarding() {
+      const c = await sb();
+      const { data, error } = await c.rpc("eth_admin_onboarding");
+      if (error) throw new Error("Only the admin can see this.");
+      return data;
     },
     async adminOverview() {
       const c = await sb();
@@ -480,4 +491,66 @@
   };
 
   window.OUTCLIP_ACCOUNTS = Object.assign(window.OUTCLIP_ACCOUNTS || {}, { auth, data, pay: C.payments ? { checkout: (o) => data.checkout(o) } : null });
+
+  /* 0.120.0 the onboarding's answers. The flow (next/onboard.js) calls ethOnboardSave(record) with its localStorage
+     "eth-ob" record when "Where did you find us?" is answered or skipped, and at the end. This is feedback the person
+     chose to give, not passive tracking, so it goes even with learning data off, but then only the "found" answer
+     and whether they skipped or finished. One word from a fixed list per answer; the only free text is the short
+     "Other" answer. An identical payload is never sent twice; nothing here may throw. */
+  const OB = { why: ["business", "brand", "clients", "fun"], pain: ["time", "ideas", "consistency", "polish"],
+    goal: ["w1", "w3", "w5", "daily"], found: ["instagram", "tiktok", "youtube", "ai", "other"] };
+  const lsGet = (k) => { try { return localStorage.getItem(k); } catch (_) { return null; } };
+  const lsSet = (k, v) => { try { localStorage.setItem(k, v); } catch (_) {} };
+  function obPayload(record, full) {
+    const r = record && typeof record === "object" ? record : {}, a = r.answers || {}, d = r.demo || {};
+    const pick = (k) => (OB[k].indexOf(a[k]) >= 0 ? a[k] : null);
+    const found = pick("found");
+    const other = found === "other" && typeof a.foundOther === "string"
+      ? a.foundOther.replace(/[\u0000-\u001f\u007f-\u009f\u200b-\u200f\u202a-\u202e\u2060-\u2069\ufeff]/g, "").replace(/\s+/g, " ").trim().slice(0, 60) || null : null;
+    const p = { found, found_other: other, skipped: !!r.skipped, finished: !!r.done && !r.skipped };
+    if (full) {
+      const secs = d.secs == null ? NaN : +d.secs;
+      Object.assign(p, { why: pick("why"), pain: pick("pain"), goal: pick("goal"), demo_done: !!d.done,
+        demo_secs: Number.isFinite(secs) ? Math.max(0, Math.min(3600, Math.round(secs))) : null });
+    }
+    return p;
+  }
+  const obAnon = () => { try { const id = window.EthData && EthData.anonId ? EthData.anonId() : ""; return /^[a-f0-9]{32}$/.test(id) ? id : ""; } catch (_) { return ""; } };
+  async function obSend(p) {
+    try {
+      const id = obAnon();
+      if (!id) return { ok: false };
+      const c = await sb();
+      const { error } = await c.rpc("eth_onboard", { p_anon: id, p });
+      return { ok: !error };
+    } catch (_) { return { ok: false }; }
+  }
+  let obLast = "";
+  window.ethOnboardSave = function (record) {
+    try {
+      if (!record || typeof record !== "object") return Promise.resolve({ ok: false });
+      const E = window.EthData, full =!(E && E.on && E.on() === false);
+      const p = obPayload(record, full);
+      return data.backupMe().catch(() => null).then((uid) => {
+        // the same answers from the same browser and the same account (or none): already sent
+        const key = JSON.stringify(p) + "|" + obAnon() + "|" + (uid || "");
+        if (key === obLast || key === lsGet("eth-ob-sent")) return { ok: true };
+        obLast = key;
+        return obSend(p).then((r) => { if (r.ok) lsSet("eth-ob-sent", key); else obLast = ""; return r; });
+      }).catch(() => ({ ok: false }));
+    } catch (_) { return Promise.resolve({ ok: false }); }
+  };
+  /* signing in (or coming back signed in) with onboarding answers on this browser: send them once more, so the row
+     gets the account (the key above includes the account, so this goes once per account, then never again) */
+  function obRelink(c) {
+    try {
+      c.auth.onAuthStateChange((ev, session) => {
+        if ((ev !== "SIGNED_IN" && ev !== "INITIAL_SESSION") || !session) return;
+        let rec = null;
+        try { rec = JSON.parse(lsGet("eth-ob") || "null"); } catch (_) {}
+        if (!rec || !rec.answers || !Object.keys(rec.answers).length) return;
+        setTimeout(() => { window.ethOnboardSave(rec); }, 0);   // outside the auth callback (the SDK's lock)
+      });
+    } catch (_) {}
+  }
 })();

@@ -1,0 +1,77 @@
+/* next/onboard-demo.css: the first-run Auto templates demo (onboard-demo.js).
+   The frame reuses the template preview's own pieces (flow.css .at-mock, .at-demo, .atd-*);
+   everything new is .obd-. Both blocks keep one size from the first frame to the last. */
+.obd {
+  --obd-ease: cubic-bezier(0.32, 0.72, 0, 1);
+  display: flex; flex-direction: column; align-items: center; width: 100%;
+  color: var(--f-ink, #111210);
+}
+
+/* 1. the frame: 9:16, min(44vh, 400px) tall, never wider than the host */
+.obd-stage { display: flex; align-items: center; justify-content: center; width: 100%; height: min(44vh, 400px); flex: 0 0 auto; }
+.at-mock.obd-frame {
+  width: min(100%, calc(min(44vh, 400px) * 9 / 16)); max-width: none; height: auto; aspect-ratio: 9 / 16; margin: 0;
+  border-radius: 22px; background: #16161a;
+  box-shadow: 0 0 0 0.5px rgba(0, 0, 0, 0.06), 0 2px 6px rgba(0, 0, 0, 0.06), 0 18px 40px -12px rgba(0, 0, 0, 0.28);
+  transform: translateZ(0);   /* keeps the rounded clip on the video in Safari */
+  user-select: none; -webkit-user-select: none; pointer-events: none;
+}
+body.dark .at-mock.obd-frame { box-shadow: 0 0 0 0.5px rgba(255, 255, 255, 0.08), 0 18px 40px -12px rgba(0, 0, 0, 0.6); }
+.obd-title { opacity: 1; }
+.obd-tiles { position: absolute; inset: 0; }
+.obd-pos { position: absolute; left: 0; top: 0; width: 0; height: 0; transition: transform 420ms var(--obd-ease); will-change: transform; }
+.obd-pos .atd-tile { left: 0; top: 0; }
+.obd-cap { transition: opacity 120ms linear; }
+.obd-cap.obd-on { opacity: 1; }
+.obd-cap .obd-said { transition: transform 260ms var(--obd-ease); }
+.obd-cap.obd-hit .obd-said { background: #dc143c; transform: scale(1.06); }
+
+/* 2. the controls: one fixed box; the question, then the finished line, fade in place */
+.obd-ctl { position: relative; flex: 0 0 auto; width: 100%; max-width: 360px; height: 136px; margin-top: 20px; }
+.obd-ask, .obd-end { position: absolute; inset: 0; transition: opacity 240ms var(--obd-ease), visibility 0s linear 0s; }
+.obd-end { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px; opacity: 0; visibility: hidden; transition: opacity 240ms var(--obd-ease), visibility 0s linear 240ms; }
+.obd-fin .obd-ask { opacity: 0; visibility: hidden; transition: opacity 200ms var(--obd-ease), visibility 0s linear 200ms; }
+.obd-fin .obd-end { opacity: 1; visibility: visible; transition: opacity 320ms var(--obd-ease) 80ms, visibility 0s linear 0s; }
+
+.obd-qrow { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; height: 22px; margin: 0 2px 10px; transition: opacity 160ms var(--obd-ease); }
+.obd-qrow.obd-fade { opacity: 0; }
+.obd-q { margin: 0; min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; font-size: 15px; line-height: 22px; letter-spacing: -0.01em; color: var(--f-t1, #55534b); }
+.obd-q b { font-weight: 600; color: var(--f-ink, #111210); }
+.obd-n { flex: 0 0 auto; font-size: 13px; line-height: 22px; color: var(--f-t2, #77746b); font-variant-numeric: tabular-nums; }
+
+.obd-tiers { display: grid; grid-template-columns: 1fr 1fr; grid-auto-rows: 48px; gap: 8px; }
+.obd-tier {
+  display: flex; align-items: center; gap: 10px; min-width: 0; height: 48px; padding: 0 14px; margin: 0;
+  border: 0; border-radius: 12px; background: var(--f-s1, #f6f5f2); color: var(--f-ink, #111210);
+  box-shadow: inset 0 0 0 0.5px var(--f-hair, #e4e1da);
+  font: inherit; font-size: 15px; font-weight: 500; letter-spacing: -0.01em; text-align: left; cursor: pointer;
+  -webkit-tap-highlight-color: transparent; touch-action: manipulation; -webkit-user-select: none; user-select: none;
+  transition: transform 380ms var(--obd-ease), background-color 160ms linear;
+}
+@media (hover: hover) { .obd-tier:hover { background: var(--f-s2, #eeece7); } }
+.obd-tier:active { transform: scale(0.96); transition-duration: 90ms; }
+.obd-busy .obd-tier { cursor: default; }
+.obd-busy .obd-tier:active { transform: none; }
+.obd-tier:focus { outline: none; }
+.obd-tier:focus-visible, .obd-again:focus-visible { outline: 2px solid var(--f-ink, #111210); outline-offset: 2px; }
+.obd-sw { flex: 0 0 auto; width: 10px; height: 10px; border-radius: 3px; box-shadow: inset 0 0 0 0.5px rgba(0, 0, 0, 0.12); }
+.obd-tl { min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+
+.obd-done { margin: 0; font-size: 16px; font-weight: 500; line-height: 22px; letter-spacing: -0.012em; color: var(--f-ink, #111210); text-align: center; font-variant-numeric: tabular-nums; }
+.obd-again {
+  min-height: 44px; padding: 0 12px; border: 0; border-radius: 10px; background: transparent; color: var(--f-t1, #55534b);
+  font: inherit; font-size: 14px; font-weight: 500; cursor: pointer; -webkit-tap-highlight-color: transparent;
+  transition: color 160ms linear, transform 380ms var(--obd-ease);
+}
+@media (hover: hover) { .obd-again:hover { color: var(--f-ink, #111210); } }
+.obd-again:active { transform: scale(0.96); transition-duration: 90ms; }
+.obd-again:focus { outline: none; }
+
+/* reduced motion: no flight, no glide, no springs; fades stay (they are opacity only) */
+.obd-still .obd-pos, .obd-still .obd-cap .obd-said, .obd-still .obd-tier, .obd-still .obd-again { transition: none; }
+.obd-still .obd-tier:active, .obd-still .obd-again:active { transform: none; }
+.obd-still .obd-pos .atd-tile { opacity: 1; }
+@media (prefers-reduced-motion: reduce) {
+  .obd-pos, .obd-cap .obd-said, .obd-tier, .obd-again { transition: none; }
+  .obd-tier:active, .obd-again:active { transform: none; }
+}
