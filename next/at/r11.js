@@ -44,11 +44,18 @@
   }
   const clean = (s, n) => String(s || "").replace(/\s+/g, " ").trim().toUpperCase().slice(0, n);
 
-  // the first word between word `a` and word `b` that says the number v, as a digit or spelled out
+  // the first word between word `a` and word `b` that says the number v, as a digit or spelled out. When it is not there, a bid
+  // that was misheard as its twin ("For." for four, "To." for two) still counts, but only as a one-word sentence of its own,
+  // so an ordinary "for" or "to" inside a sentence is never taken for a bid
+  const TWIN = { 1: ["won"], 2: ["to", "too"], 3: ["tree", "free"], 4: ["for", "fore"], 8: ["ate"] };
+  const ends = (w) => /[.,!?;:]$/.test(String(w || "").trim());
   function numberAt(words, v, a, b) {
     const forms = [String(v)];
     if (v < NUMW.length) forms.push(NUMW[v]);
     for (let i = a; i < Math.min(b, words.length); i++) if (forms.indexOf(norm(words[i].w)) >= 0) return i;
+    const twins = TWIN[v] || [];
+    for (let i = a; i < Math.min(b, words.length); i++)
+      if (twins.indexOf(norm(words[i].w)) >= 0 && ends(words[i].w) && (i === 0 || ends(words[i - 1].w))) return i;
     return -1;
   }
 

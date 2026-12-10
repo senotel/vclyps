@@ -105,10 +105,15 @@
       if (M.length < 3) throw new Error(M.length ? "Only " + M.length + " matchup" + (M.length === 1 ? "" : "s") + " could be matched to what you said. A bracket needs at least 3. Say each pair clearly (\"burger versus pizza\"), then the winner, and try again." : "The matchups didn't match what you said. Say each pair clearly (\"burger versus pizza\"), then the winner, and try again.");
 
       // the crown: when the last winner is announced
-      const ic = A.champion ? findSaid(words, A.champion, 0) : -1;
+      let ic = A.champion ? findSaid(words, A.champion, 0) : -1;
+      if (ic < 0 || words[ic].s <= M[M.length - 1].tW) {      // the AI's words did not match: look for the announcement itself, right after the last pick
+        ic = words.findIndex((w) => w.s > M[M.length - 1].tW && w.s < M[M.length - 1].tW + 5 && /^(winner|winners|champion|champ|champs)$/.test(norm(w.w)));
+      }
       const last = M[M.length - 1];
-      let tC = ic >= 0 && words[ic].s > last.tW ? words[ic].s : last.tW + 1.2;
-      tC = clamp(tC, last.tW + 0.5, Math.max(last.tW + 0.5, len - 1.2));
+      const said = ic >= 0 && words[ic].s > last.tW;
+      let tC = said ? words[ic].s : last.tW + 1.2;
+      // when the creator really says it, show it then, never earlier (even if the clip ends soon after); a guessed time keeps a 1.2 s hold
+      tC = clamp(tC, last.tW + 0.5, Math.max(last.tW + 0.5, said ? len - 0.5 : len - 1.2));
 
       const texts = [], overlays = [], sfx = [];
       const yA = 0.036, yB = 0.536;                     // the two name rows: the top, and halfway down
@@ -146,7 +151,7 @@
         clip: { ty: 0 },
         texts: texts, overlays: overlays,
         sfx: ed.hasSound("ding") ? sfx : [],
-        captions: { style: T.CAPS[A.captionStyle] ? A.captionStyle : "classic", y: 0.81 },
+        captions: null,   // the top bracket videos have none: the two names on screen are the words
         summary: M.length + " matchups, " + champ + " wins"
       };
     }

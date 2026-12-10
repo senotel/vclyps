@@ -82,7 +82,7 @@
         " \"items\": [{\"name\": \"as it should read on the tile, 1 to 3 words, max 18 letters\", \"say\": \"the transcript word(s) where it is named, copied as written (even misheard)\", \"slot\": 1 to 5, \"lock\": \"the transcript words where its slot is said, e.g. number three\", \"lockLast\": true only when the creator says that same \\\"number N\\\" more than once and the LAST one is the real lock, else leave out,\n" +
         "   \"deny\": optional {\"say\": \"the transcript word(s) where the creator says a slot is taken\", \"slot\": the taken slot 1 to 5}}],  // in the order named, 3 to 5\n" +
         " \"captionStyle\": \"punch\",\n" +
-        " \"sfx\": [{\"sound\": \"gasp or sadtrombone or another sound from the list\", \"say\": \"the transcript word(s) where it lands\", \"why\": \"the reason in a few words\"}]  // 0 to 3, only for real regret or surprise\n}\n" +
+        " \"sfx\": [{\"sound\": \"gasp or sadtrombone or another sound from the list\", \"say\": \"the transcript word(s) where it lands\", \"why\": \"the reason in a few words\"}]  // 0 to 2, only for real regret or surprise\n}\n" +
         "Sounds (real recordings): " + (opt.sounds || []).join("; ") + ".\n" +
         (opt.note ? "This is a redo. The creator asked for this change, in their words (follow it where the transcript allows; it never overrides what they actually said): " + String(opt.note).slice(0, 400) + "\n" : "") +
         "TRANSCRIPT (index|start seconds|word):\n" + said;
@@ -172,16 +172,15 @@
         const t = tile(own, { red: true });
         texts.push(Object.assign({}, t.base, { start: it.deny.t, dur: 0.9, size: t.sz.small, x: t.x2, y: t.y2, kf: { x: shake(t.x2) } }));
       });
-      // 6) sounds: a pop on the name, a swoosh and a thud on the lock, a buzz on a taken slot, the AI's own only with a reason
+      // 6) sounds: a pop on the name, a thud on the lock, a buzz on a taken slot, the AI's own only with a reason
       const sfx = [];
       const add = (name, start, gain, why) => { if (ed.hasSound(name)) sfx.push({ name: name, start: Math.max(0, start), gain: gain, why: why }); };
       items.forEach((it) => {
         add("pop", it.rev + 0.02, 0.7, it.name + " is named");
-        add("swoosh2", it.fly0, 0.4, it.name + " flies to its number");
         add("punch", it.land, 0.8, it.name + " locks into " + (it.slot + 1));
         if (it.deny) add("error", it.deny.t, 0.7, "slot " + (it.deny.slot + 1) + " is taken");
       });
-      (Array.isArray(A.sfx) ? A.sfx : []).slice(0, 3).forEach((c) => {
+      (Array.isArray(A.sfx) ? A.sfx : []).slice(0, 2).forEach((c) => {
         if (!c || !c.sound || !c.why || !ed.hasSound(c.sound)) return;
         const i = findSaid(words, c.say, 0); if (i < 0) return;
         add(c.sound, words[i].s, 0.8, String(c.why).slice(0, 60));
@@ -190,7 +189,7 @@
         clip: {},
         texts: texts,
         sfx: sfx,
-        captions: { style: "punch", y: 0.84 },
+        captions: null,   // the top videos have none: the tile already shows each name
         summary: items.length + " picks locked into " + items.map((x) => SLOT_WORD[x.slot]).join(", ")
       };
     }

@@ -171,13 +171,11 @@
         }
       });
 
-      // sounds: a pop as a thing is named, a ding as its number lands; the winner gets a boom and a ta-da
+      // sounds: one ding as each number lands (the beat); the biggest gets a boom instead
       const sfx = [], has = (n) => ed.hasSound(n);
       picks.forEach((p) => {
-        if (has("pop")) sfx.push({ name: "pop", start: p.t0 + 0.05, gain: 0.7, why: p.name + " is named" });
         if (p === win) {
           if (has("boom")) sfx.push({ name: "boom", start: p.g1, gain: 0.7, why: p.name + " is the biggest" });
-          if (has("tada")) sfx.push({ name: "tada", start: p.g1 + 0.1, gain: 0.6, why: "the winner" });
         } else if (has("ding")) sfx.push({ name: "ding", start: p.g1, gain: 0.6, why: p.name + "'s number lands" });
       });
 
@@ -187,7 +185,7 @@
         // a wide picture is sized by its width, so scale is its width over the frame width (1); it sits on the lowest third
         overlays: [{ canvas: shade(), start: 0, dur: len, x: 0.5, y: 1 - 0.19, scale: 1, name: "bottom shade" }],
         sfx: sfx,
-        captions: { style: ET.CAPS[A.captionStyle] ? A.captionStyle : "punch", y: 0.69 },
+        captions: null,   // the number and the name are already on the chip; a caption would repeat the question, each name and each number
         summary: picks.length + " counted down" + (unit ? " in " + unit : "") + ", biggest " + win.name + " (" + fmt(win.value, dec) + ")"
       };
     }

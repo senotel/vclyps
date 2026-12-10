@@ -91,7 +91,7 @@
         " \"recapSay\": \"the transcript word(s) where they start reading the final order out, copied as written, or an empty string if they never do\",\n" +
         " \"captionStyle\": \"one of the caption styles\"\n}\n" +
         "RULES: picks in the order spoken, at most " + MAX_PICKS + ". Use only things and scores the creator actually said; never invent, round or change a score. If a thing has no spoken score, leave it out. The hook is the opening line in their own words, trimmed to fit two short lines.\n" +
-        "Caption styles: " + Object.keys(ET.CAPS).map((k) => k + " (" + ET.CAPS[k] + ")").join("; ") + ".\n" +
+        "Caption styles: " + Object.keys(ET.CAPS).map((k) => k + " (" + ET.CAPS[k] + ")").join("; ") + ". Use \"classic\" (plain, calm) unless the creator chose another: the most-watched tasting videos show almost no text besides the score.\n" +
         (opt.capStyle ? "The creator chose the caption style " + opt.capStyle + ": use it.\n" : "") +
         (opt.rules ? "The template's maker set these rules for it (follow them where the transcript allows): " + String(opt.rules).slice(0, 300) + "\n" : "") +
         (opt.note ? "This is a redo. The creator asked for this change, in their words (follow it where the transcript allows; it never overrides what they actually said): " + String(opt.note).slice(0, 400) + "\n" : "") +
@@ -253,7 +253,7 @@
         // a wide picture is sized by its width, so scale is its width over the frame width (1); it sits on the lowest third
         overlays: [{ canvas: shade(), start: 0, dur: len, x: 0.5, y: 1 - 0.19, scale: 1, name: "bottom shade" }],
         sfx: sfx,
-        captions: { style: ET.CAPS[A.captionStyle] ? A.captionStyle : "punch", y: 0.69 },
+        captions: { style: ET.CAPS[A.captionStyle] ? A.captionStyle : "classic", y: 0.69 },
         summary: picks.length + " ranked out of " + outOf + ", first place " + win.name + " (" + fmt(win.value) + ")"
       };
     }

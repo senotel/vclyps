@@ -28,13 +28,30 @@
   // how wide the heavy font runs, in em per character (measured on the app's text font, a little generous)
   const EM = 0.56;
 
-  // the first word at or after `from` that starts like the thing's name (a mishearing like "Iced T" still counts)
+  // how alike two words are: equal, or one letter off (a mishearing like "ice" for "iced", "smoothy" for "smoothie")
+  function near(a, b) {
+    if (a === b) return true;
+    if (a.length < 3 || b.length < 3) return false;
+    if (a.indexOf(b) === 0 || b.indexOf(a) === 0) return Math.abs(a.length - b.length) <= 2;
+    if (Math.abs(a.length - b.length) > 1) return false;
+    let i = 0;
+    while (i < a.length && i < b.length && a[i] === b[i]) i++;
+    const x = a.slice(i + 1), y = b.slice(i + 1);
+    return a.length === b.length ? x === y : a.length > b.length ? x === b.slice(i) : a.slice(i) === y;
+  }
+  // the first place at or after `from` where the thing's name is said; a close mishearing ("Ice tea", "Smoothy") still counts,
+  // and failing that the first word of a two-word name is enough
   function saidName(words, name, from) {
     const i = findSaid(words, name, from);
     if (i >= 0) return i;
-    const head = norm(name).split(" ")[0].slice(0, 4);
-    if (head.length < 3) return -1;
-    for (let k = Math.max(0, from || 0); k < words.length; k++) if (norm(words[k].w).indexOf(head) === 0) return k;
+    const want = norm(name).split(" ").filter(Boolean);
+    if (!want.length) return -1;
+    for (let k = Math.max(0, from || 0); k < words.length; k++) {
+      let ok = true;
+      for (let j = 0; j < want.length; j++) { const w = words[k + j]; if (!w || !near(norm(w.w), want[j])) { ok = false; break; } }
+      if (ok) return k;
+    }
+    if (want[0].length >= 3) for (let k = Math.max(0, from || 0); k < words.length; k++) if (near(norm(words[k].w), want[0])) return k;
     return -1;
   }
 
@@ -105,10 +122,13 @@
       people.forEach((p) => p.picks.forEach((x) => { pts[x.thing] += PTS[x.slot]; }));
       const order = [0, 1, 2].sort((a, b) => (pts[b] - pts[a]) || (a - b));
       // the host says each thing: its line fills in on that word
-      const fill = order.map((k, r) => {
-        const wi = saidName(words, things[k], ri0);
-        return wi >= 0 ? words[wi].s : rs + 1.2 + (2 - r) * 1.6;
-      }).map((t) => clamp(t, rs + 0.3, len - 0.4));
+      const said = order.map((k) => { const wi = saidName(words, things[k], ri0); return wi >= 0 ? words[wi].s : -1; });
+      // a line whose word was not heard never shows before the others: after the last heard one, the crowd's number one last of all
+      const lastHeard = said.reduce((m, t) => Math.max(m, t), rs + 0.5);
+      const fill = said.slice();
+      let at = lastHeard;
+      for (let r = 2; r >= 0; r--) if (fill[r] < 0) { at += 0.9; fill[r] = at; }
+      for (let r = 0; r < 3; r++) fill[r] = clamp(fill[r], rs + 0.3, len - 0.4);
 
       // 4) the texts
       const texts = [];

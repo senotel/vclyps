@@ -17,6 +17,7 @@
   const ROW_X = 50, ROW_W = 980, LIST_Y = 190, PLATE_H = 840, SLIDE = 0.5;
   const GOLD = "#ffc928", GREEN = "#3ee082", RED = "#ff525c", NAMED = "#b8c4ff", PLAIN = "#ffffff", GREY = "#969cbe";
   const NUMW = ["zero", "one", "two", "three", "four", "five", "six"];
+  const HOMO = { 1: ["won"], 2: ["too", "to"], 3: ["tree", "free"], 4: ["for", "fore"], 5: [], 6: ["sicks"] };   // how a place is often misheard
 
   // how wide a line is (in frame pixels) at a text size, measured in the headline font
   let ctx = null;
@@ -69,7 +70,7 @@
       return "Ethlenos (formerly vClyps) auto template. You fill in a video template from a creator's timed transcript. Reply with ONE JSON object and nothing else.\n" +
         "TEMPLATE: \"Fixing their ranking\". The creator reacts to someone else's ranked list and fixes it. Their list (3 to 6 rows, in the order they had it) is drawn at the top of the screen. When the creator names a thing its row lights up; when they say where it goes (like \"to number four\") the row slides there and turns green (moved up) or red (moved down). At the end the creator reads out their fixed list top to bottom and each row turns gold as it is read.\n" +
         "RULES: Only list things the creator actually names and moves. Never invent a thing or a place. \"from\" is the place it had in THEIR list and \"to\" the place the creator gives it, both whole numbers from 1 up to the number of things; each place is used once in \"from\" and once in \"to\". A thing the creator keeps where it was has to = from. Names are short, as they should read on screen (max 12 letters). Things in the order they are first moved in the speech.\n" +
-        "JSON to return:\n{\n \"topic\": \"what the list is about, max 26 letters\",\n \"picks\": [{\"name\": \"as it should read on screen\", \"from\": 1, \"to\": 4, \"say\": \"the transcript word(s) where it is named, copied as written (even misheard)\", \"move\": \"the transcript words where its new place is said, like to number four\", \"final\": \"the transcript word(s) naming it in the closing read-out of the fixed list, or an empty string\"}],\n \"fixed\": \"the transcript words where the closing read-out starts, like fixed list, or an empty string\",\n \"end\": \"the transcript word of the last beat, like wrong, or an empty string\",\n \"captionStyle\": \"one of the caption styles\"\n}\n" +
+        "JSON to return:\n{\n \"topic\": \"what the list is about, max 26 letters\",\n \"picks\": [{\"name\": \"as it should read on screen\", \"from\": 1, \"to\": 4, \"say\": \"the transcript word(s) where it is named, copied as written (even misheard)\", \"move\": \"the transcript words where its new place is said, like to number four\", \"final\": \"the transcript word(s) naming it in the closing read-out of the fixed list, or an empty string\"}],\n \"fixed\": \"the transcript words where the closing read-out starts, like fixed list, or an empty string\",\n \"end\": \"the transcript word of the last beat, like wrong, or an empty string\",\n \"captionStyle\": \"minimal, unless the creator chose a caption style below\"\n}\n" +
         "Caption styles: " + Object.keys(T.CAPS).map((k) => k + " (" + T.CAPS[k] + ")").join("; ") + ".\n" +
         (opt.capStyle ? "The creator chose the caption style " + opt.capStyle + ": use it.\n" : "") +
         (opt.note ? "This is a redo. The creator asked for this change, in their words (follow it where the transcript allows; it never overrides what they actually said): " + String(opt.note).slice(0, 400) + "\n" : "") +
@@ -91,6 +92,7 @@
         if (mi < 0 || mi - si > 40) {                                    // else the place said as a number word
           const phrase = "number " + NUMW[to];
           mi = to >= 1 && to <= 6 ? T._findSaid(words, phrase, si) : -1; mlen = 2;
+          if ((mi < 0 || mi - si > 40) && to >= 1 && to <= 6) HOMO[to].some((h) => { mi = T._findSaid(words, "number " + h, si); return mi >= 0 && mi - si <= 40; });
           if (mi >= 0 && mi - si > 40) mi = -1;
         }
         if (mi < 0) return;                                              // a move that is never said: left out
@@ -219,7 +221,7 @@
         overlays: [{ canvas: drawPlates(n, pitch), start: 0, dur: len, x: 0.5, y: PLATE_H / 2 / FH, scale: 1, name: "their list" }],
         texts: texts,
         sfx: sfx,
-        captions: { style: T.CAPS[A.captionStyle] ? A.captionStyle : "punch", y: 0.93 },
+        captions: { style: T.CAPS[A.captionStyle] ? A.captionStyle : "minimal", y: 0.93 },
         summary: n + " moved: " + picks.map((p) => p.name + " " + p.from + " to " + p.to).join(", ")
       };
     }

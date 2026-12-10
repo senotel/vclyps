@@ -108,7 +108,7 @@
         const hi = t && t.hookSay ? findSaid(words, t.hookSay, cur) : -1;
         const num = digits(hi >= 0 ? words[hi].w : "", t && t.price);
         if (!num) return;
-        tiers.push({ k: tiers.length, price: sym + num, name: clean(t.name, 12) || "TIER " + (tiers.length + 1), hi: hi, intro: t.intro });
+        tiers.push({ k: tiers.length, orig: k, price: sym + num, name: clean(t.name, 12) || "TIER " + (tiers.length + 1), hi: hi, intro: t.intro });
         if (hi >= 0) cur = hi + 1;
       });
       if (tiers.length < 2) throw new Error("Fewer than two prices could be matched to your words. Say each price out loud (“one dollar versus ten dollars…”), then try again.");
@@ -124,8 +124,14 @@
       const vi = A.verdict && A.verdict.from ? findSaid(words, A.verdict.from, from) : -1;
       if (vi < 0) throw new Error("Your verdict wasn't heard. End by saying which price is worth it (“The ten dollar one is the one worth it”), then try again.");
       const vt0 = clamp(words[sentenceStart(words, vi, from)].s, tiers[tiers.length - 1].t0 + 1, len - 0.5);
-      const wi = clamp(Math.round(Number(A.verdict.tier)), 0, tiers.length - 1);
-      const win = tiers[isFinite(wi) ? wi : 0];
+      // the worth-it price: the AI's index (counted among the prices it listed), else the price or name said in the verdict sentence
+      const vtier = A.verdict.tier == null || A.verdict.tier === "" ? NaN : Number(A.verdict.tier);
+      let win = isFinite(vtier) ? tiers.find((t) => t.orig === Math.round(vtier)) : null;
+      if (!win) {
+        const seen = words.slice(sentenceStart(words, vi, from), vi + 16).map((w) => norm(w.w)).join(" ");
+        win = tiers.find((t) => seen.split(" ").indexOf(t.price.replace(/^\D+/, "")) >= 0 || (t.name.length > 2 && (" " + seen + " ").indexOf(" " + norm(t.name) + " ") >= 0));
+      }
+      if (!win) throw new Error("It wasn't clear which price is worth it. End by saying it plainly (“The ten dollar one is the one worth it”), then try again.");
       tiers.forEach((t, k) => { t.end = k + 1 < tiers.length ? tiers[k + 1].t0 : vt0; });
       if (tiers.some((t) => t.end - t.t0 < 1.2)) throw new Error("Two prices came too close together. Give each price a few seconds of its own, then try again.");
       await fontReady();
@@ -141,15 +147,6 @@
         if (h1 - h0 < 0.3) return;
         texts.push(base({ text: t.price, start: h0, dur: h1 - h0, size: px(BIG), color: WHITE, x: 0.5, y: STICK_CY / FH, strokeW: 0.05, animIn: "pop", animInLen: 0.2, animOut: "fade", animOutLen: 0.15 }));
         if (item && n === 0) texts.push(base({ text: item, start: h0, dur: h1 - h0, size: px(ITEM), color: SOFT, x: 0.5, y: (STICK_CY + 190) / FH, strokeW: 0.09, animIn: "pop", animInLen: 0.2, animOut: "fade", animOutLen: 0.15 }));
-      });
-
-      // 5. the tiny price list, top-left: a price is added when its part starts; at the verdict the worth-it one is gold, the rest dim
-      tiers.forEach((t) => {
-        const w = textW(t.price, LIST_SIZE), cx = (PAD + w / 2) / FW, cy = (LIST_Y + t.k * LIST_STEP + 30) / FH;
-        const common = { size: px(LIST_SIZE), x: cx, y: cy, strokeW: 0.09 };
-        texts.push(base(Object.assign({ text: t.price, start: t.t0, dur: vt0 - t.t0, color: WHITE, animIn: "left", animInLen: 0.2 }, common)));
-        const gold = t === win;
-        texts.push(base(Object.assign({ text: t.price, start: vt0, dur: Math.max(0.5, len - vt0), color: gold ? GOLD : WHITE, opacity: gold ? 1 : 0.5 }, common)));
       });
 
       // 6. each price's part: the big price for a second, which then slides down and shrinks into the lower-left chip

@@ -110,7 +110,7 @@
       });
       if (R.length < 2) throw new Error("Fewer than 2 rounds could be matched to what you said. Each round: name it, say A, say B, say your guess, then say both prices, and try again.");
       R.forEach((r, k) => {
-        r.end = k + 1 < R.length ? R[k + 1].tIntro - 0.05 : len;
+        r.end = k + 1 < R.length ? Math.min(R[k + 1].tIntro - 0.05, Math.max(r.tPrice[0], r.tPrice[1]) + 5) : len;   // a round that was not matched in between must not leave its tags on the wrong footage
         r.tFirst = Math.min(r.tPrice[0], r.tPrice[1]);
         r.right = r.gs === r.ex;
         r.mk = r.tPrice[r.gs] + 0.5 < r.end - 0.2;                 // room for the tick or cross

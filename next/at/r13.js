@@ -94,11 +94,18 @@
       let from = 0;
       A.items.slice(0, MAX_ITEMS + 2).forEach((it) => {
         if (!it || items.length >= MAX_ITEMS) return;
-        const li = labelOf(set, it.label);
+        let li = labelOf(set, it.label);
         if (li < 0) return;
         const si = findSaid(words, it.say, from);
         const vi = findSaid(words, it.verdict || it.label, si >= 0 ? si + 1 : from);
         if (vi < 0 || (si >= 0 && words[vi].s - words[si].s > 40)) return;   // no verdict said, or one that belongs to another thing
+        // the verdict as the words spell it wins over the AI's label (a set's label said right there, the longest one)
+        let spoken = -1, spokenN = 0;
+        set.labels.forEach((l, j) => {
+          const n = norm(l[0]).split(" ").length;
+          if (n > spokenN && norm(words.slice(vi, vi + n).map((w) => w.w).join(" ")) === norm(l[0])) { spoken = j; spokenN = n; }
+        });
+        if (spoken >= 0) li = spoken;
         const tv = words[vi].s;
         const t0 = si >= 0 ? words[si].s : Math.max(from > 0 ? words[from - 1].e : 0, tv - 1.2);
         if (items.length && t0 < items[items.length - 1].tv + 0.3) return;
@@ -178,7 +185,7 @@
         clip: {},
         texts: texts,
         sfx: sfx,
-        captions: { style: "punch", y: CAP_Y },
+        captions: { style: "classic", y: CAP_Y },
         summary: items.length + " verdicts (" + key + "): " + items.map((p) => p.name + " " + labels[p.li][0].toLowerCase()).join(", ") + (tallyN ? ", then a tally" : "")
       };
     }

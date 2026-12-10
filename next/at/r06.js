@@ -76,15 +76,19 @@
       // each thing, timed to the words: its name, then the score said after it
       const items = [];
       let from = 0;
-      A.items.forEach((it) => {
+      // where each next thing is named, so one thing's score is never taken from the next thing's talk
+      const nameAt = []; { let p = 0; A.items.forEach((it, n) => { if (!it || !(it.name || it.say)) return; const q = T._findSaid(words, it.say || it.name, p); if (q >= 0) { nameAt[n] = q; p = q + 1; } }); }
+      A.items.forEach((it, n) => {
         if (!it || !(it.name || it.say)) return;
         const si = T._findSaid(words, it.say || it.name, from);
         if (si < 0) return;                                   // never said: left out
+        let stop = words.length;
+        for (let m = n + 1; m < A.items.length; m++) if (nameAt[m] > si) { stop = nameAt[m]; break; }
         const want = Math.round(+it.score);
         // the number said right before "out of ten" first; else the score the AI heard, said on its own
         let j = -1;
-        for (let k = si; k < Math.min(words.length - 1, si + 60); k++) if (scoreOf(words[k].w) >= 0 && norm(words[k + 1].w) === "out") { j = k; break; }
-        if (j < 0 && want >= 0 && want <= 10) for (let k = si; k < Math.min(words.length, si + 40); k++) if (scoreOf(words[k].w) === want) { j = k; break; }
+        for (let k = si; k < Math.min(words.length - 1, si + 60, stop); k++) if (scoreOf(words[k].w) >= 0 && norm(words[k + 1].w) === "out") { j = k; break; }
+        if (j < 0 && want >= 0 && want <= 10) for (let k = si; k < Math.min(words.length, si + 40, stop); k++) if (scoreOf(words[k].w) === want) { j = k; break; }
         if (j < 0) return;                                    // a score that is never said: left out
         items.push({ name: String(it.name || it.say).slice(0, 18), score: scoreOf(words[j].w), name_i: si, score_i: j,
           at: Math.max(0, words[si].s - 0.02), stamp: words[j].s });
@@ -142,7 +146,7 @@
         clip: { ty: 0 },     // the footage stays full frame, never dimmed
         texts: texts,
         sfx: sfx,
-        captions: { style: T.CAPS[A.captionStyle] && A.captionStyle !== "punch" ? A.captionStyle : "karaoke", y: 0.74 },
+        captions: null,     // the top rating videos show no captions: the name and the big digit already say it, and a caption would repeat both
         summary: items.length + " rated: " + items.map((it) => it.name + " " + it.score).join(", ") + ". Best: " + best.name
       };
     }

@@ -35,6 +35,12 @@
     while (z > 40 && textW(text, z) > maxW) z -= 3;
     return z;
   }
+  // shorten to `max` letters at a whole word where it can, never mid-word
+  function cut(t, max) {
+    if (t.length <= max) return t;
+    const c = t.slice(0, max), sp = c.lastIndexOf(" ");
+    return sp >= 8 ? c.slice(0, sp) : c;
+  }
   // wait (briefly) for the heading font, so the widths measured are the ones drawn
   async function fontReady() {
     try { await Promise.race([document.fonts.load('400 56px "Anton"'), new Promise((r) => setTimeout(r, 1500))]); } catch (e) {}
@@ -82,27 +88,33 @@
       const len = ed.length;
       // when each moment is said, in order: one that can't be found is left out rather than shown at the wrong time
       let from = 0, last = -1;
-      const picks = [];
-      A.picks.slice(0, 5).forEach((p) => {
-        const name = String((p && p.name) || "").replace(/\s+/g, " ").trim().toUpperCase().slice(0, 20);
+      const picks = [], given = A.picks.slice(0, 5), total = given.length;
+      given.forEach((p, oi) => {
+        const name = cut(String((p && p.name) || "").replace(/\s+/g, " ").trim().toUpperCase(), 20);
         const i = name ? findSaid(words, p.say, from) : -1;
         if (i < 0 || words[i].s <= last) return;
-        picks.push({ name: name, at: clamp(words[i].s, 0, len - 0.3) });
+        picks.push({ name: name, at: clamp(words[i].s, 0, len - 0.3), n: total - oi });   // its own number, even if another pick was dropped
         from = i + 1; last = words[i].s;
       });
       if (picks.length < 2) throw new Error("Only " + (picks.length ? "one moment" : "no moments") + " could be matched to your words. Name at least two, counting down (number five… number four…), then try again.");
       await fontReady();
 
       const k = picks.length, texts = [];
-      const title = String(A.title || "").replace(/\s+/g, " ").trim().toUpperCase().slice(0, 22) || ("TOP " + k + " MOMENTS");
+      const title = String(A.title || "").replace(/\s+/g, " ").trim().toUpperCase().slice(0, 22) || ("TOP " + total + " MOMENTS");
       const sub = String(A.subtitle || "").replace(/\s+/g, " ").trim().toUpperCase().slice(0, 20) || "(WAIT FOR #1)";
       // the title and its tag, there from the first frame
       const tz = fit(title, TITLE.size, FW - 140);
       texts.push(base({ text: title, start: 0, dur: len, size: px(tz), color: WHITE, x: 0.5, y: TITLE.y / FH, strokeW: 0.08 }));
       texts.push(base({ text: sub, start: 0, dur: len, size: px(TITLE.sub), color: GOLD, x: 0.5, y: TITLE.subY / FH, strokeW: 0.09 }));
       // the list: the first one said is the highest number. Numerals from the start, labels as said.
-      picks.forEach((p, idx) => {
-        const n = k - idx, cy = (L.y0 + (n - 1) * L.step) / FH;
+      const shown = {};
+      picks.forEach((p) => { shown[p.n] = 1; });
+      for (let n = total; n >= 1; n--) {   // every number is there from the start, a dropped pick leaves its line empty rather than shifting the others
+        if (shown[n]) continue;
+        texts.push(base({ text: n + ".", start: 0, dur: len, size: px(L.size), color: NUM[n], x: (L.x + textW(n + ".", L.size) / 2) / FW, y: (L.y0 + (n - 1) * L.step) / FH }));
+      }
+      picks.forEach((p) => {
+        const n = p.n, cy = (L.y0 + (n - 1) * L.step) / FH;
         const nw = textW(n + ".", L.size);
         texts.push(base({ text: n + ".", start: 0, dur: len, size: px(L.size), color: NUM[n], x: (L.x + nw / 2) / FW, y: cy }));
         const z = fit(p.name, L.size, FW * L.maxRight - L.labelX), w = textW(p.name, z);

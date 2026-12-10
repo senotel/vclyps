@@ -66,8 +66,8 @@
     const cv = document.createElement("canvas"); cv.width = cv.height = BOX;
     const g = cv.getContext("2d"), r = 40, a = 14, s = BOX - 2 * a;
     g.beginPath(); g.moveTo(a + r, a); g.arcTo(a + s, a, a + s, a + s, r); g.arcTo(a + s, a + s, a, a + s, r); g.arcTo(a, a + s, a, a, r); g.arcTo(a, a, a + s, a, r); g.closePath();
-    g.fillStyle = "rgba(255,255,255,0.24)"; g.fill();
-    g.lineWidth = 5; g.strokeStyle = "rgba(255,255,255,0.75)"; g.stroke();
+    g.fillStyle = "rgba(20,20,28,0.28)"; g.fill();                       // a dark tint, so the empty slot also shows on a light wall
+    g.lineWidth = 5; g.strokeStyle = "rgba(255,255,255,0.85)"; g.stroke();
     return cv;
   }
 
@@ -124,10 +124,20 @@
         const slot = slots[si];
         if (!slot || used[si] || !slot.label) return;
         const item = clean(r.item, 9);
-        let i = findSaid(words, r.say, from), end = i + String(r.say || "").split(/\s+/).filter(Boolean).length - 1;
-        if (i < 0) { i = findSaid(words, item, from); end = i; }
+        let i = String(r.say || "").trim() ? findSaid(words, r.say, from) : -1, end = i + String(r.say || "").split(/\s+/).filter(Boolean).length - 1;
+        // the words didn't match (misheard): fall back to the item's name, but only where it follows a "keep" word, never a plain mention
+        if (i < 0) {
+          const cue = /^(keep|keeping|kept|take|taking|choose|choosing|pick|picking)$/;
+          for (let j = findSaid(words, item, from); j >= 0; j = findSaid(words, item, j + 1)) {
+            let ok = false;
+            for (let q = Math.max(from, j - 4); q < j; q++) if (cue.test(norm(words[q].w))) ok = true;
+            if (ok) { i = j; break; }
+          }
+          end = i;
+        }
         if (i < 0 || !item) return;
         end = Math.min(words.length - 1, Math.max(i, end));
+        if (words[end].s > len - 0.3) return;              // said after the footage ends (footage cut short): not shown at a wrong time
         used[si] = true; from = end + 1;
         let opt = slot.options.find((o) => norm(o.name) === norm(item));
         if (!opt) { opt = { name: item, emoji: "" }; slot.options.unshift(opt); }

@@ -20,6 +20,7 @@
   const PX = 1920 / 420;
   const FONT = "Inter";
   const SLOT_WORD = ["one", "two", "three", "four"];
+  const TWIN = [["won"], ["too", "to"], ["tree", "free"], ["for", "fore"]];   // how "number one" to "number four" are often misheard
   const DIGIT = { "1": 0, one: 0, "2": 1, two: 1, "3": 2, three: 2, "4": 3, four: 3 };
   const FULL = 1920 / 1080;   // an overlay's scale is of the frame width and a portrait picture is as tall as that wide: this fills the frame
   const TILE = "#23232b";
@@ -36,12 +37,12 @@
   function shade() {
     const cv = document.createElement("canvas"); cv.width = 1080; cv.height = 1920;
     const g = cv.getContext("2d");
-    let gr = g.createLinearGradient(0, 760, 0, 1920);
-    gr.addColorStop(0, "rgba(0,0,0,0)"); gr.addColorStop(1, "rgba(0,0,0,0.36)");
-    g.fillStyle = gr; g.fillRect(0, 760, 1080, 1160);
-    gr = g.createLinearGradient(0, 0, 0, 620);
-    gr.addColorStop(0, "rgba(0,0,0,0.28)"); gr.addColorStop(1, "rgba(0,0,0,0)");
-    g.fillStyle = gr; g.fillRect(0, 0, 1080, 620);
+    let gr = g.createLinearGradient(0, 700, 0, 1920);
+    gr.addColorStop(0, "rgba(0,0,0,0)"); gr.addColorStop(0.4, "rgba(0,0,0,0.3)"); gr.addColorStop(1, "rgba(0,0,0,0.42)");
+    g.fillStyle = gr; g.fillRect(0, 700, 1080, 1220);
+    gr = g.createLinearGradient(0, 0, 0, 760);
+    gr.addColorStop(0, "rgba(0,0,0,0.3)"); gr.addColorStop(0.7, "rgba(0,0,0,0.26)"); gr.addColorStop(1, "rgba(0,0,0,0)");
+    g.fillStyle = gr; g.fillRect(0, 0, 1080, 760);
     return cv;
   }
 
@@ -163,6 +164,7 @@
       picks.forEach((p, k) => {
         let m = findSaid(words, "number " + SLOT_WORD[k], prev);
         if (m < 0) m = findSaid(words, "number " + (k + 1), prev);
+        if (m < 0) TWIN[k].some((h) => { m = findSaid(words, "number " + h, prev); return m >= 0; });
         if (m < 0) throw new Error("\"number " + SLOT_WORD[k] + "\" wasn't heard after the countdown. " + NEED);
         p.num = words[m].s;
         const afterNum = m + 2;
@@ -227,7 +229,6 @@
       steps.forEach((s, i) => { big(String(3 - i), 300, s, i < 2 ? steps[i + 1] : tEnd); sfx.push({ name: "ding", start: s, gain: 0.5, why: "the timer shows " + (3 - i) }); });
       big("Time", 220, tEnd, Math.max(tEnd + 0.5, Math.min(tEnd + 0.9, picks[0].num)));
       sfx.push({ name: "ding", start: tEnd, gain: 0.7, why: "time is up" });
-      sfx.push({ name: "riser", start: Math.max(0, steps[0] - 1.5), gain: 0.4, why: "tension before the timer" });
 
       // each reveal: a plain #N while the board waits, then the pick's one line (the price joins it when said)
       picks.forEach((p, k) => {
@@ -236,9 +237,8 @@
         if (p.valueAt > 0) {
           texts.push(plain(head, fit(full, 84, 960), NAME_Y, p.cut, p.valueAt - p.cut));
           texts.push(plain(full, fit(full, 84, 960), NAME_Y, p.valueAt, p.until - p.valueAt, { animIn: null, animInLen: 0 }));
-          sfx.push({ name: "cash", start: p.valueAt, gain: 0.5, why: p.name + " is " + p.value });
         } else texts.push(plain(head, fit(head, 84, 960), NAME_Y, p.cut, p.until - p.cut));
-        sfx.push({ name: "whoosh", start: p.cut, gain: 0.6, why: "cut to " + p.name });
+        sfx.push({ name: "whoosh", start: p.cut, gain: 0.4, why: "cut to " + p.name });
       });
 
       // the payoff: the four names glide from the order named into the true order, then each gets its line
@@ -262,7 +262,7 @@
         clip: { ty: 0 },
         texts: texts, overlays: overlays,
         sfx: sfx.filter((x) => ed.hasSound(x.name)),
-        captions: { style: "classic", y: 0.86 },
+        captions: { style: "minimal", y: 0.86 },   // tiny and quiet, as in the real price-guessing videos (a loud style would fight the names)
         summary: "four things, true order: " + picks.map((p) => p.name).join(", ")
       };
     }

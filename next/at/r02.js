@@ -29,6 +29,14 @@
     return size;
   }
 
+  // shorten to `max` letters at a whole word where it can, never mid-word
+  function cut(t, max) {
+    t = String(t).replace(/\s+/g, " ").trim();
+    if (t.length <= max) return t;
+    const c = t.slice(0, max), sp = c.lastIndexOf(" ");
+    return sp >= 6 ? c.slice(0, sp) : c;
+  }
+
   // a text in the draft's one plain look: Anton capitals, white, a dark outline
   function text(o) {
     return Object.assign({ color: "#ffffff", font: "Anton", weight: 400, upper: true, strokeColor: "#000000", strokeW: 0.09,
@@ -52,7 +60,7 @@
       return "Ethlenos (formerly vClyps) auto template. You fill in a video template from a creator's timed transcript. Reply with ONE JSON object and nothing else.\n" +
         "TEMPLATE: \"Two-person draft\". Two people take turns picking things (for example pizza toppings), up to five each. A small title shows at the top, two empty lists wait, and each pick pops big the moment it is said, then lands in its person's list. At the end they ask the viewers who won, and the title turns into that question.\n" +
         "RULES: Only list picks that are actually said as picks. Never invent a pick, never rate or score them: the viewers decide who won. Picks are short (one to three words, as it should read on screen, max 18 letters). \"by\" is 0 for the person who picks first and 1 for the other. Keep each person's picks in the order said. Give each person a short name if they say it, else \"Player 1\" and \"Player 2\".\n" +
-        "JSON to return:\n{\n \"title\": \"a short title for the draft, max 24 letters, like Pizza toppings draft!\",\n \"players\": [\"name of person 0\", \"name of person 1\"],\n \"picks\": [{\"by\": 0, \"name\": \"the pick, as it should read\", \"say\": \"the transcript word(s) where the pick is said, copied as written (even misheard)\"}],\n \"ask\": \"the transcript word(s) where they ask who won, copied as written, or an empty string if they don't\",\n \"captionStyle\": \"one of the caption styles\"\n}\n" +
+        "JSON to return:\n{\n \"title\": \"a short title for the draft, max 24 letters, like Pizza toppings draft!\",\n \"players\": [\"name of person 0\", \"name of person 1\"],\n \"picks\": [{\"by\": 0, \"name\": \"the pick, as it should read\", \"say\": \"the transcript word(s) where the pick is said, copied as written (even misheard)\"}],\n \"ask\": \"the transcript word(s) where they ask who won, copied as written, or an empty string if they don't\",\n \"captionStyle\": \"none, unless the creator chose a caption style below (the pick pops already show the words, so captions would double them)\"\n}\n" +
         "Caption styles: " + Object.keys(T.CAPS).map((k) => k + " (" + T.CAPS[k] + ")").join("; ") + ".\n" +
         (opt.capStyle ? "The creator chose the caption style " + opt.capStyle + ": use it.\n" : "") +
         (opt.note ? "This is a redo. The creator asked for this change, in their words (follow it where the transcript allows; it never overrides what they actually said): " + String(opt.note).slice(0, 400) + "\n" : "") +
@@ -73,7 +81,7 @@
         from = si + 1;
         const at = Math.max(0, words[si].s - 0.02);
         if (at > len - 1.4) return;
-        picks.push({ by: by, slot: slots[by]++, name: String(p.name).slice(0, 18), at: at });
+        picks.push({ by: by, slot: slots[by]++, name: cut(p.name, 18), at: at });
       });
       if (!picks.length) throw new Error("The picks didn't match what was said. Say each pick clearly and try again.");
       if (!slots[0] || !slots[1]) throw new Error("Only one person's picks were heard. This format needs two people taking turns.");
@@ -90,7 +98,7 @@
 
       const texts = [];
       // the title: small, at the top, from the first frame until they ask
-      const title = String(A.title || "Draft").slice(0, 24);
+      const title = cut(A.title || "Draft", 24);
       texts.push(text({ text: title, start: 0, dur: Math.max(0.5, Math.min(end, len)), size: fit(title, U(70), 0.9, U(40)), y: 80 / FH, strokeW: 0.06, animIn: "fade", animInLen: 0.2 }));
       if (end < len - 0.3) texts.push(text({ text: "Who won?", start: end, dur: len - end, size: U(120), y: 80 / FH, color: YEL, strokeW: 0.05, animInLen: 0.3 }));
 
@@ -123,7 +131,8 @@
         clip: { ty: 0 },     // the footage stays full frame, never dimmed
         texts: texts,
         sfx: sfx,
-        captions: { style: T.CAPS[A.captionStyle] ? A.captionStyle : "punch", y: 0.5 },
+        // the pick pops already show each pick, so captions are off unless the creator chose a style (they would double the word)
+        captions: T.CAPS[A.captionStyle] ? { style: A.captionStyle, y: 0.5 } : null,
         summary: picks.length + " picks (" + slots[0] + " and " + slots[1] + ")"
       };
     }

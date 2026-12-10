@@ -73,13 +73,12 @@
     tokens: 4,
     preview: "next/at/r17.mp4", poster: "next/at/r17.jpg",
     prompt(words, opt) {
+      opt = opt || {};
       const heard = words.map((w, i) => i + "|" + w.s.toFixed(2) + "|" + w.w).join(" ");
       return "Ethlenos (formerly vClyps) auto template. You fill in a video template from a creator's timed transcript. Reply with ONE JSON object and nothing else.\n" +
-        "TEMPLATE: \"Save one\". The creator plays a game in rounds. Each round they read out a group of things (2 to 5), then say which ONE they keep; the rest go. A small tile comes in for each thing on the word that names it; on the pick the other tiles get crossed out and the kept one is marked SAVED. A tiny list at the left adds the kept thing of each round. On the closing line the list turns gold. Captions run along the speech.\n" +
-        "JSON to return:\n{\n \"title\": \"the edition, max 18 letters, as said (\\\"Food edition\\\"), empty if none was said\",\n \"rounds\": [{\"label\": \"what this round is, one short word, max 9 letters (\\\"Lunch\\\")\", \"items\": [{\"name\": \"as it reads on its tile, max 12 letters\", \"say\": \"the transcript word(s) where it is named in the group\"}], \"keep\": \"the name of the one thing kept, exactly as in items\", \"keepSay\": \"the transcript word(s) where the creator says the pick AFTER reading the group (copied as written)\"}],\n \"final\": \"the transcript word(s) where the closing line begins (the creator wraps up after the last pick), or empty if there is none\",\n \"captionStyle\": \"one of the caption styles\"\n}\n" +
+        "TEMPLATE: \"Save one\". The creator plays a game in rounds. Each round they read out a group of things (2 to 5), then say which ONE they keep; the rest go. A small tile comes in for each thing on the word that names it; on the pick the other tiles get crossed out and the kept one is marked SAVED. A tiny list at the left adds the kept thing of each round. On the closing line the list turns gold. There are no captions: the tiles carry the words.\n" +
+        "JSON to return:\n{\n \"title\": \"the edition, max 18 letters, as said (\\\"Food edition\\\"), empty if none was said\",\n \"rounds\": [{\"label\": \"what this round is, one short word, max 9 letters (\\\"Lunch\\\")\", \"items\": [{\"name\": \"as it reads on its tile, max 12 letters\", \"say\": \"the transcript word(s) where it is named in the group\"}], \"keep\": \"the name of the one thing kept, exactly as in items\", \"keepSay\": \"the transcript word(s) where the creator says the pick AFTER reading the group (copied as written)\"}],\n \"final\": \"the transcript word(s) where the closing line begins (the creator wraps up after the last pick), or empty if there is none\"\n}\n" +
         "Rounds in spoken order, 2 to 4 of them. Exactly one kept thing per round. Copy transcript words exactly as written, even misheard. Never invent a thing the creator didn't say. Ignore the rule being explained at the start: it is not a round.\n" +
-        "Caption styles: " + Object.keys(E.CAPS).map((k) => k + " (" + E.CAPS[k] + ")").join("; ") + ".\n" +
-        (opt.capStyle ? "The creator chose the caption style " + opt.capStyle + ": use it.\n" : "") +
         (opt.note ? "This is a redo. The creator asked for this change, in their words (follow it where the transcript allows; it never overrides what they actually said): " + String(opt.note).slice(0, 400) + "\n" : "") +
         "TRANSCRIPT (index|start seconds|word):\n" + heard;
     },
@@ -121,6 +120,10 @@
         else r.land = Math.max(words[j].s, lastNamed.e + 0.05);
         r.t0 = r.items[0].appear;
       });
+      // a round whose pick comes after the footage ends can't be shown at its right time: leave it (and any after it) out
+      const fit = rounds.findIndex((r) => r.land > len - 0.4 || r.t0 > len - 0.6);
+      if (fit >= 0) rounds.length = fit;
+      if (rounds.length < 2) throw new Error("Your video ends before the second round is played. Play at least two rounds, each with the one you keep, within the video, then try again.");
       rounds.forEach((r, n) => { r.end = n + 1 < rounds.length ? rounds[n + 1].t0 : len; });
       // the closing line: the list turns gold on it
       const last = rounds[rounds.length - 1];
@@ -188,7 +191,7 @@
         texts: texts,
         overlays: overlays,
         sfx: keep,
-        captions: { style: E.CAPS[A.captionStyle] ? A.captionStyle : "punch", y: 1370 / H },
+        captions: null,   // none: the tiles and the list carry the words, and the top videos have no captions
         summary: rounds.length + " rounds: " + rounds.map((r) => r.items[r.keepK].name).join(", ") + (notes.length ? " (a pick wasn't said again in " + notes.length + " round" + (notes.length > 1 ? "s" : "") + ")" : "")
       };
     }

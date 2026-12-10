@@ -111,11 +111,12 @@
         // the option word may also be said earlier, in the opening ("coffee shop edition"): take the one nearest the second option
         for (let nl = findSaid(words, p.leftSay || p.left, li + 1); nl >= 0 && nl + ln <= ri; nl = findSaid(words, p.leftSay || p.left, nl + 1)) li = nl;
         if (words[ri].s - words[li].s > 8) return;
+        if (words[ri].s > len - 0.7) return;                 // said after the footage ends: never shown at a wrong time
         const rn = norm(p.rightSay || p.right).split(" ").filter(Boolean).length || 1;
         // the pick: where the AI heard it, else the word right after the second option
         let pi = p.pickSay ? findSaid(words, p.pickSay, ri + 1) : -1;
         if (pi < 0 || words[pi].s - words[ri].s > 6) pi = ri + rn < words.length ? ri + rn : -1;
-        pairs.push({ left: left, right: right, tL: words[li].s, tR: words[ri].s, pick: pi >= 0 ? words[pi].s : words[ri].s + 1.2, choice: p.choice === "L" ? "L" : "R" });
+        pairs.push({ left: left, right: right, tL: words[li].s, tR: words[ri].s, pick: pi >= 0 ? words[pi].s : words[ri].s + 1.2, choice: p.choice === "L" ? "L" : p.choice === "R" ? "R" : "" });
         from = Math.max(li + ln, ri + rn); lastLeft = words[li].s;
       });
       if (pairs.length < 3) throw new Error("Only " + (pairs.length ? (pairs.length === 1 ? "one pair" : "two pairs") : "no pairs") + " could be matched to your words. " + NEED);
@@ -148,12 +149,13 @@
         const L = fitLabel(p.left, sz, MAXW), R = fitLabel(p.right, sz, MAXW);
         [[L, p.choice === "L", LEFT_X, a0], [R, p.choice === "R", RIGHT_X, b0]].forEach((s) => {
           const lab = s[0], chosen = s[1], at = s[3], d = Math.max(0.3, stop - at), rel = clamp(tp - at, 0.05, d - 0.1);
-          const o = chosen
+          const o = !p.choice ? {}                               // no pick could be told: both labels simply stay
+            : chosen
             ? { kf: { size: [[0, lab.size / PX, "linear"], [rel, lab.size / PX, "linear"], [rel + 0.25, (lab.size * 1.06) / PX, "smooth"]] } }
             : { kf: { opacity: [[0, 1, "linear"], [rel, 1, "linear"], [rel + 0.25, 0.3, "smooth"]] } };
           texts.push(label(lab.text, lab.size, s[2], LABEL_Y, at, d, o));
         });
-        if (ed.hasSound("pop")) sfx.push({ name: "pop", start: tp, gain: 0.35, why: (p.choice === "L" ? p.left : p.right) + " is picked" });
+        if (p.choice && ed.hasSound("pop")) sfx.push({ name: "pop", start: tp, gain: 0.35, why: (p.choice === "L" ? p.left : p.right) + " is picked" });
       });
       // 5) the closing line, in the same plain label as the opening one
       if (ctaAt > 0 && len - ctaAt > 0.6) {

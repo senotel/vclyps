@@ -30,6 +30,16 @@
   const px = (n) => n * 420 / 1920;   // text size is on a 420 px high frame; this turns pixels of a 1920 high one into it
   const CARDS = [["#2a3350", "#141a2c"], ["#42304f", "#1d1426"], ["#1f4a4d", "#0f2427"]];
 
+  // "benched" or "Cutting" as the AI may write it, turned into start, bench or cut ("" if it is none of them)
+  const verdictOf = (v) => { const w = norm(v).split(" ")[0]; return Object.keys(SAYS).find((k) => SAYS[k].indexOf(w) >= 0) || ""; };
+  // shorten to `max` letters at a whole word where it can, never mid-word, no trailing space
+  function cut(t, max) {
+    t = String(t).replace(/\s+/g, " ").trim();
+    if (t.length <= max) return t;
+    const c = t.slice(0, max), sp = c.lastIndexOf(" ");
+    return (sp >= 3 ? c.slice(0, sp) : c).trim();
+  }
+
   // where a phrase is said (shared with the other templates): the index of its first word, or -1
   const said = (words, phrase, from) => (E._findSaid ? E._findSaid(words, phrase, from) : -1);
 
@@ -77,8 +87,8 @@
       const sorry = "Three options weren't heard. Say \"start, bench, cut\", name three things, then say start, bench or cut for each one, and try again.";
       if (!A || !Array.isArray(A.options) || A.options.length !== 3) throw new Error(sorry);
       const len = ed.length;
-      const opts = A.options.map((o) => ({ name: String((o && o.name) || "").trim().slice(0, 10), say: o && o.say, talk: o && o.talk,
-        verdict: norm(o && o.verdict).split(" ")[0], vsay: o && o.verdictSay }));
+      const opts = A.options.map((o) => ({ name: cut((o && o.name) || "", 10), say: o && o.say, talk: o && o.talk,
+        verdict: verdictOf(o && o.verdict), vsay: o && o.verdictSay }));
       if (opts.some((o) => !o.name || !SAYS[o.verdict])) throw new Error(sorry);
       if (new Set(opts.map((o) => o.verdict)).size !== 3) throw new Error("Give each of the three a different verdict: one start, one bench and one cut. Then try again.");
       // when each is first named (its tile comes in on that word)
@@ -104,6 +114,9 @@
         if (v < 0) throw new Error("Didn't hear the verdict for \"" + o.name + "\". Say start, bench or cut right after you talk about it, then try again.");
         o.land = words[v].s;
       });
+      // a word that comes after the video ends (a transcript longer than the footage) can't be shown
+      const late = opts.find((o) => o.land > len - 0.3 || words[o.first].s > len - 0.3);
+      if (late) throw new Error("\"" + late.name + "\" comes after the video ends, so it can't be placed. Use a video that holds all of your talking, then try again.");
       opts.forEach((o) => {
         o.k = opts.indexOf(o);
         o.appear = words[o.first].s; o.talkAt = Math.max(o.appear, words[o.spot].s);

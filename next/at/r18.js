@@ -50,7 +50,19 @@
   async function fontReady() {
     try { await Promise.race([document.fonts.load('400 56px "Anton"'), new Promise((r) => setTimeout(r, 1500))]); } catch (e) {}
   }
-  const clean = (s, n) => String(s || "").replace(/\s+/g, " ").trim().toUpperCase().slice(0, n);
+  // capitals, at most n letters; a longer text is cut after its last whole word, never in the middle of one
+  // a score as the chip shows it: "7/10" from "seven out of ten" / "7 out of 10" / "7/10"; anything that is not a score is left out (never cut short)
+  const scoreOf = (s) => {
+    s = String(s || "").toLowerCase().replace(/\b(zero|one|two|three|four|five|six|seven|eight|nine|ten)\b/g, (m) => NUMS.indexOf(m));
+    const m = s.match(/(\d+(?:[.,]\d)?)\s*(?:\/|out of)\s*(\d+)/) || s.match(/^\s*(\d+(?:[.,]\d)?)\s*$/);
+    return m ? (m[2] ? m[1].replace(",", ".") + "/" + m[2] : m[1].replace(",", ".")).slice(0, 6) : "";
+  };
+  const clean = (s, n) => {
+    s = String(s || "").replace(/\s+/g, " ").trim().toUpperCase();
+    if (s.length <= n) return s;
+    const cut = s.slice(0, n + 1), sp = cut.lastIndexOf(" ");
+    return (sp >= Math.floor(n / 2) ? cut.slice(0, sp) : s.slice(0, n)).replace(/[\s·,;:\-–]+$/, "");
+  };
 
   // a soft dark shade over the lowest third, so the chip and captions read on any footage (one picture)
   function shade() {
@@ -97,10 +109,10 @@
       if (!A || !Array.isArray(A.picks) || !A.picks.length) throw new Error("No places were heard. Say what you are ranking, then name each place (“number four, Fernwood”) with a short line and a score, then try again.");
       const len = ed.length;
       // where each place is named, in order; one that can't be matched is left out
-      let from = 0;
+      let from = 0, cutShort = false;
       const picks = [];
       A.picks.slice(0, MAX_PICKS).forEach((p) => {
-        const name = clean(p && p.name, 14);
+        const name = clean(p && p.name, 16);
         if (!name) return;
         const ni = findSaid(words, p.say, from), ii = p.intro ? findSaid(words, p.intro, from) : -1;
         if (ni < 0 && ii < 0) return;
@@ -108,24 +120,36 @@
         // the badge shows on the rank words; the name on the name; both never before they are said
         const t0 = clamp(words[ii >= 0 && ii <= ref ? ii : ref].s - 0.05, 0, len - 0.5);
         const tn = clamp(Math.max(t0, words[ref].s - 0.05), t0, len - 0.4);
-        let note = clean(p.note, 34), tl = -1;
+        let note = clean(p.note, 42), tl = -1;
         if (note) {
           const li = p.noteSay ? findSaid(words, p.noteSay, ref) : -1;
           if (li >= 0 && words[li].s - words[ref].s < 12) tl = Math.max(tn, words[li].s - 0.05); else note = "";
         }
-        let score = clean(p.score, 6), ts = -1;
+        let score = scoreOf(p.score), ts = -1;
         if (score) {
           const si = p.scoreSay ? findSaid(words, p.scoreSay, ref) : -1;
           if (si >= 0 && words[si].s - words[ref].s < 20) ts = Math.max(tn, words[si].s - 0.05); else score = "";
         }
-        picks.push({ name: name, note: note, score: score, t0: t0, tn: tn, tl: tl, ts: ts });
+        if (t0 > len - 0.6 || tn > len - 0.6) { cutShort = true; return; }   // said after the footage ends: never shown at a wrong time
+        if (ts > len - 0.4) { score = ""; ts = -1; }
+        if (tl > len - 0.4) { note = ""; tl = -1; }
+        // the rank as spoken ("number four"), so a place that is left out never renumbers the others
+        let said = 0;
+        if (ii >= 0) for (let q = ii; q < Math.min(words.length, ii + 3) && !said; q++) {
+          const w = String(words[q].w).toLowerCase().replace(/[^a-z0-9]/g, ""), k = /^\d+$/.test(w) ? +w : NUMS.indexOf(w);
+          if (k >= 1 && k <= 10) said = k;
+        }
+        picks.push({ name: name, note: note, score: score, t0: t0, tn: tn, tl: tl, ts: ts, said: said });
         from = ref + 1;
       });
+      if (cutShort) throw new Error("Your video ends before the last places are said, so the countdown would stop short of number one. Use footage that runs to the end of what you say, then try again.");
       if (picks.length < MIN_PICKS) throw new Error("Only " + (picks.length ? "one place" : "nothing") + " could be matched to your words. Name at least two places, each after “number …”, then try again.");
       await fontReady();
 
       const n = picks.length;
-      picks.forEach((p, k) => { p.rank = n - k; });
+      // ranks: as spoken when every place said its number, counting down, one each; else counted down from the number of places
+      const spoken = picks.every((p, k) => p.said && (k === 0 || p.said < picks[k - 1].said));
+      picks.forEach((p, k) => { p.rank = spoken ? p.said : n - k; });
       const win = picks[n - 1];
       // the save line, only when it is said after the last place is named
       let cta = null;
@@ -137,7 +161,7 @@
 
       const texts = [];
       // 1) the topic label, one small white pill near the top, from the first words to the end, never moves
-      const topic = clean(A.topic, 38);
+      const topic = clean(A.topic, 44);
       if (topic) {
         const ti = A.topicSay ? findSaid(words, A.topicSay, 0) : -1;
         const z = fit(topic, TOPIC_SIZE, FW - 2 * PAD - 100, 30);

@@ -147,6 +147,7 @@
         const text = cleanLine(r && r.text, 24);
         if (!text || remarks.length >= MAX_COMMENTS) return;
         const ri = r.say ? findSaid(words, r.say, from) : -1;
+        if (r.say && ri < 0) return;   // a remark that cannot be found in the words is not written on the note
         let t = ri >= 0 ? words[ri].s : prev + 0.45 + (remarks.length ? 0 : 0.5);
         if (ri >= 0) from = ri + 1;
         t = Math.max(t, prev + 0.45, tScore + 0.9);
@@ -218,7 +219,7 @@
         texts: texts,
         overlays: overlays,
         sfx: sfx.filter((x) => have(x.name)),
-        captions: { style: "classic", y: CAP_Y },
+        captions: null,   // the design has none: the goal, the question, the score, the remarks and the closing line are all on screen already (a caption would say each one twice)
         summary: (day != null ? "Day " + day + ": " : "") + num + "/10 at " + tScore.toFixed(1) + " s" + (remarks.length ? ", " + remarks.length + " remark" + (remarks.length === 1 ? "" : "s") : "") + (ask ? ", the question note" : "")
       };
     }

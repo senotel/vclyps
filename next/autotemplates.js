@@ -128,13 +128,42 @@
      on the template's card, so the card shows exactly what the edit will look like. */
   const tileW = (name, size) => size * (0.0056 + 0.00194 * name.length);   // measured from the editor's text box
   function tileSlots(items, n, labelW) {
-    const rowEnd = {};
+    const L0 = labelW + 0.025, avail = 0.985 - L0, gap = 0.015, rh = 0.5 / n;
+    const rowEnd = {}, byRow = {}, wrap = {};
+    const own = (name) => { let q = 14; while (q > 9 && tileW(name, q) > 0.68) q--; return q; };
+    items.forEach((it, k) => { (byRow[it.row] = byRow[it.row] || []).push(k); });
+    /* A row whose things don't all fit side by side: they share one smaller size, and if that is still too wide they wrap onto
+       2 to 4 lines inside the row (first line with room), so no tile ever sits on another or runs past the edge. A row that
+       fits keeps each tile's own size exactly as before. */
+    Object.keys(byRow).forEach((r) => {
+      const ks = byRow[r];
+      if (ks.length < 2 || ks.reduce((t, k) => t + tileW(items[k].name, own(items[k].name)) + gap, -gap) <= avail) return;
+      for (let L = 1; L <= 4; L++) {
+        for (let z = Math.min(12, Math.floor(rh * 275 / L)); z >= 8; z--) {
+          const used = []; for (let j = 0; j < L; j++) used.push(0);
+          const line = [];
+          const ok = ks.every((k) => { const w = tileW(items[k].name, z) + (L > 1 ? 0.035 : 0); const j = used.findIndex((u) => u === 0 || u + w <= avail); if (j < 0) return false; used[j] += w + gap; line.push(j); return true; });
+          if (ok) { wrap[r] = { size: z, line: line, L: L }; return; }
+        }
+      }
+      // nothing fits even at the smallest size (three long names in one row of a 7-tier board): the smallest size on as many
+      // lines as the row's height allows, and the code below keeps every tile inside the frame
+      const Lf = Math.max(1, Math.min(4, Math.floor(rh * 275 / 8)));
+      wrap[r] = { size: 8, line: ks.map((k, i) => i % Lf), L: Lf };
+    });
+    const seen = {};
     return items.map((it) => {
-      let size = 14; while (size > 9 && tileW(it.name, size) > 0.68) size--;
-      const w = tileW(it.name, size);
-      const left = rowEnd[it.row] != null ? rowEnd[it.row] : labelW + 0.025;
-      rowEnd[it.row] = left + w + 0.015;
-      return { size: size, w: w, x: clamp(left + w / 2, labelW + w / 2, 0.985 - w / 2), y: 0.5 + 0.5 * (it.row + 0.5) / n };
+      const W = wrap[it.row];
+      let size = own(it.name), key = it.row, y = 0.5 + 0.5 * (it.row + 0.5) / n;
+      if (W) {
+        const i = (seen[it.row] = seen[it.row] != null ? seen[it.row] + 1 : 0), j = W.line[i];
+        size = W.size; key = it.row + ":" + j;
+        if (W.L > 1) y = 0.5 + rh * (it.row + (j + 0.5) / W.L);
+      }
+      const w = tileW(it.name, size) + (W && W.L > 1 ? 0.035 : 0);   // small type: the box padding is a bigger share, so allow for it
+      const left = rowEnd[key] != null ? rowEnd[key] : L0;
+      rowEnd[key] = left + w + gap;
+      return { size: size, w: w, x: clamp(left + w / 2, labelW + w / 2, 0.985 - w / 2), y: y };
     });
   }
 
@@ -193,7 +222,7 @@
         }
         if (r < 0) return;   // a tier that is not on the board: left out rather than put on the wrong row
         const si = findSaid(words, it.say, from), at = si >= 0 ? si : from;
-        const appear = si >= 0 ? Math.max(0, words[si].s - 0.05) : (items.length ? items[items.length - 1].land + 0.6 : 1);
+        const appear = si >= 0 ? words[si].s : (items.length ? items[items.length - 1].land + 0.6 : 1);
         let vi = it.verdict ? findSaid(words, it.verdict, at) : -1;
         if (vi < 0) vi = findSaid(words, tiers[r], at);
         if (vi >= 0 && words[vi].s - appear > 25) vi = -1;   // a tier word far away is another item's
