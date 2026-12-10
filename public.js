@@ -10,6 +10,8 @@
     chev: '<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="9 6 15 12 9 18"/></svg>',
     manual: '<svg viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" aria-hidden="true"><rect x="3" y="5" width="18" height="4" rx="1"/><rect x="3" y="11" width="11" height="4" rx="1"/><rect x="3" y="17" width="15" height="2.5" rx="1"/></svg>',
     auto: '<svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="M10 9l5 3-5 3z"/></svg>',
+    // 0.123.0 Auto template: Ethlenos picks (a template card with a spark)
+    autotpl: '<svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="7.5" height="10" rx="1.5"/><rect x="3" y="15.5" width="7.5" height="5.5" rx="1.5"/><path d="M17 4c.4 2.9 1.9 4.4 4.8 4.8-2.9.4-4.4 1.9-4.8 4.8-.4-2.9-1.9-4.4-4.8-4.8 2.9-.4 4.4-1.9 4.8-4.8Z"/><rect x="13.5" y="16" width="7.5" height="5" rx="1.5"/></svg>',
     tpl: '<svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="7.5" height="10" rx="1.5"/><rect x="13.5" y="3" width="7.5" height="6" rx="1.5"/><rect x="3" y="15.5" width="7.5" height="5.5" rx="1.5"/><rect x="13.5" y="11.5" width="7.5" height="9.5" rx="1.5"/></svg>'
   };
   var MARK = document.querySelector(".lp-brand .brand-mark");
@@ -28,7 +30,9 @@
         ? ''
         // the developer site: every mode is live (Auto clip and Templates open the AI chat and the template library)
         : '<button class="pub-opt pub-opt-auto pub-live" type="button" data-live="auto"><span class="pub-opt-ic">' + I.auto + '</span><span class="pub-opt-tx"><b>Auto clip</b><span>Drop in your footage. Ethlenos edits it for you.</span></span>' + I.chev + '</button>' +
-          '<button class="pub-opt pub-opt-tpl pub-live" type="button" data-live="templates"><span class="pub-opt-ic">' + I.tpl + '</span><span class="pub-opt-tx"><b>Auto templates</b><span>Pick a format, add your footage, Ethlenos builds the edit</span></span>' + I.chev + '</button>') +
+          // 0.123.0: Auto template (Ethlenos picks the template) and Templates (you choose one) are separate
+          '<button class="pub-opt pub-opt-tpl pub-live" type="button" data-live="autotpl"><span class="pub-opt-ic">' + I.autotpl + '</span><span class="pub-opt-tx"><b>Auto template</b><span>Add your video. Ethlenos picks the template and makes the edit.</span></span>' + I.chev + '</button>' +
+          '<button class="pub-opt pub-opt-tpl pub-live" type="button" data-live="templates"><span class="pub-opt-ic">' + I.tpl + '</span><span class="pub-opt-tx"><b>Templates</b><span>Choose a template yourself, then add your footage</span></span>' + I.chev + '</button>') +
       '<button class="pub-opt pub-opt-main" type="button" data-manual>' +
         '<span class="pub-opt-ic">' + I.manual + '</span><span class="pub-opt-tx"><b>Manual edit</b><span>Edit by hand on a timeline</span></span>' +
         '<span class="pub-tag pub-tag-free">Free</span>' + I.chev + "</button>" +
@@ -39,7 +43,8 @@
       '<div class="pub-projects" data-pub-projects><h2 class="wk-h">Projects</h2><p class="pub-proj-none" data-pub-none hidden>You don\'t have any projects yet. Start one above.</p><div class="wk-list" data-pub-plist></div></div>' +
       (PUB ? '<p class="pub-now">Coming soon</p>' +
           '<div class="pub-opt pub-opt-auto is-soon" aria-disabled="true"><span class="pub-opt-ic">' + I.auto + '</span><span class="pub-opt-tx"><b>Auto clip</b><span>Drop in your footage. Ethlenos edits it for you.</span></span></div>' +
-          '<div class="pub-opt pub-opt-tpl is-soon" aria-disabled="true"><span class="pub-opt-ic">' + I.tpl + '</span><span class="pub-opt-tx"><b>Auto templates</b><span>Pick a format, add your footage, Ethlenos builds the edit</span></span></div>' : '') +
+          '<div class="pub-opt pub-opt-tpl is-soon" aria-disabled="true"><span class="pub-opt-ic">' + I.autotpl + '</span><span class="pub-opt-tx"><b>Auto template</b><span>Add your video. Ethlenos picks the template and makes the edit.</span></span></div>' +
+          '<div class="pub-opt pub-opt-tpl is-soon" aria-disabled="true"><span class="pub-opt-ic">' + I.tpl + '</span><span class="pub-opt-tx"><b>Templates</b><span>Choose a template yourself, then add your footage</span></span></div>' : '') +
     "</div>";
   document.body.appendChild(el);
 
@@ -217,8 +222,9 @@
   }
   // 0.109.0: Templates became Auto templates (next/flow.js): a format, your footage, and it builds itself
   function startTemplates() { closeNew(true); if (window.vcAutoTemplates) window.vcAutoTemplates(); }
+  function startAutoTemplate() { closeNew(true); if (window.vcAutoTemplate) window.vcAutoTemplate(); else if (window.vcAutoTemplates) window.vcAutoTemplates(); }
   el.querySelectorAll("[data-live]").forEach(function (b) {
-    b.addEventListener("click", function () { if (b.dataset.live === "auto") startAuto(b); else { var go = function () { startTemplates(); }; if (window.ethPress) window.ethPress(b, go); else go(); } });
+    b.addEventListener("click", function () { if (b.dataset.live === "auto") startAuto(b); else { var go = function () { if (b.dataset.live === "autotpl") startAutoTemplate(); else startTemplates(); }; if (window.ethPress) window.ethPress(b, go); else go(); } });
   });
   document.querySelectorAll("[data-auto]").forEach(function (b) { b.addEventListener("click", function () { startAuto(b); }); });
   document.querySelectorAll("[data-home-tpl]").forEach(function (b) { b.addEventListener("click", function () { var go = function () { startTemplates(); }; if (window.ethPress) window.ethPress(b, go); else go(); }); });
@@ -237,7 +243,7 @@
   // audit 2: on a phone the main action waits at the bottom once the page's own + has scrolled away
   var dock = document.createElement("div");
   dock.className = "pub-dock"; dock.hidden = true;
-  dock.innerHTML = '<button class="pub-plus" type="button" data-new><span class="pub-plus-sq" aria-hidden="true"><svg viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="currentColor" stroke-width="2.25" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg></span><span class="pub-plus-tx"><b>Create a video</b><span>' + (PUB ? "Manual editing is open now" : "Auto clip, an auto template or by hand") + '</span></span></button>';
+  dock.innerHTML = '<button class="pub-plus" type="button" data-new><span class="pub-plus-sq" aria-hidden="true"><svg viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="currentColor" stroke-width="2.25" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg></span><span class="pub-plus-tx"><b>Create a video</b><span>' + (PUB ? "Manual editing is open now" : "Auto clip, a template or by hand") + '</span></span></button>';
   var home = document.getElementById("screen-home");
   if (home) home.appendChild(dock);
   var seen = new Set();

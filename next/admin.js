@@ -102,11 +102,11 @@
       <ul class="adm-list">${runs.length ? runs.slice(0, 12).map((r) => `<li><span class="adm-tx"><b>${esc(kindName(r))}</b><i>${r.handle ? "@" + esc(r.handle) : "Someone not signed in"}</i></span><span class="adm-when">${esc(when(r.at))}</span></li>`).join("") : '<li class="adm-empty">No AI edits yet.</li>'}</ul>
       <p class="adm-note">On this device: ${local.length} project${local.length === 1 ? "" : "s"}.</p>
 
-      <h2 class="adm-h">Auto templates</h2>
+      <h2 class="adm-h">Templates</h2>
       <ul class="adm-list">${tpls.map((t) => `<li><button type="button" class="adm-row" data-adm-tpl="${esc(t.id)}">${t.poster ? `<img src="${esc(t.poster)}" alt="">` : ""}<span class="adm-tx"><b>${esc(t.name)}</b><i>${t.tokens} Tokens · used ${used(t)} time${used(t) === 1 ? "" : "s"} lately</i></span><span class="adm-when">Live</span></button></li>`).join("")}</ul>
 
       <h2 class="adm-h">Templates to approve</h2>
-      <p class="adm-note">Approve makes it an official Auto template, credited to its maker.</p>
+      <p class="adm-note">Approve makes it an official template, credited to its maker.</p>
       <ul class="adm-list">${review.length ? review.map((r) => `<li class="adm-rv"><span class="adm-tx"><b>${esc(r.name)}</b><i>${r.handle ? "@" + esc(r.handle) : "No profile"} · ${esc(base(r))}${r.about ? " · " + esc(r.about) : ""}</i>${rules(r)}</span>
         <span class="adm-acts"><button type="button" class="adm-try" data-adm-try="${esc(r.id)}">Try</button><button type="button" class="adm-no" data-adm-rv="template" data-id="${esc(r.id)}" data-ok="0">Decline</button><button type="button" class="adm-ok" data-adm-rv="template" data-id="${esc(r.id)}" data-ok="1">Approve</button></span></li>`).join("") : '<li class="adm-empty">Nothing is waiting.</li>'}</ul>
 

@@ -69,17 +69,17 @@
   function demoLine(secs) {
     const s = secs == null ? "" : String(secs);
     return {
-      time: "No timeline, no keyframes. On your own video you just talk; Auto templates hears each pick and builds the board.",
-      ideas: "Ranking videos are one of the formats in Auto templates. You talk; it hears each pick and builds the board.",
-      consistency: "A format like this is quick to repeat. You talk; Auto templates hears each pick and builds the board.",
-      polish: "Same board, same motion, on your own video. You talk; Auto templates hears each pick and builds it."
-    }[R.answers.pain] || "On your own video you just talk; Auto templates hears each pick and builds the board.";
+      time: "No timeline, no keyframes. On your own video you just talk; Ethlenos hears each pick and builds the board.",
+      ideas: "Ranking videos are one of the templates in Ethlenos. You talk; it hears each pick and builds the board.",
+      consistency: "A format like this is quick to repeat. You talk; Ethlenos hears each pick and builds the board.",
+      polish: "Same board, same motion, on your own video. You talk; Ethlenos hears each pick and builds it."
+    }[R.answers.pain] || "On your own video you just talk; Ethlenos hears each pick and builds the board.";
   }
 
   // the hands-on demo (next/onboard-demo.js); without it, the template's own clip
   let tryFallback = false;
   const hasDemo = () => !tryFallback && !!(window.ethObDemo && typeof ethObDemo.mount === "function");
-  const tryFallbackHTML = () => `<div class="ob-swap"><div>${head("try", "See it work.", "This is an Auto template: a ranking video that builds itself from what you say.")}</div></div>
+  const tryFallbackHTML = () => `<div class="ob-swap"><div>${head("try", "See it work.", "This is a template: a ranking video that builds itself from what you say.")}</div></div>
     <div class="ob-demo-host ob-demo-fallback"><div class="ob-reel ob-reel-fill"><video src="next/at/r01.mp4" poster="next/at/r01.jpg" muted loop playsinline preload="metadata" aria-hidden="true" tabindex="-1"></video></div></div>`;
   function playIn(el) { el.querySelectorAll("video").forEach((v) => { v.muted = true; const p = v.play(); if (p && p.catch) p.catch(() => {}); }); }
 
@@ -256,7 +256,7 @@
       html: () => `<div class="ob-done" aria-hidden="true"><svg viewBox="0 0 52 52" width="64" height="64"><circle cx="26" cy="26" r="24" fill="none"/><path d="M15 27l7 7 15-16" fill="none"/></svg></div>
         ${head("ready", "You're set.", GOAL_LINE[R.answers.goal] || "")}
         <div class="ob-cards">
-          <button type="button" class="ob-card" data-ob-go="templates"><span class="ob-card-tx"><b>Auto templates</b><span>Pick a format and talk. It builds the video from what you say.</span></span>${I.chev}</button>
+          <button type="button" class="ob-card" data-ob-go="templates"><span class="ob-card-tx"><b>Auto template</b><span>Add your video. Ethlenos picks the template and makes the edit.</span></span>${I.chev}</button>
           <button type="button" class="ob-card" data-ob-go="clip"><span class="ob-card-tx"><b>Auto clip</b><span>Add your footage. The AI watches it and makes the edit.</span></span>${I.chev}</button>
         </div>
         <p class="ob-fine">AI edits use Tokens. Editing by hand is free.</p>`,
@@ -371,7 +371,7 @@
     setTimeout(() => {
       if (how === "primary") {
         const tpl = action !== "clip" && R.answers.why !== "clients" && typeof window.vcAutoTemplates === "function";
-        if (tpl) window.vcAutoTemplates(); else newRaw();
+        if (tpl) (window.vcAutoTemplate || window.vcAutoTemplates)(); else newRaw();
       } else if (how === "account") {
         if (window.vcAccount && vcAccount.openSignIn) vcAccount.openSignIn("account");
       } else if (how === "skip" && typeof o.then === "function") {

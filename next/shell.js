@@ -349,7 +349,7 @@
   async function runSearch(p, q, cur) {
     const out = p.querySelector("[data-sr-out]"), D = DATA(), E = window.EthAutoTemplates;
     const qq = String(q || "").trim();
-    if (!qq) { out.innerHTML = `<p class="pf-empty">Search for flicks, auto templates and people.</p>`; return; }
+    if (!qq) { out.innerHTML = `<p class="pf-empty">Search for flicks, templates and people.</p>`; return; }
     const flicks = FLICKS.filter((f) => matches(qq, f.title, f.how, f.by.name, f.by.handle));
     const tpls = E ? (E.all ? E.all() : E.LIST).filter((t) => matches(qq, t.name, t.about, t.lane, (E.LANE_WORDS && E.LANE_WORDS[t.lane]) || "", t.by)) : [];
     const paint = (users) => {
@@ -357,17 +357,17 @@
       const off = matches(qq, OFFICIAL.name, OFFICIAL.handle) ? [{ user_id: "ethlenos", handle: "ethlenos", name: "Ethlenos", official: true }] : [];
       const ppl = off.concat(users || []);
       const uRow = (u) => `<button type="button" class="sr-user" data-sr-user="${esc(u.user_id)}">${avatar({ name: u.name || u.handle, handle: u.handle, avatar: u.avatar_url, official: u.official }, "sh-av-sm")}<span><b>${esc(u.name || "@" + u.handle)}${u.official ? IC.check : ""}</b><i>@${esc(u.handle || "")}${u.followers ? " · " + count(u.followers) + (u.followers === 1 ? " follower" : " followers") : ""}</i></span></button>`;
-      const tRow = (t) => wkRow({ attr: `data-sr-tpl="${esc(t.id)}"`, pic: t.poster || "", name: t.name, meta: esc((t.by ? "@" + t.by + " · " : "") + (t.lane || "Auto template")), right: t.tokens + " Tokens" });
+      const tRow = (t) => wkRow({ attr: `data-sr-tpl="${esc(t.id)}"`, pic: t.poster || "", name: t.name, meta: esc((t.by ? "@" + t.by + " · " : "") + (t.lane || "Template")), right: t.tokens + " Tokens" });
       const grid = (l) => `<div class="pf-grid">${l.map(flickCell).join("")}</div>`;
       const none = (w) => `<p class="pf-empty">No ${w} match “${esc(qq)}”.</p>`;
       let h = "";
       if (cur === "top") {
         if (ppl.length) h += `<h3 class="sr-h">Users</h3>${ppl.slice(0, 3).map(uRow).join("")}`;
         if (flicks.length) h += `<h3 class="sr-h">Flicks</h3>${grid(flicks.slice(0, 6))}`;
-        if (tpls.length) h += `<h3 class="sr-h">Auto templates</h3><div class="wk-list">${tpls.slice(0, 3).map(tRow).join("")}</div>`;
+        if (tpls.length) h += `<h3 class="sr-h">Templates</h3><div class="wk-list">${tpls.slice(0, 3).map(tRow).join("")}</div>`;
         if (!h) h = `<p class="pf-empty">Nothing matches “${esc(qq)}”. Try another word.</p>`;
       } else if (cur === "f") h = flicks.length ? grid(flicks) : none("flicks");
-      else if (cur === "t") h = tpls.length ? `<div class="wk-list">${tpls.map(tRow).join("")}</div>` : none("auto templates");
+      else if (cur === "t") h = tpls.length ? `<div class="wk-list">${tpls.map(tRow).join("")}</div>` : none("templates");
       else h = ppl.length ? ppl.map(uRow).join("") : users === null ? '<p class="pf-empty">Loading</p>' : none("people");
       out.innerHTML = h;
       out.querySelectorAll("[data-pf-flick]").forEach((b) => b.addEventListener("click", () => { const id = b.dataset.pfFlick; closeSearch(); openTab("flicks"); flFrom = { search: qq, tk: cur }; setFeed("foryou"); paintWaiting(); jumpTo(id); }));
@@ -692,7 +692,7 @@
   /* 0.114.0 (admin: "videos, auto templates, reposts and saved", like TikTok but more minimal): icon tabs.
      Saved is only on my own profile; no Likes tab. */
   function pfTabs(own) {
-    const t = [["v", "Videos", IC.grid], ["t", "Auto templates", IC.tpls], ["r", "Reposts", IC.repost]].concat(own ? [["s", "Saved", IC.save]] : [])
+    const t = [["v", "Videos", IC.grid], ["t", "Templates", IC.tpls], ["r", "Reposts", IC.repost]].concat(own ? [["s", "Saved", IC.save]] : [])
       .concat(own && window.EthTeam && EthTeam.tab() ? [["m", "Team", EthTeam.icon]] : []);   // Studio teams (next/team.js): mine only
     return `<div class="pf-tabs pf-tabs-ic" role="tablist">${t.map(([k, n, ic], i) => `<button type="button" role="tab" class="pf-tab${i ? "" : " on"}" aria-selected="${!i}" aria-label="${n}" title="${n}" data-pf-tab="${k}">${ic}</button>`).join("")}</div>`;
   }
@@ -1044,7 +1044,7 @@
   /* Project rows (0.106.4), shared by Work and New project: picture, name, how the project was started
      (Auto clip, Auto template, Captions, Manual), the date right of a hairline. o.limit shows that many with a More
      button under them; o.onOpen runs once a project has opened. Resolves to how many projects there are. */
-  const WK_KIND = { auto: "Auto clip", autotpl: "Auto template", template: "Manual", captions: "Captions", designer: "Manual", manual: "Manual" };   // 0.111.0: the old templates are gone; their projects read as Manual
+  const WK_KIND = { auto: "Auto clip", autotpl: "Template", template: "Manual", captions: "Captions", designer: "Manual", manual: "Manual" };   // 0.111.0: the old templates are gone; their projects read as Manual
   /* 0.108.1: when a project was last touched, the way people say it: Just now, 5 min ago, today's time,
      Yesterday, then the date. (It was a bare clock time, which says nothing about which day.) */
   const wkWhen = (t) => {
@@ -1247,7 +1247,7 @@
         <div class="wk-list" data-w-projects>${ghosts(2)}</div>
         <h2 class="wk-h">Your templates</h2>
         <div class="wk-list" data-w-mine></div>
-        <h2 class="wk-h">Auto templates</h2>
+        <h2 class="wk-h">Templates</h2>
         <div class="wk-list" data-w-tpls>${ghosts(2)}</div>
       </div>
 `;   // 0.111.0 (admin): the big red + is gone: the bar's own + makes a video
@@ -1257,10 +1257,10 @@
     (function () {
       const box = p.querySelector("[data-w-tpls]"), list = window.EthAutoTemplates ? (EthAutoTemplates.all ? EthAutoTemplates.all() : EthAutoTemplates.LIST) : [];
       if (!box) return;
-      const lane = (t) => { const l = EthAutoTemplates.LANES.find((x) => x.id === t.lane); return l ? l.name : "Auto template"; };
+      const lane = (t) => { const l = EthAutoTemplates.LANES.find((x) => x.id === t.lane); return l ? l.name : "Template"; };
       const draw = (all) => {
         const show = all ? list : list.slice(0, 3);
-        box.innerHTML = (show.map((t) => wkRow({ attr: `data-w-at="${esc(t.id)}"`, pic: t.poster || "", name: t.name, meta: esc(lane(t)), right: t.tokens + " Tokens" })).join("") || '<p class="wk-empty">No auto templates yet.</p>') +
+        box.innerHTML = (show.map((t) => wkRow({ attr: `data-w-at="${esc(t.id)}"`, pic: t.poster || "", name: t.name, meta: esc(lane(t)), right: t.tokens + " Tokens" })).join("") || '<p class="wk-empty">No templates yet.</p>') +
           (!all && list.length > 3 ? wkMore(list.length - 3) : "");
         box.querySelectorAll("[data-w-at]").forEach((b) => b.addEventListener("click", () => window.vcAutoTemplates && window.vcAutoTemplates(b.dataset.wAt)));
         const m = box.querySelector("[data-w-more]"); if (m) m.addEventListener("click", () => draw(true));

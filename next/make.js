@@ -32,7 +32,7 @@
   const SHARE = [
     { id: "private", name: "Keep private", say: "Only you can see and use it. It's in Work, Your templates." },
     { id: "public", name: "Publish", say: "On your profile. Anyone can use it with the AI." },
-    { id: "submit", name: "Publish and submit", say: "Published now, and sent to Ethlenos to become an official Auto template." }
+    { id: "submit", name: "Publish and submit", say: "Published now, and sent to Ethlenos to become an official template." }
   ];
   const M = { el: null, view: "hub", draft: null, err: "", busy: false, done: null };
 
@@ -115,7 +115,7 @@
     } else if (M.view === "remix") {
       title.textContent = "Remix one";
       const list = E() ? E().all().concat(E().made().filter((t) => t.row && t.row.mine && t.row.visibility !== "public" && t.uid !== "draft")) : [];
-      body.innerHTML = alert + `<p class="at-lead">Pick one to start from.</p><div class="mk-list">${list.map((t) => `<button type="button" class="mk-row" data-mk-pick="${esc(t.id)}"><span class="mk-row-tx"><b>${esc(t.name)}</b><span>${esc(t.official || !t.made ? "Auto template" : t.by ? "@" + t.by : "Yours")} · ${t.tokens} Tokens</span></span>${GO}</button>`).join("")}</div>`;
+      body.innerHTML = alert + `<p class="at-lead">Pick one to start from.</p><div class="mk-list">${list.map((t) => `<button type="button" class="mk-row" data-mk-pick="${esc(t.id)}"><span class="mk-row-tx"><b>${esc(t.name)}</b><span>${esc(t.official || !t.made ? "Template" : t.by ? "@" + t.by : "Yours")} · ${t.tokens} Tokens</span></span>${GO}</button>`).join("")}</div>`;
       body.querySelectorAll("[data-mk-pick]").forEach((b) => b.addEventListener("click", () => { const t = E().get(b.dataset.mkPick); if (!t) return; M.draft = draftFrom(t, false); M.fixed = !!M.draft.spec.tiers.length; M.view = "build"; render(true); }));
     } else if (M.view === "suggest") {
       title.textContent = "Suggest an idea";
@@ -244,7 +244,7 @@
       const t = E().get("u-" + row.id);
       M.done = { title: d.name, use: t,
         head: how === "private" ? "Saved" : how === "submit" ? "Published and submitted" : "Published",
-        say: how === "private" ? "It's in Work, under Your templates. Only you can see it." : how === "submit" ? "It's on your profile now. If it's approved, it becomes an official Auto template with your name on it." : "It's on your profile. Anyone can use it with the AI." };
+        say: how === "private" ? "It's in Work, under Your templates. Only you can see it." : how === "submit" ? "It's on your profile now. If it's approved, it becomes an official template with your name on it." : "It's on your profile. Anyone can use it with the AI." };
     } catch (e) { M.err = e.message; }
     M.busy = false; render(true);
   }
