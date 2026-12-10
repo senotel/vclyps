@@ -10,10 +10,18 @@
      commit to; where they found us; then "You're set" and straight into Auto
      templates (or the New project chooser).
    - Head, progress bar and foot have fixed heights; only the middle changes.
-   - It opens the first time a new person starts a project (vcBegin, ethNew and
-     the landing's start buttons), or right after a new account is made.
-   State: localStorage "eth-ob" (resumes at the last step); on finish also
-   "vc-onboard" (next/flow.js reads setup.level). Never on the public site.
+   - Signed out (a guest): it opens the first time this browser starts a project
+     (vcBegin, ethNew and the landing's start buttons); this BROWSER remembers it.
+   - 0.122.x signed in: the ACCOUNT decides (vcAccount.state().setup, from the
+     server's eth_setup): it opens while setup.onboarded is false, after any kind
+     of sign-in (email, Google's button, the redirect, a restored session), at the
+     first safe moment (never over an edit or the sign-in screen), never on
+     unknown. A new account first picks its username (the "name" step, when the
+     server made one up: setup.handleChosen false); answers given here as a guest
+     are not asked again. Finishing or skipping marks the account (eth_onboarded).
+   State: localStorage "eth-ob" (resumes at the last step; uid: the account it
+   belongs to, null for a guest); on finish also "vc-onboard" (next/flow.js
+   reads setup.level) and "eth-ob-acct-<id>". Never on the public site.
    ═══════════════════════════════════════════════════════════ */
 (function () {
   "use strict";
@@ -27,28 +35,36 @@
 
   /* ── storage ── */
   const read = () => { try { return JSON.parse(localStorage.getItem(KEY)) || null; } catch (e) { return null; } };
-  const blank = () => ({ v: 1, done: false, skipped: false, at: Date.now(), step: STEPS[0], answers: { why: null, pain: null, goal: null, found: null, foundOther: "" }, demo: { done: false, secs: null } });
+  // uid: the account these answers belong to (null: a guest's); auto: marked done without answers (a device with projects)
+  const blank = () => ({ v: 1, uid: null, done: false, skipped: false, auto: false, at: Date.now(), step: STEPS[0], answers: { why: null, pain: null, goal: null, found: null, foundOther: "" }, demo: { done: false, secs: null } });
   let R = (() => { const r = read(); if (!r || r.v !== 1) return blank(); const b = blank(); return Object.assign(b, r, { answers: Object.assign(b.answers, r.answers || {}), demo: Object.assign(b.demo, r.demo || {}) }); })();
   const write = () => { R.at = Date.now(); try { localStorage.setItem(KEY, JSON.stringify(R)); } catch (e) {} };
   const record = () => JSON.parse(JSON.stringify(R));
-  function markDone(skipped) { R.done = true; R.skipped = !!skipped; write(); }
+  function markDone(skipped) { R.done = true; R.skipped = !!skipped; R.auto = false; write(); }
 
-  // who has already started: the old onboarding, an account older than a day, a saved project
-  const DAY = 864e5;
-  function accountOld() {
-    try { const a = window.vcAccount && vcAccount.state ? vcAccount.state() : null; return !!(a && a.signedIn && a.since && Date.now() - a.since > DAY); } catch (e) { return false; }
+  /* ── who needs it ──
+     A guest: this browser (eth-ob done, the old onboarding's vc-onboard, or projects already on this device).
+     Signed in: only the account's server flag; this browser's flags don't count. Unknown (the server couldn't be
+     read, or only a copy cached before this page load) counts as done: it never opens on unknown. */
+  const MARK = (id) => "eth-ob-acct-" + id;
+  const marked = (id) => { try { return !!localStorage.getItem(MARK(id)); } catch (e) { return false; } };
+  function acct() {   // a real signed-in account (not the accounts preview), or null
+    try { const a = window.vcAccount && vcAccount.state ? vcAccount.state() : null; return a && a.signedIn && !a.preview && a.id ? a : null; } catch (e) { return null; }
   }
+  const known = (a) => { const s = a && a.setup; return !!(s && s.fresh !== false && typeof s.onboarded === "boolean"); };
+  const acctNeeds = (a) => known(a) && a.setup.onboarded === false && !marked(a.id);
   function isDone() {
     if (window.ETH_PUBLIC) return true;
+    const a = acct();
+    if (a) return !acctNeeds(a);
     if (R.done) return true;
     try { if (localStorage.getItem("vc-onboard")) return true; } catch (e) {}
-    if (accountOld() && !isOpen()) { markDone(false); return true; }
     return false;
   }
   function checkProjects() {
     try {
-      if (isDone() || isOpen() || !window.vcProjects || !vcProjects.list) return;
-      Promise.resolve(vcProjects.list()).then((l) => { if (Array.isArray(l) && l.length && !R.done && !isOpen()) markDone(false); }).catch(() => {});
+      if (acct() || isDone() || isOpen() || !window.vcProjects || !vcProjects.list) return;
+      Promise.resolve(vcProjects.list()).then((l) => { if (Array.isArray(l) && l.length && !R.done && !isOpen() && !acct()) { markDone(false); R.auto = true; write(); } }).catch(() => {});
     } catch (e) {}
   }
 
@@ -84,6 +100,8 @@
   function playIn(el) { el.querySelectorAll("video").forEach((v) => { v.muted = true; const p = v.play(); if (p && p.catch) p.catch(() => {}); }); }
 
   /* ── the layer ── */
+  // seq: this run's steps (a guest: STEPS; an account: the username first if needed, no hello); mode: guest | account | preview
+  let seq = STEPS.slice(), mode = "guest", acctId = null, skipBtn;
   let root, bodyEl, barEl, backBtn, primary, quiet, cur = -1, stepEl = null, resolveIt = null, opts = {}, demo = null, timer = 0, onPrimary = null, onQuiet = null, opened = false, lastFocus = null;
   const isOpen = () => !!(root && !root.hidden);
   function mount() {
@@ -102,7 +120,8 @@
     bodyEl = root.querySelector(".ob-body"); barEl = root.querySelector(".ob-bar"); backBtn = root.querySelector("[data-ob-back]");
     primary = root.querySelector(".ob-primary"); quiet = root.querySelector(".ob-quiet");
     backBtn.addEventListener("click", back);
-    root.querySelector("[data-ob-skip]").addEventListener("click", () => end("skip"));
+    skipBtn = root.querySelector("[data-ob-skip]");
+    skipBtn.addEventListener("click", () => { if (seq[cur] !== "name") end("skip"); });
     primary.addEventListener("click", () => { if (!primary.disabled && onPrimary) onPrimary(); });
     quiet.addEventListener("click", () => { if (onQuiet) onQuiet(); });
     root.addEventListener("keydown", (e) => {
@@ -159,7 +178,117 @@
     return `${eyebrow ? `<p class="ob-eyebrow">${esc(eyebrow)}</p>` : ""}<h1 class="ob-h1" id="ob-h-${id}" tabindex="-1">${esc(h1)}</h1>${lead != null ? `<p class="ob-lead">${esc(lead)}</p>` : ""}`;
   }
 
+  /* ── the username (0.122.x): a new account picks its own, like Instagram; never one made up for them ──
+     Filled in with the first suggestion (eth_handle_suggest), checked as they type (eth_handle_check, 350 ms after
+     the last key; an older answer never overrides a newer one), saved with eth_handle_set. The status line and the
+     suggestions keep their room, so nothing moves while typing, checking or showing an error. */
+  const RULE = /^[a-z0-9_.]{3,24}$/;
+  const machineMade = (h) => !h || /^user\d+$/.test(h) || /\d{4}$/.test(h);
+  const cleanHandle = (v) => String(v || "").toLowerCase().replace(/[^a-z0-9_.]/g, "").slice(0, 24);
+  const NAME_MSG = { taken: "That username is taken.", reserved: "That one is reserved.", invalid: "3 to 24 letters, numbers, dots or underscores.", offline: "Can't check right now. Try again.", signin: "Sign in again to save it." };
+  // ?onboard=name (a preview, signed in or not): made-up answers, nothing is saved
+  const wait = (ms, v) => new Promise((r) => setTimeout(() => r(v), ms));
+  const PREVIEW_API = {
+    handleCheck: (h) => wait(420, !RULE.test(h) ? { ok: false, status: "invalid" } : /^(alex|maria|test|alex\.makes\.videos)$/.test(h) ? { ok: false, status: "taken" } : /^(ethlenos|admin|support|help)$/.test(h) ? { ok: false, status: "reserved" } : { ok: true, status: "ok" }),
+    handleSuggest: () => wait(300, { ok: true, list: ["alex.makes", "alexvideos", "alex_studio", "hey.alex"] }),
+    handleSet: (h) => PREVIEW_API.handleCheck(h)
+  };
+  const nameApi = () => (mode === "preview" || !window.vcAccount || !vcAccount.handleCheck ? PREVIEW_API : window.vcAccount);
+  let N = null;
+  function nameStatus(s) {
+    if (!N) return;
+    const st = N.st;
+    st.dataset.s = s || "";
+    st.innerHTML = s === "checking" ? '<span class="ob-spin" aria-hidden="true"></span>Checking'
+      : s === "ok" ? `${I.tick}Available` : esc(NAME_MSG[s] || "");
+  }
+  function paintSugs() {
+    if (!N) return;
+    N.box.querySelectorAll(".ob-sug").forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.v === N.val)));
+  }
+  function renderSugs() {
+    if (!N) return;
+    N.box.innerHTML = N.sugs.map((v) => `<button type="button" class="ob-sug" data-v="${esc(v)}" aria-pressed="false">@${esc(v)}</button>`).join("");
+    N.box.querySelectorAll(".ob-sug").forEach((b) => b.addEventListener("click", () => { if (N && !N.saving) { N.touched = true; setHandle(b.dataset.v, 0); } }));
+    paintSugs();
+  }
+  function setHandle(v, waitMs) { if (!N) return; N.inp.value = v; checkHandle(v, waitMs); }
+  function checkHandle(v, waitMs) {
+    const n = N;
+    n.val = v; n.ok = ""; clearTimeout(n.t);
+    const my = ++n.seq;
+    paintSugs(); sync();
+    if (!v) { nameStatus(""); return; }
+    if (!RULE.test(v)) { nameStatus(""); n.t = setTimeout(() => { if (N === n && my === n.seq) nameStatus("invalid"); }, waitMs); return; }
+    nameStatus("checking");
+    n.t = setTimeout(() => {
+      Promise.resolve(nameApi().handleCheck(v)).catch(() => ({ status: "offline" })).then((r) => {
+        if (N !== n || my !== n.seq || n.val !== v) return;   // an older answer, or the step is gone: ignored
+        const s = (r && r.status) || "offline";
+        if (s === "ok") n.ok = v;
+        nameStatus(s); sync();
+      });
+    }, waitMs);
+  }
+  function loadSugs(prefill) {
+    const n = N;
+    Promise.resolve(nameApi().handleSuggest(n.seeds)).catch(() => ({ list: [] })).then((r) => {
+      if (N !== n) return;
+      n.sugs = ((r && r.list) || []).filter((x) => RULE.test(x)).slice(0, 4);
+      renderSugs();
+      if (prefill && !n.touched && !n.saving && n.sugs[0]) setHandle(n.sugs[0], 0);
+    });
+  }
+  function wireName(el) {
+    const a = acct();
+    N = { el, inp: el.querySelector(".ob-name-in"), st: el.querySelector(".ob-status"), box: el.querySelector(".ob-sugs"),
+      val: "", ok: "", seq: 0, t: 0, saving: false, touched: false, sugs: [], seeds: [] };
+    const n = N, inp = n.inp;
+    if (a && a.profile && a.profile.name) n.seeds.push(String(a.profile.name));
+    if (a && a.email) n.seeds.push(String(a.email).split("@")[0]);
+    // until the suggestions come: the account's handle, unless it looks made up by the server
+    const now = a && a.profile && a.profile.handle ? cleanHandle(a.profile.handle) : "";
+    if (now && !machineMade(now)) setHandle(now, 0); else nameStatus("");
+    loadSugs(true);
+    inp.addEventListener("input", () => {
+      const raw = inp.value, pos = inp.selectionStart == null ? raw.length : inp.selectionStart, v = cleanHandle(raw);
+      if (v !== raw) { const p = cleanHandle(raw.slice(0, pos)).length; inp.value = v; try { inp.setSelectionRange(p, p); } catch (e) {} }
+      n.touched = true;
+      if (v !== n.val) checkHandle(v, 350);
+    });
+    inp.addEventListener("keydown", (e) => { if (e.key === "Enter") { e.preventDefault(); if (!primary.disabled) onPrimary(); } });
+    inp.addEventListener("focus", () => setTimeout(() => { if (document.activeElement === inp) inp.closest(".ob-field").scrollIntoView({ block: "nearest", behavior: still() ? "auto" : "smooth" }); }, 320));
+    if (!n.val) setTimeout(() => { if (N === n && !n.val && !n.touched) inp.focus({ preventScroll: true }); }, still() ? 0 : 320);
+  }
+  function saveName() {
+    const n = N;
+    if (!n || n.saving || !n.val || n.ok !== n.val) return;
+    const v = n.val;
+    n.saving = true; n.inp.readOnly = true; primary.textContent = "Saving"; sync();
+    Promise.resolve(nameApi().handleSet(v)).catch(() => ({ status: "offline" })).then((r) => {
+      if (N !== n) return;
+      n.saving = false; n.inp.readOnly = false; primary.textContent = "Continue";
+      const s = (r && r.status) || (r && r.ok ? "ok" : "offline");
+      if (s === "ok") { log("onboard_name", { preview: mode === "preview" }); next(); return; }
+      n.ok = ""; nameStatus(s); sync();
+      if (s === "taken") loadSugs(false);
+    });
+  }
+
   const S = {
+    name: {
+      html: () => `${head("name", "Pick your username.", "This is how people find you on Ethlenos. You can change it later.", mode === "preview" ? "Preview. Nothing is saved." : null)}
+        <div class="ob-name">
+          <label class="ob-field"><span class="ob-at" aria-hidden="true">@</span><input class="ob-name-in" type="text" name="username" maxlength="24" autocomplete="username" autocapitalize="off" autocorrect="off" spellcheck="false" enterkeyhint="go" aria-label="Username" aria-describedby="ob-name-st"></label>
+          <p class="ob-status" id="ob-name-st" aria-live="polite"></p>
+          <p class="ob-sug-h" id="ob-sug-h">Suggestions</p>
+          <div class="ob-sugs" role="group" aria-labelledby="ob-sug-h"></div>
+        </div>`,
+      primary: "Continue",
+      ready: () => !!(N && !N.saving && N.val && N.ok === N.val),
+      onPrimary() { saveName(); },
+      wire(el) { wireName(el); }
+    },
     hello: {
       html: () => `${head("hello", "Your first video, in about a minute.", "A few quick taps, then you try it yourself.", "Welcome")}
         <div class="ob-reel"><video src="site/story/short.mp4" poster="site/story/short.webp" muted loop playsinline preload="metadata" aria-hidden="true" tabindex="-1"></video></div>`,
@@ -269,20 +398,24 @@
 
   // the foot and the head follow the step; their sizes never change
   function sync() {
-    const id = STEPS[cur], d = S[id];
+    const id = seq[cur], d = S[id];
+    // a username must be confirmed (one tap: the field is filled in), so the head's Skip steps aside, keeping its place
+    const noSkip = id === "name";
+    skipBtn.style.visibility = noSkip ? "hidden" : ""; skipBtn.tabIndex = noSkip ? -1 : 0;
     const ok = d.ready ? d.ready() : true;
     primary.disabled = !ok;
     primary.setAttribute("aria-disabled", String(!ok));
     const q = typeof d.quiet === "function" ? d.quiet() : d.quiet || "";
     quiet.textContent = q; quiet.hidden = !q;
   }
-  function progress(i) { const p = 0.12 + (i / (STEPS.length - 1)) * 0.88; barEl.firstChild.style.transform = `scaleX(${p})`; barEl.setAttribute("aria-valuenow", String(Math.round(p * 100))); }
+  function progress(i) { const n = seq.length, p = i >= n ? 1 : n > 1 ? 0.12 + (i / (n - 1)) * 0.88 : 0.12; barEl.firstChild.style.transform = `scaleX(${p})`; barEl.setAttribute("aria-valuenow", String(Math.round(p * 100))); }
 
   function show(i, dir) {
     clearTimeout(timer);
-    const id = STEPS[i], d = S[id], from = cur >= 0 ? STEPS[cur] : (opts.from || "start");
+    const id = seq[i], d = S[id], from = cur >= 0 ? seq[cur] : (opts.from || "start");
     if (cur >= 0 && cur !== i) leaveStep();
-    cur = i; R.step = id; write();
+    cur = i;
+    if (mode !== "preview") { R.step = id; write(); }
     tryFallback = false;
     backBtn.style.visibility = i > 0 ? "visible" : "hidden";
     backBtn.tabIndex = i > 0 ? 0 : -1;
@@ -314,25 +447,41 @@
     log("onboard", { step: id, i, from });
   }
   function leaveStep() {
-    const id = STEPS[cur];
+    if (N) { clearTimeout(N.t); N = null; }
     if (demo) { try { demo.destroy && demo.destroy(); } catch (e) {} demo = null; }
     if (stepEl) stepEl.querySelectorAll("video").forEach((v) => { try { v.pause(); } catch (e) {} });
   }
   function next() {
     // the answers go to the server when "found" is left forward (answered or skipped); never blocks
-    if (STEPS[cur] === "found") save(record());
-    if (cur < STEPS.length - 1) show(cur + 1, 1);
+    if (seq[cur] === "found") save(record());
+    if (cur < seq.length - 1) show(cur + 1, 1);
+    else end("named");   // only the username step can be last without its own ending (an account that answered as a guest)
   }
   function back() { if (cur > 0) show(cur - 1, -1); }
 
   /* ── open and end ── */
+  // this run's steps. A guest: all of them. An account: the username first (if the server made one up), no hello
+  // (they already chose to join). Answers this browser gave as a guest (done, and nobody else's) are not asked again.
+  function plan(o) {
+    if (o.preview === "name") { mode = "preview"; acctId = null; seq = ["name"]; return; }
+    const a = acct();
+    if (!a) { mode = "guest"; acctId = null; if (R.done) R = blank(); seq = STEPS.slice(); return; }
+    mode = "account"; acctId = a.id;
+    if (R.uid && R.uid !== a.id) R = blank();   // another account's answers: not theirs; a fresh record
+    const needName = !!(a.setup && a.setup.handleChosen === false);
+    if (R.done && !R.auto && o.from !== "manual") { seq = needName ? ["name"] : []; return; }
+    if (R.done) R = blank();
+    R.uid = a.id; write();
+    seq = (needName ? ["name"] : []).concat(STEPS.filter((x) => x !== "hello"));
+  }
   function open(o) {
     if (window.ETH_PUBLIC) return Promise.resolve({ how: "public" });
     if (isOpen()) return new Promise((r) => { const prev = resolveIt; resolveIt = (v) => { if (prev) prev(v); r(v); }; });
     if (!root) mount();
     opts = Object.assign({ from: "manual" }, o || {});
+    plan(opts);
+    if (!seq.length) { quietFinish(); return Promise.resolve({ how: "answered", action: null, skipped: !!R.skipped }); }
     opened = true;
-    if (R.done) { R = blank(); }
     lastFocus = document.activeElement;
     root.hidden = false;
     document.documentElement.classList.add("ob-on");
@@ -340,10 +489,11 @@
     root.classList.remove("ob-leave");
     if (!still()) { root.classList.add("ob-enter"); setTimeout(() => root.classList.remove("ob-enter"), 420); }
     cur = -1; stepEl = null; bodyEl.innerHTML = "";
-    const at = Math.max(0, STEPS.indexOf(R.step));
-    show(at, 0);
+    show(startAt(), 0);
     return new Promise((r) => { resolveIt = r; });
   }
+  // back to the step they were on; the username always comes first while it is still needed
+  function startAt() { const i = seq.indexOf(R.step); return i < 0 || seq[0] === "name" ? 0 : i; }
   function close() {
     if (!isOpen()) return;
     leaveStep();
@@ -354,18 +504,46 @@
     if (still()) done(); else { root.classList.add("ob-leave"); setTimeout(done, 260); }
     if (lastFocus && lastFocus.focus && document.contains(lastFocus)) { try { lastFocus.focus({ preventScroll: true }); } catch (e) {} }
   }
-  // how: "primary" (the last step's button or a card), "skip" (head Skip), "look" (Look around first), "account"
-  function end(how, action) {
-    const skipped = how === "skip" || how === "account";
-    markDone(skipped);
-    const a = R.answers;
-    try {
-      const setup = { cat: "all", way: "auto", level: a.goal === "daily" ? "light" : "standard" };
-      localStorage.setItem("vc-onboard", JSON.stringify({ answers: a, setup, at: Date.now() }));
-    } catch (e) {}
-    log("onboard_done", { skipped, why: a.why, pain: a.pain, goal: a.goal, found: a.found === "other" ? "other:" + (a.foundOther || "") : a.found, demo: R.demo.done ? (R.demo.secs || true) : false, how, step: STEPS[cur] });
+  /* an account is done with it (finished, skipped, or answered before as a guest): the server's flag (eth_onboarded),
+     once more later if that fails, and a mark on this browser so a failed call never reopens it here in a loop */
+  function finishAccount(id, retryOnly) {
+    if (!id) return;
+    if (!retryOnly) { try { localStorage.setItem(MARK(id), String(Date.now())); } catch (e) {} }
+    const go = (n) => Promise.resolve(window.vcAccount && vcAccount.markOnboarded ? vcAccount.markOnboarded() : { ok: false })
+      .catch(() => ({ ok: false })).then((r) => { if ((!r || !r.ok) && n < 1) setTimeout(() => go(n + 1), 20000); });
+    go(0);
+  }
+  // the guest's answers become this account's (no screen): the record's owner, the answers relinked, the server's flag
+  function quietFinish() {
+    if (!acctId) return;
+    R.uid = acctId; write();
     save(record());
-    const o = opts;
+    finishAccount(acctId);
+  }
+  // how: "primary" (the last step's button or a card), "skip" (head Skip), "look" (Look around first), "account",
+  // "named" (the username was the only step: the rest was answered as a guest)
+  function end(how, action) {
+    const skipped = how === "skip" || how === "account", m = mode, o = opts;
+    if (m === "preview") {   // ?onboard=name: nothing is kept
+      close();
+      const r0 = resolveIt; resolveIt = null;
+      if (r0) setTimeout(() => r0({ how: "preview", action: null, skipped: false }), 0);
+      return;
+    }
+    if (how === "named") quietFinish();
+    else {
+      markDone(skipped);
+      if (m === "account") { R.uid = acctId; write(); }
+      const a = R.answers;
+      try {
+        const setup = { cat: "all", way: "auto", level: a.goal === "daily" ? "light" : "standard" };
+        localStorage.setItem("vc-onboard", JSON.stringify({ answers: a, setup, at: Date.now() }));
+      } catch (e) {}
+      log("onboard_done", { skipped, why: a.why, pain: a.pain, goal: a.goal, found: a.found === "other" ? "other:" + (a.foundOther || "") : a.found, demo: R.demo.done ? (R.demo.secs || true) : false, how, step: seq[cur], account: m === "account" });
+      save(record());
+      if (m === "account") finishAccount(acctId);
+    }
+    if (how === "named") progress(seq.length);
     close();
     const r = resolveIt; resolveIt = null;
     setTimeout(() => {
@@ -374,11 +552,19 @@
         if (tpl) (window.vcAutoTemplate || window.vcAutoTemplates)(); else newRaw();
       } else if (how === "account") {
         if (window.vcAccount && vcAccount.openSignIn) vcAccount.openSignIn("account");
-      } else if (how === "skip" && typeof o.then === "function") {
+      } else if ((how === "skip" || how === "named") && typeof o.then === "function") {
         try { o.then(); } catch (e) {}
       }
       if (r) r({ how, action: action || null, skipped });
     }, still() ? 0 : 60);
+  }
+  // close without an answer (the account turned out not to need it), then carry on with what was waiting
+  function closeRun(v) {
+    const o = opts;
+    close();
+    const r = resolveIt; resolveIt = null;
+    if (typeof o.then === "function") { try { o.then(); } catch (e) {} }
+    if (r) r(v);
   }
 
   /* ── triggers ── */
@@ -416,29 +602,70 @@
     intercept(() => b.click());
   }, true);
 
-  // a new account: right after sign-up (auth.js fires "eth-signed-up"), or a sign-in whose account is minutes old
-  let signupTried = false;
-  function afterSignup() {
-    if (signupTried) return;
-    signupTried = true;
-    let n = 0;
-    const tryOpen = () => {
-      if (document.querySelector(".auth.open")) { if (++n < 60) setTimeout(tryOpen, 250); return; }
-      if (isDone() || isOpen() || document.body.dataset.screen === "editor" || document.body.dataset.flow) return;
-      open({ from: "signup" });
-    };
-    setTimeout(tryOpen, 300);
+  /* ── a signed-in account that still needs it ──
+     One idempotent check, called on "eth-signed-in" and "eth-signed-up" (next/auth.js), on every vcAccount change
+     and at boot, so every sign-in path is covered (email, Google's button, the redirect back with ?flow=start, a
+     session restored on load). Not a safe moment (the sign-in screen, the editor, an AI edit or flow, a full-screen
+     page or sheet): it waits (a light poll and a watch on the page's state) and opens as soon as it is safe. A sign-in
+     made for an AI edit (reason "edit") never interrupts that edit: it waits for home, Work or Me. Never twice. */
+  let waitEdit = false, waitT = 0, waitMO = null, moT = 0, calmSince = 0;
+  const openedFor = {}, retried = {};
+  function unsafe() {
+    const d = document.body.dataset, h = document.documentElement.classList;
+    if (document.querySelector(".auth.open") || document.body.classList.contains("auth-open")) return true;
+    if (d.screen === "editor" || d.screen === "modes" || d.flow) return true;
+    if (h.contains("ac-on") || h.contains("ai-think") || h.contains("ai-watch")) return true;
+    if (document.querySelector(".acc-veil.open") || document.getElementById("tplPage")) return true;
+    // after a sign-in for an edit: only the app's own pages (home, Work, Me: the tab bar's screens), for a moment
+    if (waitEdit) {
+      if ((d.screen && d.screen !== "home") || h.contains("pub-new-on")) { calmSince = 0; return true; }
+      if (!calmSince) calmSince = Date.now();
+      if (Date.now() - calmSince < 1000) return true;
+    }
+    return false;
   }
-  document.addEventListener("eth-signed-up", afterSignup);
+  function stopWait() {
+    if (waitT) { clearInterval(waitT); waitT = 0; }
+    if (waitMO) { waitMO.disconnect(); waitMO = null; }
+    clearTimeout(moT); calmSince = 0;
+  }
+  function startWait() {
+    if (!waitT) waitT = setInterval(() => maybeOpenForAccount(), 500);
+    if (!waitMO && window.MutationObserver) {
+      waitMO = new MutationObserver(() => { clearTimeout(moT); moT = setTimeout(() => maybeOpenForAccount(), 250); });
+      waitMO.observe(document.body, { attributes: true, attributeFilter: ["data-screen", "data-flow", "class"] });
+      waitMO.observe(document.documentElement, { attributes: true, attributeFilter: ["class"] });
+    }
+  }
+  function maybeOpenForAccount(reason) {
+    if (window.ETH_PUBLIC) return false;
+    if (reason === "edit") { waitEdit = true; calmSince = 0; }
+    const a = acct();
+    if (!a) { stopWait(); waitEdit = false; return false; }
+    // finished here before but the server didn't hear it: once more (the browser's mark keeps it closed meanwhile)
+    if (known(a) && a.setup.onboarded === false && marked(a.id) && !retried[a.id]) { retried[a.id] = true; finishAccount(a.id, true); }
+    const needs = acctNeeds(a) && !openedFor[a.id];
+    if (isOpen()) {
+      stopWait();
+      // opened for a guest a moment before the account came in (the redirect back lands on New project): it becomes theirs
+      if (mode === "guest" && known(a) && opts.from !== "manual") {
+        if (needs) { openedFor[a.id] = true; const was = seq[cur]; plan(Object.assign({}, opts, { from: "signup" })); if (!seq.length) { quietFinish(); closeRun({ how: "answered" }); } else { const i = seq.indexOf(was); show(i < 0 || seq[0] === "name" ? 0 : i, 1); } }
+        else if (!acctNeeds(a)) closeRun({ how: "closed" });
+      }
+      return isOpen();
+    }
+    if (!needs) { stopWait(); return false; }
+    if (unsafe()) { startWait(); return false; }
+    stopWait(); waitEdit = false; openedFor[a.id] = true;
+    open({ from: "signup" });
+    return true;
+  }
+  const onSignIn = (e) => { const d = (e && e.detail) || {}; if (d.reason === "edit") { waitEdit = true; calmSince = 0; } setTimeout(() => maybeOpenForAccount(d.reason), 300); };
+  document.addEventListener("eth-signed-in", onSignIn);
+  document.addEventListener("eth-signed-up", onSignIn);
   function watchAccount() {
     if (!window.vcAccount || !vcAccount.onChange) return false;
-    let was = !!(vcAccount.state().signedIn);
-    vcAccount.onChange(() => {
-      const a = vcAccount.state();
-      if (a.signedIn && !was && a.since && Date.now() - a.since < 10 * 60e3) afterSignup();
-      if (a.signedIn && a.since && Date.now() - a.since > DAY && !isOpen()) isDone();
-      was = !!a.signedIn;
-    });
+    vcAccount.onChange(() => { setTimeout(() => maybeOpenForAccount(), 0); });
     return true;
   }
 
@@ -446,19 +673,21 @@
   window.ethOnboard = {
     open, STEPS: STEPS.slice(),
     close() { if (!isOpen()) return; close(); const r = resolveIt; resolveIt = null; if (r) r({ how: "closed" }); },
-    isDone, state: () => record(),
-    reset() { try { localStorage.removeItem(KEY); } catch (e) {} R = blank(); signupTried = false; }
+    isDone, state: () => record(), maybeOpenForAccount: () => maybeOpenForAccount(),
+    reset() { try { localStorage.removeItem(KEY); } catch (e) {} R = blank(); }
   };
 
   function boot() {
     let tries = 0;
     (function w() { if (!watchAccount() && ++tries < 40) setTimeout(w, 250); })();
     setTimeout(checkProjects, 1200);
-    const m = location.search.match(/[?&]onboard=([01])/);
+    const m = location.search.match(/[?&]onboard=(0|1|name)(?:&|$)/);
     if (m && m[1] === "0") { markDone(true); return; }
-    if (m && m[1] === "1" && !window.ETH_PUBLIC) { if (R.done) R = blank(); open({ from: "manual" }); return; }
-    // reloaded part-way through: back to the step they were on
-    if (!R.done && R.step && R.step !== STEPS[0] && STEPS.includes(R.step) && !isDone()) setTimeout(() => { if (eligible() && !document.body.dataset.flow) open({ from: "resume" }); }, 400);
+    if (m && m[1] === "name" && !window.ETH_PUBLIC) { open({ from: "manual", preview: "name" }); return; }   // the username step with made-up answers; nothing is saved
+    if (m && m[1] === "1" && !window.ETH_PUBLIC) { if (R.done && !acct()) R = blank(); open({ from: "manual" }); return; }
+    setTimeout(() => maybeOpenForAccount(), 400);
+    // a guest reloaded part-way through: back to the step they were on
+    if (!R.done && R.step && R.step !== STEPS[0] && STEPS.includes(R.step) && !acct() && !isDone()) setTimeout(() => { if (eligible() && !document.body.dataset.flow && !acct()) open({ from: "resume" }); }, 400);
   }
   if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", boot); else boot();
 })();

@@ -104,9 +104,50 @@
       const { data: row } = await c.from("accounts").select("tokens, plan, unlimited, created_at").single();
       const { data: led } = await c.from("ledger").select("delta, reason, at").order("at", { ascending: false }).limit(50);
       const { data: prof } = await c.from("profiles").select("handle, name, bio, avatar_url").eq("user_id", s.session.user.id).maybeSingle();
+      // 0.122.x the server decides who still picks a username and who still sees the onboarding (eth_setup);
+      // null when it can't be read, which means "unknown": the onboarding never opens on unknown
+      let setup = null;
+      try {
+        const { data: st, error: se } = await c.rpc("eth_setup");
+        if (!se && st && typeof st === "object") setup = { handleChosen: st.handle_chosen !== false, onboarded: st.onboarded !== false };
+      } catch (_) { setup = null; }
       return { id: s.session.user.id, email: s.session.user.email, tokens: row ? row.tokens : 0, plan: row ? row.plan : "free", unlimited: !!(row && row.unlimited),
-        since: row && row.created_at ? Date.parse(row.created_at) : Date.parse(s.session.user.created_at || "") || null, profile: prof || null,
+        since: row && row.created_at ? Date.parse(row.created_at) : Date.parse(s.session.user.created_at || "") || null, profile: prof || null, setup,
         ledger: (led || []).map((l) => ({ at: Date.parse(l.at), d: l.delta, why: l.reason })) };
+    },
+    /* 0.122.x the username a new account picks (eth_handle_*) and "finished or skipped the onboarding" (eth_onboarded).
+       Plain results; a network or SDK failure is { ok: false, status: "offline" }, never a throw. */
+    async handleCheck(h) {
+      try {
+        const c = await sb();
+        const { data: r, error } = await c.rpc("eth_handle_check", { h: String(h || "") });
+        if (error || typeof r !== "string") return { ok: false, status: "offline" };
+        return { ok: r === "ok", status: r };
+      } catch (_) { return { ok: false, status: "offline" }; }
+    },
+    async handleSuggest(seeds) {
+      try {
+        const c = await sb();
+        const list = (Array.isArray(seeds) ? seeds : []).map((x) => String(x || "").trim().slice(0, 60)).filter(Boolean).slice(0, 6);
+        const { data: r, error } = await c.rpc("eth_handle_suggest", { seeds: list });
+        if (error || !Array.isArray(r)) return { ok: false, status: "offline", list: [] };
+        return { ok: true, status: "ok", list: r.filter((x) => typeof x === "string" && /^[a-z0-9_.]{3,24}$/.test(x)).slice(0, 4) };
+      } catch (_) { return { ok: false, status: "offline", list: [] }; }
+    },
+    async handleSet(h) {
+      try {
+        const c = await sb();
+        const { data: r, error } = await c.rpc("eth_handle_set", { h: String(h || "") });
+        if (error || typeof r !== "string") return { ok: false, status: "offline" };
+        return { ok: r === "ok", status: r };
+      } catch (_) { return { ok: false, status: "offline" }; }
+    },
+    async markOnboarded() {
+      try {
+        const c = await sb();
+        const { error } = await c.rpc("eth_onboarded");
+        return error ? { ok: false, status: "offline" } : { ok: true, status: "ok" };
+      } catch (_) { return { ok: false, status: "offline" }; }
     },
     async claimWelcome(signals) {
       const c = await sb();
@@ -131,6 +172,11 @@
       if (!s || !s.session) throw new Error("Sign in first.");
       const row = { user_id: s.session.user.id, handle: p.handle || null, name: p.name || null, bio: p.bio || null };
       if (p.avatar !== undefined) row.avatar_url = p.avatar || null;   // 0.105.14: undefined leaves the picture as it is
+      // 0.122.x a username changed here is one the person chose (profiles.handle_chosen), like the onboarding's
+      if (row.handle) {
+        const { data: cur } = await c.from("profiles").select("handle").eq("user_id", s.session.user.id).maybeSingle();
+        if (!cur || cur.handle !== row.handle) row.handle_chosen = true;
+      }
       const { error } = await c.from("profiles").upsert(row);
       if (error) throw new Error(/duplicate|unique/i.test(error.message) ? "That username is taken. Try another." : /reserved/i.test(error.message) ? "That username is reserved. Try another." : /null value/i.test(error.message) ? "Choose a username." : /check/i.test(error.message) ? "Usernames are 3 to 24 letters, numbers, dots or underscores." : "Couldn't save. Try again.");
     },

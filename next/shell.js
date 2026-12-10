@@ -1164,12 +1164,17 @@
     o = o || {};
     const none = o.empty ? '<p class="wk-empty">Your edits show up here.</p>' : "";
     if (!box || !window.vcProjects) { if (box) box.innerHTML = none; return Promise.resolve(0); }
+    /* 0.122.1: the list is the signed-in account's (vcProjects.list keeps to it). What this box remembers (the
+       backed-up rows, More, Edit) is kept for one owner only, and forgotten when the account changes. */
+    const who = vcProjects.owner ? vcProjects.owner() : "guest";
+    if (box._owner !== who) { box._owner = who; box._cloud = null; box._cloudAsked = false; box._all = false; box._edit = false; }
+    box._o = o;
     return vcProjects.list().then((local) => {
       /* 0.112.0: projects kept in the account's backup but not on this device are listed too (Backed up); opening
          one downloads it. Asked once per list, after the device's own rows are painted. */
       if (!box._cloudAsked && vcProjects.cloud) {
         box._cloudAsked = true;
-        vcProjects.cloud().then((rows) => { if (rows && rows.length && box.isConnected) { box._cloud = rows; paintProjects(box, o); } }).catch(() => {});
+        vcProjects.cloud().then((rows) => { if (box._owner !== who) return; if (rows && rows.length && box.isConnected) { box._cloud = rows; paintProjects(box, o); } }).catch(() => {});
       }
       const list = local.concat((box._cloud || []).filter((r) => !local.some((x) => x.pid === r.pid))).sort((a, b) => b.at - a.at);
       if (!box.isConnected) return list.length;
@@ -1309,6 +1314,16 @@
     const n = p.querySelector('[data-pf-n="tokens"]'); if (n) n.textContent = tokensText(accState());
   });
   if (window.vcAccount && vcAccount.onChange) vcAccount.onChange(() => { if (tab === "me" && pages.me && !pages.me.hidden) renderMe(); if (pages.flicks) loadStats(); });
+  /* 0.122.1: the account on this device changed (app.js, "eth-owner"): Work's projects and Me's Videos follow
+     the same rule (vcProjects.list), so both are painted again; nothing of the last account's stays on screen */
+  document.addEventListener("eth-owner", () => {
+    document.querySelectorAll("[data-w-projects], [data-pub-plist]").forEach((box) => {
+      box._cloud = null; box._cloudAsked = false;
+      if (box._o && box.isConnected) paintProjects(box, box._o).then((n) => { if (box._o.onCount) box._o.onCount(n); }).catch(() => {});
+    });
+    const v = pages.me && pages.me.querySelector('[data-pf-p="v"]');
+    if (v && v.isConnected) pfVideos(v);
+  });
 
   /* 0.113.0: a shared link (#flick=<id>) opens that flick, like TikTok's links; also when the link changes */
   function openShared() {

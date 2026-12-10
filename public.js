@@ -159,6 +159,8 @@
     // an Auto clip project opens on the Auto clip page (it keeps its own place in the history), the rest in the editor
     rows(box, { onOpen: function (how) { closeNew(true); if (how !== "auto") intoEditor(); }, onCount: function (n) { none(n); } }).then(function (n) { none(n); });
   }
+  // 0.122.1: the list belongs to whoever is signed in (app.js "eth-owner"); the developer site's shell repaints its own rows
+  document.addEventListener("eth-owner", function () { if (!el.hidden && !(window.ethShell && ethShell.projectRows)) paintProjects(); });
   function openNew(srcBtn, withExtra) {
     setExtra(!!withExtra, true);
     paintProjects();

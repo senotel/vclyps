@@ -254,7 +254,9 @@
   function load() {
     if (!D() || !D().tplPublic || !E()) return Promise.resolve([]);
     if (loading) return loading;
+    const who = owner();
     loading = Promise.all([D().tplPublic().catch(() => []), signedIn() ? D().tplMine().catch(() => []) : []]).then(([pub, mine]) => {
+      if (owner() !== who) return [];   // 0.122.1: the account changed meanwhile; these were the last one's
       const seen = {}, all = [];
       mine.concat(pub).forEach((r) => { if (!seen[r.id]) { seen[r.id] = 1; all.push(r); } });
       E().addMade(all, true);
@@ -268,6 +270,9 @@
     try { await D().tplDelete(t.uid); await load(); return true; } catch (e) { return false; }
   }
 
+  // 0.122.1: whose templates these are (app.js vcProjects.owner); another account signing in loads its own
+  const owner = () => { try { return window.vcProjects && vcProjects.owner ? String(vcProjects.owner()) : "guest"; } catch (e) { return "guest"; } };
+  document.addEventListener("eth-owner", (e) => { const d = (e && e.detail) || {}; if (d.owner === d.was) return; loading = null; load(); });
   window.EthMake = { open: open, load: load, remove: remove };
   // the list arrives once the app has settled, so a reopened project finds its template
   setTimeout(() => load(), 2500);

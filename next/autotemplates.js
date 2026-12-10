@@ -348,14 +348,33 @@
   }
   /* the made templates this device knows (the creator's own and the ones published), kept so a project made with
      one reopens on its page after a reload, before the list comes back from the server */
+  /* 0.122.1: the copy is kept for one owner (eth-made-tpls-owner: the account's id, or "guest"). It holds that
+     account's private templates (mine), so it is never shown to anyone else: another owner's copy is forgotten,
+     and the list comes back from the server for whoever is signed in (next/make.js). */
   const MADE = {};
-  try { (JSON.parse(localStorage.getItem("eth-made-tpls")) || []).forEach((r) => { if (r && r.id) MADE["u-" + r.id] = fromSpec(r); }); } catch (e) {}
+  const tplOwner = () => { try { return window.vcProjects && vcProjects.owner ? String(vcProjects.owner()) : "guest"; } catch (e) { return "guest"; } };
+  let madeFor = tplOwner();
+  try {
+    if (localStorage.getItem("eth-made-tpls-owner") === madeFor) (JSON.parse(localStorage.getItem("eth-made-tpls")) || []).forEach((r) => { if (r && r.id) MADE["u-" + r.id] = fromSpec(r); });
+    else { localStorage.removeItem("eth-made-tpls"); localStorage.removeItem("eth-made-tpls-owner"); }
+  } catch (e) {}
+  // the copy follows the owner: when it is someone else's, it is emptied (the draft being tried stays only for a claim)
+  function madeGuard() {
+    const who = tplOwner();
+    if (who === madeFor) return;
+    const wasGuest = madeFor === "guest";
+    madeFor = who;
+    Object.keys(MADE).forEach((k) => { if (!(k === "u-draft" && wasGuest)) delete MADE[k]; });
+    try { localStorage.removeItem("eth-made-tpls"); localStorage.removeItem("eth-made-tpls-owner"); } catch (e) {}
+  }
   function addMade(rows, replace) {
+    madeGuard();
     if (replace) Object.keys(MADE).forEach((k) => { if (k !== "u-draft") delete MADE[k]; });   // the one being tried stays
     (rows || []).forEach((r) => { if (r && r.id) MADE["u-" + r.id] = fromSpec(r); });
-    try { localStorage.setItem("eth-made-tpls", JSON.stringify(Object.keys(MADE).map((k) => MADE[k].row).slice(0, 120))); } catch (e) {}
+    try { localStorage.setItem("eth-made-tpls", JSON.stringify(Object.keys(MADE).map((k) => MADE[k].row).slice(0, 120))); localStorage.setItem("eth-made-tpls-owner", madeFor); } catch (e) {}
   }
-  const made = () => Object.keys(MADE).map((k) => MADE[k]);
+  const made = () => { madeGuard(); return Object.keys(MADE).map((k) => MADE[k]); };
+  document.addEventListener("eth-owner", () => { const had = Object.keys(MADE).length; madeGuard(); if (had !== Object.keys(MADE).length) document.dispatchEvent(new CustomEvent("eth-templates")); });
 
   const LIST = [RANK];
   /* 0.116.0: more built-in formats, one file each in next/at/ (the ranking formats r01-r20, built from real videos in
@@ -369,5 +388,5 @@
   window.EthAutoTemplates = { LANES: LANES, LANE_WORDS: LANE_WORDS, LIST: LIST, CAPS: CAPS, BASES: BASES, PALETTES: PALETTES, fromSpec: fromSpec, addMade: addMade, made: made, add: add, norm: norm, clamp: clamp,
     // the ones anyone can pick: the built-in ones, then the approved, then the published
     all: () => LIST.concat(made().filter((t) => t.official), made().filter((t) => !t.official && t.row.visibility === "public")),
-    get: (id) => LIST.find((t) => t.id === id) || MADE[id] || null, _boardTiers: boardTiers, _findSaid: findSaid, drawBoard: drawBoard, tileSlots: tileSlots };
+    get: (id) => { madeGuard(); return LIST.find((t) => t.id === id) || MADE[id] || null; }, _boardTiers: boardTiers, _findSaid: findSaid, drawBoard: drawBoard, tileSlots: tileSlots };
 })();

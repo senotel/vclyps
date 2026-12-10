@@ -299,7 +299,51 @@
   function closeAdd() { const sh = $("flowAddSheet"); if (!sh) return; sh.classList.remove("in", "open"); }
 
   /* ── chat history (owner, 2026-11-22): every chat is kept on this device and can be reopened ── */
-  const chats = () => store.get("chats", []);
+  /* 0.122.1: chats are kept per owner (the signed-in account's id, or "guest"): vc-flow-chats@<owner> and
+     vc-flow-pchat@<owner>@<project>. The old keys without an owner were made signed out (or before owners
+     existed): they are guest chats, and like every guest thing they go to the first account that signs in. */
+  const chatOwner = () => { try { return window.vcProjects && vcProjects.owner ? String(vcProjects.owner()) : "guest"; } catch (e) { return "guest"; } };
+  let chatsFor = null;
+  function chatKeys() {
+    const out = [];
+    try { for (let i = 0; i < localStorage.length; i++) out.push(localStorage.key(i) || ""); } catch (e) {}
+    return out;
+  }
+  // the guest's chats (and the old ones without an owner) move to `to`: merged, newest kept, the old keys removed
+  function claimChats(to) {
+    const from = to === "guest" ? [""] : ["", "@guest"];
+    const raw = (k) => { try { return JSON.parse(localStorage.getItem(k)); } catch (e) { return null; } };
+    const drop = (k) => { try { localStorage.removeItem(k); } catch (e) {} };
+    const keyC = "vc-flow-chats@" + to;
+    let list = Array.isArray(raw(keyC)) ? raw(keyC) : [], moved = false;
+    from.forEach((f) => { const k = f ? "vc-flow-chats" + f : "vc-flow-chats"; const l = raw(k); if (Array.isArray(l)) { l.forEach((c) => { if (c && !list.some((x) => x.id === c.id)) list.push(c); }); moved = true; } if (localStorage.getItem(k) != null) drop(k); });
+    if (moved) { list.sort((a, b) => (b.at || 0) - (a.at || 0)); try { localStorage.setItem(keyC, JSON.stringify(list.slice(0, 30))); } catch (e) {} }
+    chatKeys().forEach((k) => {
+      let pid = null;
+      if (k.indexOf("vc-flow-pchat-") === 0) pid = k.slice(14);
+      else if (to !== "guest" && k.indexOf("vc-flow-pchat@guest@") === 0) pid = k.slice(20);
+      if (!pid) return;
+      const l = raw(k), key = "vc-flow-pchat@" + to + "@" + pid, have = raw(key);
+      if (Array.isArray(l)) { const all = (Array.isArray(have) ? have : []).concat(l).sort((a, b) => (a.at || 0) - (b.at || 0)); try { localStorage.setItem(key, JSON.stringify(all.slice(-40))); } catch (e) {} }
+      drop(k);
+    });
+  }
+  function chatScope() {
+    const o = chatOwner();
+    if (chatsFor !== o) { chatsFor = o; try { claimChats(o); } catch (e) {} }
+    return o;
+  }
+  document.addEventListener("eth-owner", (e) => {
+    chatsFor = null;
+    const d = (e && e.detail) || {};
+    if (d.was && d.was !== "guest" && d.owner !== d.was) {   // an account left: its chat and its pages go with it
+      F.chat = null;
+      try { closeHistory(); closeAutocut(); closeAT(); } catch (x) {}
+      if (F.screen) { try { leave(); } catch (x) {} }
+    }
+    try { renderRecent(); } catch (x) {}
+  });
+  const chats = () => store.get("chats@" + chatScope(), []);
   function record(k, t) {
     if (!F.chat || !t) return;
     F.chat.items.push({ k, t: String(t).slice(0, 500) });
@@ -307,7 +351,7 @@
     F.chat.at = Date.now();
     const list = chats().filter((c) => c.id !== F.chat.id);
     list.unshift(F.chat);
-    store.set("chats", list.slice(0, 30));
+    store.set("chats" + "@" + chatScope(), list.slice(0, 30));   // vc-flow-chats@<owner>
   }
   const when = (t) => { const d = new Date(t), now = new Date(); return d.toDateString() === now.toDateString() ? d.toLocaleTimeString([], { hour: "numeric", minute: "2-digit" }) : d.toLocaleDateString([], { month: "short", day: "numeric" }); };
   function openHistory() {
@@ -537,8 +581,8 @@
      be able to reprompt the AI somehow... simplistic yet slightly chatbot themed") ──
      Both auto pages show, under Your edit, a short thread kept with the project on this device (pchat-<project>)
      and one rounded box with a send arrow. What is typed is the change; the AI makes the edit again with it. */
-  const PCHAT = (pid) => (pid ? store.get("pchat-" + pid, []) : []);
-  function talk(pid, k, t) { if (!pid || !t) return; const l = PCHAT(pid); l.push({ k: k, t: String(t).slice(0, 400), at: Date.now() }); store.set("pchat-" + pid, l.slice(-40)); }
+  const PCHAT = (pid) => (pid ? store.get("pchat@" + chatScope() + "@" + pid, []) : []);   // 0.122.1: per owner (see chats)
+  function talk(pid, k, t) { if (!pid || !t) return; const l = PCHAT(pid); l.push({ k: k, t: String(t).slice(0, 400), at: Date.now() }); store.set("pchat@" + chatScope() + "@" + pid, l.slice(-40)); }
   const ASK_AV = '<span class="ask-av" aria-hidden="true"><svg viewBox="0 0 24 24" width="15" height="15"><rect x="3" y="2" width="18" height="4.4" rx="1.4" fill="currentColor"/><rect x="3" y="9.8" width="5" height="4.4" rx="1.4" fill="currentColor"/><rect x="9.5" y="9.8" width="7.5" height="4.4" rx="1.4" fill="#dc143c"/><rect x="3" y="17.6" width="18" height="4.4" rx="1.4" fill="currentColor"/></svg></span>';
   const ASK_UP = '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 19V5M5.5 11.5 12 5l6.5 6.5"/></svg>';
   function askHTML(pid, hint, cost) {

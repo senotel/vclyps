@@ -50,6 +50,16 @@
   let acc = load();
   const subs = [];
   const changed = () => { save(acc); subs.forEach((f) => { try { f(); } catch (e) {} }); };
+  /* 0.122.x the server's word on this account's setup (eth_setup: picked a username? finished the onboarding?).
+     Kept with the account's id, so a copy cached for one account never answers for another; "fresh" only once it
+     was read on this page load (a cached copy may be out of date: next/onboard.js never opens on a stale one). */
+  let setupFresh = null;
+  const fromServer = (me) => {
+    if (me) { me.setup = me.setup && typeof me.setup === "object" ? { uid: me.id, handleChosen: me.setup.handleChosen !== false, onboarded: me.setup.onboarded !== false } : null; setupFresh = me.id; }
+    return me;
+  };
+  const setupOf = () => (acc && acc.signedIn && acc.setup && acc.id && acc.setup.uid === acc.id
+    ? { handleChosen: acc.setup.handleChosen, onboarded: acc.setup.onboarded, fresh: setupFresh === acc.id } : null);
   const X = '<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg>';
 
   /* ── one surface: a full page (plans, checkout, account, status) or a sheet (quick top-up) ── */
@@ -87,7 +97,7 @@
     if (DATA) {   // real account: the server keeps the balance
       // 0.105.13: the public site has no AI, so no welcome Tokens and no device check (trust.js is not shipped there)
       // 0.105.18 (admin: "do not promise anything for free"): subscriptions only, no welcome Tokens; the server grants 0 too
-      const me = await DATA.me();
+      const me = fromServer(await DATA.me());
       acc = Object.assign({ signedIn: !!me, preview: false, ledger: [] }, me || {});
       changed();
       return;
@@ -331,7 +341,7 @@
 
   if (DATA) {
     // 0.93.0: the server decides who is signed in; a stale local copy (signed out elsewhere, session expired) is cleared
-    const refresh = () => DATA.me().then((me) => { if (me) { acc = Object.assign({ signedIn: true, preview: false }, me); changed(); } else if (acc && acc.signedIn) { acc = Object.assign({}, acc, { signedIn: false }); changed(); } }).catch(() => {});
+    const refresh = () => DATA.me().then(fromServer).then((me) => { if (me) { acc = Object.assign({ signedIn: true, preview: false }, me); changed(); } else if (acc && acc.signedIn) { acc = Object.assign({}, acc, { signedIn: false }); changed(); } }).catch(() => {});
     refresh();
     DATA.onSignedIn(refresh);
   }
@@ -346,7 +356,7 @@
     const em = acc.email || "";
     return open(`<p class="acc-eyebrow">Delete account</p><h2 id="accTitle" class="acc-h1">Delete your account?</h2>
       <p class="acc-lead">Your sign-in, Tokens, plan, profile, likes and comments are deleted for good. This can't be undone.</p>
-      <p class="acc-lead">Projects on this device stay here until you delete them in Work.</p>
+      <p class="acc-lead">Your projects on this device are deleted too.</p>
       <label class="acc-field"><span>Type DELETE to confirm</span><input data-del-word autocomplete="off" autocapitalize="characters" spellcheck="false"></label>
       <p class="acc-err" data-del-err role="alert"></p>
       <div class="acc-actions"><button type="button" class="acc-btn acc-danger" data-del-go disabled>Delete my account</button><button type="button" class="acc-btn acc-ghost" data-del-no>Keep it</button></div>`,
@@ -358,12 +368,56 @@
           go.disabled = true; go.textContent = "Deleting"; err.textContent = "";
           try {
             await DATA.deleteAccount();
+            // 0.122.x this account's things on this device go too: its projects (the projects code listens for
+            // "eth-account-deleted"), its onboarding mark and its cached setup; an open onboarding closes
+            const gone = acc && acc.id;
+            try { document.dispatchEvent(new CustomEvent("eth-account-deleted", { detail: { id: gone } })); } catch (e) {}
+            if (gone) { try { localStorage.removeItem("eth-ob-acct-" + gone); } catch (e) {} }
+            if (acc) acc.setup = null;
+            setupFresh = null;
             acc = null; try { localStorage.removeItem(KEY); } catch (e) {} changed();
+            try { if (window.ethOnboard && ethOnboard.close) ethOnboard.close(); } catch (e) {}
             open(`<p class="acc-eyebrow">Delete account</p><h2 id="accTitle" class="acc-h1">Your account is deleted</h2><p class="acc-lead">${esc(em)} and everything on it are gone from Ethlenos.</p><div class="acc-actions"><button type="button" class="acc-btn" data-ok>Done</button></div>`,
               (b2) => b2.querySelector("[data-ok]").addEventListener("click", () => close(false)), true);
           } catch (x) { err.textContent = x.message; go.disabled = false; go.textContent = "Delete my account"; }
         });
       }, true);
+  }
+  /* 0.122.x the username step and "onboarded" (next/onboard.js). Thin pass-throughs to next/supabase.js; in the preview
+     (no accounts) harmless stand-ins that save nothing. A success updates this account here and repaints (Me). */
+  const RULE = /^[a-z0-9_.]{3,24}$/;
+  const offline = { ok: false, status: "offline" };
+  function handleCheck(h) {
+    const v = String(h || "");
+    if (!RULE.test(v)) return Promise.resolve({ ok: false, status: "invalid" });
+    if (!DATA || !DATA.handleCheck) return Promise.resolve({ ok: true, status: "ok" });
+    return Promise.resolve(DATA.handleCheck(v)).catch(() => offline);
+  }
+  function handleSuggest(seeds) {
+    if (!DATA || !DATA.handleSuggest) return Promise.resolve({ ok: true, status: "ok", list: [] });
+    return Promise.resolve(DATA.handleSuggest(seeds || [])).catch(() => ({ ok: false, status: "offline", list: [] }));
+  }
+  function handleSet(h) {
+    const v = String(h || "");
+    if (!RULE.test(v)) return Promise.resolve({ ok: false, status: "invalid" });
+    if (!acc || !acc.signedIn) return Promise.resolve({ ok: false, status: "signin" });
+    const p = DATA && DATA.handleSet ? Promise.resolve(DATA.handleSet(v)).catch(() => offline) : Promise.resolve({ ok: true, status: "ok" });
+    return p.then((r) => {
+      if (r && r.ok && acc) {
+        acc.profile = Object.assign({}, acc.profile || {}, { handle: v });
+        if (acc.setup && acc.setup.uid === acc.id) acc.setup = Object.assign({}, acc.setup, { handleChosen: true });
+        changed();
+      }
+      return r || offline;
+    });
+  }
+  function markOnboarded() {
+    if (!acc || !acc.signedIn) return Promise.resolve({ ok: false, status: "signin" });
+    const p = DATA && DATA.markOnboarded ? Promise.resolve(DATA.markOnboarded()).catch(() => offline) : Promise.resolve({ ok: true, status: "ok" });
+    return p.then((r) => {
+      if (r && r.ok && acc && acc.setup && acc.setup.uid === acc.id) { acc.setup = Object.assign({}, acc.setup, { onboarded: true }); changed(); }
+      return r || offline;
+    });
   }
   const isAdmin = () => (DATA && DATA.isAdmin && acc && acc.signedIn ? DATA.isAdmin() : Promise.resolve(false));
 
@@ -371,16 +425,19 @@
     state: () => ({ signedIn: !!(acc && acc.signedIn), tokens: balance(), ownTokens: acc ? acc.tokens : 0, team: !!team(), plan: acc && acc.plan, preview: !DATA,
       // 0.105.0: who they are (Me and the profile page), and the owner's unlimited tokens
       email: acc && acc.email, unlimited: !!(acc && acc.unlimited), since: acc && acc.since, profile: acc && acc.profile, id: acc && acc.id, ledger: (acc && acc.ledger) || [],
+      // 0.122.x { handleChosen, onboarded, fresh } from the server, or null (signed out, the preview, or unknown)
+      setup: setupOf(),
       // 0.94.0: paid = a paid plan or Tokens bought; everyone else exports with the Ethlenos mark
       paid: !!(acc && acc.signedIn && (acc.unlimited || (acc.plan && acc.plan !== "free") || (acc.ledger || []).some((l) => /top-up|plan|purchase/i.test(l.why || "")))) }),
     onChange: (f) => subs.push(f),
     // 0.105.0: read the account again (after the profile is saved)
-    reload: () => (DATA ? DATA.me().then((me) => { if (me) { acc = Object.assign({ signedIn: true, preview: false }, me); changed(); } }) : Promise.resolve()),
+    reload: () => (DATA ? DATA.me().then(fromServer).then((me) => { if (me) { acc = Object.assign({ signedIn: true, preview: false }, me); changed(); } }) : Promise.resolve()),
     /* what a plan may use. Khlon is Pro and up: Pro, Studio, and everyone on an active Studio team (the server's
        eth_can_khlon says the same). Free and Creator see it in the list but can't pick it. */
     can: (what) => what !== "khlon" || !!(acc && acc.signedIn && (acc.unlimited || acc.plan === "pro" || acc.plan === "studio" || team())),
     // a place for one more person on a Studio team (next/team.js): the same checkout, nothing charged in preview
     buySeat: (yearly) => checkout({ kind: "seat", yearly: !!yearly }), EXTRA_SEAT, seatPrice: (yearly) => (yearly ? yearOf({ month: EXTRA_SEAT }) : EXTRA_SEAT), money,
+    handleCheck, handleSuggest, handleSet, markOnboarded,
     ready, charge, continueSheet, openPlans, openTopUp, openAccount, openSignIn, openStatus, adopt, signOut, deleteAccount, isAdmin, adminOverview: () => DATA.adminOverview(), adminOnboarding: () => (DATA && DATA.adminOnboarding ? DATA.adminOnboarding() : Promise.resolve(null)), PLANS, FLEX
   };
 })();

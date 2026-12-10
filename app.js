@@ -15725,7 +15725,7 @@
       .slice(0, 80) || "ethlenos-export";
     const fileName = safeName + "." + ext;
     offerExport(blob, fileName);
-    idbPut("last-export", { blob, name: fileName }).catch(() => {});
+    idbPut("last-export", { blob, name: fileName, owner: sessionOwner() }).catch(() => {});   // 0.122.1: whose video it is
     if (!document.hidden) $("doneDownload").click();
     notifyDone(ext === "wav" ? "Your sound is ready" : "Your video is ready", fileName + " is ready to save. You can also find it in Settings.", "export");
     if (window.IntelligenceEngine) {
@@ -16020,6 +16020,12 @@
       link.download = name;
       link.classList.remove("hidden");
     });
+  }
+  // 0.122.1: an account leaving takes its last video with it (it stays on the device for when it comes back)
+  function withdrawExport() {
+    if (latestExportUrl) { try { URL.revokeObjectURL(latestExportUrl); } catch (e) {} }
+    latestExportUrl = null; latestExport = null;
+    [$("doneDownload"), $("lastExportDownload")].forEach((link) => { if (!link) return; link.removeAttribute("href"); link.classList.add("hidden"); });
   }
   /* The Save links download by themselves in a browser. Inside an app's
      view a download goes nowhere, so the tap saves through platform.js:
@@ -16908,6 +16914,58 @@
   const IDB_NAME = "vclyps-media", IDB_STORE = "files";
   const MAX_STORE_BYTES = (PHONE ? 150 : 400) * 1024 * 1024;   // don't fight the quota over huge footage (a phone: less to copy)
 
+  /* ═══════════ WHOSE PROJECT IS IT (0.122.1) ═══════════
+     Owner: "every account signed in on the same browser sees the same projects", a huge issue. Everything this
+     device keeps for a person (projects, the open session, the last export, Auto clip chats, made templates) now
+     carries an owner: the signed-in account's id, or "guest" when nobody is signed in (no owner at all = made
+     before this, which counts as guest). One rule decides what anyone sees: a record is shown to owner X only when
+     its owner is X (pjVisible). Guest work follows the first account that signs in on this device (claimGuest),
+     also in the middle of an edit, without interrupting it. An account leaving (sign-out, or another account
+     signing in) puts its open project away under its own name and clears the editor (ownerLeave). The public
+     site has no accounts: everything there is guest. */
+  const GUEST = "guest";
+  const ownerOf = (r) => (r && r.owner) || GUEST;
+  const claimable = (o) => !o || o === GUEST;
+  // app.js runs before the account scripts: who is signed in, read from Supabase's own stored session
+  function storedUser() {
+    try {
+      let key = null;
+      const C = window.OUTCLIP_CONFIG;
+      if (C && C.supabaseUrl) { const k = "sb-" + String(C.supabaseUrl).replace(/^https?:\/\//, "").split(".")[0] + "-auth-token"; if (localStorage.getItem(k) != null) key = k; }
+      for (let i = 0; !key && i < localStorage.length; i++) { const k = localStorage.key(i) || ""; if (/^sb-.+-auth-token$/.test(k)) key = k; }
+      if (!key) return GUEST;
+      const s = JSON.parse(localStorage.getItem(key) || "null");
+      const u = s && s.user;
+      if (!u || !u.id) return GUEST;
+      if (s.expires_at && s.expires_at * 1000 <= Date.now() && !s.refresh_token) return GUEST;   // ran out and can't be renewed
+      return String(u.id);
+    } catch (e) { return GUEST; }
+  }
+  /* vcAccount keeps a copy of the last account on this device and asks the server again when it loads; until it
+     has said something since this page loaded (ownerLive), that copy may be stale, so the stored session decides. */
+  let ownerLive = false;
+  function projectOwner() {
+    if (PUBLIC) return GUEST;
+    try {
+      const A = window.vcAccount;
+      if (A && A.state) {
+        const st = A.state();
+        if (ownerLive || st.preview) {
+          if (!st.signedIn) return GUEST;   // after a sign-out the old id stays in state(); signedIn decides
+          const id = st.id ? String(st.id) : st.email ? "preview:" + st.email : "";
+          if (id) return id;
+        }
+      }
+    } catch (e) {}
+    return storedUser();
+  }
+  // THE rule, the one place it is written: owner X sees a record only when it is X's
+  function pjVisible(rec, who) { return !!rec && ownerOf(rec) === (who || projectOwner()); }
+  /* the open project's owner. A project started signed out becomes the account's the moment someone signs in
+     (the claim), so a guest owner here resolves to whoever is signed in now. */
+  let openOwner = GUEST;
+  function sessionOwner() { if (claimable(openOwner)) openOwner = projectOwner(); return openOwner; }
+
   function idb() {
     return new Promise((resolve, reject) => {
       const r = indexedDB.open(IDB_NAME, 1);
@@ -16927,14 +16985,20 @@
   const idbPut = (k, v) => idbDo("readwrite", (s) => s.put(v, k));
   const idbGet = (k) => idbDo("readonly", (s) => s.get(k));
   const idbDel = (k) => idbDo("readwrite", (s) => s.delete(k));
-  idbGet("last-export").then((saved) => {
-    if (saved && saved.blob && !latestExportUrl) {
+  // the last export is offered back only to whoever made it (one signed out goes to the account that signs in)
+  function offerSavedExport(boot) {
+    idbGet("last-export").then((saved) => {
+      if (!saved || !saved.blob || latestExportUrl) return;
+      const who = projectOwner();
+      if (claimable(saved.owner) && who !== GUEST) { saved.owner = who; idbPut("last-export", saved).catch(() => {}); }
+      if (!pjVisible(saved, who)) return;
       offerExport(saved.blob, saved.name);
-      if (new URLSearchParams(location.search).get("result") === "ready" && window.SenotelNotices) {
+      if (boot && new URLSearchParams(location.search).get("result") === "ready" && window.SenotelNotices) {
         SenotelNotices.show("doneCard", "Your saved video", saved.name + " is ready to save.", 12000);
       }
-    }
-  }).catch(() => {});
+    }).catch(() => {});
+  }
+  offerSavedExport(true);
 
   let storedBytes = 0;
   function keepFile(item, file) {
@@ -16985,6 +17049,7 @@
         // snapshot it can no longer read, instead of restoring it wrongly
         by: window.SenotelVersion ? window.SenotelVersion.stamp() : null,
         name: $("projectName").value, pid: typeof projectId !== "undefined" ? projectId : null,
+        owner: sessionOwner(),   // 0.122.1: whose project this is (pjVisible)
         format: S.format, mode: S.mode, kind: S.kind || "manual", tpl: S.tpl || "", autoMade: !!S.autoMade, brief: S.brief, tbrief: S.tbrief, vertical: S.vertical, aspect: S.aspect, nextId: nextId,
         media: S.media.map((m) => ({ id: m.id, name: m.name, type: m.type, duration: m.duration, w: m.w, h: m.h,
           fromVideo: !!m.fromVideo, soundSaved: !!m.soundSaved,
@@ -17347,7 +17412,7 @@
      project's footage is missing here, it is fetched back from the backup; Work lists backed-up projects this
      device doesn't have. Deleting a project deletes its backup. */
   const CLOUD = () => { const a = window.OUTCLIP_ACCOUNTS; return a && a.data && a.data.backupPut ? a.data : null; };
-  let cloudOk = null, cloudOkAt = 0;
+  let cloudOk = null, cloudOkAt = 0;   // "may back up", for 10 minutes; forgotten when the account changes (ownerChanged)
   async function cloudCan() {
     const D = CLOUD();
     if (!D) return false;
@@ -17356,19 +17421,23 @@
     cloudOk = await D.backupCan().catch(() => false);
     return cloudOk;
   }
-  const cloudSent = (pid) => { try { return JSON.parse(localStorage.getItem("eth-bk-" + pid)) || {}; } catch (e) { return {}; } };
+  /* 0.122.1: what was already sent is kept per account (eth-bk:<owner>:<pid>), so one account's marks never make
+     another account's backup skip a file. The old eth-bk-<pid> marks are not read: those files are sent again. */
+  const bkKey = (pid, who) => "eth-bk:" + (who || projectOwner()) + ":" + pid;
+  const cloudSent = (pid, who) => { try { return JSON.parse(localStorage.getItem(bkKey(pid, who))) || {}; } catch (e) { return {}; } };
   const cloudBusy = {};
   async function cloudSave(pid, snap, meta, files) {
-    if (!pid || !(await cloudCan())) return;
+    const who = projectOwner();
+    if (!pid || who === GUEST || (snap && ownerOf(snap) !== who) || !(await cloudCan())) return;   // only the account's own project, to its own backup
     if (cloudBusy[pid]) { cloudBusy[pid] = { again: [snap, meta, files] }; return; }
     cloudBusy[pid] = true;
     try {
-      const sent = cloudSent(pid);
+      const sent = cloudSent(pid, who);
       const list = files.filter((f) => f.blob).map((f) => ({ key: f.key, blob: f.blob, size: f.blob.size, same: sent[f.key] === f.blob.size }));
       const thumb = meta.thumb && meta.thumb.length <= 60000 ? meta.thumb : null;
       const kept = await CLOUD().backupPut(pid, { name: meta.name || "Untitled", kind: meta.kind || "manual", tpl: snap.tpl || "", at: new Date(meta.at || Date.now()).toISOString(), thumb: thumb }, snap, list);
       const now = {}; kept.forEach((k) => { if (k.stored) now[k.key] = k.size; });
-      try { localStorage.setItem("eth-bk-" + pid, JSON.stringify(now)); } catch (e) {}
+      try { localStorage.setItem(bkKey(pid, who), JSON.stringify(now)); } catch (e) {}
     } catch (e) { /* offline or full: the next change tries again */ }
     const again = cloudBusy[pid] && cloudBusy[pid].again;
     delete cloudBusy[pid];
@@ -17379,7 +17448,7 @@
   function cloudSoon() {
     clearTimeout(cloudT);
     cloudT = setTimeout(async () => {
-      if (!S.media.length || generating || !(await cloudCan())) return;
+      if (!S.media.length || generating || sessionOwner() !== projectOwner() || !(await cloudCan())) return;
       const pid = projectId, snap = JSON.parse(JSON.stringify(snapshotNow())), meta = projectMeta();
       meta.thumb = await projectThumb().catch(() => null);
       const files = [];
@@ -17402,10 +17471,14 @@
     } catch (e) { return null; }
   }
   async function cloudList() {
-    if (!(await cloudCan())) return [];
+    await ownerSync();
+    const who = projectOwner();   // the backup is the signed-in account's own; nobody signed in has none
+    if (who === GUEST || !(await cloudCan())) return [];
     const local = {}; (await projectList()).forEach((r) => { local[r.pid] = true; });
     if (projectId && S.media.length) local[projectId] = true;
-    return (await CLOUD().backupList().catch(() => [])).filter((r) => !local[r.pid])
+    const rows = await CLOUD().backupList().catch(() => []);
+    if (projectOwner() !== who) return [];   // the account changed while the list was on its way
+    return (rows || []).filter((r) => !local[r.pid])
       .map((r) => ({ pid: r.pid, name: r.name, at: Date.parse(r.at) || 0, kind: r.kind, tpl: r.tpl, thumb: r.thumb, bytes: r.bytes, cloud: true, auto: r.kind === "auto" || r.kind === "autotpl" }));
   }
 
@@ -17464,7 +17537,7 @@
     return url;
   }
   function projectMeta() {
-    return { pid: projectId, name: ($("projectName").value || "Untitled").trim() || "Untitled", at: Date.now(), clips: S.clips.length, seconds: total(), auto: !!S.autoMade, kind: S.kind || "manual" };
+    return { pid: projectId, name: ($("projectName").value || "Untitled").trim() || "Untitled", at: Date.now(), clips: S.clips.length, seconds: total(), auto: !!S.autoMade, kind: S.kind || "manual", owner: sessionOwner() };
   }
   // the open project's row follows its saves
   let touchT = 0;
@@ -17496,7 +17569,8 @@
       await pjDo("meta", "readwrite", (st) => st.put(meta, pid));
     } catch (e) { /* storage full: the project could not be kept */ }
     clearTimeout(cloudT);
-    if (await cloudCan()) {
+    // 0.122.1: a project put away because its account left is not sent to whoever is signed in now
+    if (meta.owner === projectOwner() && (await cloudCan())) {
       const files = [];
       for (const it of items) {
         files.push({ key: "m" + it.id, blob: it.file || (await pjDo("files", "readonly", (st) => st.get(pid + ":m" + it.id)).catch(() => null)) });
@@ -17506,11 +17580,28 @@
       cloudSave(pid, snap, meta, files);
     }
   }
+  // 0.122.1: only the signed-in account's projects (or, signed out, the guest's): pjVisible
   async function projectList() {
+    await ownerSync();
+    const who = projectOwner();
     try {
       const rows = await pjDo("meta", "readonly", (st) => st.getAll());
-      return (rows || []).filter((r) => r && r.pid).sort((a, b) => b.at - a.at);
+      return (rows || []).filter((r) => r && r.pid && pjVisible(r, who)).sort((a, b) => b.at - a.at);
     } catch (e) { return []; }
+  }
+  /* 0.122.1: every call that takes a pid asks this first. The project's row when the current owner may use it,
+     null when this device has no such project (a backed-up one may still be opened from the account's backup),
+     false when it is someone else's: the call then does nothing, as for a project that isn't here. Its footage
+     (files) and its versions (eth-history) are only ever reached through its pid, so they are covered too. */
+  async function pjMine(pid) {
+    await ownerSync();
+    if (!pid) return null;
+    if (pid === projectId && S.media.length) return pjVisible({ owner: sessionOwner() }) ? { pid: pid } : false;
+    const meta = await pjDo("meta", "readonly", (st) => st.get(pid)).catch(() => null);
+    if (meta) return pjVisible(meta) ? meta : false;
+    const snap = await pjDo("snap", "readonly", (st) => st.get(pid)).catch(() => null);
+    if (snap) return pjVisible(snap) ? { pid: pid } : false;
+    return null;
   }
   // open a kept project exactly where it was left: its footage back into the session, its snapshot restored,
   // the playhead where it stood
@@ -17528,6 +17619,7 @@
     return true;
   }
   async function projectOpen(pid) {
+    if ((await pjMine(pid)) === false) { toast("That project couldn't be opened on this device."); return false; }
     if (pid === projectId && S.media.length) return projectLand();
     if (generating) { toast("Let your edit finish before opening another project."); return false; }
     let snap = null;
@@ -17536,10 +17628,10 @@
       toast("Getting it from your backup…");
       const got = await cloudGet(pid);
       if (got && got.snap) {
-        snap = got.snap;
+        snap = Object.assign({}, got.snap, { owner: projectOwner() });   // it came from this account's own backup
         try {
           for (const k of Object.keys(got.files)) await pjDo("files", "readwrite", (st) => st.put(got.files[k], pid + ":" + k));
-          try { localStorage.setItem("eth-bk-" + pid, JSON.stringify(Object.fromEntries(Object.keys(got.files).map((k) => [k, got.files[k].size])))); } catch (e) {}
+          try { localStorage.setItem(bkKey(pid), JSON.stringify(Object.fromEntries(Object.keys(got.files).map((k) => [k, got.files[k].size])))); } catch (e) {}
         } catch (e) { toast("There isn't room on this device for that project."); return false; }
       }
     }
@@ -17559,6 +17651,7 @@
     booting = false;
     if (!ok) { toast("That project's footage is no longer on this device."); return false; }
     projectId = pid;
+    openOwner = projectOwner();   // it was visible to them, so it is theirs
     if (typeof snap.time === "number") { S.time = clamp(snap.time, 0, Math.max(0, total() - 0.01)); syncNow(); }
     // the session holds it now; the library's footage copies would only be a second copy
     for (const m of snap.media || []) pjDo("files", "readwrite", (st) => { st.delete(pid + ":m" + m.id); st.delete(pid + ":l" + m.id); }).catch(() => {});
@@ -17567,6 +17660,7 @@
     return projectLand();
   }
   async function projectDelete(pid) {
+    if ((await pjMine(pid)) === false) return false;   // 0.122.1: someone else's project is not touched
     // 0.106.7: the open project can be deleted too (from Work): it is put away first, then deleted like the rest
     if (pid === projectId && S.media.length) {
       if (generating) { toast("Let your edit finish before deleting this project."); return false; }
@@ -17579,7 +17673,7 @@
     await pjDo("snap", "readwrite", (st) => st.delete(pid)).catch(() => {});
     await pjDo("meta", "readwrite", (st) => st.delete(pid)).catch(() => {});
     historyForget(pid);
-    try { localStorage.removeItem("eth-bk-" + pid); } catch (e) {}
+    try { localStorage.removeItem(bkKey(pid)); localStorage.removeItem("eth-bk-" + pid); } catch (e) {}
     if (window.EthTeam && EthTeam.forget) EthTeam.forget(pid);   // a deleted project is no longer shared with the team
     if (await cloudCan()) CLOUD().backupDrop(pid).catch(() => {});
     return true;
@@ -17590,6 +17684,7 @@
      its own copy of the footage; the original is untouched and stays open if it was. */
   async function projectRename(pid, name) {
     name = String(name || "").trim().slice(0, 80) || "Untitled";
+    if ((await pjMine(pid)) === false) return false;   // 0.122.1
     try {
       if (pid === projectId && S.media.length) { $("projectName").value = name; syncProjTitle(); saveSession(); }
       else {
@@ -17602,6 +17697,7 @@
     } catch (e) { toast("That name couldn't be saved on this device."); return false; }
   }
   async function projectDuplicate(pid) {
+    if ((await pjMine(pid)) === false) { toast("That project couldn't be copied on this device."); return false; }   // 0.122.1
     const open = pid === projectId && S.media.length > 0;
     const npid = newProjectId();
     let snap = null, meta = null;
@@ -17611,8 +17707,9 @@
     } catch (e) {}
     if (!snap || !meta) { toast("That project couldn't be copied on this device."); return false; }
     const name = ((meta.name || "Untitled") + " copy").slice(0, 80);
-    snap = Object.assign({}, snap, { pid: npid, name: name });
-    meta = Object.assign({}, meta, { pid: npid, name: name, at: Date.now() });
+    const who = projectOwner();   // a copy belongs to whoever made it (who may also see the original)
+    snap = Object.assign({}, snap, { pid: npid, name: name, owner: who });
+    meta = Object.assign({}, meta, { pid: npid, name: name, at: Date.now(), owner: who });
     const put = [];
     try {
       for (const m of snap.media || []) {
@@ -17637,7 +17734,7 @@
      team" sends it now and waits (true once it is there). A teammate's copy comes back as a new project of theirs,
      with its own pid and its own copy of the footage; the maker's original is never touched. */
   async function projectPush(pid) {
-    if (!pid || !(await cloudCan())) return false;
+    if (!pid || !(await pjMine(pid)) || !(await cloudCan())) return false;   // 0.122.1: only the account's own project
     const open = pid === projectId && S.media.length > 0;
     let snap = null, meta = null;
     const files = [];
@@ -17655,12 +17752,14 @@
       const thumb = meta.thumb && meta.thumb.length <= 60000 ? meta.thumb : null;
       const kept = await CLOUD().backupPut(pid, { name: meta.name || "Untitled", kind: meta.kind || "manual", tpl: snap.tpl || "", at: new Date(meta.at || Date.now()).toISOString(), thumb: thumb }, snap, files);
       const now = {}; kept.forEach((k) => { if (k.stored) now[k.key] = k.size; });
-      try { localStorage.setItem("eth-bk-" + pid, JSON.stringify(now)); } catch (e) {}
+      try { localStorage.setItem(bkKey(pid), JSON.stringify(now)); } catch (e) {}
       return true;
     } catch (e) { return false; }
   }
   async function projectAdopt(snap, files, row) {
     if (!snap) return false;
+    await ownerSync();
+    const who = projectOwner();   // 0.122.1: a teammate's copy is the adopting account's own project
     const npid = newProjectId(), name = String((row && row.name) || snap.name || "Untitled").slice(0, 80);
     const nm = {}; (snap.media || []).forEach((m) => { nm["m" + m.id] = m; });
     const put = [];
@@ -17670,9 +17769,9 @@
         if (nm[k] && !(b instanceof File)) b = new File([b], nm[k].name || k, { type: b.type || "" });
         await pjDo("files", "readwrite", (st) => st.put(b, npid + ":" + k)); put.push(npid + ":" + k);
       }
-      const s2 = Object.assign({}, snap, { pid: npid, name: name });
+      const s2 = Object.assign({}, snap, { pid: npid, name: name, owner: who });
       await pjDo("snap", "readwrite", (st) => st.put(s2, npid));
-      await pjDo("meta", "readwrite", (st) => st.put({ pid: npid, name: name, at: Date.now(), clips: (snap.clips || []).length, seconds: 0, kind: (row && row.kind) || snap.kind || "manual", thumb: (row && row.thumb) || null }, npid));
+      await pjDo("meta", "readwrite", (st) => st.put({ pid: npid, name: name, at: Date.now(), clips: (snap.clips || []).length, seconds: 0, kind: (row && row.kind) || snap.kind || "manual", thumb: (row && row.thumb) || null, owner: who }, npid));
     } catch (e) {
       pjDo("files", "readwrite", (st) => { put.forEach((k) => st.delete(k)); }).catch(() => {});
       toast("There isn't room on this device for a copy of that project.");
@@ -17680,16 +17779,175 @@
     }
     return npid;
   }
+  /* ═══════════ WHEN THE ACCOUNT CHANGES (0.122.1) ═══════════
+     ownerSync notices a change of owner, whoever asks first: the account's own onChange (hooked below, once it
+     exists) or any project call (list, open...). It runs once per change:
+       guest -> account   claimGuest: everything made signed out becomes the account's (the open project too, in
+                          place: an AI edit that asked for the sign-in carries on; nothing is reloaded)
+       account -> other   ownerLeave: the open project is put away under its account and the editor is cleared,
+                          so the next person never sees it; it is back when that account signs in again
+     then "eth-owner" { owner, was } lets the lists, chats and made templates follow. */
+  let ownerLast = null, ownerWork = Promise.resolve(), leaveT = 0;
+  function ownerSync() {
+    const now = projectOwner();
+    if (ownerLast === null) ownerLast = now;
+    else if (now !== ownerLast) ownerChanged(now, ownerLast);
+    return ownerWork;
+  }
+  function ownerChanged(now, was) {
+    ownerLast = now;
+    cloudOk = null; cloudOkAt = 0;   // "may back up" was the last account's answer
+    if (claimable(openOwner)) openOwner = was;   // the open project was whoever's was signed in until now
+    const tasks = [];
+    if (claimable(was) && !claimable(now)) {
+      if (claimable(openOwner)) { openOwner = now; if (S.media.length) writeSession(); }   // re-stamped where it is
+      tasks.push(claimGuest(now));
+    }
+    if (S.media.length && openOwner !== now) tasks.push(ownerLeave());
+    else if (!S.media.length) openOwner = now;
+    if (!claimable(was)) withdrawExport();
+    offerSavedExport(false);
+    ownerWork = ownerWork.then(() => Promise.all(tasks)).catch(() => {});
+    try { document.dispatchEvent(new CustomEvent("eth-owner", { detail: { owner: now, was: was } })); } catch (e) {}
+    return ownerWork;
+  }
+  // everything kept for "guest" (or kept before owners existed) becomes the account's, one transaction for both stores
+  function claimGuest(who) {
+    const lastExport = idbGet("last-export").then((x) => { if (x && x.blob && claimable(x.owner)) return idbPut("last-export", Object.assign({}, x, { owner: who })); }).catch(() => {});
+    const rows = pjDb().then((db) => new Promise((resolve) => {
+      let tx;
+      try { tx = db.transaction(["meta", "snap"], "readwrite"); } catch (e) { db.close(); resolve(); return; }
+      ["meta", "snap"].forEach((n) => {
+        const q = tx.objectStore(n).openCursor();
+        q.onsuccess = () => {
+          const c = q.result;
+          if (!c) return;
+          const v = c.value;
+          if (v && typeof v === "object" && claimable(v.owner)) { try { c.update(Object.assign({}, v, { owner: who })); } catch (e) {} }
+          c.continue();
+        };
+      });
+      tx.oncomplete = () => { db.close(); resolve(); };
+      tx.onerror = tx.onabort = () => { try { db.close(); } catch (e) {} resolve(); };
+    })).catch(() => {});
+    return Promise.all([rows, lastExport]);
+  }
+  /* the open project goes back under its account and the editor is emptied. Not while an AI edit or an export is
+     running (they finish on the account that started them) or while a project is being read back: then the screen
+     goes home and this tries again a second later. */
+  function ownerLeave() {
+    clearTimeout(leaveT);
+    if (!S.media.length || openOwner === projectOwner()) return Promise.resolve();
+    const inEditor = document.body.dataset.screen === "editor" || document.body.dataset.screen === "settings";
+    if (booting || generating || EXP.active || EXP.starting) {
+      if (inEditor) showScreen("home");
+      leaveT = setTimeout(ownerLeave, 1000);
+      return Promise.resolve();
+    }
+    try { if (histPreview) historyLeave(false); } catch (e) {}
+    try { closeSheets(); } catch (e) {}
+    if (!resetProject()) { leaveT = setTimeout(ownerLeave, 1000); return Promise.resolve(); }
+    if (inEditor) showScreen("home");
+    return shelving.catch(() => {});
+  }
+  /* 0.122.1 (owner: "deleting accounts doesn't even work"): an account deleted on this device takes everything
+     this device kept for it along: its projects (rows, snapshots, footage copies), their versions, its backup
+     marks, its Auto clip chats, its made templates, its last video, and the open project if it was its own. Then
+     the app is signed out on the home screen. Nothing of anyone else's is touched. next/account.js sends
+     "eth-account-deleted" { id } right after the server has deleted the account. */
+  const forgetWait = (ms) => new Promise((r) => setTimeout(r, ms));
+  async function forgetOwner(id) {
+    id = String(id || "");
+    if (!id || id === GUEST) return false;
+    try {
+      if (S.media.length && sessionOwner() === id) {
+        for (let i = 0; i < 600 && (booting || generating || EXP.active || EXP.starting); i++) await forgetWait(500);   // an edit running ends first
+        try { if (histPreview) historyLeave(false); } catch (e) {}
+        try { closeSheets(); } catch (e) {}
+        if (resetProject()) await shelving.catch(() => {});   // the open project goes into the library, then out with the rest
+      }
+      if (document.body.dataset.screen === "editor" || document.body.dataset.screen === "settings") showScreen("home");
+      const pids = {};
+      for (const n of ["meta", "snap"]) {
+        const rows = await pjDo(n, "readonly", (st) => st.getAll()).catch(() => []);
+        (rows || []).forEach((r) => { if (r && r.pid && ownerOf(r) === id) pids[r.pid] = true; });
+      }
+      const gone = Object.keys(pids);
+      if (gone.length) {
+        await pjDo("files", "readwrite", (st) => {
+          const q = st.openCursor();
+          q.onsuccess = () => { const c = q.result; if (!c) return; const k = String(c.key), at = k.indexOf(":"); if (at > 0 && pids[k.slice(0, at)]) c.delete(); c.continue(); };
+        }).catch(() => {});
+        await pjDo("snap", "readwrite", (st) => { gone.forEach((pid) => st.delete(pid)); }).catch(() => {});
+        await pjDo("meta", "readwrite", (st) => { gone.forEach((pid) => st.delete(pid)); }).catch(() => {});
+        gone.forEach((pid) => { historyForget(pid); try { localStorage.removeItem("eth-bk-" + pid); } catch (e) {} });
+      }
+      const last = await idbGet("last-export").catch(() => null);
+      if (last && ownerOf(last) === id) { await idbDel("last-export").catch(() => {}); withdrawExport(); }
+      try {
+        const keys = [];
+        for (let i = 0; i < localStorage.length; i++) keys.push(localStorage.key(i) || "");
+        keys.forEach((k) => {
+          if (k.indexOf("eth-bk:" + id + ":") === 0 || k === "vc-flow-chats@" + id || k.indexOf("vc-flow-pchat@" + id + "@") === 0) localStorage.removeItem(k);
+        });
+        if (localStorage.getItem("eth-made-tpls-owner") === id) { localStorage.removeItem("eth-made-tpls"); localStorage.removeItem("eth-made-tpls-owner"); }
+      } catch (e) {}
+      try { document.dispatchEvent(new CustomEvent("eth-owner", { detail: { owner: projectOwner(), was: id, deleted: true } })); } catch (e) {}
+      return true;
+    } catch (e) { return false; }
+  }
+  document.addEventListener("eth-account-deleted", (e) => { forgetOwner(e && e.detail && e.detail.id); });
+
+  // vcAccount has spoken since this page loaded: from now on it, not the stored session, says who is signed in
+  function accountChanged() { ownerLive = true; return ownerSync(); }
+  // the account's own onChange, once next/account.js has loaded (it runs after this file)
+  (function hookAccount(tries) {
+    if (PUBLIC) return;
+    const A = window.vcAccount;
+    if (A && A.onChange) {
+      A.onChange(accountChanged);
+      ownerSync();
+      return;
+    }
+    if (tries < 60) setTimeout(() => hookAccount(tries + 1), tries ? 250 : 0);
+  })(0);
+
   window.vcProjects = {
     push: projectPush, adopt: projectAdopt,
     list: projectList, cloud: cloudList, canBackup: cloudCan, open: projectOpen, remove: projectDelete, rename: projectRename, duplicate: projectDuplicate,
-    current: () => (S.media.length ? projectId : null),
+    owner: () => projectOwner(),   // 0.122.1: whose projects these are (the account's id, or "guest")
+    _ownerChanged: () => accountChanged(),   // tests: exactly what the account's onChange calls
+    forgetOwner: forgetOwner,   // 0.122.1: an account deleted on this device (see "eth-account-deleted")   // tests: what the account's onChange calls
+    current: () => (S.media.length && pjVisible({ owner: sessionOwner() }) ? projectId : null),
     working: () => !!generating,
     /* 0.106.4 (admin: "pressing create makes a new project, the only way to go back to old projects is the
        projects log"): every entry on New project starts clean. The project that was open is shelved first.
        false when it can't be left right now (an AI edit or an export is running; a toast says so). */
     fresh: (kind) => { if (S.media.length && !resetProject()) return false; S.kind = kind || "manual"; return true; }
   };
+
+  // 0.122.1: an open project left by another account, put into the library under that account (see the boot below)
+  async function shelveAway(snap) {
+    const pid = snap && snap.pid, who = ownerOf(snap);
+    if (!pid) return;
+    if (snap.nextId > nextId) nextId = snap.nextId;   // new footage never takes its keys before they are moved
+    let seconds = 0;
+    try { seconds = (snap.clips || []).reduce((a, c) => a + dispDur(c), 0); } catch (e) {}
+    try {
+      const old = await pjDo("meta", "readonly", (st) => st.get(pid)).catch(() => null);
+      const meta = Object.assign({ name: String(snap.name || "Untitled").trim() || "Untitled", at: Date.now(), clips: (snap.clips || []).length, seconds: seconds, auto: !!snap.autoMade, kind: snap.kind || "manual" }, old || {}, { pid: pid, owner: who });
+      await pjDo("snap", "readwrite", (st) => st.put(Object.assign({}, snap, { owner: who }), pid));
+      await pjDo("meta", "readwrite", (st) => st.put(meta, pid));
+      for (const m of snap.media || []) {
+        const f = await idbGet("m" + m.id).catch(() => null), l = await idbGet("l" + m.id).catch(() => null);
+        if (f) await pjDo("files", "readwrite", (st) => st.put(f, pid + ":m" + m.id));
+        if (l) await pjDo("files", "readwrite", (st) => st.put(l, pid + ":l" + m.id));
+        if (f) idbDel("m" + m.id).catch(() => {});
+        if (l) idbDel("l" + m.id).catch(() => {});
+      }
+      try { localStorage.removeItem(SESSION_KEY); } catch (e) {}
+    } catch (e) { /* storage full: its footage stays in the session store, where nothing reads it for anyone else */ }
+  }
 
   function clearSession() {
     try { localStorage.removeItem(SESSION_KEY); } catch (e) {}
@@ -17715,7 +17973,7 @@
     if (generating) { toast("Let your edit finish before starting a new project."); return false; }
     try { if (window.EthData && !EXP.active && !EXP.starting && (S.clips.length || S.texts.length)) window.EthData.log("project_reset", { project: projectId, auto: !!S.autoMade, shape: dataShape() }); } catch (e) {}
     // 0.106.2: the project being left is kept in the library (Work, Projects), with its own history
-    if (!EXP.active && !EXP.starting && !generating) { shelving = projectShelve(); projectId = newProjectId(); }
+    if (!EXP.active && !EXP.starting && !generating) { shelving = projectShelve(); projectId = newProjectId(); openOwner = projectOwner(); }   // 0.122.1: the new project is whoever's signed in now
     /* Refuse mid-export rather than pulling the footage out from under a
        running MediaRecorder — that would leave a half-written file and no
        explanation for it. */
@@ -17866,6 +18124,18 @@
      decide whether to play the cinematic intro. Resuming an edit should drop you
      straight back into the editor, not make you sit through the intro again. */
   try { bootSnapshot = JSON.parse(localStorage.getItem(SESSION_KEY) || "null"); } catch (e) {}
+  /* 0.122.1: the project left open belongs to someone. Signed in as its owner (or it was made signed out and this
+     account claims it): it comes back as before. Anyone else's: it is not opened; it is put away under its own
+     account, untouched, and is in that account's Work when it signs in here again. Guest leftovers on the device
+     go to the account that is signed in (claimGuest). */
+  ownerLast = projectOwner();
+  openOwner = ownerLast;
+  let foreignShelf = null;
+  if (bootSnapshot && bootSnapshot.media && bootSnapshot.media.length && ownerOf(bootSnapshot) !== ownerLast) {
+    if (claimable(bootSnapshot.owner)) bootSnapshot.owner = ownerLast;
+    else { foreignShelf = shelveAway(bootSnapshot); bootSnapshot = null; }
+  }
+  if (ownerLast !== GUEST) ownerWork = claimGuest(ownerLast).catch(() => {});
   /* landing.js reads this to decide whether to replay the opening. A restored
      project no longer jumps past the landing, so the intro is no longer
      something to skip: the flag stays for the resume notice below. */
@@ -17892,6 +18162,8 @@
       hasRestored = true;
       if (new URLSearchParams(location.search).get("result") === "ready") showScreen("editor");
     }).catch(() => { booting = false; });
+  } else if (foreignShelf) {
+    foreignShelf.then(() => { booting = false; }, () => { booting = false; });   // nothing is written over it before it is away
   } else {
     booting = false;
   }

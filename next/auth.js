@@ -141,8 +141,13 @@
           busy(btn, false, "Continue");
           if (r.exists) { S.flow = "back"; passwordStep(); } else { S.flow = "new"; createStep(); }
         });
-        el.querySelectorAll("[data-provider]").forEach((b) => b.addEventListener("click", async () => { const r = await A.redirect(b.dataset.provider); if (r && !r.ok) err(el, r.message); }));
+        el.querySelectorAll("[data-provider]").forEach((b) => b.addEventListener("click", async () => { markRedirect(); const r = await A.redirect(b.dataset.provider); if (r && !r.ok) { clearRedirect(); err(el, r.message); } }));
         const g = el.querySelector('[data-provider="google"]'); if (g) googleButton(el, g);
+        // 0.122.x the quiet Continue (below Google) turns solid ink once the address is a valid one
+        if (btn.classList.contains("auth-quiet")) {
+          const em = el.querySelector("#authEmail"), ready = () => btn.classList.toggle("is-ready", emailOk(em.value.trim()));
+          ["input", "change"].forEach((t) => em.addEventListener(t, ready)); ready();
+        }
       } });
   }
 
@@ -211,8 +216,9 @@
           const v = inp.value, user = (S.email || "").split("@")[0].toLowerCase();
           const r = { len: v.length >= 10, mix: /[a-z]/i.test(v) && /[\d\W_]/.test(v), own: v.length > 0 && !COMMON.test(v) && !(user.length > 2 && v.toLowerCase().includes(user)) };
           Object.entries(r).forEach(([k, ok]) => el.querySelector(`[data-r="${k}"]`).classList.toggle("ok", ok));
-          const score = Object.values(r).filter(Boolean).length + (v.length >= 14 ? 1 : 0);
-          el.querySelector(".auth-meter span").style.transform = `scaleX(${score / 4})`;
+          // 0.122.x (owner): the bar is full once the password is acceptable (all three rules), not only at 14+ characters
+          const met = Object.values(r).filter(Boolean).length, score = met === 3 ? 4 : met + (v.length >= 14 ? 1 : 0);
+          el.querySelector(".auth-meter span").style.transform = `scaleX(${Math.min(4, score) / 4})`;
           btn.disabled = !(r.len && r.mix && r.own);
         };
         inp.addEventListener("input", check);
@@ -305,7 +311,31 @@
     finish(true);
     // 0.120.0: a new account; next/onboard.js may open the first-run flow once this screen is gone
     if (fresh) { try { document.dispatchEvent(new CustomEvent("eth-signed-up", { detail: { reason: S.reason } })); } catch (e) {} }
+    signedIn(S.reason, fresh);
   }
+  /* 0.122.x every sign-in that worked ends with "eth-signed-in" { reason, isNew } once this screen is gone: email,
+     code, Google's own button (done above), and the Apple/Google redirect, which leaves the page and comes back
+     (?flow=start): the reason is kept in sessionStorage for the trip and the event fires once the account is in.
+     next/onboard.js listens (who still picks a username or sees the onboarding is the server's call, not isNew's). */
+  function signedIn(reason, isNew) {
+    try { document.dispatchEvent(new CustomEvent("eth-signed-in", { detail: { reason: reason || "account", isNew: isNew == null ? null : !!isNew } })); } catch (e) {}
+  }
+  const RK = "eth-auth-redirect";
+  function markRedirect() { try { sessionStorage.setItem(RK, JSON.stringify({ reason: S.reason || "account", at: Date.now() })); } catch (e) {} }
+  function clearRedirect() { try { sessionStorage.removeItem(RK); } catch (e) {} }
+  (function backFromRedirect() {
+    let r = null;
+    try { r = JSON.parse(sessionStorage.getItem(RK) || "null"); } catch (e) {}
+    if (!r) return;
+    if (!r.at || Date.now() - r.at > 30 * 60e3) return clearRedirect();
+    let n = 0;
+    const look = () => {
+      const a = window.vcAccount && vcAccount.state ? vcAccount.state() : null;
+      if (a && a.signedIn && !a.preview && a.id) { clearRedirect(); return signedIn(r.reason, null); }
+      if (++n < 120) setTimeout(look, 250); else clearRedirect();   // 30 s: the sign-in didn't come back
+    };
+    setTimeout(look, 0);
+  })();
 
   window.vcAuth = {
     open(reason) {

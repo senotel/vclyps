@@ -90,6 +90,32 @@ html.ob-on #ethTabs { display: none !important; }
 .ob-step-try .at-mock.obd-frame { width: min(100%, calc(min(38vh, 400px) * 9 / 16)); }
 .ob-step-try .obd-ctl { margin-top: 16px; }
 
+/* 0.122.x the username: one large field with a fixed "@", a status line and the suggestions, each with its room
+   reserved, so nothing moves while typing, checking or showing an error */
+.ob-name { margin-top: 28px; }
+.ob-field { display: flex; align-items: center; height: 60px; padding: 0 16px; border: 1px solid var(--f-hair2); border-radius: 14px; background: var(--f-bg); box-sizing: border-box; cursor: text;
+  transition: border-color 160ms var(--f-ease), box-shadow 160ms var(--f-ease); }
+.ob-field:focus-within { border-color: var(--f-ink); box-shadow: inset 0 0 0 1px var(--f-ink); }
+.ob-at { flex: 0 0 auto; color: var(--f-t2); font-size: 20px; font-weight: 500; letter-spacing: -0.01em; user-select: none; }
+.ob-name-in { flex: 1 1 auto; min-width: 0; height: 100%; margin: 0 0 0 2px; padding: 0; border: 0; background: transparent; color: var(--f-ink); font: inherit; font-size: 20px; font-weight: 500; letter-spacing: -0.015em; outline: none; }
+.ob-name-in:read-only { color: var(--f-t1); }
+.ob-status { display: flex; align-items: center; gap: 6px; height: 20px; margin: 10px 2px 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; color: var(--f-t1); font-size: 14px; line-height: 20px; }
+.ob-status[data-s="taken"], .ob-status[data-s="reserved"], .ob-status[data-s="invalid"], .ob-status[data-s="offline"], .ob-status[data-s="signin"] { color: var(--f-ink); }
+.ob-status[data-s="checking"] { color: var(--f-t2); }
+.ob-status .ob-tick { width: 18px; height: 18px; margin-left: -2px; }
+.ob-status .ob-tick path { stroke-dashoffset: 0; animation: ob-tick-in 280ms cubic-bezier(0.32, 0.72, 0, 1) both; }
+@keyframes ob-tick-in { from { stroke-dashoffset: 20; } to { stroke-dashoffset: 0; } }
+.ob-spin { flex: 0 0 auto; width: 12px; height: 12px; border: 1.5px solid var(--f-hair2); border-top-color: var(--f-t1); border-radius: 50%; animation: ob-spin 700ms linear infinite; }
+@keyframes ob-spin { to { transform: rotate(360deg); } }
+.ob-sug-h { margin: 26px 0 0; font-size: 12px; font-weight: 500; letter-spacing: 0.08em; text-transform: uppercase; color: var(--f-t2); }
+.ob-sugs { display: flex; flex-wrap: wrap; align-content: flex-start; gap: 8px; min-height: 40px; margin-top: 12px; }
+.ob-sug { height: 40px; padding: 0 14px; border: 1px solid var(--f-hair); border-radius: 20px; background: var(--f-bg); color: var(--f-t1); font: inherit; font-size: 15px; font-weight: 500; letter-spacing: -0.01em; cursor: pointer;
+  transition: transform 380ms cubic-bezier(0.32, 0.72, 0, 1), border-color 160ms var(--f-ease), color 160ms var(--f-ease), box-shadow 160ms var(--f-ease); }
+.ob-sug:hover { border-color: var(--f-hair2); color: var(--f-ink); }
+.ob-sug:active { transform: scale(0.96); transition-duration: 120ms; }
+.ob-sug[aria-pressed=true] { border-color: var(--f-ink); box-shadow: inset 0 0 0 1px var(--f-ink); color: var(--f-ink); }
+.ob-sug:focus-visible { outline: 2px solid var(--f-ink); outline-offset: 2px; }
+
 /* "You're set": the check draws itself once */
 .ob-done { display: flex; margin: 0 0 22px; }
 .ob-done circle { stroke: var(--f-hair2); stroke-width: 2; }

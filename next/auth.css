@@ -145,3 +145,8 @@ body.dark .auth-google:hover { background: #ffffff; }
 .otp.bad .otp-boxes span { box-shadow: inset 0 0 0 2px var(--danger, var(--f-acc)); }
 .auth-paste { border: 0; border-radius: 12px; background: var(--f-s1); font-weight: 600; }
 .auth-paste:hover { background: var(--f-s2); }
+
+/* 0.122.x (owner): the quiet email Continue turns solid ink as soon as the field holds a valid address (auth.js toggles
+   .is-ready with emailOk), and back when it doesn't; only colours change, never size or place */
+.auth-quiet { transition: background-color 220ms var(--f-ease), color 220ms var(--f-ease); }
+.auth-quiet.is-ready, .auth-quiet.is-ready:hover { background: var(--f-ink); color: var(--f-bg); }
