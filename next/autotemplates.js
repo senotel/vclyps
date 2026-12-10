@@ -24,15 +24,19 @@
   const LANES = [
     { id: "rank", name: "Rankings" }, { id: "talk", name: "Talking lists" }, { id: "react", name: "Reactions" },
     { id: "beat", name: "Montages" }, { id: "change", name: "Before and after" }, { id: "story", name: "Stories" },
-    { id: "life", name: "Day in the life" }, { id: "review", name: "Reviews" }, { id: "quiz", name: "Quizzes" }, { id: "meme", name: "Comedy" }
+    { id: "life", name: "Day in the life" }, { id: "review", name: "Reviews" }, { id: "quiz", name: "Quizzes" }, { id: "meme", name: "Comedy" },
+    // 0.126.0 business templates
+    { id: "work", name: "Show the work" }, { id: "reply", name: "Replies" }
   ];
   // 0.114.0: the words people search with, per kind (search finds a template by these too)
   const LANE_WORDS = {
     rank: "rank ranking rankings ranked tier tiers tierlist tier-list list top top5 top10 countdown best worst goat goated overrated underrated bracket versus vs rate rating",
-    talk: "talk talking tips tip advice lesson facts story podcast speech explain explainer list hook",
+    talk: "talk talking tips tip advice lesson facts story podcast speech explain explainer list hook mistakes mistake myth myths fact did you know expert",
     react: "react reaction reacting duet split stitch commentary greenscreen", beat: "montage beat edit music highlights compilation",
-    change: "before after transformation glow up makeover", story: "story storytime text pov", life: "day vlog routine morning grwm",
-    review: "review product unboxing haul honest", quiz: "quiz guess trivia question", meme: "meme funny comedy skit joke"
+    change: "before after transformation glow up makeover reveal client customer fix repair job", story: "story storytime text pov", life: "day vlog routine morning grwm",
+    review: "review product unboxing haul honest", quiz: "quiz guess trivia question", meme: "meme funny comedy skit joke",
+    work: "pack packing order orders package shipping ship small business behind the scenes how to tutorial steps step diy asmr",
+    reply: "reply replying comment comments question questions answer asked faq price prices cost costs breakdown why"
   };
 
   // the caption styles a template may pick from (caption-styles.js ids), with the words the AI reads
@@ -183,10 +187,11 @@
        words. It is drawn with this template's own board and tile layout (next/flow.js atDemo). */
     demo: {
       // 0.111.0 (admin: "the footage doesn't even correlate"): someone talking to the camera in front of a wall of cereal
-      // boxes, ranking cereals (Mixkit, free licence). The board's things are the boxes behind her.
+      // boxes, ranking cereals (Mixkit, free licence). The wall behind her is blurred so no real brand or logo can be read.
       video: "next/at/rank-cereal.mp4", title: "Cereals", tiers: ["Goated", "Solid", "Mid", "Trash"], cap: "red-box",
-      items: [{ name: "Cocoa Puffs", row: 0, said: ["cocoa", "puffs", "goated"] }, { name: "Froot Loops", row: 1, said: ["froot", "loops?", "solid"] },
-        { name: "Cheerios", row: 2, said: ["cheerios,", "mid"] }, { name: "Raisin Bran", row: 3, said: ["raisin", "bran", "trash"] }]
+      // made-up names, never real brands
+      items: [{ name: "Choc puffs", row: 0, said: ["choc", "puffs", "goated"] }, { name: "Fruit rings", row: 1, said: ["fruit", "rings?", "solid"] },
+        { name: "Honey flakes", row: 2, said: ["honey", "flakes,", "mid"] }, { name: "Bran bites", row: 3, said: ["bran", "bites", "trash"] }]
     },
     prompt(words, opt) {
       const said = words.map((w, i) => i + "|" + w.s.toFixed(2) + "|" + w.w).join(" ");
