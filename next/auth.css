@@ -119,7 +119,7 @@ button.auth-brand:hover .bm-cut { transform: translateX(1.5px); }
 
 
 /* 0.100.0 design-skills01: sign-in in the public site's shapes; fields are soft cards (no focus box, as before) */
-.auth-form input, .auth-pw input { min-height: 48px; border: 0; border-radius: 12px; background: var(--f-s1); box-shadow: none; padding: 0 14px; }
+.auth-form input:not(.otp-input), .auth-pw input { min-height: 48px; border: 0; border-radius: 12px; background: var(--f-s1); box-shadow: none; padding: 0 14px; }
 .auth-primary { min-height: 50px; border-radius: 12px; font-weight: 600; }
 .auth-alt { min-height: 50px; border-radius: 12px; box-shadow: none; background: var(--f-s1); font-weight: 600; }
 .auth-chip { border-radius: 8px; }
@@ -128,6 +128,20 @@ button.auth-brand:hover .bm-cut { transform: translateX(1.5px); }
 .auth-gsi { display: flex; justify-content: center; width: 100%; min-height: 44px; }
 
 /* 0.120.0 (owner: "google sign in on top and email at the bottom"): Google leads as the one standout, email waits below */
-.auth-lead { background: #111; color: #fff; }
-.auth-lead:hover { background: #2a2a2a; }
+/* 0.122.2: this was written as .auth-lead, which is also the line under every heading, so "Sent to" and the
+   email on "Welcome back" became black bars with the email unreadable; the Google button has its own name now */
+.auth-google { background: #111; color: #fff; }
+.auth-google:hover { background: #2a2a2a; }
+body.dark .auth-google { background: #f2efe8; color: #111210; }
+body.dark .auth-google:hover { background: #ffffff; }
 .auth-quiet { margin-top: 20px; margin-bottom: 0; }
+
+/* 0.122.2 the code boxes in the same soft-card shape as the other fields (the field's own card had been drawn over
+   them, hiding all six); the box you are typing in carries a 2 px ink ring */
+.auth-form .otp-input { min-height: 0; padding: 0; border-radius: 0; background: transparent; box-shadow: none; }
+.otp-boxes span { height: 60px; border: 0; border-radius: 12px; background: var(--f-s1); box-shadow: none; transition: box-shadow 120ms var(--f-ease); }
+.otp-boxes span.full { border: 0; }
+.otp-boxes span.on { border: 0; box-shadow: inset 0 0 0 2px var(--f-ink); }
+.otp.bad .otp-boxes span { box-shadow: inset 0 0 0 2px var(--danger, var(--f-acc)); }
+.auth-paste { border: 0; border-radius: 12px; background: var(--f-s1); font-weight: 600; }
+.auth-paste:hover { background: var(--f-s2); }

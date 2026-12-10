@@ -122,7 +122,7 @@
   function emailStep() {
     step(`<p class="auth-eyebrow">Account</p><h1 id="authTitle">${S.reason === "edit" ? "One step before your edit" : "Welcome to Ethlenos"}</h1>
       ${!OAUTH.length ? "" : inApp ? `<p class="auth-note">Google and Apple sign-in don't work inside this app's browser. Use your email below, or open Ethlenos in Safari or Chrome.</p>` : `
-      ${OAUTH.includes("google") ? `<button type="button" class="auth-alt auth-lead" data-provider="google">${I.google}Continue with Google</button>` : ""}
+      ${OAUTH.includes("google") ? `<button type="button" class="auth-alt auth-google" data-provider="google">${I.google}Continue with Google</button>` : ""}
       ${OAUTH.includes("apple") ? `<button type="button" class="auth-alt" data-provider="apple">${I.apple}Continue with Apple</button>` : ""}
       <div class="auth-or"><span>or use your email</span></div>`}
       <form class="auth-form" novalidate><label for="authEmail">Email</label>
