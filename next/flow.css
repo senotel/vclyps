@@ -976,3 +976,14 @@ html.ai-watch .ac-live { display: none; }
 .ap-msg-ic { display: grid; place-items: center; width: 56px; height: 56px; border-radius: 18px; background: var(--s-bg2); color: var(--s-t2); }
 .ap-msg p { margin: 0; max-width: 30em; font-size: 15px; line-height: 1.5; color: var(--s-t2); }
 .ap-ghost { min-height: 48px; padding: 0 22px; border: 1px solid var(--s-line); border-radius: 14px; background: none; color: var(--s-ink); font: inherit; font-size: 15px; font-weight: 600; cursor: pointer; }
+
+/* 0.124.0 typed labels (a template's no-talking path): a quiet link that opens one box; its space is reserved by a smooth grid row, no jump */
+.at-type { margin-top: 18px; }
+.at-type-link { min-height: 44px; padding: 0; border: 0; background: none; color: var(--s-t2); font: inherit; font-size: 14px; font-weight: 600; cursor: pointer; text-align: left; -webkit-tap-highlight-color: transparent; }
+.at-type-link:hover, .at-type.on .at-type-link { color: var(--s-ink); }
+.at-type-box { display: grid; grid-template-rows: 0fr; opacity: 0; transition: grid-template-rows 320ms cubic-bezier(0.2, 0, 0, 1), opacity 240ms ease; overflow: hidden; }
+.at-type-in { min-height: 0; overflow: hidden; }
+.at-type.on .at-type-box { grid-template-rows: 1fr; opacity: 1; }
+.at-type-note { margin: 2px 0 10px; color: var(--s-t2); font-size: 14px; line-height: 1.45; }
+.at-type textarea { width: 100%; box-sizing: border-box; padding: 13px 14px; border: 1px solid var(--s-line); border-radius: 14px; background: var(--s-bg); color: var(--s-ink); font: inherit; font-size: 16px; line-height: 1.5; resize: none; outline: none; transition: border-color 160ms ease; }
+.at-type textarea:focus { border-color: var(--s-ink); }

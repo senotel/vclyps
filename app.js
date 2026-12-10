@@ -13792,7 +13792,9 @@
       await C.transcribeCaptions(m, { lang: S.capOpts.lang, tier: S.capOpts.tier || C.defaultTier() }, (msg) => { if (o.onProgress && !stopped()) o.onProgress(String(msg).replace(/…$/, "")); });
       if (stopped()) throw new Error("Stopped.");
       const words = (m.capWords || []).map((w, i) => ({ i: i, s: +w.start, e: +w.end, w: String(w.text || "") })).filter((w) => w.w);
-      if (words.length < 6) throw new Error("No speech was heard. This template needs you talking.");
+      // 0.124.0: a template that takes typed labels (opt.labels) runs on them when nobody talks in the video
+      const typed = !!(o.opt && Array.isArray(o.opt.labels) && o.opt.labels.length);
+      if (words.length < 6 && !typed) throw new Error("No speech was heard. This template needs you talking.");
       progress("Planning the template…");
       const X = sfxEngine();
       const sounds = X && X.names ? [].concat(X.names).map((n) => { const f = X.info(n); return n + " (" + String((f && f.about) || "").replace(/\.$/, "") + ")"; }) : [];
@@ -13800,7 +13802,8 @@
       if (stopped()) throw new Error("Stopped.");
       progress("Building the template…");
       const ed = { length: m.duration, hasSound: (n) => !!(X && X.has && X.has(n)) };
-      const out = await tpl.build(answer, words, ed);
+      ed.opt = Object.assign({}, o.opt || {});
+      const out = await tpl.build(answer, words, ed, ed.opt);
       if (stopped()) throw new Error("Stopped.");
       Object.assign(clip, out.clip || {});
       if (out.board) {

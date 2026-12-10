@@ -1230,7 +1230,7 @@
       const paint = () => {
         const list = atList().filter((t) => (AT.lane === "all" || t.lane === AT.lane) && hit(t, AT.q));
         grid.innerHTML = list.length ? list.map(card).join("") : `<p class="at-none">No templates match “${esc(AT.q)}”.${window.EthMake ? ` <button type="button" class="at-none-go" data-at-suggest>Suggest it</button>` : ""}</p>`;
-        grid.querySelectorAll("[data-tpl]").forEach((b) => b.addEventListener("click", () => { AT.tpl = EthAutoTemplates.get(b.dataset.tpl); AT.view = "tpl"; AT.direct = false; AT.cap = ""; renderAT(true); }));
+        grid.querySelectorAll("[data-tpl]").forEach((b) => b.addEventListener("click", () => { AT.tpl = EthAutoTemplates.get(b.dataset.tpl); AT.view = "tpl"; AT.direct = false; AT.cap = ""; AT.typed = ""; AT.typeOpen = false; renderAT(true); }));
         const sg = grid.querySelector("[data-at-suggest]"); if (sg) sg.addEventListener("click", () => { closeAT(); setTimeout(() => EthMake.open("suggest"), 60); });
         atDemoFill(grid);
       };
@@ -1289,10 +1289,18 @@
       <p class="ac-kicker">Your footage</p>
       <div class="ac-clips" id="atClips">${m.map((x) => `<span class="ac-clip">${x.thumb ? `<img src="${x.thumb}" alt="">` : I.film}<span class="ac-dur">${x.duration ? fmt(x.duration) : ""}</span><button type="button" class="ac-x" data-rm="${x.id}" aria-label="Remove ${esc(x.name)}">${I.x}</button></span>`).join("")}<button type="button" class="ac-add${m.length ? "" : " is-empty"}" data-at-add><span class="ac-add-sq">${I.plus}</span><span>${m.length ? "Add" : "Add your video"}</span></button></div>
       <p class="ac-kicker">Captions</p>
-      <div class="at-lanes at-caps">${[["", "Let it choose"]].concat(caps.map((k) => [k, k.replace(/-/g, " ").replace(/^./, (c) => c.toUpperCase())])).map(([k, n]) => `<button type="button" class="at-lane${AT.cap === k ? " on" : ""}" data-cap="${k}" aria-pressed="${AT.cap === k}">${esc(n)}</button>`).join("")}</div>`;
+      <div class="at-lanes at-caps">${[["", "Let it choose"]].concat(caps.map((k) => [k, k.replace(/-/g, " ").replace(/^./, (c) => c.toUpperCase())])).map(([k, n]) => `<button type="button" class="at-lane${AT.cap === k ? " on" : ""}" data-cap="${k}" aria-pressed="${AT.cap === k}">${esc(n)}</button>`).join("")}</div>
+      ${t.labels ? `<div class="at-type${AT.typeOpen ? " on" : ""}"><button type="button" class="at-type-link" data-at-type aria-expanded="${!!AT.typeOpen}">${esc(t.labels.link || "No talking in your video? Type your " + (t.labels.what || "items"))}</button>
+        <div class="at-type-box"><div class="at-type-in"><p class="at-type-note">${esc(t.labels.note || "This template follows what you say. If you don't talk, type each one on its own line and they are placed evenly.")}</p>
+        <textarea data-at-typed rows="${Math.max(2, t.labels.max || 6)}" maxlength="${(t.labels.max || 6) * ((t.labels.maxLen || 18) + 1)}" placeholder="${esc(t.labels.placeholder || "One per line")}" aria-label="${esc(t.labels.say || "One per line")}">${esc(AT.typed || "")}</textarea></div></div></div>` : ""}`;
     atDemoFill(body);
     body.querySelectorAll("[data-rm]").forEach((b) => b.addEventListener("click", () => { window.vcFlow.removeMedia(+b.dataset.rm); renderAT(); }));
     body.querySelectorAll("[data-cap]").forEach((b) => b.addEventListener("click", () => { AT.cap = b.dataset.cap; renderAT(); }));
+    // 0.124.0: typed labels, for a template that takes them (opt.labels), when nobody talks in the video
+    const tb = body.querySelector("[data-at-type]");
+    if (tb) tb.addEventListener("click", () => { AT.typeOpen = !AT.typeOpen; tb.parentNode.classList.toggle("on", AT.typeOpen); tb.setAttribute("aria-expanded", AT.typeOpen); if (AT.typeOpen) body.querySelector("[data-at-typed]").focus(); });
+    const ta = body.querySelector("[data-at-typed]");
+    if (ta) ta.addEventListener("input", () => { AT.typed = ta.value; });
     body.querySelector("[data-at-add]").addEventListener("click", () => {
       const got = (f) => {
         if (!f || !f.length) return;
@@ -1427,7 +1435,8 @@
     liveSay("Getting started", t.name);
     let failed = null, res = null;
     const stopped = new Promise((r) => signal.addEventListener("abort", () => { if (window.vcFlow.aiCursorHide) window.vcFlow.aiCursorHide(); r(); }, { once: true }));
-    const job = window.vcFlow.runTemplate({ tpl: t, prompt: change, opt: { capStyle: AT.cap || "" }, signal, live: true, onProgress: (st) => { if (!signal.aborted) liveSay(st, t.name); } })
+    const typed = t.labels && AT.typeOpen ? String(AT.typed || "").split("\n").map((x) => x.trim().slice(0, t.labels.maxLen || 18)).filter(Boolean).slice(0, t.labels.max || 6) : [];
+    const job = window.vcFlow.runTemplate({ tpl: t, prompt: change, opt: Object.assign({ capStyle: AT.cap || "" }, typed.length ? { labels: typed } : {}), signal, live: true, onProgress: (st) => { if (!signal.aborted) liveSay(st, t.name); } })
       .then((r) => { res = r; }).catch((e) => { failed = (e && e.message) || "Stopped."; });
     AC.pending = job;
     await Promise.race([job, stopped]);

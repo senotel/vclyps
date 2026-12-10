@@ -144,6 +144,43 @@
      Weights: 3+ a phrase only that format uses; 1.5-2.5 strong; under 1 shared words that only help a little.
      fn cues look at the numbers themselves (a price ladder, many bids, a run of "or" pairs). */
   const CUES = {
+    // 0.124.0 wave 2 (business templates): from each template's research transcripts (ethlenos-dev AT/examples/wave2/*/AUTOPICK.md)
+    "tips-mistakes": [
+      [["# mistake~", "mistake~ number #", "mistake number~", "dont make these"], 3.0, 2],   // a countdown: a number of mistakes
+      [["common mistake~", "biggest mistake~", "mistake~ i see", "mistake~ you * making", "mistake~ people make"], 0.7, 1],   // one mistake alone is a talking video
+      [["mistake~"], 0.5, 4],
+      [["number #", "and number #"], 0.6, 5],
+      [["stop doing", "stop using", "please stop", "you need to stop", "things i scold", "if you want to fail", "ways to fail", "avoid"], 1.2, 2],
+      [["im a _ and", "im a board certified", "as a dentist|dermatologist|doctor|nurse|trainer|mechanic|barber|realtor|accountant|lawyer|plumber", "i see * every day|week", "in clinic|my office|my shop"], 1.0, 2],
+      [["instead", "do this instead", "all you need is", "so use", "what you should do"], 0.6, 3],
+      [["and lastly", "and finally", "hope this helps"], 0.5, 2]
+    ],
+    "reveal-chair": [
+      [["turn around", "lets see it", "are you ready to see", "ready to see your"], 2.4, 2],
+      [["lets see", "you ready for this", "three two one", "3 2 1"], 0.6, 1],   // countdowns are said in guessing videos too
+      [["what are we doing today", "what do you want today", "what * you want * today", "what did you want", "you want me to cut", "is that what you want"], 2.6, 1],
+      [["haircut~", "hair cut", "fade", "trim", "fringe", "bangs", "line up", "taper", "the sides", "on top", "in the back", "blonde", "highlight~", "bleach~", "dye~", "color", "colour", "nails", "lashes", "brows"], 0.7, 6],
+      [["hair"], 0.5, 5],
+      [["you look", "i look", "i love it", "stunning", "so pretty", "brand new", "look at you", "oh my god", "oh my gosh"], 0.6, 3],
+      [["transformation", "glow up", "makeover"], 1.0, 2],
+      [["in the chair", "client~", "appointment", "barber~", "stylist", "salon"], 0.6, 3]
+    ],
+    "work-pack": [
+      [["pack * order~ with me", "pack with me", "packing orders with me", "pack your order~", "pack my # dollar order", "pack * order for", "package * order~", "how i package", "how i pack"], 3.6, 2],
+      [["this order is for", "this one is for", "order~ for _", "box for _", "the order~ for"], 1.8, 2],
+      [["ready to ship", "ready to be shipped", "ready to go out", "shipped out", "ready to be collected", "this one is ready", "ready to send"], 2.2, 1],
+      [["first item", "first up", "next up", "going in", "putting in", "put in", "we also have", "and then we have"], 0.7, 5],
+      [["thank you note", "thank you card", "handwritten note", "sticker~", "tissue paper", "packing peanut~", "bubble wrap", "mailer~", "shipping label", "print~ the label", "label"], 0.8, 4],
+      [["small business", "my business", "my shop", "our shop", "orders", "order"], 0.4, 4]
+    ],
+    "reply-comment": [
+      [["replying to", "reply to * comment~", "in reply to"], 3.2, 1],
+      [["someone asked", "somebody asked", "someone asks", "a viewer asked", "one of you asked", "you guys asked", "a lot of you asked", "you asked", "someone commented", "somebody commented", "someone said", "someone wrote"], 2.6, 2],
+      [["saw this comment", "read this comment", "got this comment", "this comment", "your comment", "the comment~", "comment section", "in the comments"], 1.3, 3],
+      [["great question", "good question", "common question", "first question", "the question", "this question", "asked me", "asking me", "dms", "i get asked"], 1.1, 3],
+      [["leave * comment", "leave it in the comment~", "drop it in the comment~", "let me know in the comment~", "another question", "any other questions", "ask me", "next question"], 1.0, 2],
+      [["the answer is", "short answer", "honest answer", "heres my answer", "to answer your", "so to answer"], 1.0, 2]
+    ],
     "rank-board-split": [
       [["tier|tear list", "tierlist", "tearlist", "tier|tear ranking"], 2.6, 2],
       [["s|a|b|be|c|see|d|f tier|tear", "god|top|bottom|low|high tier|tear"], 1.5, 4],
@@ -345,6 +382,7 @@
     "rank-moments": { cut: true }, "rank-bracket": { cut: true }, "rank-local-tour": { cut: true }, "rank-by-numbers": { cut: true },
     "rank-guess-order": { cut: true }, "rank-price-ladder": { cut: true }, "rank-cheap-expensive": { cut: true }, "rank-until-10": { cut: true },
     "rank-rate-10": { cut: false }, "rank-start-bench-cut": { cut: false }, "rank-blind": { cut: false }, "rank-verdict": { cut: false },
+    "reveal-chair": { cut: false },
     "rank-board-split": { cut: false }, "rank-fix-theirs": { cut: false }, "rank-build-perfect": { cut: false }, "rank-save-one": { cut: false }
   };
 
