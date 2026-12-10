@@ -44,7 +44,7 @@
     "hustle-green": "bold, the spoken word green", "red-box": "white words, the spoken one in a red box", "yellow-box": "the spoken word in a yellow box",
     "black-bar": "a black bar behind the line", "minimal": "small and quiet", "neon-cyan": "cyan glow", "marker": "handwritten marker", "classic": "plain subtitle" };
 
-  const norm = (s) => String(s || "").toLowerCase().replace(/[^\p{L}\p{N}+]+/gu, " ").trim();
+  const norm = (s) => String(s || "").toLowerCase().replace(/[’'`]/g, "").replace(/[^\p{L}\p{N}+]+/gu, " ").trim();   // 0.126.0: "that's" is one word (it never matched)
   const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
 
   /* Where a phrase is said: the first run of words, at or after word `from`, that spells it (punctuation and

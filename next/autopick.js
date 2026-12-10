@@ -145,6 +145,53 @@
      fn cues look at the numbers themselves (a price ladder, many bids, a run of "or" pairs). */
   const CUES = {
     // 0.124.0 wave 2 (business templates): from each template's research transcripts (ethlenos-dev AT/examples/wave2/*/AUTOPICK.md)
+    "tips-myth": [
+      [["myth or fact", "fact or myth", "myth vs|versus fact", "fact vs|versus myth", "myth or truth", "true or false", "myth number~ #", "false myth~", "# myth~", "myth~ debunked", "debunk~ * myth~", "bust~ * myth~", "myth~ busted"], 3.0, 2],
+      [["thats a myth", "its a myth", "this is a myth", "also a myth", "total myth", "complete myth", "biggest myth~", "common myth~", "myth~ i hear", "myth~ you believe"], 2.2, 2],
+      [["myth~"], 0.8, 5],
+      [["thats a fact", "its a fact", "this one is a fact", "that one is a fact", "its true", "thats true", "partly true", "kind of true", "kinda true"], 1.2, 3],
+      [["not true", "thats false", "its false", "absolutely not", "also not true", "so not true", "thats not how", "the truth is", "actually"], 0.5, 4],
+      [["got another myth", "another myth", "what myth~ should", "drop * in the comment~"], 0.6, 2]
+    ],
+    "tips-didyouknow": [
+      [["did you know", "did you guys know", "didnt know that", "why did no 1 tell me", "why did nobody tell me", "no 1 told me", "nobody told me", "nobody tells you", "no 1 tells you", "things * dont tell you", "never told you"], 3.0, 2],
+      [["part #"], 1.8, 2],
+      [["like for part #", "follow for part #", "part # coming", "for part #"], 2.0, 1],
+      [["fun fact", "fact~", "fyi", "cool thing", "is actually", "theres actually", "its actually"], 0.6, 4],
+      [["can tell if", "can tell * just", "knows exactly", "you wont believe", "without even knowing", "without knowing", "you probably"], 1.0, 2],
+      [["its possible", "the reason", "the problem", "is caused by", "make sure"], 0.4, 3]
+    ],
+    "work-steps": [
+      [["step #", "step number #", "the first step", "first step", "next step", "final step", "last step"], 2.4, 4],
+      [["heres how", "here is how", "how to", "how you can", "show you how", "walk you through", "guide to", "tutorial", "lets talk about how", "what to do if", "show you what to do"], 1.6, 2],
+      [["first|firstly you|we|ill|im", "first thing", "to start", "start by", "begin by|with", "beginning with"], 0.9, 2],
+      [["then you|we", "now you|we", "next you|we", "once you|that", "after that", "and then", "all you do", "you want to", "youre going to", "were going to"], 0.5, 6],
+      [["turn * off|on", "take off|out", "put * in|on", "mix~", "add~", "spray~", "rub", "wash~", "cut~", "screw~", "tighten~", "flip~"], 0.35, 6],
+      [["all done", "there we have", "there you go", "there you have it", "and youre ready", "and thats it", "thats how", "happy cleaning", "enjoy"], 1.2, 1]
+    ],
+    "reveal-job": [
+      [["starting with the", "scraping * off first", "a good rinse", "rinse * off", "the following day", "then its time to", "first ill|im|we", "now the|its"], 1.4, 3],
+      [["and its finished", "its finished", "its done", "all done", "and here it is", "here it is", "the after~", "before and after~", "what it looks like before|after", "brand new", "like new"], 1.8, 2],
+      [["pressure wash~", "power wash~", "jet wash~", "soft wash~", "deep clean~", "snow foam", "detail~", "moss", "grime", "dirt", "driveway", "patio", "decking", "path", "gutter~", "roof", "carpet~", "rug~", "upholster~", "seats", "interior"], 0.6, 6],
+      [["this beautiful house", "this house|car|driveway|patio|rug|roof|path|deck|garden|fence"], 1.0, 2],
+      [["then", "finally", "next"], 0.2, 4]
+    ],
+    "reveal-fix": [
+      [["our customer", "a customer", "my customer", "the customer", "customer brought", "a client", "our client", "new client"], 1.8, 2],
+      [["brought me", "brought in", "brought it in", "brought them in", "came to us", "came to me", "came into", "dropped off", "asked me to fix", "asked me to repair"], 1.4, 2],
+      [["lost the", "broke", "broken", "damaged", "destroyed", "ruined", "chewed up", "in dire need", "missing", "worn out", "too small", "stains", "stained", "overgrown", "limited income", "cant afford"], 0.8, 5],
+      [["repair~", "fix it", "fix them", "fixing", "restore", "restored", "restoring", "resize~", "sizing", "solder~", "laser weld~", "polish~", "rebuilt", "reshape~"], 0.7, 6],
+      [["here it is", "and there we are", "all done", "the finished", "a finished", "good as new", "look brand new", "looks brand new", "fit perfectly", "fits perfectly", "before and after"], 1.2, 2],
+      [["she said", "he said", "she wanted", "he wanted", "she told me", "he told me", "will love", "i hope", "for free", "her ring", "his ring", "her wife", "her husband"], 0.5, 4]
+    ],
+    "reply-price": [
+      [["pricing breakdown", "price breakdown", "cost breakdown", "how i price~", "how i priced", "how we price~", "why it costs", "why does it cost", "why do * cost so much", "where the money goes"], 3.2, 1],
+      [["i charged", "i only charged", "i charge~", "we charged", "i sold it for", "charged # dollar", "price was", "the price is"], 1.6, 2],
+      [["# dollar of|for|in|on _", "# dollar * ingredient~|material~|supplies|packaging|box~|delivery|gas|labor|labour", "cost me", "came to", "comes out to", "total came out", "total cost~", "my total"], 1.2, 5],
+      [["ingredient~", "material~", "supplies", "packaging", "overhead", "labor", "labour", "electricity", "# hour~ of"], 0.6, 6],
+      [["per hour", "an hour", "pay myself", "hourly rate", "profit", "margin~", "cost of goods", "break even"], 0.8, 3],
+      [["fair price", "was that fair", "is that fair", "would you have paid", "would yall have paid", "would y all have paid", "what would you charge", "too expensive", "too much for", "overpriced", "worth the price"], 1.8, 1]
+    ],
     "tips-mistakes": [
       [["# mistake~", "mistake~ number #", "mistake number~", "dont make these"], 3.0, 2],   // a countdown: a number of mistakes
       [["common mistake~", "biggest mistake~", "mistake~ i see", "mistake~ you * making", "mistake~ people make"], 0.7, 1],   // one mistake alone is a talking video
@@ -382,7 +429,7 @@
     "rank-moments": { cut: true }, "rank-bracket": { cut: true }, "rank-local-tour": { cut: true }, "rank-by-numbers": { cut: true },
     "rank-guess-order": { cut: true }, "rank-price-ladder": { cut: true }, "rank-cheap-expensive": { cut: true }, "rank-until-10": { cut: true },
     "rank-rate-10": { cut: false }, "rank-start-bench-cut": { cut: false }, "rank-blind": { cut: false }, "rank-verdict": { cut: false },
-    "reveal-chair": { cut: false },
+    "reveal-chair": { cut: false }, "reveal-job": { cut: true }, "reveal-fix": { cut: true },
     "rank-board-split": { cut: false }, "rank-fix-theirs": { cut: false }, "rank-build-perfect": { cut: false }, "rank-save-one": { cut: false }
   };
 

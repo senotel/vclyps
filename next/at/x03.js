@@ -1,0 +1,187 @@
+/* ═══════════════════════════════════════════════════════════
+   next/at/x03.js: Customer fix story (auto template reveal-fix)
+   Made from the wave-2 template X03 in ethlenos-dev (NO UPLOAD/autotemplate, nw_x03.py on the shared reveal
+   engine nw_reveal.py, from real repair, cleaning and lawn-care videos told by the owner over the work).
+
+   One video, told by you over the job: start with the customer's problem in one sentence, talk over the fix,
+   then show the finished job ("here it is", "all done") and end with one line about the customer. Calm by
+   design: your video fills the frame and the only things added are
+     - the customer's problem, in your own words, as two big white lines in the upper third for the first
+       seconds, each line showing as you say it
+     - at the result: a gentle push-in on the video that settles, a quiet whoosh and a plain white AFTER above
+       the work, held to the end
+     - small white captions, low in the frame
+   Everything is plain editor texts and the clip's own keyframes, so all of it can be changed by hand after.
+   ═══════════════════════════════════════════════════════════ */
+(function () {
+  "use strict";
+  const T = window.EthAutoTemplates;
+  if (!T) return;
+  const clamp = T.clamp, norm = T.norm;
+  const findSaid = T._findSaid;
+
+  // the frame is 1080 x 1920; a text's size is its pixel height / 4.571 (the editor measures it against a 420 high frame)
+  const FW = 1080, FH = 1920;
+  const U = (px) => (px * 420) / FH;
+  const FONT = "Inter";
+  const WHITE = "#ffffff";
+  const PAD = 56, HOOK_CY = 470, HOOK_PX = 76, HOOK_MIN = 52, AFTER_CY = 400, MAX_HOOK_CHARS = 52;
+  // a told story runs 2.3 to 4.3 words a second in the real ones; music the speech model "heard" sits near 1.2
+  const MIN_WPS = 1.6;
+  const SAY_IT = "This template follows what you say. Say each step out loud, then try again.";
+  const NO_PROBLEM = "The customer's problem wasn't heard at the start. Start by saying their problem in one sentence, then try again.";
+  const NO_RESULT = "The finished result wasn't heard. Say \"here it is\" or \"all done\" as you show the finished job, then try again.";
+
+  let ctx = null;
+  function widthOf(text, px, weight) {
+    if (!ctx) ctx = document.createElement("canvas").getContext("2d");
+    ctx.font = (weight || 800) + " " + px + "px " + FONT + ", system-ui, sans-serif";
+    return ctx.measureText(String(text)).width;
+  }
+  // the words on one line if they fit, else two balanced lines; the size shrinks (to min) until they fit
+  function split2(parts, px, maxW, min) {
+    for (; px >= min; px -= 2) {
+      if (widthOf(parts.join(" "), px) <= maxW) return { cut: parts.length, px: px };
+      let best = null;
+      for (let k = 1; k < parts.length; k++) {
+        const m = Math.max(widthOf(parts.slice(0, k).join(" "), px), widthOf(parts.slice(k).join(" "), px));
+        if (m <= maxW && (!best || m < best.m)) best = { m: m, cut: k };
+      }
+      if (best) return { cut: best.cut, px: px };
+    }
+    return { cut: parts.length, px: min };
+  }
+  function text(o) {
+    return Object.assign({ color: WHITE, font: FONT, weight: 800, strokeColor: "#000000", strokeW: 0.1, shadow: false,
+      x: 0.5, y: 0.5, animIn: "fade", animInLen: 0.2 }, o);
+  }
+
+  /* Can these words carry the template? The app's shared check (next/at/_speech.js) when it is loaded, else the same
+     rule here: too few words for the video's length, or the same few words over and over (song lyrics). */
+  function speech(words, len) {
+    const toks = words.map((w) => norm(w.w)).filter(Boolean);
+    const wps = len ? toks.length / len : 0;
+    if (window.EthSpeech && window.EthSpeech.check) {
+      const r = window.EthSpeech.check(words, len);
+      if (!r.ok) return r.message || SAY_IT;
+    } else {
+      if (toks.length < 6 || wps < 1.2) return SAY_IT;
+      let same = 0; for (let i = 1; i < toks.length; i++) if (toks[i] === toks[i - 1]) same++;
+      const cnt = {}, grams = [];
+      for (let i = 0; i + 3 < toks.length; i++) { const g = toks.slice(i, i + 4).join(" "); grams.push(g); cnt[g] = (cnt[g] || 0) + 1; }
+      const rep = grams.filter((g) => cnt[g] > 1).length / Math.max(1, grams.length);
+      if (same / Math.max(1, toks.length - 1) > 0.2 || rep > 0.3) return "This sounds like music more than talking. " + SAY_IT;
+    }
+    if (wps < MIN_WPS) return SAY_IT;
+    return "";
+  }
+
+  // the index of the last word of a phrase said from word i (a heard word may hold two of the phrase's)
+  function endOf(words, i, phrase) {
+    const want = norm(phrase);
+    let s = "";
+    for (let k = i; k < Math.min(words.length, i + 20); k++) { s = (s + " " + norm(words[k].w)).trim(); if (s.length >= want.length) return k; }
+    return Math.min(words.length - 1, i);
+  }
+  const tidy = (w) => String(w).trim().replace(/^[\s,.!?;:"“”]+|[\s,.!?;:"“”]+$/g, "");
+
+  T.add({
+    id: "reveal-fix", name: "Customer fix story", lane: "change", look: "talk",
+    about: "Tell a customer's job over the work: their problem shows big as you say it, then the finished result gets a gentle push-in and a plain AFTER.",
+    steps: ["Say the customer's problem in one sentence, talk over the fix, then show the finished job", "Ethlenos listens for the problem and for when you show the result", "The problem shows big at the start and AFTER at the result. You can change any of it after"],
+    needs: [
+      { id: "one", say: "One video, from the problem to the finished job (join your clips first if you filmed several)", check: (m) => m.length === 1 && m[0].type === "video" },
+      { id: "len", say: "15 seconds to 3 minutes", check: (m) => m.length === 1 && m[0].duration >= 15 && m[0].duration <= 180, wait: (m) => m.length === 1 && !m[0].duration },
+      { id: "say", say: "Talk all the way through: start with the customer's problem, say what you're doing, and say \"here it is\" or \"all done\" as you show the result. Use first names only, and ask your customer before you post", tip: true },
+      { id: "up", say: "Filmed upright works best", soft: true, check: (m) => m.length === 1 && (!m[0].w || m[0].h >= m[0].w) }
+    ],
+    tokens: 3,
+    preview: "next/at/x03.mp4",
+    poster: "next/at/x03.jpg",
+    prompt(words, opt) {
+      opt = opt || {};
+      const said = words.map((w, i) => i + "|" + w.s.toFixed(2) + "|" + w.w).join(" ");
+      return "Ethlenos (formerly vClyps) auto template. You fill in a video template from a creator's timed transcript. Reply with ONE JSON object and nothing else.\n" +
+        "TEMPLATE: \"Customer fix story\". A business owner (repairs, cleaning, detailing, lawn care, custom orders) narrates one video over a job for a customer: first the customer's problem, then the fix step by step, then the finished result and a last line about the customer. The problem shows in big letters at the start; at the result the video pushes in and a plain AFTER shows.\n" +
+        "RULES: only what is actually said. Every \"say\" is transcript word(s) copied exactly as written (even misheard), in spoken order. \"problem\" is the heart of the customer's problem in 3 to 9 words, said near the start, at most 48 letters (e.g. \"lost the diamond from this ring\"); copy a run of words, don't summarise. \"result\" is the word(s) the creator says as the finished job is shown (e.g. here it is, all done, finished, and there we are, now they fit perfectly); empty if there are none. \"closing\" is the start of the creator's last line about the customer after the result, 3 to 8 words; empty if none. If the transcript is song lyrics, or nobody tells a job, return {\"notTalk\": true}.\n" +
+        "JSON to return:\n{\n \"problem\": {\"say\": \"\"},\n \"result\": {\"say\": \"\"},\n \"closing\": {\"say\": \"\"}\n}\n" +
+        (opt.note ? "This is a redo. The creator asked for this change, in their words (follow it where the transcript allows; it never overrides what they actually said): " + String(opt.note).slice(0, 400) + "\n" : "") +
+        "TRANSCRIPT (index|start seconds|word):\n" + said;
+    },
+    build(A, words, ed) {
+      const len = ed.length;
+      const sp = speech(words, len);
+      if (sp) throw new Error(sp);
+      if (!A || typeof A !== "object" || A.notTalk) throw new Error(SAY_IT);
+      const sayOf = (k) => String((A[k] && A[k].say) || "").trim();
+
+      // 1) the problem: said in the first 40% of the video
+      const prob = sayOf("problem");
+      let pi = prob ? findSaid(words, prob, 0) : -1;
+      if (pi >= 0 && words[pi].s > 0.4 * len) pi = -1;
+      if (pi < 0) throw new Error(NO_PROBLEM);
+      const pe = endOf(words, pi, prob);
+      const probEnd = words[pe].e;
+
+      // 2) the result: after the problem, in the last 60% (searched from a quarter in, as the engine does)
+      const rs = sayOf("result");
+      let tr = -1;
+      if (rs) {
+        let from = pe + 1; while (from < words.length && words[from].s < 0.25 * len) from++;
+        let ri = findSaid(words, rs, from); if (ri < 0) ri = findSaid(words, rs, pe + 1);
+        if (ri >= 0) tr = words[endOf(words, ri, rs)].e + 0.2;
+      }
+      if (tr < 0.4 * len) throw new Error(NO_RESULT);
+      tr = clamp(tr, 1, Math.max(1, len - 1));
+
+      const texts = [], sfx = [];
+      // 3) the problem, big, in the upper third: each line from when its first word is said (the transcript's own words)
+      const parts = words.slice(pi, pe + 1).map((w) => tidy(w.w)).filter(Boolean);
+      let hookText = "";
+      if (parts.length && parts.join(" ").length <= MAX_HOOK_CHARS) {
+        hookText = parts.join(" ");
+        const up = parts.map((p) => p.toUpperCase());
+        const sp2 = split2(up, HOOK_PX, FW - 2 * PAD - 20, HOOK_MIN);
+        const lines = sp2.cut < up.length ? [[0, sp2.cut], [sp2.cut, up.length]] : [[0, up.length]];
+        const lh = sp2.px * 1.12;
+        const top = HOOK_CY - (lh * lines.length) / 2;
+        const hookEnd = Math.min(Math.max(probEnd + 1.2, 3.0), words[pi].s + 5.5, tr - 0.3);
+        // the start of each line: its first word, found among the hook's heard words
+        let wi = pi;
+        lines.forEach((ln, k) => {
+          let first = pi;
+          for (let n = 0, j = pi; j <= pe; j++) { if (!tidy(words[j].w)) continue; if (n === ln[0]) { first = j; break; } n++; }
+          wi = first;
+          const st = words[wi].s;
+          if (hookEnd - st < 0.4) return;
+          texts.push(text({ text: up.slice(ln[0], ln[1]).join(" "), start: st, dur: hookEnd - st, size: U(sp2.px), strokeW: 0.12,
+            x: 0.5, y: (top + lh * (k + 0.5)) / FH, animIn: "rise", animInLen: 0.2 }));
+        });
+      }
+
+      // 4) the result: a plain AFTER above the work, the push-in (the clip's own zoom keyframes) and a quiet whoosh
+      let aEnd = len;
+      if (len - tr > 10) {
+        aEnd = tr + 4;
+        const cl = sayOf("closing");
+        if (cl) {
+          let from = 0; while (from < words.length && words[from].s < tr - 0.5) from++;
+          const ci = findSaid(words, cl, from);
+          if (ci >= 0) aEnd = Math.max(aEnd, Math.min(len, words[endOf(words, ci, cl)].e + 0.6));
+        }
+      }
+      texts.push(text({ text: "AFTER", start: tr, dur: Math.max(0.5, aEnd - tr), size: U(64), strokeW: 0.07,
+        shadow: true, shOpacity: 0.5, shBlur: 0.3, shDist: 0.04, shAngle: 90, x: 0.5, y: AFTER_CY / FH, animIn: "fade", animInLen: 0.2 }));
+      if (ed.hasSound("whoosh")) sfx.push({ name: "whoosh", start: Math.max(0, tr - 0.12), gain: 0.2, why: "the result" });
+      const zoom = [[0, 1, "linear"], [tr, 1, "out"], [Math.min(len, tr + 0.3), 1.08, "linear"], [Math.min(len, tr + 2.8), 1.04, "linear"]];
+
+      return {
+        clip: { zoom: 1, kf: { zoom: zoom } },
+        texts: texts,
+        sfx: sfx,
+        captions: { style: "classic", y: 0.77 },
+        summary: "Result at " + tr.toFixed(1) + " s" + (hookText ? ", the problem big at the start (\"" + hookText + "\")" : "")
+      };
+    }
+  });
+})();
