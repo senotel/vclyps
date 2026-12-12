@@ -124,8 +124,15 @@ button.auth-brand:hover .bm-cut { transform: translateX(1.5px); }
 .auth-alt { min-height: 50px; border-radius: 12px; box-shadow: none; background: var(--f-s1); font-weight: 600; }
 .auth-chip { border-radius: 8px; }
 
-/* 0.105.10 Google's own button (googleButton in auth.js) sits where ours was, same width, centred */
-.auth-gsi { display: flex; justify-content: center; width: 100%; min-height: 44px; }
+/* 0.128.2 Google's own button lies invisibly over ours (googleButton in auth.js): ours is what shows, Google's takes
+   the tap. Hover and keyboard focus on Google's light up ours. */
+.auth-gwrap { position: relative; margin-bottom: 10px; }
+.auth-gwrap > .auth-alt { margin-bottom: 0; }
+.auth-gsi { position: absolute; left: 0; top: 0; height: 40px; transform-origin: 0 0; opacity: 0.001; overflow: hidden; }
+.auth-gsi iframe { margin: 0 !important; }
+.auth-gwrap:hover .auth-google { background: #2a2a2a; }
+body.dark .auth-gwrap:hover .auth-google { background: #ffffff; }
+.auth-gwrap:focus-within .auth-google { outline: 2px solid var(--f-ink, #111); outline-offset: 2px; }
 
 /* 0.120.0 (owner: "google sign in on top and email at the bottom"): Google leads as the one standout, email waits below */
 /* 0.122.2: this was written as .auth-lead, which is also the line under every heading, so "Sent to" and the

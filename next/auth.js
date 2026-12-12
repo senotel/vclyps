@@ -182,10 +182,19 @@
         if (!r.ok) return err(el, r.message);
         done(false);
       } });
-    const box = document.createElement("div"); box.className = "auth-gsi";
-    ours.replaceWith(box);
-    google.accounts.id.renderButton(box, { type: "standard", theme: document.body.classList.contains("dark") ? "filled_black" : "outline", size: "large",
-      text: "continue_with", shape: "rectangular", logo_alignment: "center", width: Math.min(400, Math.max(200, Math.round(box.clientWidth || 320))) });
+    /* 0.128.2 (owner: Google's account suggestion had "tiny room" and made Google sign-in not stand out): our own
+       black "Continue with Google" stays what you see, full size, the one standout. Google's button lies over it,
+       invisible and stretched to cover it, so a tap is Google's own sign-in (its account chooser opens full size,
+       and still says Ethlenos). If Google's button can't draw, taps reach ours, which signs in the usual way. */
+    const wrap = document.createElement("div"); wrap.className = "auth-gwrap";
+    ours.replaceWith(wrap); wrap.appendChild(ours);
+    const box = document.createElement("div"); box.className = "auth-gsi"; box.setAttribute("aria-hidden", "false");
+    wrap.appendChild(box);
+    const W = Math.round(ours.getBoundingClientRect().width || wrap.clientWidth || 320), H = Math.round(ours.getBoundingClientRect().height || 50);
+    const k = Math.max(1, H / 40, W / 400);   // Google's large button is 40 px tall and at most 400 px wide
+    box.style.width = Math.round(W / k) + "px"; box.style.transform = "scale(" + k.toFixed(3) + ")";
+    google.accounts.id.renderButton(box, { type: "standard", theme: "filled_black", size: "large",
+      text: "continue_with", shape: "rectangular", logo_alignment: "center", width: Math.max(200, Math.min(400, Math.round(W / k))) });
   }
 
   /* ── 2a. returning: password, or a code instead ── */
