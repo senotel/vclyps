@@ -1431,7 +1431,7 @@
     const ready = needs.every((x) => x.st === "ok" || x.st === "soft" || x.st === "tip");
     $("atFoot").hidden = false;
     // the free line stands alone (What it needs, above, says what is missing); a price is followed by what is still missing
-    $("atCost").textContent = t.ai === false ? "Free" + (ready ? "" : m.length ? " · " + (needs.find((x) => x.st === "no" || x.st === "todo").n.say) : " · add your photos or video first") : isFree() && !(acc && acc.unlimited) ? atPrice(t) : (acc && acc.unlimited ? "Unlimited" : t.tokens + " Tokens") + (ready ? "" : m.length ? " · " + (needs.find((x) => x.st === "no" || x.st === "todo").n.say) : " · add your video first");
+    $("atCost").textContent = t.ai === false ? "Free" + (ready ? "" : m.length ? " · " + (needs.find((x) => x.st === "no" || x.st === "todo").n.say) : (t.input === "media" ? " · add your photos or video first" : " · add your video first")) : isFree() && !(acc && acc.unlimited) ? atPrice(t) : (acc && acc.unlimited ? "Unlimited" : t.tokens + " Tokens") + (ready ? "" : m.length ? " · " + (needs.find((x) => x.st === "no" || x.st === "todo").n.say) : " · add your video first");
     $("atGo").disabled = !ready || AC.busy;
   }
   /* ═══ 0.120.0 Let Ethlenos pick (next/autopick.js) ═══
