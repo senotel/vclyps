@@ -72,13 +72,13 @@
     }
 
     /* ── the typed lines ──
-       Any order. A line with a price and "sold / listed / selling / asking" is the sale; a line with a price and
-       "bought / paid / got / found / free" (or the first price line without either) is the buy; "Part 1", "Pt 2 of 3"
+       Any order. A line with a price and "sold / listed / selling / asking" is the sale; a line with a price (or
+       "free") and "bought / paid / got it / found it / thrifted" is the buy; "Part 1", "Pt 2 of 3"
        is the part; the first other line is the object line, the next one the end line ("Available, DM me").
        One line with both ("Bought for $20, sold for $180") is split at the sale word. */
     const MONEY = /([$£€¥]\s?\d[\d,]*(?:\.\d+)?\s?k?|\d[\d,]*(?:\.\d+)?\s?k?\s?(?:[$£€¥]|dollars?|usd|bucks|pounds?|gbp|euros?|eur)\b|\bfree\b)/i;
     const SOLD = /\b(sold|selling|listed|listing|list it|asking|for sale|resold|flipped it for)\b/i;
-    const BOUGHT = /\b(bought|paid|purchased|got it|got this|found|free|cost|thrifted|picked (it )?up|rescued|saved)\b/i;
+    const BOUGHT = /\b(bought|paid|purchased|got it|got this|got her|got him|found (it|this|her|him)|cost|thrifted|picked (it |this )?up|rescued|saved|traded)\b/i;
     const PART = /^\s*(part|pt\.?|ep\.?|episode)\s*\d+/i;
     function readLines(raw) {
       const L = (Array.isArray(raw) ? raw : []).map((x) => tidy(x, MAX_LINE)).filter(Boolean);
@@ -92,15 +92,15 @@
           return;
         }
         if (m && so && !r.sold) { r.sold = s; return; }
-        if (m && !so && !r.bought && (BOUGHT.test(s) || !r.object)) { r.bought = s; return; }
+        if (m && !so && !r.bought && BOUGHT.test(s)) { r.bought = s; return; }
         if (!r.object) { r.object = s; return; }
         if (!r.end) r.end = s;
       });
       return r;
     }
-    const amount = (s) => { const m = MONEY.exec(s || ""); return m ? m[1].trim() : ""; };
+    const amount = (s) => { const m = MONEY.exec(s || ""); const a = m ? m[1].trim() : ""; return a.charAt(0).toUpperCase() + a.slice(1); };
     // the sale line with its number held back: "Sold for $180" -> "Sold for $__"
-    const blank = (s) => s.replace(MONEY, (a) => a.replace(/\d[\d,]*(?:\.\d+)?\s?k?/i, "__"));
+    const blank = (s) => s.replace(MONEY, (a) => a.replace(/\d[\d,]*(?:\.\d+)?(?:\s?k\b)?/i, "__"));
 
     /* ── the looks ──
        Each is copied from one real restoration video (ref), or made plain. Places are pixels on the 1080 x 1920 frame.
@@ -258,8 +258,9 @@
         const quietSec = quiet.reduce((s, p) => s + (p.b - p.a), 0);
         const imgs = pieces.filter((p) => p.img).length;
         const budget = Math.max(3, F.W - imgs * 0.9);
-        const sp = clamp(quietSec / budget, 1, F.maxSp);
-        const cap = Math.max(1.6, budget * 0.4), CUT = F.cut || 0;
+        let sp = clamp(quietSec / budget, 1, F.maxSp);
+        if (sp < 1.15) sp = 1;   // a little footage: it plays as filmed
+        const cap = Math.max(1.6, Math.min(4.5, budget * 0.25)), CUT = F.cut || 0;
 
         const clips = [];
         let t = 0, oldAt = null;
@@ -313,8 +314,8 @@
         if (F.end === "corner") {
           // the old object in a small window, top left, over the held finished piece
           const m = oldAt.m, ar = m.w && m.h ? m.w / m.h : 9 / 16, wFrac = 0.34;
-          const scale = ar >= 1 ? wFrac : wFrac / ar * (FW / FW);   // the overlay's size is its longer side as a share of the frame's width
-          const hFrac = (ar >= 1 ? wFrac / ar : wFrac / ar) * FW / FH;
+          const scale = ar >= 1 ? wFrac : wFrac / ar;   // the overlay's size is its longer side as a share of the frame's width
+          const hFrac = (wFrac / ar) * FW / FH;
           broll.push({ mediaId: m.id, start: holdAt + 0.4, dur: len - holdAt - 0.4, in: m.type === "video" ? oldAt.at : 0,
             x: (60 + (wFrac * FW) / 2) / FW, y: 170 / FH + hFrac / 2, scale: scale, shape: "original", name: "The old object" });
         }
