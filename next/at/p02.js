@@ -352,6 +352,9 @@
           texts: texts,
           overlays: [],
           sfx: [],
+          /* 0.131.0 a music bed from the free library (the real ones all have one), only if the creator chose none. No
+             beat: true: moving the cuts onto a beat would change the length that "in 1:00" states. */
+          music: { query: F.seg >= 4 ? "calm acoustic" : "upbeat instrumental", gain: 0.5 },
           summary: "Hours in seconds (" + F.name + "): " + Math.round(len) + " s from " + Math.round(vids.reduce((t, x) => t + x.duration, 0)) + " s of video, " +
             (P.speed > MAXS ? kinds + " bits at " + MAXS + "x" : P.speed > 1 ? "sped up " + P.speed.toFixed(1) + "x" : "real speed") +
             (L.raw.length ? "; line: \"" + L.raw.join(" / ") + "\"" : "; no line typed") + (notes.length ? "; " + notes.join("; ") : "")
