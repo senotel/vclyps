@@ -133,7 +133,7 @@
     // one typed line in a style, from `start` for `dur` seconds
     function lineText(s, style, start, dur) {
       if (style === "pill") {
-        const px = fitPx(s, 44, FW - 2 * PAD - 60, 30, 600), w = widthOf(s, px, 600) + 56;
+        const px = fitPx(s, 54, FW - 2 * PAD - 60, 32, 600), w = widthOf(s, px, 600) + 64;
         return text({ text: s, start: start, dur: dur, size: U(px), weight: 600, x: (PAD - 30 + w / 2) / FW, y: 250 / FH,
           shadow: false, boxOn: true, boxColor: "#141418", boxOpacity: 0.82, boxRadius: 0.35 });
       }
@@ -241,7 +241,7 @@
         if (np === 1 && chainLook) { bT = Math.max(bT, 2.4); lastT = Math.max(lastT, 3.6); }
         const avail = (m, from) => (m.type === "image" ? Infinity : Math.max(0.3, +m.duration - from));
         const want = pairs.map((P, k) => ({
-          b: P.b.type === "image" ? Math.min(bT, 2) : Math.min(bT, P.cutB),
+          b: P.b.type === "image" ? Math.min(bT, 3) : Math.min(bT, P.cutB),
           a: Math.min(k === np - 1 ? lastT : aT, avail(P.a, P.inA || 0))
         }));
         const lead = F.lead && pairs[np - 1].a ? Math.min(F.lead, 1.4) : 0;
@@ -252,6 +252,15 @@
           const fixed = lead + closeT + slowExtra + (want.length ? want[want.length - 1].a : 0);
           const vari = sum - fixed, k = clamp((BUDGET - fixed) / Math.max(0.1, vari), 0.35, 1);
           want.forEach((w, i) => { w.b = Math.max(0.6, w.b * k); if (i < want.length - 1) w.a = Math.max(0.8, w.a * k); });
+        }
+        // too short to loop well (a short chain look with 2 rooms): stretch it toward 8 s, as far as the clips allow
+        if (sum < 8 && np > 1) {
+          const k = Math.min(1.8, 8 / Math.max(1, sum));
+          want.forEach((w, i) => {
+            const P = pairs[i];
+            w.b = P.b.type === "image" ? Math.min(3, w.b * k) : Math.min(P.cutB, w.b * k);
+            w.a = Math.min(avail(P.a, P.inA || 0), w.a * k);
+          });
         }
         if (F.grid) want.forEach((w, i) => {
           const g = F.grid, P = pairs[i];
@@ -317,8 +326,8 @@
             texts.push(lineText(typed[0], "quiet", 0, until));
             if (typed[1]) texts.push(lineText(typed[1], "quiet", last.cut, len - last.cut));
           } else {
-            // on the first before (from frame 1, over the result-first moment too), off on the cut
-            texts.push(lineText(typed[0], F.line, 0, first.cut));
+            // on the first before, off on the cut (never over the result-first moment: "Before" on the after would be false)
+            texts.push(lineText(typed[0], F.line, first.s, first.cut - first.s));
             if (typed[1]) texts.push(lineText(typed[1], F.line, last.cut, len - last.cut));
           }
         }
