@@ -204,19 +204,23 @@
         const f = FLICKS[+it.dataset.i], b = e.target.closest("button");
         if (b && window.EthData) { const act = ["like", "save", "com", "share", "prof", "sound"].find((k) => b.matches("[data-fl-" + k + "]")); if (act) window.EthData.flickAct(act); }
         if (!b) {
-          // 0.113.0 like TikTok: two quick taps like it (a heart where you tapped), one tap pauses
-          /* 0.114.0 (admin: "the pausing ... doesn't feel responsive"): the first tap pauses at once. A second tap
-             within 300 ms makes it a double tap: the flick plays on as it was and is liked. */
+          /* 0.128.1 (admin: "when you double tap to like it pauses for a second"): TikTok's way. One tap does not pause
+             at once; it waits 250 ms for a second tap (as Android's onSingleTapConfirmed and iOS's
+             require(toFail:) do). A second tap in that time likes it and the flick never stops. After a double
+             tap, every quick tap that follows is another heart, never a pause, until the taps stop. */
           const now = Date.now(), v = it.querySelector("video");
-          if (now - lastTap.at < 300 && lastTap.it === it) {
-            lastTap.at = 0;
-            if (lastTap.was) { v.play().catch(() => {}); it.classList.remove("is-paused"); } else { v.pause(); it.classList.add("is-paused"); }
+          const heart = () => {
+            clearTimeout(tap.timer); tap.timer = 0; tap.at = 0; tap.combo = now + 650; tap.it = it;
             burst(it, e.clientX, e.clientY);
             const s = stats[f.id]; if (!(s && s.liked)) toggle("like", f, it, it.querySelector("[data-fl-like]"));
-            return;
-          }
-          lastTap = { at: now, it, was: !v.paused };
-          if (v.paused) { v.play().catch(() => {}); it.classList.remove("is-paused"); } else { v.pause(); it.classList.add("is-paused"); }
+          };
+          if (tap.it === it && (now < tap.combo || (tap.timer && now - tap.at < 250))) { heart(); return; }
+          clearTimeout(tap.timer);
+          tap = { at: now, it, combo: 0, top: feed.scrollTop, timer: setTimeout(() => {
+            tap.timer = 0;
+            if (Math.abs(feed.scrollTop - tap.top) > 8) return;   // it was a swipe to the next flick, not a tap
+            if (v.paused) { v.play().catch(() => {}); it.classList.remove("is-paused"); } else { v.pause(); it.classList.add("is-paused"); }
+          }, 250) };
           return;
         }
         if (b.matches("[data-fl-sound]")) { muted = !muted; p.classList.add("sound-known"); p.querySelectorAll("video").forEach((v) => { v.muted = muted; }); p.querySelectorAll("[data-fl-sound]").forEach((x) => { x.innerHTML = muted ? IC.mute : IC.sound; }); }
@@ -399,7 +403,7 @@
       try { await D.follow(id, on); fol = null; } catch (e) { on = !on; paint(); info.followers += on ? 1 : -1; put("followers", info.followers); toast(e.message); }
     });
   }
-  let lastTap = { at: 0, it: null, was: false };
+  let tap = { at: 0, it: null, combo: 0, top: 0, timer: 0 };   // 0.128.1 one tap pauses, two like: the feed click handler
   function burst(it, x, y) {
     const r = it.getBoundingClientRect(), h = document.createElement("span");
     h.className = "fl-burst"; h.setAttribute("aria-hidden", "true"); h.innerHTML = IC.heart;
