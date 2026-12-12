@@ -169,6 +169,11 @@
       [["turn * off|on", "take off|out", "put * in|on", "mix~", "add~", "spray~", "rub", "wash~", "cut~", "screw~", "tighten~", "flip~"], 0.35, 6],
       [["all done", "there we have", "there you go", "there you have it", "and youre ready", "and thats it", "thats how", "happy cleaning", "enjoy"], 1.2, 1]
     ],
+    // 0.131.3 a daily series ("Day 37 of opening my bakery"): said in the first breath
+    "progress-day-n": [
+      [["day # of", "day one of", "day # since", "day # at", "welcome to day #", "its day #", "this is day #", "back with day #"], 2.6, 2],
+      [["day # of my|our|the", "every day until", "until i|we", "series"], 0.8, 2]
+    ],
     "reveal-job": [
       [["starting with the", "scraping * off first", "a good rinse", "rinse * off", "the following day", "then its time to", "first ill|im|we", "now the|its"], 1.4, 3],
       [["and its finished", "its finished", "its done", "all done", "and here it is", "here it is", "the after~", "before and after~", "what it looks like before|after", "brand new", "like new"], 1.8, 2],
