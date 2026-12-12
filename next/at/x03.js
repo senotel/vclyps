@@ -118,7 +118,12 @@
     { id: "to-camera", name: "Middle captions", ref: "https://www.tiktok.com/@cobblerexpress60/video/7509245834114960671",
       hook: "none", after: "none", zoom: false, whoosh: false, cap: "minimal", capY: 0.6 },
     { id: "problem-line", name: "Problem line", ref: "made",
-      hook: "plain", hookY: 250, after: "small", afterY: 250, afterPx: 56, zoom: false, whoosh: false, cap: "classic", capY: 0.77 }
+      hook: "plain", hookY: 250, after: "small", afterY: 250, afterPx: 56, zoom: false, whoosh: false, cap: "classic", capY: 0.77 },
+    /* progress look (AT/examples/progress RESEARCH-A A6, a trainer showing a learner's first try next to the fixed one):
+       at the result the frame splits for up to 3 s, the start of the video (the problem) on the left and the result on
+       the right, each half under one small word; then the result plays on full frame */
+    { id: "side-by-side", name: "Side by side end", ref: "https://www.tiktok.com/@barista.basics/video/7449511217556688136",
+      hook: "plain", hookY: 250, after: "split", zoom: false, whoosh: false, cap: "classic", capY: 0.62 }
   ];
 
   T.add({
@@ -223,15 +228,29 @@
         shadow: true, shOpacity: 0.5, shBlur: 0.3, shDist: 0.04, shAngle: 90, x: 0.5, y: F.afterY / FH, animIn: "fade", animInLen: 0.2 }));
       else if (F.after === "small") texts.push(text({ text: "After", start: tr, dur: Math.max(0.5, aEnd - tr), size: U(F.afterPx), weight: 600, strokeW: 0.06,
         shadow: true, shOpacity: 0.6, shBlur: 0.3, x: 0.5, y: F.afterY / FH, animIn: "fade", animInLen: 0.3 }));
+      // the split: the problem as first filmed (left) beside the result (right), both from the one recording
+      const broll = [];
+      const vid = (ed.media || []).find((x) => x && x.type === "video");
+      const sbs = Math.min(3, len - tr);
+      if (F.after === "split" && vid && sbs >= 1.5) {
+        const was = Math.max(0, Math.min(words[pi].s, tr - sbs - 0.5));
+        [[was, 0.25, "Before", "the problem"], [tr, 0.75, "After", "the result"]].forEach((h) => {
+          broll.push({ mediaId: vid.id, start: tr, dur: sbs, in: h[0], x: h[1], y: 0.5, scale: 0.5, cell: { w: 0.5, h: 1 }, shape: "square", name: h[3] });
+          texts.push(text({ text: h[2], start: tr, dur: sbs, size: U(52), weight: 700, strokeW: 0.07, shadow: true, shOpacity: 0.55, shBlur: 0.3,
+            x: h[1], y: 330 / FH, animIn: "fade", animInLen: 0.15 }));
+        });
+      }
       if (F.whoosh && ed.hasSound("whoosh")) sfx.push({ name: "whoosh", start: Math.max(0, tr - 0.12), gain: 0.2, why: "the result" });
       const zoom = [[0, 1, "linear"], [tr, 1, "out"], [Math.min(len, tr + 0.3), 1.08, "linear"], [Math.min(len, tr + 2.8), 1.04, "linear"]];
 
       return {
         clip: F.zoom ? { zoom: 1, kf: { zoom: zoom } } : {},
         texts: texts,
+        broll: broll.length ? broll : undefined,
         sfx: sfx,
         captions: { style: (o && o.capStyle) || F.cap, y: F.capY },
-        summary: "Result at " + tr.toFixed(1) + " s" + (hookText ? ", the problem at the start (\"" + hookText + "\")" : "")
+        summary: "Result at " + tr.toFixed(1) + " s" + (hookText ? ", the problem at the start (\"" + hookText + "\")" : "") +
+          (broll.length ? ", side by side for " + sbs.toFixed(1) + " s" : "")
       };
     }
   });

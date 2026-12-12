@@ -139,8 +139,24 @@
     { id: "big-captions", name: "Big captions", ref: "https://www.tiktok.com/@powerwashlasvegasllc/video/7433957495745301803",
       hook: "none", step: "none", after: "none", zoom: true, whoosh: false, cap: "classic", capY: 0.56 },
     { id: "step-notes", name: "Step notes", ref: "made",
-      hook: "none", step: "plain", after: "none", zoom: false, whoosh: false, cap: "classic", capY: 0.72 }
+      hook: "none", step: "plain", after: "none", zoom: false, whoosh: false, cap: "classic", capY: 0.72 },
+    /* 0.13x progress looks (AT/examples/progress RESEARCH-B #3/#4, RESEARCH-C C3): the same answer, a different ORDER.
+       order: result = 2 s of the finished job first (muted), then the job from the start / before = the job, then its
+       first 2 s again at the end under one small "Before" / stripe = 1.6 s of the first clean stripe first (muted),
+       then the job. after "end" = one plain AFTER held from the reveal to the end; cap "" = no captions. */
+    { id: "result-first", name: "Result first", ref: "https://www.tiktok.com/@monetmcmichael/video/7507758578317413663",
+      order: "result", hook: "plain", hookY: 520, hookMin: 4, step: "none", after: "none", zoom: false, whoosh: false, cap: "classic", capY: 0.72 },
+    { id: "before-last", name: "Before at the end", ref: "https://www.tiktok.com/@drewpow/video/7371611637725416747",
+      order: "before", hook: "plain", hookY: 300, step: "none", after: "none", zoom: false, whoosh: false, cap: "minimal", capY: 0.72 },
+    { id: "first-stripe", name: "First stripe first", ref: "https://www.tiktok.com/@mountainrugcleaning/video/7066766613713816837",
+      order: "stripe", hook: "ybox", hookMin: 4, step: "none", after: "yellow", zoom: false, whoosh: false, cap: "classic", capY: 0.3 },
+    { id: "top-down", name: "Calm top-down", ref: "https://www.tiktok.com/@mountainrugcleaning/video/7574826619584482582",
+      hook: "none", step: "none", after: "end", zoom: false, whoosh: false, cap: "" }
   ];
+  // the words of a step where the first clean line usually shows (a wash, rinse or scrape pass), for the stripe opener
+  // (first a pass that takes the dirt or foam OFF, else a wash or scrub)
+  const PASS_WORDS = [/\b(rinse|rinsing|squeegee|scrape|scraping|blast|jet|spray|spraying|extract|stripe|line|lines|pass|surface|pressure)\b/,
+    /\b(wash|washing|scrub|scrubbing|clean|cleaning|steam|wipe)\b/];
 
   T.add({
     id: "reveal-job", name: "Job walk-through", lane: "change", look: "talk",
@@ -161,8 +177,8 @@
       const said = words.map((w, i) => i + "|" + w.s.toFixed(2) + "|" + w.w).join(" ");
       return "Ethlenos (formerly vClyps) auto template. You fill in a video template from a creator's timed transcript. Reply with ONE JSON object and nothing else.\n" +
         "TEMPLATE: \"Job walk-through\". A cleaner, detailer, pressure washer, landscaper or repairer films one job from the dirty before to the finished result and talks it through. The job line shows at the top for the first seconds, each step they name gets a small label, and at the reveal the video pushes in under a big AFTER.\n" +
-        "RULES: only what is actually said. Every \"say\" is the transcript word(s) copied exactly as written (even misheard), in spoken order. \"hook\" is the job line from the first sentence, 3 to 9 words (e.g. \"Pressure washing at this house\"); empty if the video doesn't start by saying the job. \"steps\" are up to 4 steps in the order they are named: \"say\" is the words where the step starts (e.g. \"then a good rinse\") and \"label\" is 1 to 3 of those same words, max 16 letters (e.g. \"Rinse\", \"Snow foam\"): never a word that isn't said there. \"reveal\" is the words said as the finished result is shown (e.g. here it is, and it's finished, all done); empty if none. \"split\" is true if the first seconds clearly show the job before any work. If the transcript is song lyrics or not someone talking through a job, return {\"notTalk\": true}.\n" +
-        "JSON to return:\n{\n \"hook\": {\"say\": \"\"},\n \"steps\": [{\"label\": \"\", \"say\": \"\"}],\n \"reveal\": {\"say\": \"\"},\n \"split\": true\n}\n" +
+        "RULES: only what is actually said. Every \"say\" is the transcript word(s) copied exactly as written (even misheard), in spoken order. \"hook\" is the job line from the first sentence, 3 to 9 words (e.g. \"Pressure washing at this house\"); empty if the video doesn't start by saying the job. \"steps\" are up to 4 steps in the order they are named: \"say\" is the words where the step starts (e.g. \"then a good rinse\") and \"label\" is 1 to 3 of those same words, max 16 letters (e.g. \"Rinse\", \"Snow foam\"): never a word that isn't said there. \"reveal\" is the words said as the finished result is shown (e.g. here it is, and it's finished, all done); empty if none. \"stripe\" is the words said as the first clean line or patch shows through the dirt (e.g. look at that line, see the difference), before the reveal; empty if none. \"split\" is true if the first seconds clearly show the job before any work. If the transcript is song lyrics or not someone talking through a job, return {\"notTalk\": true}.\n" +
+        "JSON to return:\n{\n \"hook\": {\"say\": \"\"},\n \"steps\": [{\"label\": \"\", \"say\": \"\"}],\n \"reveal\": {\"say\": \"\"},\n \"stripe\": {\"say\": \"\"},\n \"split\": true\n}\n" +
         (opt.note ? "This is a redo. The creator asked for this change, in their words (follow it where the transcript allows; it never overrides what they actually said): " + String(opt.note).slice(0, 400) + "\n" : "") +
         "TRANSCRIPT (index|start seconds|word):\n" + said;
     },
@@ -182,7 +198,7 @@
       const YLOOK = { font: SLANT, weight: 700, italic: true, color: "#1b1b1b", boxColor: YBOX, boxRadius: 0.12 };
       const TYPED = { font: MONO, weight: 700, color: "#ff5a78", strokeColor: "#000000", strokeW: 0.06 };
 
-      // 1) the job line, as said, in the first 4 seconds
+      // 1) the job line, as said, in the first 4 seconds (texts[0 .. hookN) are its lines)
       const hk = String((A.hook && A.hook.say) || "").trim();
       let hookText = "";
       const hi = hk && norm(hk).split(" ").length <= MAX_HOOK_WORDS ? findSaid(words, hk, 0) : -1;
@@ -216,6 +232,8 @@
           });
         }
       }
+
+      const hookN = texts.length;
 
       // 2) the steps, in spoken order; each label made of that step's own words
       const steps = [];
@@ -259,7 +277,9 @@
 
       // 5) the reveal
       const aDur = Math.min(2.5, len - tr);
-      if (F.after === "big") texts.push(text({ text: "AFTER", start: tr, dur: aDur, size: U(150), weight: 900, strokeW: 0.08,
+      if (F.after === "end") texts.push(text({ text: "AFTER", start: tr, dur: Math.max(0.5, len - tr), size: U(120), weight: 800, strokeW: 0.06,
+        shadow: true, shOpacity: 0.45, shBlur: 0.3, x: 0.5, y: AFTER_CY / FH, animIn: "fade", animInLen: 0.4 }));
+      else if (F.after === "big") texts.push(text({ text: "AFTER", start: tr, dur: aDur, size: U(150), weight: 900, strokeW: 0.08,
         x: 0.5, y: AFTER_CY / FH, animIn: "pop", animInLen: 0.2 }));
       else if (F.after === "yellow") {
         // held on the finished job, as the rug videos do
@@ -284,14 +304,60 @@
       }
       if (F.whoosh && ed.hasSound("whoosh")) sfx.push({ name: "whoosh", start: Math.max(0, tr - 0.12), gain: 0.3, why: "the reveal" });
       const zoom = [[0, 1, "linear"], [tr, 1, "out"], [Math.min(len, tr + 0.3), 1.08, "linear"], [Math.min(len, tr + 2.8), 1.04, "linear"]];
+      const main = F.zoom ? { zoom: 1, kf: { zoom: zoom } } : {};
+
+      /* 6) the order (progress looks). Everything above is placed on the recording's own time; an opener moves it all
+         later by its length. The opener is muted, so its words are neither heard twice nor captioned. */
+      const vid = (ed.media || []).find((x) => x && x.type === "video");
+      let clips = null, lead = 0, how = "";
+      if (vid && (F.order === "result" || F.order === "stripe")) {
+        let s0 = -1, d = 0;
+        if (F.order === "result") { d = Math.min(2, len - tr); s0 = tr; how = "the result first"; }
+        else {
+          // the first clean stripe: where it is said (the optional "stripe" answer), else a short way into the first
+          // wash, rinse or scrape step (else the first step, else 40% of the way to the reveal)
+          d = 1.6;
+          const ss = String((A.stripe && A.stripe.say) || "").trim(), lo = hookText ? 2 : 0.5, hi = tr - 0.5 - d;
+          const si = ss ? findSaid(words, ss, firstAt(lo)) : -1;
+          if (si >= 0 && words[si].s <= hi) { s0 = Math.max(lo, words[si].s - 0.2); how = "the first stripe first (where you said \"" + heard(words, si, endOf(words, si, ss)) + "\")"; }
+          else {
+            const st = kept.find((s) => PASS_WORDS[0].test(norm(s.label))) || kept.find((s) => PASS_WORDS[1].test(norm(s.label))) || kept[0];
+            s0 = st ? st.t + 1.2 : lo + 0.4 * (tr - lo);
+            if (s0 > hi) s0 = lo + 0.4 * (tr - lo);
+            how = "the first stripe first (" + (st ? "a moment into \"" + st.label + "\"" : "partway into the job") + ")";
+          }
+          if (s0 > hi || s0 < 0) s0 = -1;
+        }
+        if (s0 >= 0 && d >= 1) {
+          lead = d;
+          clips = [{ mediaId: vid.id, in: s0, out: s0 + d, muted: true }, Object.assign({ mediaId: vid.id, in: 0, out: len }, main)];
+        }
+      } else if (vid && F.order === "before") {
+        // the job as filmed, then its first seconds again: the payoff is how it used to look
+        const d = Math.min(2, Math.max(1, tr - 1));
+        clips = [Object.assign({ mediaId: vid.id, in: 0, out: len }, main), { mediaId: vid.id, in: 0, out: d, muted: true }];
+        const px = 64;
+        texts.push(text({ text: "Before", start: len, dur: d, size: U(px), weight: 700, strokeW: 0.06, shadow: true, shOpacity: 0.55, shBlur: 0.35,
+          x: 0.5, y: 1250 / FH, animIn: "fade", animInLen: 0.15 }));
+        how = "the before at the end";
+      }
+      if (lead) {
+        texts.forEach((t, k) => {
+          // the job line shows from the very first frame, over the opener
+          if (k < hookN) { t.dur += t.start + lead; t.start = 0; } else t.start += lead;
+        });
+        sfx.forEach((x) => { x.start += lead; });
+      }
+      const capStyle = (o && o.capStyle) || F.cap;
 
       return {
-        clip: F.zoom ? { zoom: 1, kf: { zoom: zoom } } : {},
+        clip: clips ? undefined : main,
+        clips: clips || undefined,
         texts: texts,
         sfx: sfx,
-        captions: { style: (o && o.capStyle) || F.cap, y: F.capY },
+        captions: capStyle ? { style: capStyle, y: F.capY } : undefined,
         summary: "Reveal at " + tr.toFixed(1) + " s" + (hookText ? ", job line \"" + hookText + "\"" : "") +
-          (kept.length ? ", steps: " + kept.map((s) => s.label).join(", ") : "")
+          (kept.length ? ", steps: " + kept.map((s) => s.label).join(", ") : "") + (how ? ", " + how : "")
       };
     }
   });
