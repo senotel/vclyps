@@ -13857,7 +13857,9 @@
         /* 0.130.0 the loudness of a video's sound, 50 values a second from 0 to 1 (null if it can't be read): lets a
            template find a clap or a snap to cut on */
         peaksPerSec: PEAKS_PER_SEC,
-        peaks: (id) => soundPeaks(S.media.find((x) => x && x.id === id)) };
+        peaks: (id) => soundPeaks(S.media.find((x) => x && x.id === id)),
+        // 0.131.0 a template may return out.broll (its own media as overlays) and out.music ({query, gain}, beat: true)
+        broll: true, music: true };
       ed.opt = Object.assign({}, o.opt || {});
       /* 0.128.0: the template's look (formats). A change asked for on the same template keeps the look it had; a new
          edit gets one this device hasn't used lately, unless one was chosen. */
@@ -13908,6 +13910,17 @@
         S.broll.push({ id: nextId++, mediaId: item.id, start: st, dur: Math.max(0.1, Math.min(LEN - st, ov.dur != null ? +ov.dur : LEN)),
           x: ov.x != null ? ov.x : 0.5, y: ov.y != null ? ov.y : 0.5, scale: ov.scale || 1, shape: "original", by: "director", name: nm });
       }
+      /* 0.131.0: the creator's own photos and videos as overlays (a side-by-side ending, an old photo in a corner):
+         each { mediaId, start, dur, in, x, y, scale, shape, name }, movable and deletable by hand like any overlay */
+      for (const b of (out.broll || [])) {
+        const mm = b && mediaById(b.mediaId); if (!mm || (mm.type !== "video" && mm.type !== "image")) continue;
+        const st = Math.max(0, +b.start || 0);
+        if (st >= LEN) continue;
+        S.broll.push({ id: nextId++, mediaId: mm.id, start: st, dur: Math.max(0.1, Math.min(LEN - st, +b.dur || 1)), in: Math.max(0, +b.in || 0),
+          x: b.x != null ? b.x : 0.5, y: b.y != null ? b.y : 0.5, scale: b.scale || 0.5, shape: b.shape || "original", by: "director", name: String(b.name || "overlay").slice(0, 40),
+          // a box that the picture fills (cropped): cell { w, h } as shares of the frame, e.g. { w: 0.5, h: 1 } at x 0.25 = the left half
+          cell: b.cell && +b.cell.w > 0 && +b.cell.h > 0 ? { w: clamp(+b.cell.w, 0.05, 1), h: clamp(+b.cell.h, 0.05, 1) } : undefined });
+      }
       (out.texts || []).forEach((t) => S.texts.push(Object.assign({ id: nextId++, by: "director" }, t)));
       (out.sfx || []).forEach((x) => { if (!X || !X.has || X.has(x.name)) S.sfx.push({ id: nextId++, name: x.name, start: Math.max(0, x.start), gain: x.gain || 0.8, by: "director" }); });
       if (out.captions) {
@@ -13918,6 +13931,22 @@
         S.capOpts.emoji = out.captions.emoji === true;
         remapCaptions();
         S.captions.forEach((c) => { c.by = "director"; });
+      }
+      /* 0.131.0: music a template asks for ({ query: "calm acoustic", gain }) from the free CC0 library, unless the creator
+         already chose a track; with out.beat the cuts then move onto its beat. Missing music never stops the edit. */
+      if (out.music && out.music.query && !S.music) {
+        try {
+          progress("Choosing music…");
+          const B = window.SenotelBrain, q = String(out.music.query).slice(0, 60);
+          const found = await searchMusic(q);
+          const track = B && B.pickTrack ? B.pickTrack(found, { query: q, length: total(), speech: !!out.captions }) : (found || [])[0];
+          if (track && !S.music) {
+            S.music = { id: track.id, title: track.title, url: track.url, duration: track.duration, creator: track.creator, landing: track.landing,
+              gain: clamp(+out.music.gain || 0.5, 0.05, 1), by: "director", query: q };
+            loadMusicElement();
+            if (out.beat) await beatsAfterEdit();
+          }
+        } catch (e) {}
       }
       S.autoMade = true;
       try { if (window.EthData) window.EthData.runEnd(dataRun, { ok: 1, summary: String(out.summary || "").slice(0, 200) }); } catch (e) {}

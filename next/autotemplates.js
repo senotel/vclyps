@@ -33,7 +33,7 @@
     rank: "rank ranking rankings ranked tier tiers tierlist tier-list list top top5 top10 countdown best worst goat goated overrated underrated bracket versus vs rate rating",
     talk: "talk talking tips tip advice lesson facts story podcast speech explain explainer list hook mistakes mistake myth myths fact did you know expert",
     react: "react reaction reacting duet split stitch commentary greenscreen", beat: "montage beat edit music highlights compilation",
-    change: "before after transformation glow up makeover reveal client customer fix repair job", story: "story storytime text pov", life: "day vlog routine morning grwm",
+    change: "before after transformation glow up makeover reveal client customer fix repair job progress timelapse year years then now first restore restoration started journey growth day", story: "story storytime text pov", life: "day vlog routine morning grwm",
     review: "review product unboxing haul honest", quiz: "quiz guess trivia question", meme: "meme funny comedy skit joke",
     work: "pack packing order orders package shipping ship small business behind the scenes how to tutorial steps step diy asmr",
     reply: "reply replying comment comments question questions answer asked faq price prices cost costs breakdown why"
