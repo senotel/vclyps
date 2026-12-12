@@ -1280,7 +1280,7 @@
     return FREE.busy;
   }
   // what one run costs, in words: free only when the server said so
-  const atPrice = (t) => { const acc = acState(); return acc.unlimited ? "Unlimited" : isFree() ? "Your first Auto template is free." : t.tokens + " Tokens"; };
+  const atPrice = (t) => { const acc = acState(); if (t && t.ai === false) return "Free"; return acc.unlimited ? "Unlimited" : isFree() ? "Your first Auto template is free." : t.tokens + " Tokens"; };
   function atFreeLine() {
     const el = $("atFree"); if (!el) return;
     const a = acState(), live = !!(a.signedIn && !a.preview), f = freeNow();
@@ -1332,7 +1332,7 @@
           (w.length >= 4 && (near(w, h) || near(w, h.slice(0, w.length)) || near(w, h.slice(0, w.length + 1))))));
       };
 
-      const card = (t) => `<button type="button" class="at-card" data-tpl="${t.id}">${atMock(t)}<span class="at-card-tx"><b>${esc(t.name)}</b><span>${esc(t.about)}</span><em>${t.made && !t.official ? (t.by ? "@" + esc(t.by) + " · " : "") : ""}${t.tokens} Tokens${t.made ? "" : " · " + esc(t.needs[0].say)}</em></span></button>`;
+      const card = (t) => `<button type="button" class="at-card" data-tpl="${t.id}">${atMock(t)}<span class="at-card-tx"><b>${esc(t.name)}</b><span>${esc(t.about)}</span><em>${t.made && !t.official ? (t.by ? "@" + esc(t.by) + " · " : "") : ""}${t.ai === false ? "Free" : t.tokens + " Tokens"}${t.made ? "" : " · " + esc(t.needs[0].say)}</em></span></button>`;
       body.innerHTML = `<label class="at-search"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="6.5"/><path d="m16 16 4.5 4.5"/></svg><input type="search" data-at-q placeholder="Search templates" aria-label="Search templates" autocomplete="off" enterkeyhint="search" value="${esc(AT.q || "")}"></label>
         <div class="at-lanes" role="tablist" aria-label="Kinds">${[{ id: "all", name: "All" }].concat(L).map((l) => `<button type="button" role="tab" class="at-lane${AT.lane === l.id ? " on" : ""}" aria-selected="${AT.lane === l.id}" data-lane="${l.id}">${esc(l.name)}</button>`).join("")}</div>
         <div class="at-grid" data-at-grid></div>
@@ -1377,7 +1377,7 @@
       $("atGo").textContent = st.lost || !st.clips ? "Add your video" : "Open my edit";
       if (!fresh && body.dataset.sig === sig) return;
       body.dataset.sig = sig;
-      body.innerHTML = madeHTML(st, pid, "Ask for a change", (acc && acc.unlimited) ? "" : isFree() ? "Free" : t.tokens + " Tokens") +
+      body.innerHTML = madeHTML(st, pid, "Ask for a change", (acc && acc.unlimited) ? "" : t.ai === false || isFree() ? "Free" : t.tokens + " Tokens") +
         `<button type="button" class="mv-link" data-at-fresh>Make another ${esc(t.name.toLowerCase())}</button>`;
       const h = body.querySelector("[data-mv-open]"); if (h) h.addEventListener("click", () => madeGo(closeAT));
       wireAsk(body, (x) => runAT(x));
@@ -1431,7 +1431,7 @@
     const ready = needs.every((x) => x.st === "ok" || x.st === "soft" || x.st === "tip");
     $("atFoot").hidden = false;
     // the free line stands alone (What it needs, above, says what is missing); a price is followed by what is still missing
-    $("atCost").textContent = isFree() && !(acc && acc.unlimited) ? atPrice(t) : (acc && acc.unlimited ? "Unlimited" : t.tokens + " Tokens") + (ready ? "" : m.length ? " · " + (needs.find((x) => x.st === "no" || x.st === "todo").n.say) : " · add your video first");
+    $("atCost").textContent = t.ai === false ? "Free" + (ready ? "" : m.length ? " · " + (needs.find((x) => x.st === "no" || x.st === "todo").n.say) : " · add your photos or video first") : isFree() && !(acc && acc.unlimited) ? atPrice(t) : (acc && acc.unlimited ? "Unlimited" : t.tokens + " Tokens") + (ready ? "" : m.length ? " · " + (needs.find((x) => x.st === "no" || x.st === "todo").n.say) : " · add your video first");
     $("atGo").disabled = !ready || AC.busy;
   }
   /* ═══ 0.120.0 Let Ethlenos pick (next/autopick.js) ═══
@@ -1541,7 +1541,8 @@
        its free template. Yes: no Tokens check, the run is free. No: the usual Tokens check, with the reason and, when
        Google sign-in would unlock it, that way in. The server decides again when the run is made (the device and the
        network are only known then), so what the run really was (free, or how many Tokens) is read from its answer. */
-    const A = window.vcAccount;
+    // 0.129.0 a template with no AI (t.ai false) costs nothing and needs no account
+    const A = t.ai === false ? null : window.vcAccount;
     let free = null;
     if (A) {
       if (!A.state().signedIn) { const ok = await A.openSignIn("edit"); if (!ok) return; }

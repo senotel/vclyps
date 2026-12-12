@@ -457,7 +457,8 @@
      ethlenos-dev NO UPLOAD/autotemplate). Each file calls add() with a template shaped like RANK above. A template may
      carry `preview` (a short muted clip) and `poster` instead of a drawn demo. */
   function add(t) {
-    if (!t || !t.id || typeof t.prompt !== "function" || typeof t.build !== "function") return;
+    // 0.129.0 a template with ai: false has no prompt (nothing is sent to the AI; next/at-prompts.json leaves it out)
+    if (!t || !t.id || (t.ai !== false && typeof t.prompt !== "function") || typeof t.build !== "function") return;
     const i = LIST.findIndex((x) => x.id === t.id);
     if (i >= 0) LIST[i] = t; else LIST.push(t);
   }

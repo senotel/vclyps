@@ -13769,15 +13769,21 @@
     if (o.live) { S.kind = "autotpl"; S.tpl = tpl.id; AIC.start(); if (sig) sig.addEventListener("abort", () => AIC.hide(), { once: true }); }
     try {
       progress("Getting started…");
+      /* 0.129.0 a template may take more than one video (tpl.input "media": every video and photo in the library, in
+         the order they were added: two photos, a pile of photos, clips from different days) and may need no speech
+         (tpl.speech false: nothing is transcribed; "maybe": the first video is transcribed if there is one). */
+      const many = tpl.input === "media";
+      const vis = S.media.filter((x) => x && (x.type === "video" || x.type === "image") && x.madeBy !== "template");
       const m = S.clips.map((c) => mediaById(c.mediaId)).find((x) => x && x.type === "video") || S.media.find((x) => x.type === "video");
-      if (!m) throw new Error("Add a video first.");
-      await mediaDuration(m);
+      if (many ? !vis.length : !m) throw new Error(many ? "Add your photos or videos first." : "Add a video first.");
+      for (const x of vis) if (x.type === "video") await mediaDuration(x);
       if (window.IntelligenceEngine && IntelligenceEngine.checkAccess) await IntelligenceEngine.checkAccess();
-      // the whole recording, once, as the only clip
-      let clip = S.clips.find((c) => c.mediaId === m.id);
-      if (!clip) { appendClip(m, false); clip = S.clips[S.clips.length - 1]; }
-      clip.in = 0; clip.out = m.duration; clip.speed = 1;
-      S.clips = [clip];
+      // the whole recording, once, as the only clip (a "media" template lays out its own clips after the build)
+      let clip = m ? S.clips.find((c) => c.mediaId === m.id) : null;
+      if (m && !clip) { appendClip(m, false); clip = S.clips[S.clips.length - 1]; }
+      if (clip) { clip.in = 0; clip.out = m.duration; clip.speed = 1; }
+      S.clips = clip ? [clip] : [];
+      if (many && !clip) { appendClip(vis[0], false); clip = S.clips[0]; }
       S.texts = []; S.broll = []; S.sfx = []; S.effects = []; S.captions = []; S.audio = [];
       if (S.music && S.music.by === "director") S.music = null;
       /* 0.110.0: what a failed or stopped run goes back to is this: the recording on the timeline. It went back to the
@@ -13786,15 +13792,19 @@
       renderTimeline(); syncOverlays();
       // 0.111.0: this run in the learning data too (the admin dashboard lists it): which template, nothing of the footage
       try { if (window.EthData) dataRun = window.EthData.runStart({ project: projectId, prompt: o.prompt || "", level: tpl.id, mode: "autotpl", rerun: !!S.autoMade }); } catch (e) {}
+      const speech = tpl.speech === false ? "no" : tpl.speech === "maybe" ? "maybe" : "yes";
+      let words = [];
+      if (speech !== "no" && m) {
       progress("Transcribing what is said…");
       const C = global_SenotelCaptions();
       if (!C) throw new Error("The speech model didn't load. Reload the app and try again.");
       await C.transcribeCaptions(m, { lang: S.capOpts.lang, tier: S.capOpts.tier || C.defaultTier() }, (msg) => { if (o.onProgress && !stopped()) o.onProgress(String(msg).replace(/…$/, "")); });
       if (stopped()) throw new Error("Stopped.");
-      const words = (m.capWords || []).map((w, i) => ({ i: i, s: +w.start, e: +w.end, w: String(w.text || "") })).filter((w) => w.w);
+      words = (m.capWords || []).map((w, i) => ({ i: i, s: +w.start, e: +w.end, w: String(w.text || "") })).filter((w) => w.w);
+      }
       // 0.124.0: a template that takes typed labels (opt.labels) runs on them when nobody talks in the video
       const typed = !!(o.opt && Array.isArray(o.opt.labels) && o.opt.labels.length);
-      if (words.length < 6 && !typed) throw new Error("No speech was heard. This template needs you talking.");
+      if (speech === "yes" && words.length < 6 && !typed) throw new Error("No speech was heard. This template needs you talking.");
       progress("Planning the template…");
       const X = sfxEngine();
       const sounds = X && X.names ? [].concat(X.names).map((n) => { const f = X.info(n); return n + " (" + String((f && f.about) || "").replace(/\.$/, "") + ")"; }) : [];
@@ -13805,7 +13815,10 @@
          { mode, cost, left, free_why } when it answers: from then on the run is used, even if what follows fails. */
       const ACC = window.vcAccount, accSt = ACC && ACC.state ? ACC.state() : null;
       let answer = null;
-      if (ACC && ACC.atRun && accSt && !accSt.preview) {
+      /* 0.129.0 tpl.ai false: the template needs no AI (it works from the order of the media, their lengths and any
+         typed lines), so nothing is sent anywhere and the run is free */
+      if (tpl.ai === false) { /* no AI call */ }
+      else if (ACC && ACC.atRun && accSt && !accSt.preview) {
         const ET = window.EthAutoTemplates;
         if (words.length > 1500 || words.some((w) => !(w.s <= 300))) { const x = new Error(ACC.runText("too_long")); x.code = "too_long"; throw x; }
         const req = ET.request(tpl, words, Object.assign({ note: o.prompt || "" }, o.opt || {}));
@@ -13827,7 +13840,9 @@
       }
       if (stopped()) throw new Error("Stopped.");
       progress("Building the template…");
-      const ed = { length: m.duration, hasSound: (n) => !!(X && X.has && X.has(n)) };
+      const ed = { length: m ? m.duration : 0, hasSound: (n) => !!(X && X.has && X.has(n)),
+        // 0.129.0 what was added, in order: each video or photo with its length and size (a "media" template uses it)
+        media: vis.map((x) => ({ id: x.id, type: x.type, duration: x.type === "video" ? +x.duration || 0 : 0, w: x.w || 0, h: x.h || 0, name: String(x.name || "") })) };
       ed.opt = Object.assign({}, o.opt || {});
       /* 0.128.0: the template's look (formats). A change asked for on the same template keeps the look it had; a new
          edit gets one this device hasn't used lately, unless one was chosen. */
@@ -13838,14 +13853,31 @@
       S.tplFormat = ed.opt.format ? ed.opt.format.id : "";
       const out = await tpl.build(answer, words, ed, ed.opt);
       if (stopped()) throw new Error("Stopped.");
-      Object.assign(clip, out.clip || {});
+      /* 0.129.0 out.clips: the template lays out the timeline itself, one clip per entry, in order:
+         { mediaId, in, out } for a video part, { mediaId, dur } for a photo, plus any clip setting (kf, speed, volume,
+         muted, fadeIn, fadeOut, filter). Without it the one recording is the clip, as before. */
+      if (Array.isArray(out.clips) && out.clips.length) {
+        const made = [];
+        for (const c of out.clips) {
+          const mm = c && mediaById(c.mediaId);
+          if (!mm || (mm.type !== "video" && mm.type !== "image")) continue;
+          const isImg = mm.type === "image";
+          const a = isImg ? 0 : Math.max(0, Math.min(+c.in || 0, (mm.duration || 0) - 0.1));
+          const b = isImg ? Math.max(0.3, +c.dur || IMG_DUR) : Math.max(a + 0.1, Math.min(c.out != null ? +c.out : mm.duration, mm.duration || 0));
+          const rest = Object.assign({}, c); delete rest.mediaId; delete rest.in; delete rest.out; delete rest.dur;
+          made.push(Object.assign({ id: nextId++, mediaId: mm.id, in: a, out: b, speed: 1, volume: 1, muted: false, filter: "none", fadeIn: 0, fadeOut: 0 }, rest));
+        }
+        if (!made.length) throw new Error("The template couldn't place your photos or videos. Try again.");
+        S.clips = made; clip = made[0];
+      } else Object.assign(clip, out.clip || {});
+      const LEN = total();   // the edit's length, whatever made it (one recording, or the template's own clips)
       if (out.board) {
         const blob = await new Promise((res) => out.board.toBlob(res, "image/png"));
         const file = new File([blob], tpl.name + " board.png", { type: "image/png" });
         const url = URL.createObjectURL(file);
         const item = { id: nextId++, url: url, type: "image", name: tpl.name + " board", duration: IMG_DUR, thumb: url, file: file, w: out.board.width, h: out.board.height, madeBy: "template" };
         S.media.push(item); keepFile(item, file);
-        S.broll.push({ id: nextId++, mediaId: item.id, start: 0, dur: m.duration, x: 0.5, y: 0.75, scale: 1, shape: "original", by: "director", name: "the board" });
+        S.broll.push({ id: nextId++, mediaId: item.id, start: 0, dur: LEN, x: 0.5, y: 0.75, scale: 1, shape: "original", by: "director", name: "the board" });
       }
       /* 0.116.0: more pictures than one board: each { canvas, start, dur, x, y, scale, name } becomes an overlay
          image of its own, so it can be moved or deleted by hand like the board */
@@ -13858,7 +13890,7 @@
         const item = { id: nextId++, url: url, type: "image", name: nm, duration: IMG_DUR, thumb: url, file: file, w: ov.canvas.width, h: ov.canvas.height, madeBy: "template" };
         S.media.push(item); keepFile(item, file);
         const st = Math.max(0, +ov.start || 0);
-        S.broll.push({ id: nextId++, mediaId: item.id, start: st, dur: Math.max(0.1, Math.min(m.duration - st, ov.dur != null ? +ov.dur : m.duration)),
+        S.broll.push({ id: nextId++, mediaId: item.id, start: st, dur: Math.max(0.1, Math.min(LEN - st, ov.dur != null ? +ov.dur : LEN)),
           x: ov.x != null ? ov.x : 0.5, y: ov.y != null ? ov.y : 0.5, scale: ov.scale || 1, shape: "original", by: "director", name: nm });
       }
       (out.texts || []).forEach((t) => S.texts.push(Object.assign({ id: nextId++, by: "director" }, t)));
