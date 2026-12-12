@@ -204,24 +204,7 @@
         const f = FLICKS[+it.dataset.i], b = e.target.closest("button");
         if (b && window.EthData) { const act = ["like", "save", "com", "share", "prof", "sound"].find((k) => b.matches("[data-fl-" + k + "]")); if (act) window.EthData.flickAct(act); }
         if (!b) {
-          /* 0.128.1 (admin: "when you double tap to like it pauses for a second"): TikTok's way. One tap does not pause
-             at once; it waits 250 ms for a second tap (as Android's onSingleTapConfirmed and iOS's
-             require(toFail:) do). A second tap in that time likes it and the flick never stops. After a double
-             tap, every quick tap that follows is another heart, never a pause, until the taps stop. */
-          const now = Date.now(), v = it.querySelector("video");
-          const heart = () => {
-            clearTimeout(tap.timer); tap.timer = 0; tap.at = 0; tap.combo = now + 650; tap.it = it;
-            burst(it, e.clientX, e.clientY);
-            const s = stats[f.id]; if (!(s && s.liked)) toggle("like", f, it, it.querySelector("[data-fl-like]"));
-          };
-          if (tap.it === it && (now < tap.combo || (tap.timer && now - tap.at < 250))) { heart(); return; }
-          clearTimeout(tap.timer);
-          tap = { at: now, it, combo: 0, top: feed.scrollTop, timer: setTimeout(() => {
-            tap.timer = 0;
-            if (Math.abs(feed.scrollTop - tap.top) > 8) return;   // it was a swipe to the next flick, not a tap
-            if (v.paused) { v.play().catch(() => {}); it.classList.remove("is-paused"); } else { v.pause(); it.classList.add("is-paused"); }
-          }, 250) };
-          return;
+          return;   // 0.128.2: a tap on the video itself is read from the finger (pointer events, below), not from click
         }
         if (b.matches("[data-fl-sound]")) { muted = !muted; p.classList.add("sound-known"); p.querySelectorAll("video").forEach((v) => { v.muted = muted; }); p.querySelectorAll("[data-fl-sound]").forEach((x) => { x.innerHTML = muted ? IC.mute : IC.sound; }); }
         else if (b.matches("[data-fl-follow]")) followFrom(f, b);
@@ -231,6 +214,40 @@
         else if (b.matches("[data-fl-com]")) openComments(f, it);
         else if (b.matches("[data-fl-share]")) share(f);
       });
+      /* 0.128.2 (admin: "how does tiktok make the pause feel instant"): one tap pauses, two like, read from the finger.
+         The second tap counts the moment it lands (pointerdown), not when it lifts and the browser sends click,
+         so the wait for it can be short: a lone tap pauses 200 ms after the finger lifts (Android's double-tap
+         window is measured the same way, first lift to second touch). A slow double tap that lands after the pause
+         (up to 350 ms) still likes it and plays straight on. After a double tap, quick taps are more hearts. */
+      const onVideo = (e) => { const it = e.target.closest(".fl-item"); return it && !e.target.closest("button, .fl-prog, a, input") ? it : null; };
+      const flip = (it, play) => { const v = it.querySelector("video"); if (play) { v.play().catch(() => {}); it.classList.remove("is-paused"); } else { v.pause(); it.classList.add("is-paused"); } };
+      feed.addEventListener("pointerdown", (e) => {
+        if (!e.isPrimary || e.button > 0) return;
+        const it = onVideo(e); if (!it) return;
+        const now = performance.now(), same = tap.it === it;
+        tap.down = { x: e.clientX, y: e.clientY, at: now, top: feed.scrollTop, it };
+        const double = same && (now < tap.combo || (tap.up && now - tap.up < 350));
+        if (!double) return;
+        tap.down.used = true;
+        clearTimeout(tap.timer); tap.timer = 0;
+        if (tap.flipped) flip(it, tap.was);   // a slow double tap: the pause had already happened, so undo it
+        tap.flipped = false; tap.up = 0; tap.combo = now + 650;
+        burst(it, e.clientX, e.clientY);
+        const f = FLICKS[+it.dataset.i], st = stats[f.id];
+        if (!(st && st.liked)) toggle("like", f, it, it.querySelector("[data-fl-like]"));
+      });
+      feed.addEventListener("pointerup", (e) => {
+        const d = tap.down; tap.down = null;
+        if (!d || !e.isPrimary || d.used || d.it !== onVideo(e)) return;
+        const now = performance.now();
+        if (Math.hypot(e.clientX - d.x, e.clientY - d.y) > 12 || Math.abs(feed.scrollTop - d.top) > 8 || now - d.at > 500) { tap.up = 0; return; }   // a swipe or a hold, not a tap
+        if (now < tap.combo && tap.it === d.it) return;
+        const it = d.it, v = it.querySelector("video");
+        clearTimeout(tap.timer);
+        Object.assign(tap, { it, up: now, combo: 0, flipped: false, was: !v.paused });
+        tap.timer = setTimeout(() => { tap.timer = 0; if (Math.abs(feed.scrollTop - d.top) > 8) return; tap.flipped = true; flip(it, v.paused); }, 200);
+      });
+      feed.addEventListener("pointercancel", () => { tap.down = null; });
       // swipe left on a flick: the creator's profile (TikTok)
       let sx = 0, sy = 0, st = 0;
       feed.addEventListener("touchstart", (e) => { const t = e.touches[0]; sx = t.clientX; sy = t.clientY; st = Date.now(); }, { passive: true });
@@ -403,7 +420,7 @@
       try { await D.follow(id, on); fol = null; } catch (e) { on = !on; paint(); info.followers += on ? 1 : -1; put("followers", info.followers); toast(e.message); }
     });
   }
-  let tap = { at: 0, it: null, combo: 0, top: 0, timer: 0 };   // 0.128.1 one tap pauses, two like: the feed click handler
+  let tap = { it: null, up: 0, combo: 0, timer: 0, flipped: false, was: false, down: null };   // 0.128.2 one tap pauses, two like: the feed's pointer handlers
   function burst(it, x, y) {
     const r = it.getBoundingClientRect(), h = document.createElement("span");
     h.className = "fl-burst"; h.setAttribute("aria-hidden", "true"); h.innerHTML = IC.heart;
