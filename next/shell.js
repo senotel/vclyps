@@ -23,6 +23,7 @@
   const IC = {
     home: svg('<path d="M4 10.4 12 4l8 6.4V19a1.6 1.6 0 0 1-1.6 1.6H14.6v-5.4H9.4v5.4H5.6A1.6 1.6 0 0 1 4 19z"/>'),
     flicks: svg('<rect x="6.5" y="3" width="11" height="18" rx="3"/><path d="M10.6 9.4v5.2l4.2-2.6z" fill="currentColor" stroke="none"/><path d="M3.5 6.5v11M20.5 6.5v11"/>'),
+    results: svg('<path d="M4 19.5h16"/><path d="M5.5 15.5l4-4.6 3.4 2.9 5.6-7"/>'),
     work: svg('<rect x="3.5" y="4.5" width="17" height="4" rx="1.3"/><rect x="3.5" y="10.5" width="10" height="4" rx="1.3"/><rect x="3.5" y="16.5" width="14" height="3" rx="1.2"/>'),
     phone: svg('<rect x="7" y="2.8" width="10" height="18.4" rx="2.4"/><path d="M11 17.6h2"/>'),
     me: svg('<circle cx="12" cy="8.6" r="3.9"/><path d="M4.6 20.2c1.2-3.6 4-5.4 7.4-5.4s6.2 1.8 7.4 5.4"/>'),
@@ -1255,6 +1256,44 @@
       return list.length;
     });
   }
+  /* ── Work's Results (0.129.0): how posted videos did, from the person's own YouTube, Instagram and TikTok ──
+     next/social.js draws it: the most-viewed recent video, a short list, and one video's numbers on a tap. With
+     nothing connected it is one quiet row that opens the Connect sheet. Until the real server is set up
+     (data.socialUp), a pretend one answers (next/social-demo.js) and the app says "Preview" wherever it shows. */
+  let socialReady = null;
+  function socialBackend() {
+    if (!socialReady) socialReady = (async () => {
+      const D = DATA();
+      const up = !!(D && D.social && D.socialUp && await D.socialUp());
+      EthSocial.setBackend(up ? D.social : (window.EthSocialDemo || null));
+      return up;
+    })();
+    return socialReady;
+  }
+  async function paintResults(box, manage) {
+    if (!box || !window.EthSocial) { if (box) box.innerHTML = ""; return; }
+    const real = await socialBackend();
+    if (!box.isConnected) return;
+    const openSheet = async () => {
+      if (real && !accState().signedIn) { if (!window.vcAccount || !(await vcAccount.openSignIn("account"))) return; }
+      await EthSocial.open();
+      if (box.isConnected) paintResults(box, manage);
+    };
+    if (manage) manage.onclick = openSheet;
+    const ask = () => {
+      if (manage) manage.hidden = true;
+      box.classList.remove("es-res");
+      box.innerHTML = `<button type="button" class="wk-row" data-w-connect><span class="wk-pic">${IC.results}</span><span class="wk-tx"><b>See how your videos do</b><i>YouTube, Instagram or TikTok</i></span></button>`;
+      box.querySelector("[data-w-connect]").addEventListener("click", openSheet);
+    };
+    if (real && !accState().signedIn) { ask(); return; }
+    let out = { connected: 0 };
+    try { out = await EthSocial.results(box, { limit: 3 }); } catch (_) {}
+    if (!box.isConnected) return;
+    if (!out.connected && !out.failed) { ask(); return; }
+    if (manage) manage.hidden = false;
+  }
+
   /* ── Work (0.106.2 redesign, from the admin's sketch) ──
      Top to bottom: where projects are kept (with Upgrade), Projects (picture, name, clips and length, the date
      on the right of a hairline), Auto templates in the same rows (0.110.0), the greeting, one big +. Pictures first, few words.
@@ -1271,6 +1310,8 @@
         ${a.paid || a.unlimited ? "" : `<div class="wk-store"><span class="wk-store-ic" aria-hidden="true">${IC.cloudOff}</span><p><b>Not backed up</b><span>On the free plan, your projects aren't backed up.</span></p><button type="button" class="wk-up" data-w-up>Upgrade</button></div>`}
         <h2 class="wk-h">Projects</h2>
         <div class="wk-list" data-w-projects>${ghosts(2)}</div>
+        <h2 class="wk-h">Results<button type="button" class="wk-edit" data-w-conn hidden>Connections</button></h2>
+        <div data-w-results>${ghosts(1)}</div>
         <h2 class="wk-h">Your templates</h2>
         <div class="wk-list" data-w-mine></div>
         <h2 class="wk-h">Templates</h2>
@@ -1294,6 +1335,7 @@
       draw(false);
     })();
     paintMine(p.querySelector("[data-w-mine]"));
+    paintResults(p.querySelector("[data-w-results]"), p.querySelector("[data-w-conn]"));
     if (window.EthMake) EthMake.load();
     const q = (s, f) => { const b = p.querySelector(s); if (b) b.addEventListener("click", f); };
     q("[data-w-up]", () => window.vcAccount && vcAccount.openPlans());

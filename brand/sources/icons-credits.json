@@ -58,5 +58,41 @@
     "url": "https://github.com/gilbarbara/logos",
     "trademark": true,
     "markUrl": "https://zoom.us/"
+  },
+  {
+    "file": "youtube.svg",
+    "icon": "logos:youtube-icon",
+    "name": "YouTube",
+    "kind": "colour",
+    "source": "gilbarbara/logos@main (fetched 2026-12-12)",
+    "author": "Gil Barbara",
+    "licence": "CC0-1.0",
+    "url": "https://github.com/gilbarbara/logos",
+    "trademark": true,
+    "markUrl": "https://www.youtube.com/"
+  },
+  {
+    "file": "instagram.svg",
+    "icon": "logos:instagram-icon",
+    "name": "Instagram",
+    "kind": "mono",
+    "source": "gilbarbara/logos@main (fetched 2026-12-12)",
+    "author": "Gil Barbara",
+    "licence": "CC0-1.0",
+    "url": "https://github.com/gilbarbara/logos",
+    "trademark": true,
+    "markUrl": "https://www.instagram.com/"
+  },
+  {
+    "file": "tiktok.svg",
+    "icon": "logos:tiktok-icon",
+    "name": "TikTok",
+    "kind": "colour",
+    "source": "gilbarbara/logos@main (fetched 2026-12-12)",
+    "author": "Gil Barbara",
+    "licence": "CC0-1.0",
+    "url": "https://github.com/gilbarbara/logos",
+    "trademark": true,
+    "markUrl": "https://www.tiktok.com/"
   }
 ]

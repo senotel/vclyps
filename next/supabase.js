@@ -603,7 +603,24 @@
       }
       return { snap, files: out, row: row || {} };
     },
-    async onSignedIn(fn) { const c = await sb(); c.auth.onAuthStateChange((ev) => { if (ev === "SIGNED_IN") fn(); }); }
+    async onSignedIn(fn) { const c = await sb(); c.auth.onAuthStateChange((ev) => { if (ev === "SIGNED_IN") fn(); }); },
+    /* 0.129.0 social connections (next/social.js): one call to the "social" Edge Function as the signed-in person.
+       socialUp says whether that function exists at all (it answers 401 to a stranger; a missing one is 404). */
+    async social(path, body) {
+      const c = await sb();
+      const { data: s } = await c.auth.getSession();
+      if (!s || !s.session) throw new Error("Sign in first.");
+      const r = await fetch(C.supabaseUrl + "/functions/v1/social/" + path, {
+        method: body ? "POST" : "GET",
+        headers: { Authorization: "Bearer " + s.session.access_token, apikey: C.supabaseKey, "Content-Type": "application/json" },
+        body: body ? JSON.stringify(body) : undefined
+      });
+      return r.json();
+    },
+    async socialUp() {
+      try { const r = await fetch(C.supabaseUrl + "/functions/v1/social/status", { headers: { apikey: C.supabaseKey }, cache: "no-store" }); return r.status === 401 || r.ok; }
+      catch (_) { return false; }
+    }
   };
 
   window.OUTCLIP_ACCOUNTS = Object.assign(window.OUTCLIP_ACCOUNTS || {}, { auth, data, pay: C.payments ? { checkout: (o) => data.checkout(o) } : null });
