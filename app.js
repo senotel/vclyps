@@ -11465,6 +11465,15 @@
     return null;
   }
   var peakLine = Promise.resolve();
+  /* 0.130.0 the same shape as peaksOf, awaited (for a template's build): one video's sound read once */
+  function soundPeaks(m) {
+    if (!m || m.type !== "video" || !m.url) return Promise.resolve(null);
+    const key = "m" + m.id, have = peaks.get(key);
+    if (have && have !== "busy") return Promise.resolve(have);
+    if (m.file && m.file.size > (PHONE ? 48 : 200) * 1048576) return Promise.resolve(null);
+    if (!have) peaksOf(key, m.url, m.file && m.file.size);
+    return peakLine.then(() => { const p = peaks.get(key); return p && p !== "busy" ? p : null; });
+  }
   // a canvas the clip's width, with the stretch [from, to] of the sound in it
   function waveCanvas(p, from, to, wpx, hpx, color) {
     const cv = document.createElement("canvas");
@@ -13842,7 +13851,13 @@
       progress("Building the template…");
       const ed = { length: m ? m.duration : 0, hasSound: (n) => !!(X && X.has && X.has(n)),
         // 0.129.0 what was added, in order: each video or photo with its length and size (a "media" template uses it)
-        media: vis.map((x) => ({ id: x.id, type: x.type, duration: x.type === "video" ? +x.duration || 0 : 0, w: x.w || 0, h: x.h || 0, name: String(x.name || "") })) };
+        media: vis.map((x) => ({ id: x.id, type: x.type, duration: x.type === "video" ? +x.duration || 0 : 0, w: x.w || 0, h: x.h || 0, name: String(x.name || ""),
+          // 0.130.0 when the file was last saved (ms since 1970; 0 when unknown): the phone's record time for most camera files
+          time: (x.file && +x.file.lastModified) || +x.time || 0 })),
+        /* 0.130.0 the loudness of a video's sound, 50 values a second from 0 to 1 (null if it can't be read): lets a
+           template find a clap or a snap to cut on */
+        peaksPerSec: PEAKS_PER_SEC,
+        peaks: (id) => soundPeaks(S.media.find((x) => x && x.id === id)) };
       ed.opt = Object.assign({}, o.opt || {});
       /* 0.128.0: the template's look (formats). A change asked for on the same template keeps the look it had; a new
          edit gets one this device hasn't used lately, unless one was chosen. */
