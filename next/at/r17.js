@@ -114,7 +114,7 @@
       { id: "up", say: "Filmed upright, with your face in the top part of the frame", soft: true, check: (m) => m.length === 1 && (!m[0].w || m[0].h >= m[0].w) }
     ],
     tokens: 4,
-    preview: "next/at/r17.mp4", poster: "next/at/r17.jpg",
+    preview: "next/at/r17.mp4?v=0.132.1", poster: "next/at/r17.jpg?v=0.132.1",
     prompt(words, opt) {
       opt = opt || {};
       const heard = words.map((w, i) => i + "|" + w.s.toFixed(2) + "|" + w.w).join(" ");

@@ -137,8 +137,8 @@
       { id: "up", say: "Filmed upright works best", soft: true, check: (m) => m.length === 1 && (!m[0].w || m[0].h >= m[0].w) }
     ],
     tokens: 5,
-    preview: "next/at/r08.mp4",
-    poster: "next/at/r08.jpg",
+    preview: "next/at/r08.mp4?v=0.132.1",
+    poster: "next/at/r08.jpg?v=0.132.1",
 
     prompt(words, opt) {
       opt = opt || {};

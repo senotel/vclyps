@@ -97,7 +97,7 @@
     ],
     formats: FORMATS,
     tokens: 4,
-    preview: "next/at/r06.mp4", poster: "next/at/r06.jpg",
+    preview: "next/at/r06.mp4?v=0.132.1", poster: "next/at/r06.jpg?v=0.132.1",
     prompt(words, opt) {
       const said = words.map((w, i) => i + "|" + w.s.toFixed(2) + "|" + w.w).join(" ");
       return "Ethlenos (formerly vClyps) auto template. You fill in a video template from a creator's timed transcript. Reply with ONE JSON object and nothing else.\n" +

@@ -103,7 +103,7 @@
     ],
     formats: FORMATS,
     tokens: 3,
-    preview: "next/at/r07.mp4", poster: "next/at/r07.jpg",
+    preview: "next/at/r07.mp4?v=0.132.1", poster: "next/at/r07.jpg?v=0.132.1",
 
     prompt(words, opt) {
       opt = opt || {};

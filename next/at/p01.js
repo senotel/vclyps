@@ -184,8 +184,8 @@
       labels: { say: "A tiny line, if you want one", what: "lines", placeholder: "Before\nAfter", min: 0, max: 6, maxLen: MAX_LINE, open: true,
         note: "Optional. Most snap videos have no words, or just \"Before\". A second line shows on the after. In the room-label look, one line per room. Only your words go on screen." },
       formats: FORMATS,
-      preview: "next/at/p01.mp4",
-      poster: "next/at/p01.jpg",
+      preview: "next/at/p01.mp4?v=0.132.1",
+      poster: "next/at/p01.jpg?v=0.132.1",
       _findSnap: findSnap,
       async build(A, words, ed, o) {
         const opt = o || (ed && ed.opt) || {};
