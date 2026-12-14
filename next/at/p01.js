@@ -75,7 +75,9 @@
         // just before (no slow build) and 0.1-0.2 s after (gone again)
         const lead = Math.max(p[i - 3] || 0, p[i - 4] || 0);
         let tail = 0; for (let k = i + 5; k <= Math.min(p.length - 1, i + 9); k++) tail = Math.max(tail, p[k]);
-        if (v < 2.4 * bg + 0.1 || v < 1.5 * hi || tail > 0.55 * v || lead > 0.6 * v) continue;
+        // 60 ms on it is already falling (a snap is one or two values wide; a spoken word stays up)
+        const body = Math.max(p[i + 2] || 0, p[i + 3] || 0);
+        if (v < 2.4 * bg + 0.1 || v < 1.5 * hi || tail > 0.55 * v || lead > 0.6 * v || body > 0.75 * v) continue;
         const sharp = v - Math.max(bg, tail, lead);
         const rel = (i - i0) / Math.max(1, i1 - i0);
         const score = sharp * (prefer === "early" ? 1 - 0.3 * rel : 0.7 + 0.3 * rel);
@@ -133,7 +135,7 @@
     // one typed line in a style, from `start` for `dur` seconds
     function lineText(s, style, start, dur) {
       if (style === "pill") {
-        const px = fitPx(s, 54, FW - 2 * PAD - 60, 32, 600), w = widthOf(s, px, 600) + 64;
+        const px = fitPx(s, 64, FW - 2 * PAD - 60, 32, 600), w = widthOf(s, px, 600) + 72;
         return text({ text: s, start: start, dur: dur, size: U(px), weight: 600, x: (PAD - 30 + w / 2) / FW, y: 250 / FH,
           shadow: false, boxOn: true, boxColor: "#141418", boxOpacity: 0.82, boxRadius: 0.35 });
       }

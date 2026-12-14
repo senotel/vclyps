@@ -6,7 +6,7 @@
    lines sit at the top, the same on every shot: "Day 5" and the goal. When the creator asks for the score, a blank
    sticky note with the question shows over a dark screen. Then ONE closing shot: the judge's score on a sticky note
    (the one big thing: the number), the judge's remarks written in one at a time as they are said, and a single plain
-   line under it ("NOT YET. DAY 6 TOMORROW."; at a 10, "FINALLY. THAT'S A 10." in gold). Nearly never a 10, so the next
+   line under it ("NOT YET."; at a 10, "FINALLY. THAT'S A 10." in gold). Nearly never a 10, so the next
    day is the cliffhanger. The paper is a picture (the notes' paper, a soft shade at the top and the dark screen); every
    word and the number is an editor text, so all of it can be changed by hand after.
    The score is only what is said ("eight out of ten", "8.5 out of 10"); nothing is made up.
@@ -61,6 +61,7 @@
 
   // ── small helpers ──
   function cleanLine(s, max) { return String(s == null ? "" : s).replace(/\s+/g, " ").trim().slice(0, max); }
+  function wordCut(s, max) { const t = cleanLine(s, 400); if (t.length <= max) return t; const c = t.slice(0, max + 1), sp = c.lastIndexOf(" "); return (sp > max / 2 ? c.slice(0, sp) : t.slice(0, max)).replace(/[\s,;:-]+$/, ""); }
   // break text into lines of at most `max` letters at spaces
   function wrap(text, max) {
     const out = []; let cur = "";
@@ -97,7 +98,7 @@
        ask     the question note (askScreen: on the dark screen)
        reveal  "note" (the score on a sticky note) | "plain" (the number in white words) | "pill" (a white pill) | "line" (one coloured line)
                | "under" (one small line under the top lines);  revealY, revealPx, screen (the dark screen behind it), noteK, revealHold (s; 0 = on)
-       remarks the judge's remarks written in;  closing  the "NOT YET. DAY 6 TOMORROW." line
+       remarks the judge's remarks written in;  closing  the "NOT YET." line
        cap, capY  captions (the person's own pick wins; none set keeps the editor's own) */
   const FORMATS = [
     { id: "sticky-note", name: "Sticky note", ref: "https://www.tiktok.com/@flowcookofficial/video/7614623142111169822",
@@ -182,7 +183,8 @@
       const remarks = [];
       let from = at + 1, prev = tScore + 0.55;
       (F.remarks && Array.isArray(A.remarks) ? A.remarks : []).slice(0, MAX_COMMENTS + 2).forEach((r) => {
-        const text = cleanLine(r && r.text, 24);
+        // a remark is never cut inside a word: up to 32 letters, cut at a space, and a long one is written a little smaller
+        const text = wordCut(r && r.text, 32);
         if (!text || remarks.length >= MAX_COMMENTS) return;
         const ri = r.say ? findSaid(words, r.say, from) : -1;
         if (r.say && ri < 0) return;   // a remark that cannot be found in the words is not written on the note
@@ -271,11 +273,13 @@
         texts.push(text(Object.assign({ text: line, start: tScore + 0.05, dur: rd - 0.05, px: F.revealPx, cx: 540, animIn: F.reveal === "under" ? "fade" : "pop", animInLen: 0.3 }, look)));
       }
       if (remarkAt) remarks.forEach((r, i) => {
-        texts.push(text(Object.assign({ text: r.text, start: r.t, dur: rEnd - r.t, animIn: "pop", animInLen: 0.25 }, remarkAt(i))));
+        const at = remarkAt(i);
+        texts.push(text(Object.assign({ text: r.text, start: r.t, dur: rEnd - r.t, animIn: "pop", animInLen: 0.25 }, at, r.text.length > 22 ? { px: at.px * 22 / r.text.length } : {})));
         sfx.push({ name: "pop", start: r.t, gain: 0.25, why: "a remark is written in" });
       });
       if (F.closing && tFinal < rEnd - 0.5) {
-        const closing = win ? "FINALLY. THAT'S A 10." : day != null ? "NOT YET. DAY " + (day + 1) + " TOMORROW." : "NOT YET.";
+        // re-audit 2026-12-14: no "DAY N TOMORROW." any more: it promised a next day the creator never said (and the real videos have no such line)
+        const closing = win ? "FINALLY. THAT'S A 10." : "NOT YET.";
         texts.push(text(Object.assign({ text: closing, start: tFinal, dur: rEnd - tFinal, px: FINAL_PX, cx: 540, cy: closeY, color: win ? GOLD : "#ffffff" }, plain)));
       }
       sfx.push({ name: "pop", start: tScore, gain: 0.45, why: "the score lands" });

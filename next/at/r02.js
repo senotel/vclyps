@@ -96,7 +96,7 @@
 
   T.add({
     id: "rank-draft", name: "Two-person draft", lane: "rank",
-    about: "Two people take turns picking. Each pick pops up once, then lands in that person's top five. Then the title asks who won.",
+    about: "Two people take turns picking. Each pick pops up once, then lands in that person's top five. When you ask who won, the title turns into that question.",
     steps: ["Two of you take turns saying a pick out loud, five each", "Ethlenos listens for each pick and who said it", "The two lists fill in as you talk. You can change any of it after"],
     needs: [
       { id: "one", say: "One video of two people taking turns, one above the other or one after the other", check: (m) => m.length === 1 && m[0].type === "video" },
@@ -144,8 +144,9 @@
       const ai = A.ask ? findSaid(words, A.ask, 0) : -1;
       if (ai >= 0 && words[ai].s > last) end = words[ai].s;
       if (end < 0) for (let i = 0; i < words.length; i++) if (norm(words[i].w) === "who" && words[i].s > last) { end = words[i].s; break; }
-      if (end < 0) end = last + 3;
-      end = clamp(end, last + 1.5, Math.max(last + 1.5, len - 0.6));
+      // 2026-12-14: WHO WON? only shows when they really ask it; otherwise the title just stays (no words they didn't say)
+      if (end < 0) end = len;
+      else end = clamp(end, last + 1.5, Math.max(last + 1.5, len - 0.6));
       if (end > len - 0.4) end = len;  // no room: the title just stays
 
       const texts = [];

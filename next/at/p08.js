@@ -36,7 +36,7 @@
     const MAX_ITEMS = 40;           // more than this: the first, the newest and an even spread between
     const MANY = 8;                 // from 8 pieces on: "a year of ___" pacing
     const MID_BUDGET = 11;          // seconds the middle may take in the many-pieces mode
-    const MAX_LINE = 44;
+    const MAX_LINE = 64;           // the label box cuts each line here (flow.js), so a real sentence must fit: 44 cut "…booking for next"
     const MSG_ONE = "This template shows your first piece next to your newest, so it needs at least two. Add another photo or video (your first and your latest), then try again.";
     const MSG_NONE = "Add your photos or videos first: your first piece, then newer ones, in that order.";
 
@@ -179,7 +179,7 @@
     T.add({
       id: "progress-first-now", name: "First vs now", lane: "change", look: "talk",
       input: "media", speech: false, ai: false, tokens: 0,
-      about: "Your work from your first piece to now, in the order you add them: add your first piece first and your newest last. Your one typed line is held over it, and the newest is held longest. No talking needed, nothing is added that you didn't type.",
+      about: "Your work from your first piece to now, in the order you add them: add your first piece first and your newest last. Your one typed line is held over it, and the newest is held longest. No talking needed, and no words go on screen that you didn't type.",
       steps: ["Add your first piece first, then newer ones, your newest last (photos or clips, 2 or more)", "Type your line, and a last line if you want one (your booking line)", "Ethlenos cuts them in that order and holds your newest. You can change any of it after"],
       needs: [
         { id: "two", say: "At least 2 photos or videos of your work: your first piece and your newest", check: (m) => m.filter((x) => x.type === "video" || x.type === "image").length >= 2 },

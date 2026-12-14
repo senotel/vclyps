@@ -10,7 +10,7 @@
         ring and a SAVED label
      3. a tiny list at the left that adds one line per round (the one that stayed). On the closing words
         the list turns gold, so the last frame is the recap.
-   No end card. Big captions sit above the strip. Quiet sound: a pop per tile, a bonk and a ding on each pick.
+   No end card and no captions (the tiles and the list carry the words). Quiet sound: a pop per tile, a bonk and a ding on each pick.
    The tiles are plain cards (the app only has the one video, so no picture of each thing); the names, the
    labels and the list are ordinary texts, so all of it can be changed by hand afterwards.
    ═══════════════════════════════════════════════════════════ */
@@ -25,7 +25,7 @@
   // layout, in pixels of the design (1080 x 1920); the app's text size is on a 420 px high frame, px() turns one into the other
   const W = 1080, H = 1920;
   const px = (n) => n * 420 / H;
-  const PAD = 56, GAP = 26, TSMAX = 236, TY = 1545;
+  const PAD = 56, GAP = 26, TSMAX = 236, TY = 1330;   // the strip sits at 69-81% (the refs put their tiles at 40-73%), clear of the app's caption area at the bottom
   const CHIP_Y = 170, ROUND_Y = 262, LIST_X = 44, LIST_Y = 350, LIST_STEP = 64;
   // the plain cards the tiles are drawn on (one per place in the strip)
   const CARDS = [["#2a3350", "#141a2c"], ["#42304f", "#1d1426"], ["#1f4a4d", "#0f2427"], ["#4d3a24", "#26190d"], ["#3a2430", "#1c0f17"]];

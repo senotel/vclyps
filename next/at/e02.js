@@ -75,7 +75,7 @@
     s = String(s == null ? "" : s).replace(/\s+/g, " ").trim();
     if (s.length <= max) return s;
     const cut = s.slice(0, max + 1).lastIndexOf(" ");
-    return (cut > max * 0.5 ? s.slice(0, cut) : s.slice(0, max)).replace(/[,;:.\-]+$/, "");
+    return (cut > max * 0.5 ? s.slice(0, cut) : s.slice(0, max)).replace(/[,;:.\-]+$/, "").replace(/\s+(and|or|the|of|for|to|a|an|with|in|on|at|every|your|my)$/i, "");
   }
   function verdictOf(v) {
     v = String(v || "").trim().toUpperCase();
@@ -126,7 +126,7 @@
     { id: "stamp-card", name: "Claim card", ref: "https://www.tiktok.com/@tiktokcreators/video/7505127796306431274",
       series: "label", claim: "box", verdict: "stamp", why: true, zoom: true, cap: "classic", capY: CAP_Y },
     { id: "false-but", name: "False, but", ref: "https://www.tiktok.com/@dermdoctor/video/7006127030026652933",
-      series: "box", sBg: "#e5322d", sFg: WHITE, sY: 150, sPx: 50, sMax: 3, claim: "box", cBg: "#111114", cFg: WHITE, cY: 760, cPx: 46, verdict: "under", cap: "minimal", capY: 0.74 },
+      series: "box", sBg: "#e5322d", sFg: WHITE, sY: 360, sPx: 50, sMax: 3, claim: "box", cBg: "#111114", cFg: WHITE, cY: 520, cPx: 46, verdict: "under", cap: "minimal", capY: 0.74 },
     { id: "pink-line", name: "Title then a line", ref: "https://www.tiktok.com/@salty.beardo/video/6911483552576113925",
       series: "box", sBg: "#e5322d", sFg: WHITE, sY: 200, sPx: 60, sMax: 3, claim: "none", verdict: "line", cap: "minimal", capY: 0.74 },
     { id: "quoted-line", name: "Quoted line", ref: "https://www.tiktok.com/@drdrayzday/video/7273626623541267755",
@@ -140,7 +140,7 @@
     { id: "word-captions", name: "Word captions", ref: "https://www.tiktok.com/@instituteofhumananatomy/video/7457666997971619102",
       series: "none", claim: "none", verdict: "none", cap: "one-word", capY: 0.5 },
     { id: "swap-box", name: "Answer box", ref: "https://www.tiktok.com/@monatsutsui/video/7129256096027381035",
-      series: "none", claim: "box", cBg: WHITE, cFg: INK, cY: 1000, cPx: 42, verdict: "swap", cap: "minimal", capY: 0.77 },
+      series: "none", claim: "box", cBg: WHITE, cFg: INK, cY: 1250, cPx: 42, verdict: "swap", cap: "minimal", capY: 0.77 },
     { id: "running-list", name: "Running list", ref: "https://www.tiktok.com/@drdrayzday/video/7422062164149587230",
       series: "label", sY: 240, sPx: 40, claim: "none", list: true, verdict: "none", cap: "minimal", capY: 0.74 },
     { id: "captions-only", name: "Captions only", ref: "https://www.tiktok.com/@kadijahjohnson_/video/7190756283556039982",
@@ -256,7 +256,7 @@
         let ch = 0, cw = 0, cpx = F.cPx;
         if (F.claim !== "none" && end - p.show >= 0.5) {
           const boxed = F.claim === "box";
-          const body = F.cNum ? "#" + (k + 1) + '. "' + cap1(p.claim) + '"' : (F.claim === "plain" || F.cAsk || F.verdict === "under" ? cap1(p.claim) : p.claim);
+          const body = F.cNum ? "#" + (k + 1) + '. "' + cap1(p.claim) + '"' : (F.claim === "plain" || F.cAsk || F.verdict === "under" || F.verdict === "swap" ? cap1(p.claim) : p.claim);
           const c = fitLines(body, F.cPx, MAXW, Math.min(40, F.cPx - 8));
           const lines = F.cAsk ? ["Myth or fact?"].concat(c.lines) : c.lines;
           cpx = c.px; ch = boxed ? boxH(lines.length, cpx) : lines.length * cpx * LINE; cw = boxW(lines, cpx);
@@ -275,7 +275,7 @@
         } else if (F.verdict === "under" && ch) {
           const t = SAYS[p.verdict] + (p.why ? " " + cap1(p.why) : ""), u = fitLines(t, 38, 560, 30), uh = boxH(u.lines.length, u.px), uw = boxW(u.lines, u.px);
           const right = Math.min(FW - 44, (FW + cw) / 2);
-          texts.push(box({ text: u.lines.join("\n"), start: p.vAt, dur: vd, size: U(u.px), color: WHITE, boxColor: "#e5322d", boxRadius: 0.2,
+          texts.push(box({ text: u.lines.join("\n"), start: p.vAt, dur: vd, size: U(u.px), color: V.fg, boxColor: V.bg, boxRadius: 0.2,
             x: (right - uw / 2) / FW, y: (F.cY + ch + 6 + uh / 2) / FH, animInLen: 0.2 }));
         } else if (F.verdict === "word" && ch) {
           const wpx = 46;

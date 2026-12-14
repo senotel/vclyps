@@ -27,7 +27,9 @@
   const WHITE = "#ffffff";
   const PAD = 56, HOOK_CY = 470, HOOK_PX = 76, HOOK_MIN = 52, AFTER_CY = 400, MAX_HOOK_CHARS = 52;
   // a told story runs 2.3 to 4.3 words a second in the real ones; music the speech model "heard" sits near 1.2
-  const MIN_WPS = 1.6;
+  // RA-6 2026-12-14: was 1.6, which refused a real 35 s bike-fix story told at 1.56 words a second (the held, quiet
+  // reveal at the end pulls the rate down); music is still caught by the shared check (fewer than 6 words, or lyrics)
+  const MIN_WPS = 1.3;
   const SAY_IT = "This template follows what you say. Say each step out loud, then try again.";
   const NO_PROBLEM = "The customer's problem wasn't heard at the start. Start by saying their problem in one sentence, then try again.";
   const NO_RESULT = "The finished result wasn't heard. Say \"here it is\" or \"all done\" as you show the finished job, then try again.";

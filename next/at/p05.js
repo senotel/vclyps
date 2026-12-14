@@ -8,7 +8,7 @@
 
    3 to 6 clips or photos of the SAME signature task (a pour, a cut, a fold, a pipe), one from each year or stage,
    added oldest first. Calm by design: each clip fills the frame for a short beat, one small label names it, and the
-   newest one is held at the end. Nothing else: no music, no sounds, no captions, no words the creator didn't give.
+   newest one is held at the end. Nothing else on screen: no sounds, no captions, no words the creator didn't give (a quiet song is asked for, see music below).
 
    Where the labels come from, in this order:
      1. the creator's typed lines, one per clip ("2019", "2021", "Now", or "Day 1", "10 years")
@@ -87,7 +87,7 @@
                "then vs now") / corner = a tiny tag top-left / strip = every label in a row, the current one lit
        px, y:  label size and height; years: may use the files' years when nothing is typed
        end:    hold = the newest held / flip = back to the first for a moment, then the newest held / split = the first
-               and the newest side by side (needs the overlay patch in NOTES.md; until then it ends as flip)
+               and the newest side by side (the app places it since 0.131.0 via out.broll; an older app ends it as flip)
        push:   a slow push-in on the held last clip */
     const FORMATS = [
       { id: "big-year", name: "Big year", ref: "https://www.tiktok.com/@kikizcosmeticz/video/7681815120015625486",
@@ -168,7 +168,7 @@
           put(s, want);
         });
         // the end: the newest held (already), or a quick look back at the first before the newest is held again
-        const canSplit = !!(ed && ed.broll);   // the overlay patch (NOTES.md "App changes wanted"); until then split ends as flip
+        const canSplit = !!(ed && ed.broll);   // out.broll, in the app since 0.131.0; without it split ends as flip
         let split = null;
         if (F.end === "flip" || (F.end === "split" && !canSplit)) {
           put(seq[0], seq[0].m.type === "image" ? 0.9 : 1.0);

@@ -151,7 +151,9 @@
         const tv = words[vi].s;
         const t0 = si >= 0 ? words[si].s : Math.max(from > 0 ? words[from - 1].e : 0, tv - 1.2);
         if (items.length && t0 < items[items.length - 1].tv + 0.3) return;
-        const name = String(it.name || it.say || "").replace(/\s+/g, " ").trim().slice(0, 16);
+        let name = String(it.name || it.say || "").replace(/\s+/g, " ").trim();
+        // cut long names at a word, never mid-word (a 16-letter cut showed "ASKS THE WAITER'"); the size already shrinks to fit 900 px
+        if (name.length > 24) { const c = name.slice(0, 25).lastIndexOf(" "); name = name.slice(0, c > 8 ? c : 24); }
         if (!name) return;
         items.push({ name: name, t0: t0, tv: tv, li: li });
         from = vi + 1;

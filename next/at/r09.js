@@ -64,8 +64,9 @@
       list: { y: 620, step: 140, px: LIST_PX, gold: GOLD, pts: true } },
     { id: "captions-only", name: "Captions only", ref: "https://www.tiktok.com/@josephgskim/video/7202851010484702510", cap: "classic", capY: 0.62,
       label: null, chip: null, list: { y: 560, step: 110, px: 70, center: true, pts: false } },
-    { id: "label-green-words", name: "Label, green words", ref: "https://www.tiktok.com/@itsgoneviral/video/7312401605167500576", cap: "hustle-green", capY: 0.38,
-      label: { y: 600, px: 44, box: WHITE_BOX, text: "topic", w: 600 }, chip: { y: 1000, px: 56, w: 600 },
+    { id: "label-green-words", name: "Label, green words", ref: "https://www.tiktok.com/@itsgoneviral/video/7312401605167500576", cap: "hustle-green", capY: 0.73,
+      // 2026-12-14: the reference sets its label at about 63% height and the green words at about 73% (was 31% / 38%)
+      label: { y: 1215, px: 44, box: WHITE_BOX, text: "topic", w: 600 }, chip: { y: 1000, px: 56, w: 600 },
       list: { y: 880, step: 110, px: 66, center: true, pts: true } },
     { id: "middle-label", name: "One label all along", ref: "https://www.tiktok.com/@interviewingstrangers/video/7259975321544396074", cap: "minimal", capY: 0.8,
       label: { y: 1330, px: 54, text: "topic", w: 600, all: true }, chip: null,
@@ -162,7 +163,10 @@
       // 3) the points, added up from the picks; a tie keeps the host's order
       const pts = [0, 0, 0];
       people.forEach((p) => p.picks.forEach((x) => { pts[x.thing] += PTS[x.slot]; }));
-      const order = [0, 1, 2].sort((a, b) => (pts[b] - pts[a]) || (a - b));
+      // 2026-12-14: a tie goes the way the host reads it out (it kept the host's first order, so a three-way tie listed
+      // "1. Latte" while the host said "cappuccino comes out on top")
+      const hostAt = [0, 1, 2].map((k) => { const wi = saidName(words, things[k], ri0); return wi >= 0 ? wi : 1e9; });
+      const order = [0, 1, 2].sort((a, b) => (pts[b] - pts[a]) || (hostAt[a] - hostAt[b]) || (a - b));
       // the host says each thing: its line fills in on that word
       const said = order.map((k) => { const wi = saidName(words, things[k], ri0); return wi >= 0 ? words[wi].s : -1; });
       // a line whose word was not heard never shows before the others: after the last heard one, the crowd's number one last of all
@@ -182,7 +186,7 @@
         const lines = LB.text === "topic" ? [topic ? topic.charAt(0).toUpperCase() + topic.slice(1) : "Street ranking"]
           : LB.text === "things" ? [things.join(" or ")]
           : LB.text === "stack" ? [things[0], "or " + things[1], "or " + things[2]]
-          : [people.length + " strangers rank 3" + (topic ? " " + topic : " things")];
+          : [people.length + " people rank 3" + (topic ? " " + topic : " things")];   // 2026-12-14: "people", not "strangers" (they may not be)
         const labelEnd = LB.secs ? Math.min(LB.secs, len) : LB.all ? len : Math.max(1, rs - 0.2);
         const lpx = Math.min.apply(null, lines.map((l) => Math.min(LB.px, 900 / (EM * l.length))));
         lines.forEach((l, i) => texts.push(Object.assign({ text: LB.upper ? l.toUpperCase() : l, start: 0, dur: labelEnd, size: lpx / PX, x: LB.x == null ? 0.5 : LB.x, y: (LB.y + i * lpx * 1.25) / 1920, font: FONT, weight: LB.w || 800,

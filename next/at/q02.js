@@ -147,14 +147,15 @@
     function tidyLabel(words, label, i0, i1) {
       let s = String(label || "").replace(/\s+/g, " ").replace(/^[\s:-]+|[\s:-]+$/g, "");
       if (!s || s.length > MAX_LABEL + 6 || !saidIn(words, s, i0, i1)) return "";
-      if (s.length > MAX_LABEL) s = s.slice(0, MAX_LABEL).replace(/\s+\S*$/, "");
+      if (s.length > MAX_LABEL) s = s.slice(0, MAX_LABEL).replace(/\s+\S*$/, "").replace(/\s+(and|or|the|of|for|to|a|an|&)$/i, "");
       return s.charAt(0).toUpperCase() + s.slice(1);
     }
 
     // the words creators say before reading a comment ("someone commented"): not part of the comment
     const LEAD = /^(?:(?:so|okay|ok|alright|hey|well)[,\s]+)*(?:someone|somebody|a viewer|one of you|you guys|you|a customer|a client|this person|this comment|the comment|someone in the comments|somebody in the comments)\s+(?:asked|asks|said|says|wrote|writes|commented|wants to know|wanted to know)\s*(?:me\s+)?[:,]?\s*/i;
     function commentText(words, i0, i1, ai) {
-      const raw = words.slice(i0, Math.max(i0 + 1, i1)).map((w) => w.w).join(" ").trim();
+      // the speech model may split "$1,500" as "$1" ",500": joined back here
+      const raw = words.slice(i0, Math.max(i0 + 1, i1)).map((w) => w.w).join(" ").replace(/(\d) ([.,]\d)/g, "$1$2").trim();
       let s = ai && saidIn(words, ai, i0, Math.max(i0, i1 - 1)) ? String(ai).trim() : raw;
       s = s.replace(LEAD, "").replace(/\s+/g, " ").trim();
       if (s.length > MAX_COMMENT) s = s.slice(0, MAX_COMMENT).replace(/\s+\S*$/, "").replace(/[,;:]$/, "") + "...";
@@ -443,7 +444,7 @@
         if (F.end && (price || total)) {
           // the summary, when the total (or the question) is said, else for the last 4 s
           const t0 = Math.max(0, Math.min(len - 1, total ? total.t : question ? question.t : len - 4));
-          const lines = (price ? ["Price: " + price.text] : []).concat(total ? ["Total: " + total.text] : []);
+          const lines = (price ? ["Price: " + price.text] : []).concat(total && !(price && price.text === total.text) ? ["Total: " + total.text] : []);
           texts.push(plain(lines.join("\n"), 54, t0, len - t0, 560, null, { weight: 700, lineH: 1.2 }));
         }
 

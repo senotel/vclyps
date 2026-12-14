@@ -4,7 +4,7 @@
    Your video plays full screen. You open with one sentence that names every price ("one dollar versus ten dollars versus
    a hundred dollar burgers, let's see which is worth it"): each price pops up big on you as you say it. Then, cheapest
    first, each price is named again: it shows big for a second, then slides down into one small chip at the lower left
-   (price and a short name). A tiny price list in the top-left corner fills in as each price is named. When you give your
+   (price and a short name). When you give your
    verdict, the worth-it price turns gold with a small WORTH IT label and the others dim. Nothing else covers the picture.
    Everything is the editor's own texts (plus one soft shade), so it can all be changed by hand.
    ═══════════════════════════════════════════════════════════ */
@@ -125,7 +125,7 @@
   ET.add({
     id: "rank-price-ladder", name: "Price ladder ($1 vs $10 vs $100)", lane: "rank", formats: FORMATS,
     about: "Try the same thing at rising prices and say which one is worth it. Each price pops up as you say it, rests as a small chip, and the worth-it price turns gold at your verdict.",
-    steps: ["Say every price in one opening sentence, then go price by price, cheapest first, and end with your verdict", "Ethlenos listens for each price and where your verdict starts", "Each price pops up as you say it, a small price list fills in, and the worth-it one turns gold. You can change any of it after"],
+    steps: ["Say every price in one opening sentence, then go price by price, cheapest first, and end with your verdict", "Ethlenos listens for each price and where your verdict starts", "Each price pops up as you say it, rests as a small chip, and the worth-it one turns gold. You can change any of it after"],
     needs: [
       { id: "one", say: "One video of you, or your footage with a voice-over, in one take", check: (m) => m.length === 1 && m[0].type === "video" },
       { id: "len", say: "20 seconds to 3 minutes", check: (m) => m.length === 1 && m[0].duration >= 20 && m[0].duration <= 180, wait: (m) => m.length === 1 && !m[0].duration },

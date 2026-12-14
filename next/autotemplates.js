@@ -191,7 +191,7 @@
       board: { x: 0, y: 0.25, w: 1, h: 0.57, foot: 0.18 }, look: { lw: 150, cap: 34 }, tile: "row", land: "place", title: null, cap: "one-word", capY: 0.2, clip: { ty: -0.22 } },
     // face on top, a board green at the top and red at the bottom, the things waiting in a light tray under it; no captions
     { id: "tray", name: "Board and tray", ref: "https://www.tiktok.com/@sammyshakiry/video/7651625327277509910",
-      board: { x: 0, y: 0.36, w: 1, h: 0.36, foot: 0.1 }, look: { lw: 230, cap: 48, footColor: "#f2f2f2" }, cols: ["#7fdf7f", "#c8f07f", "#ffbf7f", "#ff7f7f"],
+      board: { x: 0, y: 0.36, w: 1, h: 0.36, foot: 0.28 }, look: { lw: 230, cap: 48, footColor: "#f2f2f2" }, cols: ["#7fdf7f", "#c8f07f", "#ffbf7f", "#ff7f7f"],
       tile: "dark", wait: { x: 0.5, y: 0.77 }, title: null, cap: null, sounds: false, clip: { ty: -0.2 } },
     // a white title chip, a dark board with coloured letters over the top, the face lower down
     { id: "chip", name: "Chip and dark board", ref: "https://www.tiktok.com/@maxs_watches/video/7648825786996198670",
@@ -213,7 +213,7 @@
       board: { x: 0, y: 0.05, w: 1, h: 0.42 }, tile: "white", title: null, cap: "classic", capY: 0.58, clip: { ty: 0.2 } },
     // a narrow board down the left side, the face on the right, a big title for the first seconds only
     { id: "side-board", name: "Side board", ref: "https://www.tiktok.com/@ricoincarnati/video/7424968628166085930",
-      board: { x: 0.02, y: 0.16, w: 0.55, h: 0.5 }, look: { lw: 400, cap: 110 }, tile: "row", land: "place", title: { y: 0.1, size: 30, dur: 3 }, cap: "minimal", capY: 0.74, clip: { tx: 0.2, zoom: 1.45 } },
+      board: { x: 0.02, y: 0.16, w: 0.55, h: 0.5 }, look: { lw: 220, cap: 64 }, tile: "row", land: "place", title: { y: 0.1, size: 30, dur: 3 }, cap: "minimal", capY: 0.74, clip: { tx: 0.2, zoom: 1.45 } },
     //RANK_FORMATS_MORE
   ];
 
@@ -275,9 +275,11 @@
         if (r < 0) return;   // a tier that is not on the board: left out rather than put on the wrong row
         const si = findSaid(words, it.say, from), at = si >= 0 ? si : from;
         const appear = si >= 0 ? words[si].s : (items.length ? items[items.length - 1].land + 0.6 : 1);
-        let vi = it.verdict ? findSaid(words, it.verdict, at) : -1;
-        if (vi < 0) vi = findSaid(words, tiers[r], at);
-        if (vi >= 0 && words[vi].s - appear > 25) vi = -1;   // a tier word far away is another item's
+        // 0.132.0 (re-audit): a tile with no heard verdict of its own only takes a bare tier word close by (it waited for
+        // another item's tier word and landed over a later tile)
+        let vi = it.verdict ? findSaid(words, it.verdict, at) : -1, guessed = false;
+        if (vi < 0) { vi = findSaid(words, tiers[r], at); guessed = true; }
+        if (vi >= 0 && words[vi].s - appear > (guessed ? 6 : 25)) vi = -1;   // a tier word far away is another item's
         const land = clamp(vi >= 0 ? words[vi].s + 0.3 : appear + 1.5, appear + 0.9, len - 0.2);
         if (si >= 0) from = si + 1;
         items.push({ name: String(it.name || it.say || "").slice(0, 22), row: r, appear: appear, land: land });

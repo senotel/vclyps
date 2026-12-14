@@ -60,6 +60,19 @@
     const n = NUM_WORDS.indexOf(t.replace(/[^a-z]/g, ""));
     return n >= 0 ? n : null;
   }
+  // the score said at word i, with a decimal that the transcript split off: "8" ".5", "eight point five", "seven and a half"
+  // (re-audit 2026-12-14: "8.5 out of 10" came out as "8" and ".5", and the score showed as 8)
+  function spokenAt(words, i) {
+    const v = spoken(words[i].w);
+    if (v == null || /\d[.,]\d/.test(String(words[i].w))) return v;
+    const nx = (k) => (words[i + k] ? String(words[i + k].w).toLowerCase() : "");
+    const d = nx(1).match(/^[.,](\d+)/);
+    if (d) return v + parseFloat("0." + d[1]);
+    const w1 = nx(1).replace(/[^a-z]/g, "");
+    if (w1 === "point") { const f = spoken(nx(2)); if (f != null && f < 10) return v + f / 10; }
+    if (w1 === "and" && nx(2).replace(/[^a-z]/g, "") === "a" && /^half/.test(nx(3))) return v + 0.5;
+    return v;
+  }
 
   // a soft dark shade over the lowest third, so the chip and captions read on any footage (one picture)
   function shade() {
@@ -145,13 +158,13 @@
       let from = 0, lastScoreIdx = 0;
       const picks = [];
       A.picks.slice(0, MAX_PICKS).forEach((p) => {
-        const name = clean(p && p.name, 9);
+        const name = clean(p && p.name, 12);   // the AI is asked for 9 letters; a longer real word is kept whole, never cut
         const si = name ? findSaid(words, p.say, from) : -1;
         if (si < 0) return;
         const ni = findSaid(words, p.scoreSay, si);
         if (ni < 0 || words[ni].s - words[si].s > 20) return;
         // the score as the words spell it wins over the AI's reading of them
-        let value = spoken(words[ni].w);
+        let value = spokenAt(words, ni);
         if (value == null) value = Number(p.score);
         if (!isFinite(value) || value < 0 || value > 1000) return;
         const t0 = clamp(words[si].s, 0, len - 0.6);

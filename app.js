@@ -13795,6 +13795,10 @@
       if (many && !clip) { appendClip(vis[0], false); clip = S.clips[0]; }
       S.texts = []; S.broll = []; S.sfx = []; S.effects = []; S.captions = []; S.audio = [];
       if (S.music && S.music.by === "director") S.music = null;
+      /* 0.132.0: every template is laid out on an upright 1080x1920 frame, so its edit is upright too, even from
+         landscape footage (which was left 16:9 and lost the texts near the top and bottom). The footage fills the
+         frame, cropped; the ratio can still be changed by hand after. */
+      if (S.aspect !== "9:16") { S.aspect = "9:16"; try { ratioChip(); syncOverlays(); } catch (e) {} }
       /* 0.110.0: what a failed or stopped run goes back to is this: the recording on the timeline. It went back to the
          project from before, where the footage was only in the library: an empty editor, as if the edit had vanished. */
       commit("auto template footage"); before = histIdx;
@@ -13813,7 +13817,7 @@
       }
       // 0.124.0: a template that takes typed labels (opt.labels) runs on them when nobody talks in the video
       const typed = !!(o.opt && Array.isArray(o.opt.labels) && o.opt.labels.length);
-      if (speech === "yes" && words.length < 6 && !typed) throw new Error("No speech was heard. This template needs you talking.");
+      if (speech === "yes" && words.length < 6 && !typed) throw new Error(tpl.labels ? "No talking was found in this video. Say it out loud, or type your " + String(tpl.labels.what || "lines") + " on the template page instead, then try again." : "No speech was heard. This template needs you talking.");
       progress("Planning the template…");
       const X = sfxEngine();
       const sounds = X && X.names ? [].concat(X.names).map((n) => { const f = X.info(n); return n + " (" + String((f && f.about) || "").replace(/\.$/, "") + ")"; }) : [];

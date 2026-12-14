@@ -6,7 +6,7 @@
    One video of you showing how to do one thing. Say what it is first ("here's how to fix a dripping tap"), then each
    step as you do it ("step one, turn the water off", "next, ..."), and end on the result. Calm by design, like the real
    ones: your video fills the frame and the only things added are
-     - a white title box at the top for the first seconds, one or two short lines ("How to fix a / dripping tap")
+     - a white title box a little below the middle for the first seconds, one or two short lines ("How to fix a / dripping tap")
      - a small tag lower-left as each step starts: a tiny "Step 2" over the step itself ("Change the washer"),
        for up to 3 seconds, never two at once
      - nothing at the end: the result is held with no text, as the real ones do
@@ -30,7 +30,7 @@
     const FW = 1080, FH = 1920;
     const U = (px) => (px * 420) / FH;
     const FONT = "Inter";
-    const PAD = 64, TITLE_Y = 330, STEP_Y = 1350, LABEL_Y = 1418, NUM_Y = 1300;
+    const PAD = 64, TITLE_Y = 1150, STEP_Y = 1350, LABEL_Y = 1418, NUM_Y = 1300;
     const HOLD = 3.0, GAP = 0.15, MAX_STEPS = 8, MAX_LABELS = 6;
     const MSG_STEPS = "This template follows what you say. Say each step out loud as you do it (\"step one, ...\", \"next, ...\"), then try again.";
 
@@ -98,9 +98,10 @@
        cap / capY: the caption style (null = none). Typed steps (no speech) never get captions, and a look with no
        step texts falls back to one plain line per step there, as the silent 2.0M tap video does. */
     const FORMATS = [
-      // today's look: a white title box at the top, then "Step 2" and the step lower-left
+      // today's look: a white title box a little below the middle, then "Step 2" and the step lower-left
       { id: "classic", name: "Title box", ref: "https://www.tiktok.com/@jorges_fades/video/7165139748581870890",
-        title: { look: "box", y: 330, px: 54 }, steps: "tag", cap: null },
+        // RA-6 2026-12-14: the reference's box sits a little below the middle (about 61% down) and is bigger than it was
+        title: { look: "box", y: 1150, px: 70 }, steps: "tag", cap: null },
       // a big yellow capitals title at the top for 3 s, nothing else: the steps are only said
       { id: "yellow-title", name: "Big yellow title", ref: "https://www.tiktok.com/@matthewinthekitchen/video/7129544278866464042",
         title: { look: "yellow", y: 250, px: 80, upper: true }, steps: "none", cap: null },
@@ -200,7 +201,8 @@
         } else {
           // 1) the shared speech check: no template that follows the words runs on silence or a song
           const chk = speechCheck(words, len);
-          if (!chk.ok) throw new Error(chk.message);
+          // RA-6 2026-12-14: point a silent or music-only video to the typed steps (the run sheet offers them)
+          if (!chk.ok) throw new Error("No talking was found in this video. Say each step out loud as you do it, or type your steps instead, then try again.");
           // 2) each step where its action is said, in order
           let from = 0;
           (Array.isArray(A.steps) ? A.steps : []).slice(0, MAX_STEPS + 4).forEach((st) => {

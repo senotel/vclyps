@@ -58,7 +58,8 @@
     // the words creators say before reading a comment ("someone asked"): not part of the comment
     const LEAD = /^(?:(?:so|okay|ok|alright|hey|well)[,\s]+)*(?:someone|somebody|a viewer|one of you|you guys|you|a customer|a client|this person|this comment|the comment|someone in the comments|somebody in the comments)\s+(?:asked|asks|said|says|wrote|writes|commented|wants to know|wanted to know)\s*(?:me\s+)?[:,]?\s*/i;
     function commentText(words, i0, i1, ai) {
-      const raw = words.slice(i0, Math.max(i0 + 1, i1)).map((w) => w.w).join(" ").trim();
+      // the speech model may split "$1,500" as "$1" ",500": joined back here
+      const raw = words.slice(i0, Math.max(i0 + 1, i1)).map((w) => w.w).join(" ").replace(/(\d) ([.,]\d)/g, "$1$2").trim();
       let s = ai && saidIn(words, ai, i0, Math.max(i0, i1 - 1)) ? String(ai).trim() : raw;
       s = s.replace(LEAD, "").replace(/\s+/g, " ").trim();
       if (s.length > MAX_COMMENT) s = s.slice(0, MAX_COMMENT).replace(/\s+\S*$/, "").replace(/[,;:]$/, "") + "...";
@@ -257,7 +258,7 @@
           overlays: overlays,
           sfx: [],
           captions: F.cap ? { style: op.capStyle || F.cap, y: F.capY } : null,
-          summary: "Reply card: \"" + comment + "\"" + (shows.length > 1 ? " (shown twice)" : "") + (chip ? "; bottom line: " + chip.text : "; no bottom line heard")
+          summary: "Reply card: \"" + comment + "\"" + (shows.length > 1 ? " (shown twice)" : "") + (chip ? "; bottom line: " + chip.text : F.line === "none" ? "" : "; no bottom line heard")
         };
       }
     });

@@ -62,7 +62,7 @@
       s = String(s == null ? "" : s).replace(/\s+/g, " ").trim();
       if (s.length <= max) return s;
       const cut = s.slice(0, max + 1).lastIndexOf(" ");
-      return (cut > max * 0.5 ? s.slice(0, cut) : s.slice(0, max)).replace(/[,;:.\-]+$/, "");
+      return (cut > max * 0.5 ? s.slice(0, cut) : s.slice(0, max)).replace(/[,;:.\-]+$/, "").replace(/\s+(and|or|the|of|for|to|a|an|with|in|on|at|every|your|my)$/i, "");
     }
     const cap1 = (s) => s.replace(/^./, (c) => c.toUpperCase());
 

@@ -101,7 +101,8 @@
     { id: "top-chip", name: "Chip on top", ref: "https://www.tiktok.com/@sharon.simplyinsane/video/7337374634695953710",
       tags: false, want: "chip", question: "none", zoom: false, whoosh: false, cap: "minimal", capY: 0.17 },
     { id: "plain-question", name: "Plain question", ref: "https://www.tiktok.com/@sharon.simplyinsane/video/7442005206520401195",
-      tags: false, want: "none", question: "plain", zoom: false, whoosh: false, cap: "minimal", capY: 0.42 },
+      // RA-6 2026-12-14: the reference's small captions sit under the faces, about two thirds down (were 42%, over them)
+      tags: false, want: "none", question: "plain", zoom: false, whoosh: false, cap: "minimal", capY: 0.64 },
     { id: "italic-line", name: "Italic line", ref: "https://www.tiktok.com/@queenstouchexperiencellc/video/7350719699354799406",
       tags: false, want: "italic", question: "none", zoom: false, whoosh: false, cap: "minimal", capY: 0.25 },
     { id: "corner-tab", name: "Corner tab", ref: "https://www.tiktok.com/@barberdreamsbyriggs/video/7376702614202797355",
@@ -195,11 +196,13 @@
           texts.push(text({ text: W2.lines.join("\n"), start: from, dur: untilReveal, size: U(W2.px), strokeW: 0.1,
             x: (FW - PAD - w / 2) / FW, y: (260 + (lh * W2.lines.length) / 2) / FH, animIn: "fade", animInLen: 0.2 }));
         } else if (wantText && F.want === "chip") {
-          const W2 = wrap2(wantText, 34, 760, 28, { weight: 600 });
+          // RA-6 2026-12-14: a little bigger, as in the reference's top chip (34 px read as fine print on a phone)
+          const W2 = wrap2(wantText, 42, 820, 30, { weight: 600 });
           texts.push(text({ text: W2.lines.join("\n"), start: from, dur: Math.min(3, untilReveal), size: U(W2.px), weight: 600, color: INK, strokeW: 0,
             boxOn: true, boxColor: WHITE, boxOpacity: 1, boxRadius: 0.25, x: 0.5, y: 220 / FH, animIn: "fade", animInLen: 0.2, animOut: "fade", animOutLen: 0.2 }));
         } else if (wantText && F.want === "tab") {
-          const up = wantText.toUpperCase(), W2 = wrap2(up, 34, 520, 26, { weight: 700 });
+          // RA-6 2026-12-14: bigger, as in the reference (its tab letters are about twice the 34 px they were; too small on a phone)
+          const up = wantText.toUpperCase(), W2 = wrap2(up, 46, 640, 32, { weight: 700 });
           const w = Math.max.apply(null, W2.lines.map((l) => widthOf(l, W2.px, 700))) + W2.px * 1.2;
           texts.push(text({ text: W2.lines.join("\n"), start: from, dur: untilReveal, size: U(W2.px), weight: 700, color: INK, strokeW: 0,
             boxOn: true, boxColor: WHITE, boxOpacity: 1, boxRadius: 0.15, x: (FW - PAD - w / 2) / FW, y: 220 / FH, animIn: "fade", animInLen: 0.15 }));

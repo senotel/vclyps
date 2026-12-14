@@ -172,7 +172,8 @@
       else if (F.hook === "band" && hook.length) texts.push({ text: hook.join(" ").toUpperCase(), start: 0, dur: Math.min(Math.max(2, hookLen), len), size: fitPx(hook.join(" "), 92, 980) / PXU, x: 0.5, y: 200 / 1920,
         color: "#ffffff", font: FONT, weight: 400, upper: true, strokeColor: "#000000", strokeW: 0.07, shadow: false, animIn: "fade", animInLen: 0.2, animOut: "fade", animOutLen: 0.2 });
 
-      const yA = 0.036, yB = 0.536;                     // the first look: the two name rows, the top and halfway down
+      const yA = 0.125, yB = 0.536;                     // the first look: the two name rows, near the top and halfway down
+      // 2026-12-14: the top row was at 3.6% (under the phone's status bar and the feed's top tabs); now 12.5%, inside the top shade
       const name = (txt, start, end, y, o) => leftText(txt, 17, 50 / 1080, Object.assign({ start: start, dur: Math.max(0.3, end - start), y: y, animIn: "fade", animInLen: 0.2 }, o));
       const PY = (F.y || 300) / 1920;
       M.forEach((m, i) => {

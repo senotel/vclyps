@@ -232,7 +232,8 @@
       const rankedAt = clamp((last.valueAt > 0 ? last.valueAt : last.cut) + 0.9, last.cut + 0.8, Math.max(last.cut + 0.8, len - 0.3));
       picks.forEach((p, k) => { p.until = k + 1 < n ? picks[k + 1].num : rankedAt; });
       const ei = A.end ? findSaid(words, A.end, 0) : -1;
-      const endAt = ei >= 0 && words[ei].s > rankedAt - 0.2 ? Math.max(words[ei].s, rankedAt + 0.8) : rankedAt + 1.6 < len - 0.8 ? rankedAt + 1.6 : -1;
+      // 2026-12-14: the closing question shows only when the creator asks it (it was added even when never said)
+      const endAt = ei >= 0 && words[ei].s > rankedAt - 0.2 ? Math.max(words[ei].s, rankedAt + 0.8) : -1;
 
       // 3) the board appears when they say the things are mixed up (else a second after the last name)
       const lastNamed = Math.max.apply(null, picks.map((p) => p.appear));
@@ -256,7 +257,10 @@
       const H = F.hook;
       if (H) {
         const hd = H.secs ? Math.min(H.secs, len - hookFrom - 0.5) : Math.min(first, gridAt) - hookFrom;
-        const lines = H.one ? [H.text || ("Guess the order: " + low + " to " + high)] : [H.text || "Guess the order", (H.text2 || (low + " to " + high))];
+        // 2026-12-14: "Guess the order" shows only when the creator says it; otherwise the hook is their own scale words alone
+        const saidGuess = findSaid(words, "guess the order", 0) >= 0;
+        const scale = low + " to " + high, Scale = scale.charAt(0).toUpperCase() + scale.slice(1);
+        const lines = H.one ? [H.text || (saidGuess ? "Guess the order: " + scale : Scale)] : H.text ? [H.text, H.text2 || scale] : saidGuess ? ["Guess the order", scale] : [Scale];
         const tx = (t, i) => H.upper || (H.upper2 && i === 1) ? t.toUpperCase() : t;
         if (hd >= 0.8) lines.forEach((t, i) => texts.push(plain(tx(t, i), fit(tx(t, i), H.px, 940), H.y[i] / 1920, hookFrom, hd,
           Object.assign({ animOut: "fade", animOutLen: 0.2 }, look(H.box, H.color), H.w ? { weight: H.w } : {}))));

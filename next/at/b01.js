@@ -102,7 +102,7 @@
       { id: "pink-title", name: "Pink title", ref: "https://www.tiktok.com/@stitchesbylope/video/7431984338360667398",
         hook: "pink", hookY: 200, items: "none", end: true, cap: null },
       { id: "serif-title", name: "Serif title", ref: "https://www.tiktok.com/@classievu.jewelry/video/7496542317319408918",
-        hook: "serif", hookY: 380, hookAll: true, items: "none", end: false, cap: null },
+        hook: "serif", hookY: 260, hookAll: true, items: "none", end: false, cap: null },
       { id: "item-names", name: "Item names", ref: "https://www.tiktok.com/@spartacandleco/video/7151944534144896302",
         hook: "none", items: "name", itemY: 560, end: true, cap: null },
       { id: "low-count", name: "Low count", ref: "made",
@@ -161,7 +161,8 @@
         } else {
           // 1) the shared speech check: no template that follows the words runs on silence or a song
           const chk = speechCheck(words, len);
-          if (!chk.ok) throw new Error(chk.message);
+          // RA-6 2026-12-14: point a silent or music-only video to the typed items (the run sheet offers them)
+          if (!chk.ok) throw new Error("No talking was found in this video. Name each thing out loud as it goes in, or type your items instead, then try again.");
           // 2) each item where it is said, in order
           let from = 0;
           (Array.isArray(A.items) ? A.items : []).slice(0, MAX_ITEMS + 4).forEach((it) => {

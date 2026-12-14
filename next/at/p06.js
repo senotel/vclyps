@@ -192,11 +192,12 @@
       for (let i = 0; i < words.length && out.length < 13; i++) {
         out.push(words[i]);
         const w = String(words[i].w), next = words[i + 1];
-        if (/[.?!]["”)]?$/.test(w) || !next || next.s - words[i].e >= 0.5) break;
+        // a comma after 6+ words also closes it: the transcriber often writes "…catering order," where the voice ends the sentence
+        if (/[.?!]["”)]?$/.test(w) || (/,$/.test(w) && out.length >= 6) || !next || next.s - words[i].e >= 0.5) break;
       }
       if (out.length < 3 || out.length > 12) return null;
       const last = String(out[out.length - 1].w);
-      if (!/[.?!]["”)]?$/.test(last) && words[out.length] && words[out.length].s - out[out.length - 1].e < 0.5) return null;
+      if (!/[.?!]["”)]?$/.test(last) && !(/,$/.test(last) && out.length >= 6) && words[out.length] && words[out.length].s - out[out.length - 1].e < 0.5) return null;
       const t = out.map((w) => String(w.w).trim()).join(" ").replace(/[\s,;:.]+$/, "").replace(/^[\s,;:]+/, "");
       return t ? { text: t.charAt(0).toUpperCase() + t.slice(1), s: out[0].s, e: out[out.length - 1].e } : null;
     }

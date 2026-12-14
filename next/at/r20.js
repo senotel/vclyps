@@ -51,6 +51,14 @@
 
   const base = (o) => Object.assign({ font: FONT, weight: 400, shadow: false, strokeColor: "#000000", strokeW: 0.1, color: WHITE }, o);
   const clean = (s, n) => String(s == null ? "" : s).replace(/\s+/g, " ").trim().toUpperCase().slice(0, n);
+  // an option's name: whole words only, never cut in the middle of one ("MOZZARELLA", not "MOZZARELL"); up to n letters,
+  // or the first word alone when even that is longer (the name's size is fitted to its slot afterwards)
+  const cleanName = (s, n) => {
+    const ws = clean(s, 80).split(" ").filter(Boolean);
+    let out = "";
+    for (const w of ws) { const nx = out ? out + " " + w : w; if (nx.length > n) break; out = nx; }
+    return out || (ws[0] || "").slice(0, n + 4);
+  };
   const emojiOf = (s) => { s = String(s || "").trim(); return s && s.length <= 12 && /\p{Extended_Pictographic}/u.test(s) ? s : ""; };
 
   // a soft shade at the top so the title reads on any footage
@@ -108,7 +116,7 @@
       title: "none", sub: "pill", subY: 1060, subPx: 40, subBg: "#ff8a3d", subFg: "#ffffff", subMax: 3.5, subCase: "sentence",
       layout: "high", ghosts: true, shuffle: true },
     { id: "rule-line", name: "Rule line", ref: "https://www.tiktok.com/@julietsiegel/video/7359381284344401194",
-      title: "none", sub: "line", subY: 1080, subPx: 40, subCase: "sentence", layout: "columns", labels: true, ghosts: true, shuffle: true },
+      title: "none", sub: "line", subY: 1370, subPx: 40, subCase: "sentence", layout: "columns", labels: true, ghosts: true, shuffle: true },   // 72% down, on the chest like the ref
     { id: "pink-note", name: "Pink note", ref: "https://www.tiktok.com/@julietsiegel/video/7541122373907516703",
       title: "none", sub: "pill", subY: 330, subPx: 38, subBg: "#ffd9e9", subFg: "#d6246e", subMax: 8, subCase: "sentence",
       layout: "corners", labels: true, shuffle: true },
@@ -165,7 +173,7 @@
       // 1) the slots, with their options (the kept one is added if the AI left it out)
       const slots = A.slots.slice(0, 8).map((s) => ({
         label: clean(s && s.label, 8),
-        options: (Array.isArray(s && s.options) ? s.options : []).slice(0, 4).map((o) => ({ name: clean(o && o.name, 9), emoji: emojiOf(o && o.emoji) })).filter((o) => o.name)
+        options: (Array.isArray(s && s.options) ? s.options : []).slice(0, 4).map((o) => ({ name: cleanName(o && o.name, 12), emoji: emojiOf(o && o.emoji) })).filter((o) => o.name)
       }));
 
       // 2) the rounds, in the order said: a keep that can't be found in the words is left out rather than shown at the wrong time
@@ -175,7 +183,7 @@
         const si = Math.round(+(r && r.slot));
         const slot = slots[si];
         if (!slot || used[si] || !slot.label) return;
-        const item = clean(r.item, 9);
+        const item = cleanName(r.item, 12);
         let i = String(r.say || "").trim() ? findSaid(words, r.say, from) : -1, end = i + String(r.say || "").split(/\s+/).filter(Boolean).length - 1;
         // the words didn't match (misheard): fall back to the item's name, but only where it follows a "keep" word, never a plain mention
         if (i < 0) {

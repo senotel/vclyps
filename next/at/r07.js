@@ -71,7 +71,7 @@
   const SANS = "Outfit";
   const FORMATS = [
     { id: "classic", name: "Chip and list", ref: "https://www.tiktok.com/@nutritionbabe/video/7444667018357247278",
-      hook: "pill", list: "classic", chip: "classic", end: "", shade: true, sfx: "classic", cap: null },
+      hook: "pill", list: "classic", chip: "classic", end: "", shade: true, sfx: "classic", cap: "minimal", capY: 0.7 },
     { id: "tiny-list", name: "Tiny list", ref: "https://www.tiktok.com/@georgiadalyfitness/video/7266401855410867488",
       hook: "none", list: "plain", chip: "none", end: "", shade: false, sfx: "none", cap: "classic", capY: 0.62 },
     { id: "number-label", name: "Number label", ref: "https://www.tiktok.com/@aprokodoctor/video/7229949973947780357",
@@ -93,7 +93,7 @@
   ];
   ET.add({
     id: "rank-by-numbers", name: "Ranked by numbers (stats countdown)", lane: "rank",
-    about: "Count things down by one real number (calories, price, caffeine). Your question opens it, then each thing gets a small chip with its number counting up, and the biggest lands last in gold.",
+    about: "Count things down by one real number (calories, price, caffeine). Your question opens it, then each thing gets a small chip with its number counting up, and the biggest number shows in gold.",
     steps: ["Ask your question, then name each thing with its number and unit, smallest first", "Ethlenos listens for each name and each number you say", "A chip counts each number up as you say it and a small list fills in. You can change any of it after"],
     needs: [
       { id: "one", say: "One video of you, or your footage with a voice-over, in one take", check: (m) => m.length === 1 && m[0].type === "video" },
@@ -269,7 +269,7 @@
         // a wide picture is sized by its width, so scale is its width over the frame width (1); it sits on the lowest third
         overlays: F.shade ? [{ canvas: shade(), start: 0, dur: len, x: 0.5, y: 1 - 0.19, scale: 1, name: "bottom shade" }] : [],
         sfx: sfx,
-        // the first look leaves the captions as they are (the chip already says it); the others pick a style
+        // 2026-12-14: every look gets captions (the first look's were null, so it had none at all)
         captions: F.cap ? { style: (o && o.capStyle) || F.cap, y: F.capY } : null,
         summary: picks.length + " counted down" + (unit ? " in " + unit : "") + ", biggest " + win.name + " (" + fmt(win.value, dec) + ")"
       };

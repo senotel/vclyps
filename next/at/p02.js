@@ -284,9 +284,11 @@
 
         // the hook lines
         let lines = [];
-        if (F.say === "typed") lines = [L.J, L.H].filter(Boolean);
+        if (F.line === "note") lines = L.raw.slice();   // the note is the creator's lines together, as typed (a two-line quote)
+        else if (F.say === "typed") lines = [L.J, L.H].filter(Boolean);
         else if (L.H) lines = [L.J, L.H + " in " + lw].filter(Boolean);
-        else if (L.J) lines = [DUR.test(L.J) ? L.J + " in " + lw : L.J];
+        // only a time typed ("6 hours"): the length goes on its own line under it, as the real ones set it
+        else if (L.J) lines = DUR.test(L.J) ? (isTime(L.J) ? [L.J, "in " + lw] : [L.J + " in " + lw]) : [L.J];
         // result first: the line sits on the finished result only, and goes as the job starts
         const hookDur = Math.max(1, F.all ? P.holdAt : firstEnd ? firstEnd : Math.min(P.holdAt, F.hook || HOOK));
         if (F.line === "guess") {
@@ -317,7 +319,7 @@
           }
         }
         // the creator's end line (a price, "booking for March") on the finished result
-        if (L.E) {
+        if (L.E && F.line !== "note") {
           const e = fitLines([L.E], 50, maxW, 32, 700);
           texts.push(text({ text: e.lines.join("\n"), lineH: 1.15, start: P.holdAt, dur: len - P.holdAt, size: U(e.px), weight: 700, y: (F.line === "guess" ? 1240 : 1180) / FH, animIn: "rise", animInLen: 0.3, animOut: null }));
         }

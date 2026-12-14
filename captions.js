@@ -505,6 +505,22 @@
             end: atTimeline + toLine(e - inPoint)
           };
         });
+      /* 0.132.0 (re-audit): the speech model splits "5,000" into "5" ",000", "$1.50" into "$1" ".50" and "10-pound" into
+         "10" "-pound"; shown as they came, the captions read "5 ,000" (and a piece could even land out of order). A piece
+         like that is joined back onto the word before it. Filler sounds ("um", "uh") are left out of the captions. */
+      var joined = [];
+      visible.forEach(function (w) {
+        var t = String(w.text == null ? "" : w.text).trim(), prev = joined[joined.length - 1];
+        if (/^(u+m+|u+h+|uhm+|erm+|hmm+)[,.!?]*$/i.test(t)) return;
+        if (prev && (/^[.,]\d/.test(t) || (/^-[a-z]/i.test(t) && /\d$/.test(String(prev.text).trim()))) && w.start - prev.end < 0.6) {
+          prev.text = String(prev.text).replace(/\s+$/, "") + t;
+          if (prev.raw != null && w.raw != null) prev.raw = String(prev.raw).replace(/\s+$/, "") + String(w.raw).trim();
+          prev.end = Math.max(prev.end, w.end);
+          return;
+        }
+        joined.push(w);
+      });
+      visible = joined;
       var lang = clip.lang || opts.lang;
       var maxWords = opts.maxWords || DEFAULTS.maxWords;
       /* 0.107.9: a line's hold ends with its clip. The last line of a talking part hung on into the silent montage

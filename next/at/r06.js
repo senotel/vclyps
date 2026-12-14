@@ -63,7 +63,7 @@
   const SANS = "Outfit";
   const FORMATS = [
     { id: "classic", name: "Big score digit", ref: "https://www.tiktok.com/@edsta/video/7372586578226482474",
-      title: "big", nameAt: "big", score: "big", best: "big", pop: true, cap: null },
+      title: "big", nameAt: "big", score: "big", best: "big", pop: true, cap: "minimal", capY: 0.8 },
     { id: "corner-score", name: "Small score corner", ref: "https://www.tiktok.com/@bigdaddybsfoods/video/7555522392748248342",
       title: "top", nameAt: "none", score: "corner", best: "none", pop: false, cap: "minimal", capY: 0.72 },
     { id: "caption-title", name: "Caption title", ref: "https://www.tiktok.com/@adellacos/video/7505363215518321928",
@@ -76,7 +76,7 @@
       title: "pill", nameAt: "none", score: "pill", best: "none", pop: false, cap: "minimal", capY: 0.74 },
     { id: "captions-only", name: "Captions only", ref: "https://www.tiktok.com/@keith_lee125/video/7186772307375885610",
       title: "none", nameAt: "none", score: "none", best: "small", pop: false, cap: "classic", capY: 0.72 },
-    { id: "corner-tag", name: "Corner label", ref: "https://www.tiktok.com/@naughtyfork/video/7615662661417569550",
+    { id: "corner-tag", name: "Corner label", ref: "made",   // 2026-12-14: the naughtyfork video has one tiny centred label and no scores, so this look is ours
       title: "corner", nameAt: "none", score: "tag", best: "none", pop: false, cap: "minimal", capY: 0.74 },
     { id: "boxed-title", name: "Boxed title", ref: "https://www.tiktok.com/@cc.campbell/video/7562327715102067989",
       title: "boxed", nameAt: "none", score: "none", best: "none", pop: false, cap: "classic", capY: 0.6 },
@@ -131,7 +131,10 @@
         for (let k = si; k < Math.min(words.length - 1, si + 60, stop); k++) if (scoreOf(words[k].w) >= 0 && norm(words[k + 1].w) === "out") { j = k; break; }
         if (j < 0 && want >= 0 && want <= 10) for (let k = si; k < Math.min(words.length, si + 40, stop); k++) if (scoreOf(words[k].w) === want) { j = k; break; }
         if (j < 0) return;                                    // a score that is never said: left out
-        items.push({ name: String(it.name || it.say).slice(0, 18), score: scoreOf(words[j].w), name_i: si, score_i: j,
+        // 2026-12-14: a long name is cut at a word, never mid-word ("Strawberry ice cre")
+        let nm0 = String(it.name || it.say).replace(/\s+/g, " ").trim();
+        if (nm0.length > 24) { const cut = nm0.slice(0, 25).lastIndexOf(" "); nm0 = cut > 3 ? nm0.slice(0, cut) : nm0.slice(0, 24); }
+        items.push({ name: nm0, score: scoreOf(words[j].w), name_i: si, score_i: j,
           at: Math.max(0, words[si].s - 0.02), stamp: words[j].s });
         from = j + 1;
       });
@@ -217,7 +220,7 @@
         clip: { ty: 0 },     // the footage stays full frame, never dimmed
         texts: texts,
         sfx: sfx,
-        // the first look leaves the captions as they are (the name and the big digit already say it); the others pick a quiet style
+        // 2026-12-14: every look gets captions (the first look's were null, so it had none at all; the reference has them)
         captions: F.cap ? { style: (o && o.capStyle) || F.cap, y: F.capY } : null,
         summary: items.length + " rated: " + items.map((it) => it.name + " " + it.score).join(", ") + ". Best: " + best.name
       };

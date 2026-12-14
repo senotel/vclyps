@@ -88,7 +88,7 @@
   /* 0.128.0 formats: the same answer drawn in the look of one real budget-auction video each (FORMATS.md in
      ethlenos-dev examples/rank2/R11-auction-draft says which). formats[0] is the look this template always had. */
   const FORMATS = [
-    { id: "yellow-title", name: "Yellow title", ref: "https://www.tiktok.com/@waterboyzshow/video/7662791960134044958", shade: true,
+    { id: "yellow-title", name: "Yellow title", ref: "https://www.tiktok.com/@waterboyzshow/video/7662791960134044958", shade: "full",
       title: { y: TITLE_CY, px: 84, color: GOLD, sub: { y: SUB_CY, px: 40 } },
       budget: { y: BUDGET_CY, px: 50, label: "Budget:", cx: SIDE_CX },
       list: { y: ROW0, step: ROW_STEP, px: 40, x: LIST_X, nums: true },
@@ -97,25 +97,25 @@
     { id: "green-title", name: "Green title", ref: "https://www.tiktok.com/@waterboyzshow/video/7708939010688765197", shade: "full",
       title: { y: 70, px: 96, color: GREEN, sub: { y: 140, px: 38 } },
       budget: { y: 310, px: 46, label: "Budget:", cx: SIDE_CX },
-      list: { y: 1290, step: 62, px: 38, x: LIST_X, nums: true },
+      list: { y: 1290, step: 62, px: 38, x: LIST_X, nums: false },
       card: { y: 760, size: 200, tile: true, price: "above", ppx: 56, ndy: 135, npx: 44 },
       ask: { text: "WHO WON?", px: 60, y: 1540, box: true } },
     { id: "small-card", name: "Small card", ref: "https://www.tiktok.com/@waterboyzshow/video/7713304920878763294", shade: "full",
       title: { y: 105, px: 64, color: GOLD },
       budget: { y: 335, px: 40, label: "Budget:", cx: SIDE_CX },
-      list: { y: 1260, step: 62, px: 38, x: LIST_X, nums: true },
+      list: { y: 1260, step: 62, px: 38, x: LIST_X, nums: false },
       card: { y: 480, size: 140, tile: true, ppx: 44, ndy: 100, npx: 38 },
       ask: null },
     { id: "budgets-high", name: "Budgets up top", ref: "https://www.tiktok.com/@tmw_hq/video/7682147505039002893", shade: "full",
       title: { y: 62, px: 66, color: GOLD, sub: { y: 112, px: 34 } },
       budget: { y: 200, px: 44, label: "Budget", cx: SIDE_CX },
-      list: { y: 1200, step: 64, px: 38, x: LIST_X, nums: true },
+      list: { y: 1200, step: 64, px: 38, x: LIST_X, nums: false },
       card: { y: 840, size: 170, tile: true, price: "above", ppx: 60, ndy: 120, npx: 44 },
       ask: null },
     { id: "card-by-face", name: "Card by the face", ref: "https://www.tiktok.com/@tmw_hq/video/7713038535783189774", shade: "full",
       title: { y: 70, px: 66, color: GOLD, sub: { y: 116, px: 34 } },
       budget: { y: 262, px: 40, label: "Budget:", cx: SIDE_CX },
-      list: { y: 1250, step: 62, px: 38, x: LIST_X, nums: true },
+      list: { y: 1250, step: 62, px: 38, x: LIST_X, nums: false },
       card: { y: 560, size: 150, tile: true, price: "above", ppx: 56, ndy: 108, npx: 38 },
       ask: null },
     { id: "two-colours", name: "Two colours", ref: "https://www.tiktok.com/@breadbasketofficial/video/7653563181331123470", shade: "full",
@@ -230,7 +230,7 @@
       if (items.length < 2) throw new Error("Fewer than 2 things had a bid you can hear. Say each bid as a plain number (“I'll go three”) and try again.");
       await fontReady();
 
-      // (today's look draws its shade at scale 1, which a full-frame picture only fills across; the other formats fill the frame)
+      // (re-audit 2026-12-14: every look now fills the frame; at scale 1 the shade showed as a dark box over the middle of the frame)
       const texts = [], overlays = F.shade ? [{ canvas: shade(), start: 0, dur: len, x: 0.5, y: 0.5, scale: F.shade === "full" ? FH / FW : 1, name: "light shade" }] : [];
       const tx = (cx, w) => (cx) / FW;
       const sideCol = (s, c) => F.sides ? F.sides[s] : c;

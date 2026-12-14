@@ -73,7 +73,7 @@
     ,
     // START. BENCH. CUT. across the top from the first frame; each name goes under its word when it is judged
     { id: "headings", name: "Top headings", ref: "https://www.tiktok.com/@kenlovehoops/video/7344520111665220910",
-      strip: "headings", headY: 230, headColor: false, label: 64, title: null, capY: 1250 },
+      strip: "headings", headY: 230, headColor: false, label: 64, title: null, cap: "minimal", capY: 1250 },
     // one big caption line in the middle; on each verdict a small yellow tag, nothing else
     { id: "yellow-tag", name: "Yellow tags", ref: "https://www.tiktok.com/@nflondazn/video/7362192098520501547",
       strip: "tag", tagY: 1240, tagColor: "#ffe14d", label: 46, title: null, cap: "punch", capY: 960 },
@@ -82,7 +82,7 @@
       strip: "none", title: null, cap: "minimal", capY: 1060, sounds: false },
     // a black banner with the three words at the top, the three names in a row under it
     { id: "banner", name: "Top banner", ref: "https://www.tiktok.com/@guru_griff/video/6952948318523657478",
-      strip: "names", stripY: 440, spread: 1, label: 44, slam: false, pulse: false, title: { y: 190, size: 48, color: "#000000", opacity: 1 }, capY: 1250 },
+      strip: "names", stripY: 440, spread: 1, label: 44, slam: false, pulse: false, title: { y: 190, size: 48, color: "#000000", opacity: 1 }, cap: "minimal", capY: 1250 },
     // a small gold chip in the middle of the frame for the whole video, big captions under it (a podcast clip)
     { id: "gold-chip", name: "Gold chip", ref: "made",
       strip: "none", title: { y: 760, size: 36, color: "#f2c14e", opacity: 1, ink: "#111111" }, cap: "karaoke", capY: 980 },

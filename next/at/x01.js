@@ -123,17 +123,21 @@
     { id: "captions-only", name: "Captions only", ref: "https://www.tiktok.com/@cleanwithbea/video/7486132431406337303",
       hook: "none", step: "none", after: "none", zoom: false, whoosh: false, cap: "minimal", capY: 0.5 },
     { id: "small-title", name: "Small title", ref: "https://www.tiktok.com/@thegardenbutler/video/7351138541616794912",
-      hook: "plain", hookY: 520, step: "none", after: "none", zoom: false, whoosh: false, cap: "classic", capY: 0.72 },
+      // RA-6 2026-12-14: no captions, as in the reference; they said the title's words again under it at the start
+      hook: "plain", hookY: 520, step: "none", after: "none", zoom: false, whoosh: false, cap: "" },
     { id: "middle-line", name: "One middle line", ref: "https://www.tiktok.com/@thejetco/video/7159695070520691969",
-      hook: "plain", hookY: 860, hookMin: 4, step: "none", after: "none", zoom: false, whoosh: false, cap: "classic", capY: 0.7 },
+      // RA-6 2026-12-14: no captions, as in the reference; they said the line's words again under it at the start
+      hook: "plain", hookY: 860, hookMin: 4, step: "none", after: "none", zoom: false, whoosh: false, cap: "" },
     { id: "yellow-steps", name: "Yellow step boxes", ref: "https://www.tiktok.com/@mountainrugcleaning/video/7415927338581380384",
       hook: "none", step: "ybox", after: "yellow", zoom: false, whoosh: false, cap: "classic", capY: 0.3 },
     { id: "yellow-intro", name: "Yellow first box", ref: "https://www.tiktok.com/@mountainrugcleaning/video/7426439282241424672",
       hook: "ybox", hookMin: 4, step: "none", after: "yellow", zoom: false, whoosh: false, cap: "classic", capY: 0.3 },
     { id: "title-chip", name: "Title chip", ref: "https://www.tiktok.com/@abundantlight/video/7272920339229855018",
-      hook: "chip", hookY: 1270, hookMin: 4, step: "none", after: "none", zoom: false, whoosh: false, cap: "classic", capY: 0.45 },
+      // RA-6 2026-12-14: no captions, as in the reference; they said the chip's words again above it at the start
+      hook: "chip", hookY: 1270, hookMin: 4, step: "none", after: "none", zoom: false, whoosh: false, cap: "" },
     { id: "typed", name: "Typed lines", ref: "https://www.tiktok.com/@powerwashing.com/video/7112555958596881710",
-      hook: "typed", hookY: 900, step: "none", after: "said", zoom: false, whoosh: false, cap: "classic", capY: 0.72 },
+      // RA-6 2026-12-14: no captions, as in the reference (they repeated the typed lines under them)
+      hook: "typed", hookY: 900, step: "none", after: "said", zoom: false, whoosh: false, cap: "" },
     { id: "before-after", name: "Before and after", ref: "https://www.tiktok.com/@detaildave/video/7443110379242147102",
       hook: "none", step: "none", after: "serif", before: true, zoom: false, whoosh: false, cap: "classic", capY: 0.3 },
     { id: "big-captions", name: "Big captions", ref: "https://www.tiktok.com/@powerwashlasvegasllc/video/7433957495745301803",
@@ -149,9 +153,12 @@
     { id: "before-last", name: "Before at the end", ref: "https://www.tiktok.com/@drewpow/video/7371611637725416747",
       order: "before", hook: "plain", hookY: 300, step: "none", after: "none", zoom: false, whoosh: false, cap: "minimal", capY: 0.72 },
     { id: "first-stripe", name: "First stripe first", ref: "https://www.tiktok.com/@mountainrugcleaning/video/7066766613713816837",
-      order: "stripe", hook: "ybox", hookMin: 4, step: "none", after: "yellow", zoom: false, whoosh: false, cap: "classic", capY: 0.3 },
+      // RA-6 2026-12-14: as in the reference, one plain line at the top that stays up (it said the same words as the captions
+      // under it at the same time before), and no captions
+      order: "stripe", hook: "plain", hookY: 250, hookMin: 8, step: "none", after: "yellow", zoom: false, whoosh: false, cap: "" },
     { id: "top-down", name: "Calm top-down", ref: "https://www.tiktok.com/@mountainrugcleaning/video/7574826619584482582",
-      hook: "none", step: "none", after: "end", zoom: false, whoosh: false, cap: "" }
+      // RA-6 2026-12-14: the reference's only text is the yellow slanted AFTER lower-right, held on the result
+      hook: "none", step: "none", after: "yellow", zoom: false, whoosh: false, cap: "" }
   ];
   // the words of a step where the first clean line usually shows (a wash, rinse or scrape pass), for the stripe opener
   // (first a pass that takes the dirt or foam OFF, else a wash or scrub)

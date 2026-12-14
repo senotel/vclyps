@@ -190,11 +190,11 @@
         const L = { box: H.box || null, ink: H.ink || INK, upper: H.upper, stroke: H.stroke };
         const big = H.px > 90;   // a big centred title, one word to a line
         const t1 = big ? { text: say(title, L).split(" ").join("\n"), size: H.px } : fitLabel(say(title, L), H.px, 640);
-        texts.push(label(t1.text, t1.size, 0.5, H.y, 0, until, look(L)));
+        texts.push(label(t1.text, t1.size, 0.5, H.y, 0, until, Object.assign(look(L), { animIn: null })));   // on screen at frame 1 (the thumbnail), like the refs
         if (ed2 && H.sub) {
           const t2 = fitLabel(say(ed2, L), Math.round(H.px * (big ? 0.42 : FS_SMALL / FS)), 640);
           const sy = H.sy || SUB_Y;
-          texts.push(label(t2.text, t2.size, 0.5, big ? H.y + (t1.text.split("\n").length * H.px * 0.72) / 1920 : sy, 0, until, look(L)));
+          texts.push(label(t2.text, t2.size, 0.5, big ? H.y + (t1.text.split("\n").length * H.px * 0.72) / 1920 : sy, 0, until, Object.assign(look(L), { animIn: null })));
         }
       }
       // 4) each pair: the first label on its word, the second on its word, the pick settles one and ghosts the other

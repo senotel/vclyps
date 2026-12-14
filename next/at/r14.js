@@ -135,7 +135,16 @@
         const bi = findSaid(words, r.b, ai + 1); if (bi < 0) return;
         const gi = findSaid(words, r.guess, bi + 1); if (gi < 0) return;
         // each price when it is said (the two can come in either order); one that is never said follows the other
-        let pa = findSaid(words, r.sayA, gi + 1), pb = findSaid(words, r.sayB, gi + 1);
+        // (re-audit 2026-12-14: "I say B is the expensive one." then "B costs one" put B's tag on the guess's "one", 5 s early.
+        // So prices are looked for after the guess sentence ends, and never on a word right after "expensive" or "cheap")
+        let pg = gi + 1;
+        for (let k = gi; k < Math.min(words.length, gi + 15); k++) if (/[.!?]$/.test(String(words[k].w).trim())) { pg = k + 1; break; }
+        const priceAt = (say) => {
+          for (let f = pg, k; (k = findSaid(words, say, f)) >= 0; f = k + 1)
+            if (!(k > 0 && /^(the|expensive|cheap|cheaper|cheapest|pricier|pricey)$/i.test(String(words[k - 1].w).replace(/[^a-z]/gi, "")))) return k;
+          return findSaid(words, say, gi + 1);
+        };
+        let pa = priceAt(r.sayA), pb = priceAt(r.sayB);
         if (pa < 0 && pb < 0) return;
         const tA = pa >= 0 ? words[pa].s : words[pb].s + 1.5, tB = pb >= 0 ? words[pb].s : words[pa].s + 1.5;
         const price = (v) => String(v == null ? "" : v).replace(/\s+/g, " ").trim().slice(0, 8);
