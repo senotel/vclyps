@@ -185,19 +185,39 @@
   }
 
   /* ── checkout PREVIEW: the real steps, nothing charged ──
-     Live, the payment provider's own secure checkout opens here (card, Apple
-     Pay, Google Pay, local tax); Ethlenos never sees card details, so this
-     preview shows the order and hands over, exactly as the live one will. */
+     Live (0.135.0), the card is taken in this same page (next/pay.js): Stripe's
+     secure card field in our style, Polar as the seller. Ethlenos never sees
+     card details. The preview shows the order and charges nothing. */
   function checkout(o) {
     const isPlan = o.kind === "plan", flex = isPlan && o.plan.id === "flex", seat = o.kind === "seat";
     const amount = seat ? (o.yearly ? yearOf({ month: EXTRA_SEAT }) : EXTRA_SEAT) : isPlan ? (flex ? 0 : (o.yearly ? yearOf(o.plan) : o.plan.month)) : Math.max(MIN_TOPUP, o.tokens * TOKEN_PRICE);
     const what = seat ? "One more person on Studio" : isPlan ? (flex ? "Flex, pay per edit" : `${o.plan.name}, ${o.yearly ? "yearly" : "monthly"}`) : `${o.tokens.toLocaleString()} Tokens`;
     const gets = seat ? "A place on your team for one more person" : isPlan ? (flex ? "Edits billed at $0.012 a Token, once a month" : `${(o.plan.tokens || 0).toLocaleString()} Tokens ${o.yearly ? "every month for a year" : "every month"}${o.plan.seats ? ", shared by up to " + o.plan.seats + " people" : ""}`) : `About ${Math.floor(o.tokens / STANDARD)} Standard edits; never expire${team() ? ", added to the team balance" : ""}`;
+    const per = (isPlan && !flex) || seat ? (o.yearly ? " a year" : " a month") : "";
+    // 0.135.0: live, the card is taken right here, in our own page (next/pay.js), not on another site
+    const HERE = LIVE && CFG.pay.here && window.EthPay;
+    if (HERE) return open(`
+      <p class="acc-eyebrow">Checkout</p>
+      <h2 id="accTitle" class="acc-h1">Review and pay</h2>
+      <dl class="acc-order"><div><dt>Item</dt><dd>${esc(what)}</dd></div><div><dt>You get</dt><dd>${esc(gets)}</dd></div>
+        <div><dt>Tax</dt><dd data-tax>From your address</dd></div>
+        <div><dt>${flex ? "Today" : "Total"}</dt><dd><b data-total>${money(amount)}</b>${per}</dd></div></dl>
+      <div class="pay-box" data-payform></div>`,
+      (box) => {
+        const tax = box.querySelector("[data-tax]"), tot = box.querySelector("[data-total]");
+        const fmt = (c, cur) => { try { return new Intl.NumberFormat(undefined, { style: "currency", currency: (cur || "usd").toUpperCase() }).format(c / 100); } catch (e) { return money(c / 100); } };
+        EthPay.mount(box.querySelector("[data-payform]"), CFG.pay.here(o), {
+          email: acc && acc.email,
+          // where the price already includes tax (VAT countries), the total stays and the tax line says so
+          total: (c, t, cur, how) => { tot.textContent = fmt(c, cur); tax.textContent = t == null ? "From your address" : how === "inclusive" ? fmt(t, cur) + " included" : fmt(t, cur); },
+          paid: () => arrived(o, what)
+        });
+      }, true);
     return open(`
       <p class="acc-eyebrow">Checkout</p>
       <h2 id="accTitle" class="acc-h1">Review and pay</h2>
       <dl class="acc-order"><div><dt>Item</dt><dd>${esc(what)}</dd></div><div><dt>You get</dt><dd>${esc(gets)}</dd></div>
-        <div><dt>${flex ? "Today" : "Total"}</dt><dd><b>${money(amount)}</b>${(isPlan && !flex) || seat ? (o.yearly ? " a year" : " a month") : ""}</dd></div></dl>
+        <div><dt>${flex ? "Today" : "Total"}</dt><dd><b>${money(amount)}</b>${per}</dd></div></dl>
       <button type="button" class="acc-btn acc-wide" data-pay>Continue to secure checkout</button>
       ${LIVE ? "" : DATA ? `<p class="acc-preview-note">Payments open soon. Nothing is charged.</p>` : `<p class="acc-preview-note">Preview: the live site opens the provider's checkout here. This one charges nothing and adds ${seat ? "the place to your preview team" : (isPlan ? "the plan" : "the Tokens") + " to your preview balance"}.</p>`}`,
       (box) => box.querySelector("[data-pay]").addEventListener("click", () => {
@@ -218,6 +238,24 @@
         changed();
         paid(o, what);
       }), true);
+  }
+  /* 0.135.0: paid in our own page. The Tokens come from Polar's signed message to our server (polar-webhook),
+     usually within seconds: wait for the account to show them, then say so. Nothing is added from here. */
+  async function arrived(o, what) {
+    const was = JSON.stringify([acc && acc.tokens, acc && acc.plan, team() && team().tokens()]);
+    const r0 = resolveIt;   // whoever opened the checkout still gets its answer, after the screens below
+    open(`<p class="acc-eyebrow">Checkout</p><h2 id="accTitle" class="acc-h1">Payment received</h2>
+      <p class="acc-lead">Adding it to your account…</p>`, null, true);
+    for (let i = 0; i < 20; i++) {
+      try { await window.vcAccount.reload(); if (window.EthTeam && EthTeam.reload) await EthTeam.reload(); } catch (e) {}
+      if (JSON.stringify([acc && acc.tokens, acc && acc.plan, team() && team().tokens()]) !== was) { resolveIt = r0; return paid(o, what); }
+      await new Promise((r) => setTimeout(r, 1500));
+    }
+    const r = r0; resolveIt = null;
+    open(`<h2 id="accTitle" class="acc-h1">Payment received</h2>
+      <p class="acc-lead">${esc(what)}. It can take a minute to show on your account; your receipt is on its way by email.</p>
+      <button type="button" class="acc-btn acc-wide" data-back>Back to editing</button>`,
+      (box) => box.querySelector("[data-back]").addEventListener("click", () => close(true)), true).then((v) => { if (r) r(v); });
   }
   function paid(o, what) {
     const r = resolveIt; resolveIt = null;

@@ -236,6 +236,13 @@
       if (error || !r || !r.url) throw new Error("Checkout isn't available right now.");
       location.href = r.url;   // Polar's own secure page; it comes back here when done
     },
+    // 0.135.0: the same checkout, paid inside our own page (next/pay.js): only its one-use client_secret comes back
+    async checkoutHere(body) {
+      const c = await sb();
+      const { data: r, error } = await c.functions.invoke("polar-checkout", { body: Object.assign({}, body, { embed: true, returnUrl: location.origin + location.pathname }) });
+      if (error || !r || !r.client_secret) throw new Error("Checkout isn't available right now.");
+      return { client_secret: r.client_secret, server: r.server };
+    },
     /* 0.105.0 profiles and Flicks: everyone reads likes, comments and profiles; you write only your own (RLS) */
     async saveProfile(p) {
       const c = await sb();
@@ -623,7 +630,7 @@
     }
   };
 
-  window.OUTCLIP_ACCOUNTS = Object.assign(window.OUTCLIP_ACCOUNTS || {}, { auth, data, pay: C.payments ? { checkout: (o) => data.checkout(o) } : null });
+  window.OUTCLIP_ACCOUNTS = Object.assign(window.OUTCLIP_ACCOUNTS || {}, { auth, data, pay: C.payments ? { checkout: (o) => data.checkout(o), here: (o) => data.checkoutHere(o) } : null });
 
   /* 0.120.0 the onboarding's answers. The flow (next/onboard.js) calls ethOnboardSave(record) with its localStorage
      "eth-ob" record when "Where did you find us?" is answered or skipped, and at the end. This is feedback the person
