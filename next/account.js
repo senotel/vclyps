@@ -179,7 +179,7 @@
   async function choose(id, yearly) {
     if (id === "free") { close(false); if (!acc || !acc.signedIn) openSignIn("plans"); return; }
     if (!acc || !acc.signedIn) { close(false); const ok = await openSignIn("plans"); if (!ok) return; }
-    if (LIVE) return CFG.pay.checkout({ plan: id, yearly });
+    // 0.134.1: live too, a plan goes through Review and pay, so a refused checkout can say so there
     const p = id === "flex" ? { id, name: FLEX.name, month: 0 } : PLANS.find((x) => x.id === id);
     checkout({ kind: "plan", plan: p, yearly });
   }
@@ -201,7 +201,13 @@
       <button type="button" class="acc-btn acc-wide" data-pay>Continue to secure checkout</button>
       ${LIVE ? "" : DATA ? `<p class="acc-preview-note">Payments open soon. Nothing is charged.</p>` : `<p class="acc-preview-note">Preview: the live site opens the provider's checkout here. This one charges nothing and adds ${seat ? "the place to your preview team" : (isPlan ? "the plan" : "the Tokens") + " to your preview balance"}.</p>`}`,
       (box) => box.querySelector("[data-pay]").addEventListener("click", () => {
-        if (LIVE) return CFG.pay.checkout(o);
+        if (LIVE) {
+          // 0.134.1: Polar's page opens; if the server refuses (test mode, or Polar is down) the button says so for a moment
+          const b = box.querySelector("[data-pay]"), was = b.textContent;
+          b.disabled = true; b.textContent = "Opening secure checkout…";
+          // the message goes in the button itself, so the sheet never changes height
+          return Promise.resolve(CFG.pay.checkout(o)).catch(() => { b.textContent = "Checkout isn't available right now"; b.setAttribute("role", "alert"); setTimeout(() => { b.disabled = false; b.textContent = was; b.removeAttribute("role"); }, 3500); });
+        }
         // real accounts, payments not connected yet: no pretend Tokens on a real balance
         if (DATA) { const b = box.querySelector("[data-pay]"); b.disabled = true; b.textContent = "Payments open soon"; return; }
         // Studio's Tokens and a team owner's top-ups go into the team balance (next/team.js), as on the server
