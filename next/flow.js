@@ -86,9 +86,9 @@
             <h1 class="flow-title" id="flowStartTitle">What are we making?</h1>
             <!-- 0.97.0: the same New project chooser as the public site (design-skills01); here every mode is live -->
             <div class="flow-actions pub-opts">
-              <button class="pub-opt pub-opt-auto pub-live" type="button" id="flowNewAuto"><span class="pub-opt-ic">${I.auto}</span><span class="pub-opt-tx"><b>Auto clip</b><span>Drop in your footage. Ethlenos edits it for you.</span></span>${I.next}</button>
-              <button class="pub-opt pub-opt-tpl pub-live" type="button" id="flowNew"><span class="pub-opt-ic">${I.tpl}</span><span class="pub-opt-tx"><b>Templates</b><span>Pick a style, add your footage</span></span>${I.next}</button>
-              <button class="pub-opt pub-opt-main" type="button" id="flowManual"><span class="pub-opt-ic">${I.timeline}</span><span class="pub-opt-tx"><b>Manual edit</b><span>Edit by hand on a timeline</span></span>${I.next}</button>
+              <button class="pub-opt pub-opt-auto pub-live" type="button" id="flowNewAuto"><span class="pub-opt-ic">${I.auto}</span><span class="pub-opt-tx"><b>Auto clip</b></span>${I.next}</button>
+              <button class="pub-opt pub-opt-tpl pub-live" type="button" id="flowNew"><span class="pub-opt-ic">${I.tpl}</span><span class="pub-opt-tx"><b>Templates</b></span>${I.next}</button>
+              <button class="pub-opt pub-opt-main" type="button" id="flowManual"><span class="pub-opt-ic">${I.timeline}</span><span class="pub-opt-tx"><b>Manual edit</b></span>${I.next}</button>
             </div>
             <p class="flow-small-print"><button class="flow-textlink hidden" type="button" id="flowResume">Continue your last project</button></p>
             <div class="flow-recent" id="flowRecent"></div>

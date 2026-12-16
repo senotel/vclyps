@@ -60,9 +60,9 @@
 (function (global) {
   "use strict";
 
-  var VERSION = "0.137.1";
+  var VERSION = "0.138.0";
   var RELEASED = "2026-12-16";
-  var NOTES = "0.137.1: Auto templates. Price breakdown labels the costs total “Costs” (or “Total” when your total is the price). Verdict stamps no longer show the verdict twice: captions step aside while a stamp pops. Taste and rank opens on its plain look, a small line at the top and then captions, which start once that line goes. The two-person draft’s lists are about twice as big, long picks shrink to fit, and a pick never ends on “and”. New previews for both. 0.137.0: Plans is one page for everything. Your plan sits on top with Manage. Prices show in your own currency, picked from your device region (126 currencies, rounded to nice prices; US dollars if the region is unknown). Yearly is clearly yearly only, with each plan’s exact saving. The chosen plan’s perks show under the list. A Top up row. New Manage plan page: upgrade now or switch at renewal, cancel or undo, keep your plan, and refund within 14 days while unused (the payment fee is kept). Me shows your plan.";
+  var NOTES = "0.138.0: Tap Followers or Following on any profile to see the people (Back closes the list; tap someone to open their profile). The Create tab is a soft red: red, but quieter than a page’s main button. New project shows the mode names only (Auto clip, Auto template, Templates, Manual edit). Me now loads the plan card for everyone (0.137.0 could show an old copy).";
               "keeps your edit's cuts, looks, transitions, texts, stickers, effects, sounds and library " +
               "music (never your footage) on this device and as a file to share. On New project, From a " +
               "template lists them (or opens a shared file): choose your own videos and photos and the " +

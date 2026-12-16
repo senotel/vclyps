@@ -127,7 +127,7 @@
   new MutationObserver(visible).observe(document.documentElement, { attributes: true, attributeFilter: ["class"] });
   visible(); paintBar();
   try { if (!history.state || !history.state.tab) history.replaceState(Object.assign({}, history.state || {}, { tab: tab }), ""); } catch (e) {}
-  const OVER = ["at", "ac", "mk", "adm", "pubNew", "ethEditor"];
+  const OVER = ["at", "ac", "mk", "adm", "pubNew", "ethEditor", "fol"];
   window.addEventListener("popstate", () => {
     setTimeout(() => {   // after the pages that keep their own place in the history have closed themselves
       const st = history.state || {};
@@ -700,7 +700,9 @@
     return `<div class="pf-top">${avatar(who, "sh-av-lg")}
         ${who.name ? `<h2 class="pf-name">${esc(who.name)}${who.official ? IC.check : ""}</h2>` : `<button type="button" class="pf-name pf-addname" data-pf-edit-name>Add your name</button>`}
         ${who.handle ? `<p class="pf-handle">@${esc(who.handle)}</p>` : ""}
-        <dl class="pf-nums">${nums.map(([v, k, n]) => `<div><dt>${k}</dt><dd${n ? ` data-pf-n="${n}"` : ""}>${v}</dd></div>`).join("")}</dl>
+        <dl class="pf-nums">${nums.map(([v, k, n]) => n === "followers" || n === "following"
+          ? `<div><dt><button type="button" class="pf-num-go" data-pf-list="${n}">${k}</button></dt><dd data-pf-n="${n}">${v}</dd></div>`
+          : `<div><dt>${k}</dt><dd${n ? ` data-pf-n="${n}"` : ""}>${v}</dd></div>`).join("")}</dl>
         ${who.bio ? `<p class="pf-bio">${esc(who.bio)}</p>` : own ? `<p class="pf-bio pf-dim">Add a bio so people know what you make.</p>` : ""}
         ${own ? "" : `<div class="pf-acts"><button type="button" class="sh-btn" data-pf-follow hidden>Follow</button></div>`}
         ${own ? `<div class="pf-acts"><button type="button" class="sh-btn" data-pf-edit>Edit profile</button></div>` : ""}
@@ -789,6 +791,7 @@
     root.querySelectorAll("[data-pf-flick]").forEach((b) => b.addEventListener("click", () => openFlickFrom(b.dataset.pfFlick)));
     const q = (s, f) => { const b = root.querySelector(s); if (b) b.addEventListener("click", f); };
     wireFollow(root, who, own);
+    root.querySelectorAll("[data-pf-list]").forEach((b) => b.closest("div").addEventListener("click", () => openFollows(own ? Object.assign({}, who, { id: accState().id }) : who, b.dataset.pfList)));
     q("[data-pf-edit]", editProfile);
     q("[data-pf-edit-name]", editProfile);
     q("[data-pf-up]", () => { if (!window.vcAccount) return; const a = accState(); if (a.plan && a.plan !== "free" && vcAccount.openManage) vcAccount.openManage(); else vcAccount.openPlans(); });
@@ -800,6 +803,50 @@
     if (it) it.scrollIntoView({ block: "start", behavior: "instant" });
   }
   // someone else's profile slides in over Flicks; swipe right or Back closes it
+  /* 0.138.0 (admin 2026-12-16: "can't see followers and following lists"): tap Followers or Following for the people.
+     A page over the profile (Back closes it), each row opens that person's profile. */
+  function openFollows(who, kind) {
+    const D = DATA(), p = page("follows");
+    if (p.hidden) { try { history.pushState(Object.assign({}, history.state, { fol: 1 }), ""); } catch (e) {} }
+    p.classList.add("sh-prof", "sh-fol");
+    const tabs = [["followers", "Followers"], ["following", "Following"]];
+    p.innerHTML = `<header class="sh-bar3"><button type="button" class="sh-ic" data-fol-back aria-label="Back">${IC.back}</button><b>${esc(who.handle ? "@" + who.handle : who.name || "")}</b><span class="sh-ic-gap"></span></header>
+      <div class="pf-tabs" role="tablist">${tabs.map(([k, n]) => `<button type="button" role="tab" class="pf-tab${k === kind ? " on" : ""}" aria-selected="${k === kind}" data-fol-tab="${k}">${n}</button>`).join("")}</div>
+      <div class="sh-body fol-list" data-fol-out><p class="pf-empty">Loading</p></div>`;
+    p.hidden = false;
+    requestAnimationFrame(() => p.classList.add("in"));
+    const out = p.querySelector("[data-fol-out]");
+    const show = async (k) => {
+      kind = k;
+      p.querySelectorAll("[data-fol-tab]").forEach((t) => { const on = t.dataset.folTab === k; t.classList.toggle("on", on); t.setAttribute("aria-selected", String(on)); });
+      out.innerHTML = '<p class="pf-empty">Loading</p>';
+      let l = [];
+      try { l = D && D.followList && who.id ? await D.followList(who.id, k) : []; } catch (e) { if (kind === k) out.innerHTML = `<p class="pf-empty">${esc(e.message)}</p>`; return; }
+      if (kind !== k || !p.isConnected) return;
+      out.innerHTML = l.length ? l.map((u) => {
+        const off = u.official || u.id === "ethlenos", nm = off ? OFFICIAL.name : u.name || "@" + u.handle;
+        return `<button type="button" class="sr-user" data-fol-user="${esc(u.id)}">${avatar({ name: nm, handle: u.handle, avatar: u.avatar, official: off }, "sh-av-sm")}<span><b>${esc(nm)}${off ? IC.check : ""}</b><i>@${esc(u.handle || "")}${u.me ? " · You" : ""}</i></span></button>`;
+      }).join("") : `<p class="pf-empty">${k === "followers" ? "No followers yet." : "Not following anyone yet."}</p>`;
+      out.querySelectorAll("[data-fol-user]").forEach((b) => b.addEventListener("click", () => {
+        const u = l.find((x) => String(x.id) === b.dataset.folUser); if (!u) return;
+        closeFollows(true);
+        if (u.me) { openTab("me"); return; }
+        openProfile(u.official || u.id === "ethlenos" ? OFFICIAL : { id: u.id, handle: u.handle, name: u.name || "@" + u.handle, avatar: u.avatar });
+      }));
+    };
+    p.querySelectorAll("[data-fol-tab]").forEach((t) => t.addEventListener("click", () => show(t.dataset.folTab)));
+    p.querySelector("[data-fol-back]").addEventListener("click", () => (history.state && history.state.fol ? history.back() : closeFollows()));
+    show(kind);
+  }
+  function closeFollows(now) {
+    const p = pages.follows;
+    if (!p || p.hidden) return;
+    if (history.state && history.state.fol) { try { history.replaceState(Object.assign({}, history.state, { fol: 0 }), ""); } catch (e) {} }
+    p.classList.remove("in");
+    const done = () => { p.hidden = true; p.innerHTML = ""; };
+    if (now) done(); else setTimeout(done, 240);
+  }
+  window.addEventListener("popstate", () => { if (pages.follows && !pages.follows.hidden && !(history.state && history.state.fol)) closeFollows(); });
   function openProfile(who) {
     pauseFlicks(); profWho = who;
     const p = page("profile");

@@ -29,12 +29,12 @@
       (PUB
         ? ''
         // the developer site: every mode is live (Auto clip and Templates open the AI chat and the template library)
-        : '<button class="pub-opt pub-opt-auto pub-live" type="button" data-live="auto"><span class="pub-opt-ic">' + I.auto + '</span><span class="pub-opt-tx"><b>Auto clip</b><span>Drop in your footage. Ethlenos edits it for you.</span></span>' + I.chev + '</button>' +
+        : '<button class="pub-opt pub-opt-auto pub-live" type="button" data-live="auto"><span class="pub-opt-ic">' + I.auto + '</span><span class="pub-opt-tx"><b>Auto clip</b></span>' + I.chev + '</button>' +
           // 0.123.0: Auto template (Ethlenos picks the template) and Templates (you choose one) are separate
-          '<button class="pub-opt pub-opt-tpl pub-live" type="button" data-live="autotpl"><span class="pub-opt-ic">' + I.autotpl + '</span><span class="pub-opt-tx"><b>Auto template</b><span>Add your video. Ethlenos picks the template and makes the edit.</span></span>' + I.chev + '</button>' +
-          '<button class="pub-opt pub-opt-tpl pub-live" type="button" data-live="templates"><span class="pub-opt-ic">' + I.tpl + '</span><span class="pub-opt-tx"><b>Templates</b><span>Choose a template yourself, then add your footage</span></span>' + I.chev + '</button>') +
+          '<button class="pub-opt pub-opt-tpl pub-live" type="button" data-live="autotpl"><span class="pub-opt-ic">' + I.autotpl + '</span><span class="pub-opt-tx"><b>Auto template</b></span>' + I.chev + '</button>' +
+          '<button class="pub-opt pub-opt-tpl pub-live" type="button" data-live="templates"><span class="pub-opt-ic">' + I.tpl + '</span><span class="pub-opt-tx"><b>Templates</b></span>' + I.chev + '</button>') +
       '<button class="pub-opt pub-opt-main" type="button" data-manual>' +
-        '<span class="pub-opt-ic">' + I.manual + '</span><span class="pub-opt-tx"><b>Manual edit</b><span>Edit by hand on a timeline</span></span>' +
+        '<span class="pub-opt-ic">' + I.manual + '</span><span class="pub-opt-tx"><b>Manual edit</b></span>' +
         '<span class="pub-tag pub-tag-free">Free</span>' + I.chev + "</button>" +
       // 0.99.1 (admin + design-skills01): More reveals more tool cards right here (progressive disclosure), no other page
       '<div class="pub-extra" id="pubExtra" hidden></div>' +
@@ -42,9 +42,9 @@
       // 0.106.4 (admin: "projects here"): the projects kept on this device, to go back into one
       '<div class="pub-projects" data-pub-projects><h2 class="wk-h">Projects</h2><p class="pub-proj-none" data-pub-none hidden>You don\'t have any projects yet. Start one above.</p><div class="wk-list" data-pub-plist></div></div>' +
       (PUB ? '<p class="pub-now">Coming soon</p>' +
-          '<div class="pub-opt pub-opt-auto is-soon" aria-disabled="true"><span class="pub-opt-ic">' + I.auto + '</span><span class="pub-opt-tx"><b>Auto clip</b><span>Drop in your footage. Ethlenos edits it for you.</span></span></div>' +
-          '<div class="pub-opt pub-opt-tpl is-soon" aria-disabled="true"><span class="pub-opt-ic">' + I.autotpl + '</span><span class="pub-opt-tx"><b>Auto template</b><span>Add your video. Ethlenos picks the template and makes the edit.</span></span></div>' +
-          '<div class="pub-opt pub-opt-tpl is-soon" aria-disabled="true"><span class="pub-opt-ic">' + I.tpl + '</span><span class="pub-opt-tx"><b>Templates</b><span>Choose a template yourself, then add your footage</span></span></div>' : '') +
+          '<div class="pub-opt pub-opt-auto is-soon" aria-disabled="true"><span class="pub-opt-ic">' + I.auto + '</span><span class="pub-opt-tx"><b>Auto clip</b></span></div>' +
+          '<div class="pub-opt pub-opt-tpl is-soon" aria-disabled="true"><span class="pub-opt-ic">' + I.autotpl + '</span><span class="pub-opt-tx"><b>Auto template</b></span></div>' +
+          '<div class="pub-opt pub-opt-tpl is-soon" aria-disabled="true"><span class="pub-opt-ic">' + I.tpl + '</span><span class="pub-opt-tx"><b>Templates</b></span></div>' : '') +
     "</div>";
   document.body.appendChild(el);
 
@@ -260,7 +260,7 @@
   var extra = el.querySelector("#pubExtra"), moreBtn = el.querySelector("[data-more-new]");
   function renderExtra() {
     extra.innerHTML =
-      '<button class="pub-opt pub-opt-main" type="button" data-focus="captions"><span class="pub-opt-ic">' + CAP + '</span><span class="pub-opt-tx"><b>Captions</b><span>Add captions to a video</span></span><span class="pub-tag pub-tag-free">Free</span>' + I.chev + '</button>';   // 0.109.0: the old Template designer and Your templates are gone; Auto templates replace them
+      '<button class="pub-opt pub-opt-main" type="button" data-focus="captions"><span class="pub-opt-ic">' + CAP + '</span><span class="pub-opt-tx"><b>Captions</b></span><span class="pub-tag pub-tag-free">Free</span>' + I.chev + '</button>';   // 0.109.0: the old Template designer and Your templates are gone; Auto templates replace them
     extra.querySelectorAll("[data-focus]").forEach(function (b) {
       b.addEventListener("click", function () {
         var k = b.dataset.focus, open = function (files) { closeNew(true); intoEditor(); if (window.vcFlow && vcFlow.openFocus) vcFlow.openFocus(k, files); window.ethBackTo = function () { openNew(null, true); }; };

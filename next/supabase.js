@@ -439,6 +439,12 @@
     // 0.114.0: search every published template by name and about (the words are escaped for the pattern)
     /* 0.115.0 (admin: "a follow plus a For You / Following switch ... when two people follow each other, they become
        friends, and their reposts show in each other's feed"): follows, the Following feed, people search */
+    // 2026-12-16 the people who follow someone, or whom they follow (eth_follow_list: public profile fields only)
+    async followList(who, kind) {
+      const c = await sb(); const { data, error } = await c.rpc("eth_follow_list", { who: String(who), kind });
+      if (error) throw new Error("Couldn't load the list. Try again.");
+      return data || [];
+    },
     async followInfo(who) {
       try { const c = await sb(); const { data } = await c.rpc("eth_follow_info", { who: String(who) }); return data || {}; } catch (_) { return {}; }
     },
