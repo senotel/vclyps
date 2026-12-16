@@ -2,7 +2,7 @@
    next/at/r07.js: Ranked by numbers (stats countdown)   id "rank-by-numbers"
    A ranking format built from real "which one has the most" videos (ethlenos-dev, NO UPLOAD/autotemplate, R07).
    Your video plays full screen. The question you ask is a plain white pill for the first seconds. Then it counts
-   down: each thing you name gets one small chip at the lower left (rank badge, name, its number counting up with
+   down: each thing you name gets one small chip at the lower left (rank badge, name, its number popping in with
    its unit), and a tiny list in the top-left corner fills in place by place as each number lands. The biggest
    number is gold. Nothing else covers the picture.
    Everything is the editor's own texts (plus one soft shade), so it can all be changed by hand.
@@ -40,7 +40,6 @@
     try { await Promise.race([document.fonts.load('400 56px "Anton"'), new Promise((r) => setTimeout(r, 1500))]); } catch (e) {}
   }
 
-  const easeOut = (u) => 1 - Math.pow(1 - clamp(u, 0, 1), 3);
   const clean = (s, n) => String(s || "").replace(/\s+/g, " ").trim().toUpperCase().slice(0, n);
   const fmt = (v, dec) => (dec ? v.toFixed(1) : Math.round(v).toLocaleString("en-US"));
 
@@ -61,7 +60,7 @@
             pill near the top for a moment / big = a big plain title at a quarter height for 3 s / none
      list:  classic = the small list top-left by place (the first look) / plain = a tiny plain list top-left with each
             number, a line at a time / none
-     chip:  classic = badge, name and a number that counts up, lower left (the first look) / label = the number big
+     chip:  classic = badge, name and the said number, lower left (the first look) / label = the number big
             with the name under it, lower right / redname = the name in a red pill low in the
             middle and the number big upper left for a moment / card = a white card "#3 Cola  140 CAL" low in the
             middle / top = a white pill with the name and number near the top / pop = the number alone at the chest
@@ -93,8 +92,8 @@
   ];
   ET.add({
     id: "rank-by-numbers", name: "Ranked by numbers (stats countdown)", lane: "rank",
-    about: "Count things down by one real number (calories, price, caffeine). Your question opens it, then each thing gets a small chip with its number counting up, and the biggest number shows in gold.",
-    steps: ["Ask your question, then name each thing with its number and unit, smallest first", "Ethlenos listens for each name and each number you say", "A chip counts each number up as you say it and a small list fills in. You can change any of it after"],
+    about: "Count things down by one real number (calories, price, caffeine). Your question opens it, then each thing gets a small chip with its number, and the biggest number shows in gold.",
+    steps: ["Ask your question, then name each thing with its number and unit, smallest first", "Ethlenos listens for each name and each number you say", "A chip shows each number as you say it and a small list fills in. You can change any of it after"],
     needs: [
       { id: "one", say: "One video of you, or your footage with a voice-over, in one take", check: (m) => m.length === 1 && m[0].type === "video" },
       { id: "len", say: "20 seconds to 3 minutes", check: (m) => m.length === 1 && m[0].duration >= 20 && m[0].duration <= 180, wait: (m) => m.length === 1 && !m[0].duration },
@@ -103,13 +102,13 @@
     ],
     formats: FORMATS,
     tokens: 3,
-    preview: "next/at/r07.mp4?v=0.132.1", poster: "next/at/r07.jpg?v=0.132.1",
+    preview: "next/at/r07.mp4?v=0.136.0", poster: "next/at/r07.jpg?v=0.136.0",
 
     prompt(words, opt) {
       opt = opt || {};
       const said = words.map((w, i) => i + "|" + w.s.toFixed(2) + "|" + w.w).join(" ");
       return "Ethlenos (formerly vClyps) auto template. You fill in a video template from a creator's timed transcript. Reply with ONE JSON object and nothing else.\n" +
-        "TEMPLATE: \"Ranked by numbers\". The creator's video plays full screen. They open with a question (\"which drink has the most calories?\"), shown as a plain white label. Then they count down 2 to 5 things, each with one number they say out loud and its unit (\"third, a cola, 140 calories\"). Each thing gets a small chip: its place, its name, and its number counting up on the word where the number is said. A tiny list in the corner fills in as each number lands. The biggest number is the winner, in gold.\n" +
+        "TEMPLATE: \"Ranked by numbers\". The creator's video plays full screen. They open with a question (\"which drink has the most calories?\"), shown as a plain white label. Then they count down 2 to 5 things, each with one number they say out loud and its unit (\"third, a cola, 140 calories\"). Each thing gets a small chip: its place, its name, and its number appearing on the word where the number is said. A tiny list in the corner fills in as each number lands. The biggest number is the winner, in gold.\n" +
         "JSON to return:\n{\n \"hook\": {\"lines\": [\"first line, capitals, max 22 letters\", \"second line, capitals, max 22 letters (may be empty)\"], \"say\": \"the transcript word(s) where the question starts, copied as written\"},\n" +
         " \"unit\": \"the unit as a short tag in capitals, max 6 letters, e.g. CAL, G, MG, MIN, KM\",\n" +
         " \"picks\": [{\"name\": \"one short word in capitals, max 9 letters\", \"say\": \"the transcript word that names it, copied as written (even misheard)\", \"num\": \"the transcript word(s) where its number is said, copied as written (\\\"140\\\" or \\\"one hundred\\\")\", \"value\": the number as digits, \"unitSay\": \"the transcript word where the unit is said after the number\"}],\n" +
@@ -201,7 +200,7 @@
       picks.forEach((p, k) => {
         const gold = p === win, col = gold ? GOLD : WHITE, dur = Math.max(0.5, p.end - p.t0), cy = CHIP_CY / FH;
         if (F.chip === "classic") {
-          // [place] NAME  number unit. The number counts up on the spoken number.
+          // [place] NAME  number unit. The number pops in on the spoken number.
           texts.push(base({ text: String(p.place), start: p.t0, dur: dur, size: px(54), color: INK, strokeW: 0, x: (PAD + BADGE_R) / FW, y: cy,
             boxOn: true, boxColor: col, boxOpacity: 1, boxRadius: 1, animIn: "pop", animInLen: 0.2 }));
           const nameX = PAD + 2 * BADGE_R + 22;
@@ -211,14 +210,9 @@
           const finalS = fmt(p.value, dec), left = nameX + nw + 40;
           const vz = fit(finalS, 112, FW - PAD - 20 - left - (unit ? textW(unit, 46) + 14 : 0), 60);
           const right = left + textW(finalS, vz);
-          const steps = Math.max(2, Math.min(6, Math.floor((p.g1 - p.g0) / 0.12)));
-          for (let i = 0; i < steps; i++) {
-            const a = p.g0 + (i / steps) * (p.g1 - p.g0), b = i + 1 < steps ? p.g0 + ((i + 1) / steps) * (p.g1 - p.g0) : p.end;
-            const s = i + 1 < steps ? fmt(p.value * easeOut((i + 1) / steps), dec) : finalS;
-            const w = textW(s, vz);
-            texts.push(base({ text: s, start: a, dur: Math.max(0.1, b - a), size: px(vz), color: col, strokeW: 0.07, x: (right - w / 2) / FW, y: (CHIP_CY + 2) / FH,
-              animIn: i + 1 === steps ? "pop" : null, animInLen: 0.2 }));
-          }
+          /* 0.136.0: the said number pops in as it is said (it used to count up through numbers nobody said) */
+          texts.push(base({ text: finalS, start: p.g0, dur: Math.max(0.1, p.end - p.g0), size: px(vz), color: col, strokeW: 0.07, x: (right - textW(finalS, vz) / 2) / FW, y: (CHIP_CY + 2) / FH,
+            animIn: "pop", animInLen: 0.2 }));
           if (unit) {
             const uw = textW(unit, 46);
             texts.push(base({ text: unit, start: p.g0, dur: Math.max(0.5, p.end - p.g0), size: px(46), color: gold ? GOLD : "#e1e1e1", strokeW: 0.09,

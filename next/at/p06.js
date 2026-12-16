@@ -212,7 +212,7 @@
        end:     how a typed sign-off shows: small (a quiet line at the top) / card (a white card in the middle) */
     const FORMATS = [
       { id: "top-two", name: "Day line on top", ref: "https://www.tiktok.com/@lesbeancoffeee/video/7601907131830340886",
-        counter: "two", y: 250, hold: 5, cap: "classic", capY: 0.66, cut: "lead", end: "small" },
+        counter: "two", y: 250, hold: "all", cap: "classic", capY: 0.66, cut: "lead", end: "small" },
       { id: "held-line", name: "Held all the way", ref: "https://www.tiktok.com/@lesbeancoffeee/video/7605338040533306646",
         counter: "one", y: 230, hold: "all", cap: "minimal", capY: 0.74, cut: "lead", end: "small" },
       { id: "captions-only", name: "No counter", ref: "https://www.tiktok.com/@bakedbynech/video/7618959620320677133",
@@ -249,8 +249,8 @@
       labels: { say: "Your day line", what: "day line", placeholder: "Day 1 of opening my bakery\nHere's how it went\nDay 2 tomorrow", min: 0, max: 3, maxLen: 60, open: true,
         note: "First line: your day, like \"Day 37 of opening my bakery\", just \"37\", or a new series name. Leave it empty to count on from your last day on this phone. A line for today, or a sign-off like \"Day 38 tomorrow\", shows only if you type it." },
       formats: FORMATS,
-      preview: "next/at/p06.mp4",
-      poster: "next/at/p06.jpg",
+      preview: "next/at/p06.mp4?v=0.136.0",
+      poster: "next/at/p06.jpg?v=0.136.0",
       build(A, words, ed, o) {
         const opt = o || (ed && ed.opt) || {};
         const F = Object.assign({}, FORMATS[0], opt.format || {});

@@ -10,6 +10,12 @@
    day is the cliffhanger. The paper is a picture (the notes' paper, a soft shade at the top and the dark screen); every
    word and the number is an editor text, so all of it can be changed by hand after.
    The score is only what is said ("eight out of ten", "8.5 out of 10"); nothing is made up.
+   No-speech mode (decided 2026-12-16: the biggest references are silent, music plus typed lines): the creator can type
+   2 to 6 lines instead (opt.labels): the day, the goal, the judge's score (8/10, 8.5 out of 10), a question, remarks.
+   The AI only sorts the typed lines (by number, never by rewriting them); the lines are checked here and, if its
+   answer doesn't hold, sorted here instead. The score must be typed as a number, and is read from that line here. The
+   day and the goal sit at the top from the first frame as usual; the score lands near the end (a beat after it per
+   remark, at least 2.5 s before the end), the question note only shows for a typed question, no captions are added.
    ═══════════════════════════════════════════════════════════ */
 (function () {
   "use strict";
@@ -91,6 +97,61 @@
     return out;
   }
 
+  /* typed lines (no-speech mode): one line each, spaces tidied; a line over LINE_LEN letters is cut at a space (the run
+     sheet itself already cuts each line at labels.maxLen, mid-word, before it gets here) */
+  const MAX_LINES = 6, LINE_LEN = 72;
+  const typedLines = (o) => (o && Array.isArray(o.labels) ? o.labels.map((x) => wordCut(String(x == null ? "" : x).replace(/^[\s,;:-]+|[\s,;:-]+$/g, ""), LINE_LEN)).filter(Boolean).slice(0, MAX_LINES) : []);
+  const NUM = "(\\d{1,2}(?:[.,]\\d)?|" + Object.keys(NUMW).join("|") + ")";
+  const num = (s) => { const k = String(s).toLowerCase(); return NUMW[k] != null ? NUMW[k] : parseFloat(k.replace(",", ".")); };
+  // a typed score: "8/10", "8.5 out of 10", "eight out of ten", "Score: 8"; null when the line holds none. A line saying
+  // "until" is the goal ("... until he rates one a 10/10"), not a score.
+  function typedScore(line) {
+    if (/\buntil\b/i.test(line)) return null;
+    let m = new RegExp("(?:^|[^\\w.])" + NUM + "\\s*(?:/|out of)\\s*(?:10|ten)\\b", "i").exec(line);
+    if (!m) m = new RegExp("^(?:score|rating|rated|verdict)?\\s*[:\\-]?\\s*" + NUM + "\\s*[!.]*$", "i").exec(line.trim());
+    if (!m) return null;
+    const v = num(m[1]);
+    return v >= 0 && v <= 10 ? Math.round(v * 10) / 10 : null;
+  }
+  // "Day 5", "day five", "Day 12 of packing ..." -> { day, rest }
+  function typedDay(line) {
+    const m = new RegExp("^day\\s*" + "(\\d{1,4}|" + Object.keys(NUMW).join("|") + ")\\b[\\s:.,!-]*(?:of\\s+)?(.*)$", "i").exec(line.trim());
+    if (!m) return null;
+    const d = /^\d/.test(m[1]) ? parseInt(m[1], 10) : NUMW[m[1].toLowerCase()];
+    return d > 0 && d < 10000 ? { day: d, rest: m[2].trim() } : null;
+  }
+  const typedAsk = (line) => /\?\s*$/.test(line) || (/\b(rate|score)\b/i.test(line) && /\b(out of (10|ten)|\/10)\b/i.test(line) && typedScore(line) == null && !/\buntil\b/i.test(line));
+  /* sort the typed lines into the day, the goal, the question, the score and the remarks. The AI's sorting (line numbers)
+     is used when it holds (its score line really has a typed score); else: the last line with a score is the score, a
+     question before it is the question, the other lines before it are the goal, the lines after it are the remarks. */
+  function sortTyped(lines, A) {
+    const out = { day: null, goal: "", ask: "", score: null, remarks: [] };
+    lines.forEach((l) => { const d = typedDay(l); if (d && out.day == null) out.day = d.day; });
+    const asText = (i) => { const d = typedDay(lines[i]); return d ? d.rest : lines[i]; };
+    const ok = (i) => Number.isInteger(i) && i >= 0 && i < lines.length;
+    let si = A && ok(A.scoreLine) && typedScore(lines[A.scoreLine]) != null ? A.scoreLine : -1;
+    if (si >= 0) {
+      const used = new Set([si]), pick = (v) => (Array.isArray(v) ? v : []).filter((i) => ok(i) && !used.has(i) && used.add(i));
+      const ai = ok(A.ask) && !used.has(A.ask) ? A.ask : -1; if (ai >= 0) used.add(ai);
+      out.ask = ai >= 0 ? lines[ai] : "";
+      out.goal = pick(A.goal).sort((a, b) => a - b).map(asText).filter(Boolean).join(" ");
+      out.remarks = pick(A.remarks).slice(0, MAX_COMMENTS).map((i) => lines[i]);
+    } else {
+      lines.forEach((l, i) => { if (typedScore(l) != null) si = i; });
+      if (si < 0) return out;
+      const goal = [];
+      lines.forEach((l, i) => {
+        if (i === si) return;
+        if (i > si) { if (!typedDay(l) && out.remarks.length < MAX_COMMENTS) out.remarks.push(l); return; }
+        if (!out.ask && typedAsk(l)) { out.ask = l; return; }
+        const t = asText(i); if (t) goal.push(t);
+      });
+      out.goal = goal.join(" ");
+    }
+    out.score = typedScore(lines[si]);
+    return out;
+  }
+
   /* Formats: the same answer drawn the way one real "until it's a 10" video draws it (ethlenos-dev, NO UPLOAD/autotemplate,
      examples/rank2/R15-until-its-a-10/FORMATS.md). formats[0] is the look above, unchanged. What build() reads (px on 1080 x 1920):
        top     "lines" (Day and the goal, small, at the top) | "corner" (only "Day 5", top-left) | "none";  topY, topPx, topColor,
@@ -130,19 +191,30 @@
 
   const TPL = {
     id: "rank-until-10", name: "Until it's a 10", lane: "rank", look: "rank", formats: FORMATS,
-    about: "One day of a series: \"Day 5\" and your goal sit at the top from the first frame, then a sticky note shows the score you say, with a few of the judge's remarks and one plain line under it.",
-    steps: ["You film one day, then say the goal, ask for the score and give the judge's score out loud", "Ethlenos listens for the day, the goal, the score and the remarks", "The score note lands when the score is said, the remarks are written in as they are said. You can change any of it after"],
+    about: "One day of a series: \"Day 5\" and your goal sit at the top from the first frame, then a sticky note shows the score you say or type, with a few of the judge's remarks and one plain line under it.",
+    steps: ["You film one day, then say the goal, ask for the score and give the judge's score out loud, or type those lines", "Ethlenos listens for the day, the goal, the score and the remarks, or reads them from your typed lines", "The score note lands when the score is said (typed: near the end), the remarks are written in after it. You can change any of it after"],
     needs: [
-      { id: "one", say: "One video of one day: you making or doing the thing, with your voice on it", check: (m) => m.length === 1 && m[0].type === "video" },
+      { id: "one", say: "One video of one day: you making or doing the thing, with your voice on it or with typed lines", check: (m) => m.length === 1 && m[0].type === "video" },
       { id: "len", say: "About 15 seconds to 2 minutes", check: (m) => m.length === 1 && m[0].duration >= 12 && m[0].duration <= 150, wait: (m) => m.length === 1 && !m[0].duration },
-      { id: "say", say: "Say it out loud: the day and the goal (\"day five of packing my dad's lunch until he rates one a ten\"), the question if you like, and the score as \"N out of ten\". A remark or two after the score gets written on the note", tip: true },
+      { id: "say", say: "Say it out loud: the day and the goal (\"day five of packing my dad's lunch until he rates one a ten\"), the question if you like, and the score as \"N out of ten\". A remark or two after the score gets written on the note. A silent or music-only video: type the day, the goal and the score instead, and end on the judge's reaction", tip: true },
       { id: "up", say: "Filmed upright works best", soft: true, check: (m) => m.length === 1 && (!m[0].w || m[0].h >= m[0].w) }
     ],
+    // no-speech mode (2026-12-16): the run sheet offers "type your lines" for a template that carries this
+    labels: { say: "Your lines, one per line", what: "lines", placeholder: "Day 5\npacking my dad's lunch until he rates one a 10/10\n8/10\nrice a bit dry",
+      note: "This template follows what you say. No talking? Type the day, your goal, the judge's score (like 8/10) and a remark or two, one per line. The score lands near the end, so end on the judge's reaction.",
+      min: 2, max: MAX_LINES, maxLen: LINE_LEN },
     tokens: 5,
-    preview: "next/at/r15.mp4",
-    poster: "next/at/r15.jpg",
+    preview: "next/at/r15.mp4?v=0.136.0",
+    poster: "next/at/r15.jpg?v=0.136.0",
     prompt(words, opt) {
       opt = opt || {};
+      const lines = typedLines(opt);
+      if (lines.length) {
+        return "Ethlenos (formerly vClyps) auto template. You fill in a video template for a creator's video. Reply with ONE JSON object and nothing else.\n" +
+          "TEMPLATE: \"Until it's a 10\". One day of a series where the creator keeps doing something until a judge scores it a 10 out of 10. The video has no usable speech; the creator typed these lines instead, in order (the first is line 0): " + JSON.stringify(lines) + "\n" +
+          "RULES: never invent, add or rewrite anything: only sort the typed lines by their numbers. \"scoreLine\" is the line that gives the judge's score for today (e.g. 8/10, 8.5 out of 10), or -1 if no line does (the 10/10 in the goal is not a score). \"goal\" are the lines that state the goal (e.g. packing my dad's lunch until he rates one a 10/10). \"ask\" is the line that asks the judge for the score (e.g. rate today's lunch out of 10), or -1. \"remarks\" are the judge's remarks about the result, at most " + MAX_COMMENTS + ". A line that only says the day (Day 5) is in none of them.\n" +
+          "JSON to return:\n{\"scoreLine\": 2, \"goal\": [1], \"ask\": -1, \"remarks\": [3]}";
+      }
       const said = words.map((w, i) => i + "|" + w.s.toFixed(2) + "|" + w.w).join(" ");
       return "Ethlenos (formerly vClyps) auto template. You fill in a video template from a creator's timed transcript. Reply with ONE JSON object and nothing else.\n" +
         "TEMPLATE: \"Until it's a 10\". One day of a series where the creator keeps doing something until a judge scores it a 10 out of 10 (for example packing a dad's lunch). The goal shows as two small lines at the top from the first frame. When the creator asks for the score, a blank sticky note with the question shows. When the judge's score is said, a sticky note with the big number lands, the judge's remarks are written on it one at a time as they are said, and one plain line closes the video.\n" +
@@ -153,53 +225,69 @@
     },
     build(A, words, ed, o) {
       const F = Object.assign({}, QUIET, (o && o.format) || FORMATS[0]);
-      if (!A || typeof A !== "object") throw new Error("Nothing came back for this video. Try again.");
+      const lines = typedLines(o);
+      if (!lines.length && (!A || typeof A !== "object")) throw new Error("Nothing came back for this video. Try again.");
       const len = ed.length;
+      let score, at = -1, tScore, revealEnd, ask = null, askText = "", remarks = [], day = null, goal = "";
 
-      // 1) the score and the moment it is said: what was said, never invented
-      const spoken = spokenScores(words);
-      let score = parseFloat(A.score), at = -1;
-      if (spoken.length) {
-        const hit = spoken.filter((s) => Math.abs(s.score - score) < 0.01).pop() || spoken[spoken.length - 1];
-        score = hit.score; at = hit.i;
-      } else if (A.scoreSay) at = findSaid(words, A.scoreSay, 0);
-      if (!(score >= 0 && score <= 10) || at < 0) throw new Error("No score was heard. Say the judge's score out loud, like \"eight out of ten\" or \"8.5 out of 10\", then try again.");
+      if (lines.length) {
+        /* no-speech mode: the typed lines, sorted (the AI's numbers when they hold, else here). The score lands near the
+           end: a beat per remark the look shows, and at least 2.5 s before the end */
+        if (lines.length < 2) throw new Error("Type at least 2 lines (your goal and the judge's score, like 8/10), then try again.");
+        const L = sortTyped(lines, A && typeof A === "object" ? A : null);
+        if (L.score == null) throw new Error("No score was found in your lines. Type the judge's score on its own line, like 8/10 or 8.5 out of 10, then try again.");
+        score = L.score; day = L.day; goal = wordCut(L.goal, 64);
+        // a look that shows no day or goal (its captions carried the words) shows the typed ones at the top, until the score
+        if (F.top === "none" && (day != null || goal)) Object.assign(F, { top: "lines", topY: TOP_DAY_Y, topPx: TOP_PX, topUntil: "score" });
+        const rem = F.remarks ? L.remarks.map((r) => wordCut(r, 32)).filter(Boolean).slice(0, MAX_COMMENTS) : [];
+        tScore = clamp(len - (3.2 + 1.0 * rem.length), len * 0.45, Math.max(0.3, len - 2.5));
+        revealEnd = len;
+        if (L.ask && F.ask && tScore >= 3) { askText = wordCut(L.ask, 44); ask = { t0: tScore - 2.4, t1: tScore - 0.2 }; }
+        rem.forEach((r, k) => { const t = tScore + 0.9 + k * 1.0; if (t <= revealEnd - 0.8) remarks.push({ text: r, t: t }); });
+      } else {
+        // 1) the score and the moment it is said: what was said, never invented
+        const spoken = spokenScores(words);
+        score = parseFloat(A.score);
+        if (spoken.length) {
+          const hit = spoken.filter((s) => Math.abs(s.score - score) < 0.01).pop() || spoken[spoken.length - 1];
+          score = hit.score; at = hit.i;
+        } else if (A.scoreSay) at = findSaid(words, A.scoreSay, 0);
+        if (!(score >= 0 && score <= 10) || at < 0) throw new Error("No score was heard. Say the judge's score out loud, like \"eight out of ten\" or \"8.5 out of 10\", then try again.");
+        tScore = Math.max(0.3, words[at].s - 0.05);
+        if (len - tScore < 1.5) throw new Error("The score comes too close to the end of the video. Leave a few seconds after it, then try again.");
+        revealEnd = len - tScore > 9.5 ? tScore + 9 : len;
+
+        // 2) the question: shown from where it is asked, until the score (at most 2.4 s); skipped when there is no room for it
+        // 0.136.0: the note shows only when the question is asked out loud (it defaulted to "rate it out of 10", unsaid)
+        askText = cleanLine(A.ask && A.ask.text, 44);
+        const ai = A.ask && A.ask.say ? findSaid(words, A.ask.say, 0) : -1;
+        if (askText && ai >= 0 && words[ai].s < tScore - 1.0) ask = { t0: Math.max(0, words[ai].s - 0.05), t1: Math.min(words[ai].s + 2.4, tScore - 0.2) };
+
+        // 3) the remarks: written on as they are said, after the score; one not said (or said before the score) comes a beat after the last
+        let from = at + 1, prev = tScore + 0.55;
+        (F.remarks && Array.isArray(A.remarks) ? A.remarks : []).slice(0, MAX_COMMENTS + 2).forEach((r) => {
+          // a remark is never cut inside a word: up to 32 letters, cut at a space, and a long one is written a little smaller
+          const text = wordCut(r && r.text, 32);
+          if (!text || remarks.length >= MAX_COMMENTS) return;
+          const ri = r.say ? findSaid(words, r.say, from) : -1;
+          if (r.say && ri < 0) return;   // a remark that cannot be found in the words is not written on the note
+          let t = ri >= 0 ? words[ri].s : prev + 0.45 + (remarks.length ? 0 : 0.5);
+          if (ri >= 0) from = ri + 1;
+          t = Math.max(t, prev + 0.45, tScore + 0.9);
+          if (t > revealEnd - 0.8) return;
+          remarks.push({ text: text, t: t }); prev = t;
+        });
+
+        // 4) the day and the goal, the same on every shot until the score
+        day = parseInt(A.day, 10) > 0 && parseInt(A.day, 10) < 10000 ? parseInt(A.day, 10) : null;
+        goal = cleanLine(A.goal, 64);
+      }
       score = Math.round(score * 10) / 10;
-      const tScore = Math.max(0.3, words[at].s - 0.05);
-      if (len - tScore < 1.5) throw new Error("The score comes too close to the end of the video. Leave a few seconds after it, then try again.");
-      const revealEnd = len - tScore > 9.5 ? tScore + 9 : len;
       const win = score >= 10;
       const col = win ? GREEN : score < 5 ? RED : score < 8 ? ORANGE : BLUE;
-
-      // 2) the question: shown from where it is asked, until the score (at most 2.4 s); skipped when there is no room for it
-      let ask = null;
-      const askText = cleanLine(A.ask && A.ask.text, 44) || "rate it out of 10";
-      const ai = A.ask && A.ask.say ? findSaid(words, A.ask.say, 0) : -1;
-      if (ai >= 0 && words[ai].s < tScore - 1.0) ask = { t0: Math.max(0, words[ai].s - 0.05), t1: Math.min(words[ai].s + 2.4, tScore - 0.2) };
-      else if (ai < 0 && tScore >= 5) ask = { t0: tScore - 2.0, t1: tScore - 0.3 };   // not asked out loud: a beat of the note before the score
       if (ask && ask.t1 - ask.t0 < 1.0 || !F.ask) ask = null;
-
-      // 3) the remarks: written on as they are said, after the score; one not said (or said before the score) comes a beat after the last
-      const remarks = [];
-      let from = at + 1, prev = tScore + 0.55;
-      (F.remarks && Array.isArray(A.remarks) ? A.remarks : []).slice(0, MAX_COMMENTS + 2).forEach((r) => {
-        // a remark is never cut inside a word: up to 32 letters, cut at a space, and a long one is written a little smaller
-        const text = wordCut(r && r.text, 32);
-        if (!text || remarks.length >= MAX_COMMENTS) return;
-        const ri = r.say ? findSaid(words, r.say, from) : -1;
-        if (r.say && ri < 0) return;   // a remark that cannot be found in the words is not written on the note
-        let t = ri >= 0 ? words[ri].s : prev + 0.45 + (remarks.length ? 0 : 0.5);
-        if (ri >= 0) from = ri + 1;
-        t = Math.max(t, prev + 0.45, tScore + 0.9);
-        if (t > revealEnd - 0.8) return;
-        remarks.push({ text: text, t: t }); prev = t;
-      });
       let tFinal = Math.max(tScore + 1.2, remarks.length ? remarks[remarks.length - 1].t + 0.6 : 0);
       tFinal = Math.min(tFinal, revealEnd - 1.0);
-
-      // 4) the day and the goal, the same on every shot until the score
-      const day = parseInt(A.day, 10) > 0 && parseInt(A.day, 10) < 10000 ? parseInt(A.day, 10) : null;
-      const goal = cleanLine(A.goal, 64);
       const goalLines = !goal ? [] : goal.length > 33 && goal.indexOf(" until ") > 0 ? [goal.slice(0, goal.indexOf(" until ")), goal.slice(goal.indexOf(" until ") + 1)].reduce((a, l) => a.concat(wrap(l, 33)), []) : wrap(goal, 33);
 
       const texts = [], sfx = [], overlays = [];
@@ -280,7 +368,9 @@
       if (F.closing && tFinal < rEnd - 0.5) {
         // re-audit 2026-12-14: no "DAY N TOMORROW." any more: it promised a next day the creator never said (and the real videos have no such line)
         const closing = win ? "FINALLY. THAT'S A 10." : "NOT YET.";
-        texts.push(text(Object.assign({ text: closing, start: tFinal, dur: rEnd - tFinal, px: FINAL_PX, cx: 540, cy: closeY, color: win ? GOLD : "#ffffff" }, plain)));
+        // 0.136.0: only when the creator says or types it ("not yet" / "finally"): words nobody said are never shown
+        const heard = " " + norm(words.map((w) => w.w).concat((o && Array.isArray(o.labels)) ? o.labels : []).join(" ")) + " ";
+        if (heard.includes(win ? " finally " : " not yet ")) texts.push(text(Object.assign({ text: closing, start: tFinal, dur: rEnd - tFinal, px: FINAL_PX, cx: 540, cy: closeY, color: win ? GOLD : "#ffffff" }, plain)));
       }
       sfx.push({ name: "pop", start: tScore, gain: 0.45, why: "the score lands" });
       sfx.push({ name: win ? "tada" : "ding", start: tScore + 0.6, gain: 0.5, why: win ? "a perfect score" : "the score is in" });
@@ -292,8 +382,9 @@
         overlays: overlays,
         sfx: sfx.filter((x) => have(x.name)),
         // the first look has none of its own: the goal, the question, the score, the remarks and the closing line are all on screen already
-        captions: (o && o.capStyle) || F.cap ? { style: (o && o.capStyle) || F.cap, y: F.capY } : null,
-        summary: (day != null ? "Day " + day + ": " : "") + num + "/10 at " + tScore.toFixed(1) + " s" + (remarks.length ? ", " + remarks.length + " remark" + (remarks.length === 1 ? "" : "s") : "") + (ask ? ", the question note" : "")
+        // typed lines: none either (there is no speech; captions would only show what the speech model made up)
+        captions: !lines.length && ((o && o.capStyle) || F.cap) ? { style: (o && o.capStyle) || F.cap, y: F.capY } : null,
+        summary: (lines.length ? "Typed lines. " : "") + (day != null ? "Day " + day + ": " : "") + num + "/10 at " + tScore.toFixed(1) + " s" + (remarks.length ? ", " + remarks.length + " remark" + (remarks.length === 1 ? "" : "s") : "") + (ask ? ", the question note" : "")
       };
     }
   };

@@ -1570,7 +1570,13 @@
     liveSay("Getting started", t.name);
     let failed = null, res = null, err = null, sent = false, run = null;
     const stopped = new Promise((r) => signal.addEventListener("abort", () => { if (window.vcFlow.aiCursorHide) window.vcFlow.aiCursorHide(); r(); }, { once: true }));
-    const typed = t.labels && (AT.typeOpen || t.labels.open) ? String(AT.typed || "").split("\n").map((x) => x.trim().slice(0, t.labels.maxLen || 18)).filter(Boolean).slice(0, t.labels.max || 6) : [];
+    const typed = t.labels && (AT.typeOpen || t.labels.open) ? String(AT.typed || "").split("\n").map((x) => {
+      /* 0.136.0: a line over the limit is cut at the last space (it was cut mid-word) */
+      const m = t.labels.maxLen || 18, l = x.trim().replace(/\s+/g, " ");
+      if (l.length <= m) return l;
+      const c = l.slice(0, m + 1), sp = c.lastIndexOf(" ");
+      return (sp >= m * 0.5 ? c.slice(0, sp) : l.slice(0, m)).trim();
+    }).filter(Boolean).slice(0, t.labels.max || 6) : [];
     const job = window.vcFlow.runTemplate({ tpl: t, prompt: change, opt: Object.assign({ capStyle: AT.cap || "" }, AT.fmt && !change ? { format: AT.fmt } : {}, typed.length ? { labels: typed } : {}), signal, live: true, expectFree: !!(free && free.free),
       onRun: (x) => { if (x && x.sent) sent = true; else if (x) run = x; },
       onProgress: (st) => { if (!signal.aborted) liveSay(st, t.name); } })

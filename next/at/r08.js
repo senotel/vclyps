@@ -3,7 +3,8 @@
    Made from the ranking format R08 in ethlenos-dev (NO UPLOAD/autotemplate, rk_r08.py, seven real videos).
 
    Calm and plain, like the real price-guessing videos. The creator names four things and the scale ("cheapest to
-   priciest"). Each name shows as plain white text the moment it is said. When they say the things are mixed up, a quiet
+   priciest"). The first look (0.136.0, "street-sentence") keeps the footage in view: the scale as a plain sentence, then
+   each pick's one line as it is revealed. The "board" look (the first look until 0.136.0): each name shows as plain white text the moment it is said. When they say the things are mixed up, a quiet
    dark board shows the four names and a plain 3, 2, 1, Time gives viewers a moment to guess. Then, for each
    "number N": a plain #N, and when the pick is named its one line (#N, name, and the price when it is said). At the end the
    four names glide into the true order, then "How many did you get?". Texts, keyframes and two kinds of plain
@@ -60,12 +61,14 @@
     if (!names) return cv;
     const font = (z) => "700 " + z + 'px "Inter", system-ui, sans-serif';
     g.textAlign = "center"; g.textBaseline = "middle";
-    // the scale pill
-    const tx = low + "  →  " + high; g.font = font(44);
-    const w = g.measureText(tx).width + 64;
-    g.fillStyle = "rgba(255,255,255,0.92)";
-    g.beginPath(); g.roundRect ? g.roundRect(540 - w / 2, 130, w, 84, 42) : g.rect(540 - w / 2, 130, w, 84); g.fill();
-    g.fillStyle = "#141418"; g.fillText(tx, 540, 174);
+    // the scale pill (only when the scale was said)
+    if (low && high) {
+      const tx = low + "  →  " + high; g.font = font(44);
+      const w = g.measureText(tx).width + 64;
+      g.fillStyle = "rgba(255,255,255,0.92)";
+      g.beginPath(); g.roundRect ? g.roundRect(540 - w / 2, 130, w, 84, 42) : g.rect(540 - w / 2, 130, w, 84); g.fill();
+      g.fillStyle = "#141418"; g.fillText(tx, 540, 174);
+    }
     // the four names
     names.forEach((n, i) => {
       const c = cell(i), x = c.x * 1080 - 250, y = c.y * 1920 - 130;
@@ -82,14 +85,16 @@
     font: FONT, weight: 700, strokeColor: "#000000", strokeW: 0.05, shadow: false, animIn: "fade", animInLen: 0.15 }, o || {});
 
   /* 0.128.0 formats: the same answer drawn in the look of one real price-guessing video each (FORMATS.md in
-     ethlenos-dev examples/rank2/R08-guess-the-order says which). formats[0] is the look this template always had. */
+     ethlenos-dev examples/rank2/R08-guess-the-order says which).
+     0.136.0 (owner's call): formats[0] is "street-sentence" (the 6.1M-view reference): plain lines over the footage. The quiet
+     dark board this template started with hid the footage twice, which no reference does; it stays as a later look ("board"). */
   const FORMATS = [
-    { id: "board", name: "Quiet board", ref: "made", shade: true, cap: "minimal", capY: 0.86,
-      hook: { y: [520, 610], px: 70 }, names: { y: 1180, px: 84 }, board: "tiles", timer: { y: 1130, px: 300 }, num: true,
-      line: { y: 1180, px: 84, rank: "#N  " }, payoff: "glide", ask: { text: "How many did you get?", px: 76, y: 172 } },
     { id: "street-sentence", name: "One sentence", ref: "https://www.tiktok.com/@eliza.co.uk/video/7336506671407107361", shade: false, cap: "minimal", capY: 0.6,
       hook: { y: [880, 950], px: 58 }, names: null, board: "none", timer: null, num: false,
       line: { y: 820, px: 62, rank: "" }, payoff: "none", ask: null },
+    { id: "board", name: "Quiet board", ref: "made", shade: true, cap: "minimal", capY: 0.86,
+      hook: { y: [520, 610], px: 70 }, names: { y: 1180, px: 84 }, board: "tiles", timer: { y: 1130, px: 300 }, num: true,
+      line: { y: 1180, px: 84, rank: "#N  " }, payoff: "glide", ask: { text: "How many did you get?", px: 76, y: 172 } },
     { id: "white-label", name: "White label", ref: "https://www.tiktok.com/@eliza.co.uk/video/7342268050781080864", shade: false, cap: "minimal", capY: 0.69,
       hook: { y: [1220], px: 46, one: true, box: { color: "#ffffff", ink: "#111111" } }, names: null,
       board: "label", chips: { scale: { y: 330, px: 40, box: { color: "#ffd9e2", ink: "#9c1739" } } }, timer: null, num: false,
@@ -128,8 +133,8 @@
 
   T.add({
     id: "rank-guess-order", formats: FORMATS, name: "Guess the order", lane: "rank", look: "rank",
-    about: "Four things, and viewers guess the order. Each name shows as you say it, a quiet board and a 3, 2, 1 give them time, then each pick is revealed one line at a time and the four glide into the true order.",
-    steps: ["You name four things, say the scale (cheapest to priciest), count three, two, one, then reveal number one to number four", "Ethlenos listens for each name, the countdown and each \"number N\"", "The names, the board, the timer and the reveals show up as you say them. You can change any of it after"],
+    about: "Four things, and viewers guess the order. You name them and count three, two, one, then each pick is revealed one plain line at a time over your video, with its price when you say it.",
+    steps: ["You name four things, say the scale (cheapest to priciest), count three, two, one, then reveal number one to number four", "Ethlenos listens for each name, the countdown and each \"number N\"", "The reveals show up as you say them. You can change any of it after"],
     needs: [
       { id: "one", say: "One video: you talking, or a voiceover over your footage", check: (m) => m.length === 1 && m[0].type === "video" },
       { id: "len", say: "20 seconds to 2 minutes", check: (m) => m.length === 1 && m[0].duration >= 20 && m[0].duration <= 120, wait: (m) => m.length === 1 && !m[0].duration },
@@ -137,8 +142,8 @@
       { id: "up", say: "Filmed upright works best", soft: true, check: (m) => m.length === 1 && (!m[0].w || m[0].h >= m[0].w) }
     ],
     tokens: 5,
-    preview: "next/at/r08.mp4?v=0.132.1",
-    poster: "next/at/r08.jpg?v=0.132.1",
+    preview: "next/at/r08.mp4?v=0.136.0",
+    poster: "next/at/r08.jpg?v=0.136.0",
 
     prompt(words, opt) {
       opt = opt || {};
@@ -163,7 +168,9 @@
       if (!A || !Array.isArray(A.items) || A.items.length < 4) throw new Error("Only " + (A && Array.isArray(A.items) ? A.items.length : 0) + " of the four things were heard. " + NEED);
       const len = ed.length, n = 4;
       const crit = A.criterion || {};
-      const low = clean(crit.low || "cheapest", 14).toLowerCase(), high = clean(crit.high || "priciest", 14).toLowerCase();
+      /* 0.136.0: the scale shows only when both ends are said (it fell back to "cheapest" / "priciest", words nobody said) */
+      let low = clean(crit.low || "", 14).toLowerCase(), high = clean(crit.high || "", 14).toLowerCase();
+      if (!low || !high || findSaid(words, low, 0) < 0 || findSaid(words, high, 0) < 0) low = high = "";
 
       // 1) the opening, and where each thing is named in the lineup (before the countdown)
       const hi = A.hook && A.hook.say ? findSaid(words, A.hook.say, 0) : -1;
@@ -259,8 +266,8 @@
         const hd = H.secs ? Math.min(H.secs, len - hookFrom - 0.5) : Math.min(first, gridAt) - hookFrom;
         // 2026-12-14: "Guess the order" shows only when the creator says it; otherwise the hook is their own scale words alone
         const saidGuess = findSaid(words, "guess the order", 0) >= 0;
-        const scale = low + " to " + high, Scale = scale.charAt(0).toUpperCase() + scale.slice(1);
-        const lines = H.one ? [H.text || (saidGuess ? "Guess the order: " + scale : Scale)] : H.text ? [H.text, H.text2 || scale] : saidGuess ? ["Guess the order", scale] : [Scale];
+        const scale = low ? low + " to " + high : "", Scale = scale.charAt(0).toUpperCase() + scale.slice(1);
+        const lines = (H.one ? [H.text || (saidGuess ? "Guess the order" + (scale ? ": " + scale : "") : Scale)] : H.text ? [H.text, H.text2 || scale] : saidGuess ? ["Guess the order", scale] : [Scale]).filter(Boolean);
         const tx = (t, i) => H.upper || (H.upper2 && i === 1) ? t.toUpperCase() : t;
         if (hd >= 0.8) lines.forEach((t, i) => texts.push(plain(tx(t, i), fit(tx(t, i), H.px, 940), H.y[i] / 1920, hookFrom, hd,
           Object.assign({ animOut: "fade", animOutLen: 0.2 }, look(H.box, H.color), H.w ? { weight: H.w } : {}))));
@@ -285,7 +292,7 @@
         const C = F.chips, z = Math.min.apply(null, names.map((nm) => fit(nm, C.px, F.board === "row" ? 700 : 420)));
         spans.forEach((sp) => {
           const d = Math.max(0.1, sp.e - sp.s);
-          if (C.scale) texts.push(plain(Low + "  →  " + High, C.scale.px, C.scale.y / 1920, sp.s, d, Object.assign({ animIn: null }, look(C.scale.box))));
+          if (C.scale && low) texts.push(plain(Low + "  →  " + High, C.scale.px, C.scale.y / 1920, sp.s, d, Object.assign({ animIn: null }, look(C.scale.box))));
           names.forEach((nm, i) => {
             const at = F.board === "row" ? { x: 0.5, y: (C.y + i * C.step) / 1920 } : { x: [0.29, 0.71][i % 2], y: (C.y + Math.floor(i / 2) * C.step) / 1920 };
             texts.push(plain(nm, z, at.y, sp.s, d, Object.assign({ x: at.x, animIn: sp.s === gridAt ? "fade" : null }, look(C.box))));
@@ -294,7 +301,7 @@
       } else if (F.board === "label") {
         // only the scale, as one small label while they guess
         const C = F.chips;
-        spans.forEach((sp) => texts.push(plain(Low + "  →  " + High, C.scale.px, C.scale.y / 1920, sp.s, Math.max(0.1, sp.e - sp.s), Object.assign({ animIn: null }, look(C.scale.box)))));
+        if (low) spans.forEach((sp) => texts.push(plain(Low + "  →  " + High, C.scale.px, C.scale.y / 1920, sp.s, Math.max(0.1, sp.e - sp.s), Object.assign({ animIn: null }, look(C.scale.box)))));
       }
 
       // the countdown: 3, 2, 1, Time, one at a time (each from the moment it is said)
@@ -357,7 +364,8 @@
       }
       if (F.payoff !== "none") sfx.push({ name: "success", start: rankedAt, gain: 0.5, why: "the true order lands" });
       const AK = F.ask;
-      if (endAt > 0 && AK) texts.push(plain(AK.text, fit(AK.text, AK.px, 960), AK.y / 1920, endAt, len - endAt, Object.assign({ animIn: "pop", animInLen: 0.2 }, look(AK.box))));
+      // 0.136.0: the closing question shows only when the creator asks it
+      if (endAt > 0 && AK && findSaid(words, AK.text, 0) >= 0) texts.push(plain(AK.text, fit(AK.text, AK.px, 960), AK.y / 1920, endAt, len - endAt, Object.assign({ animIn: "pop", animInLen: 0.2 }, look(AK.box))));
 
       return {
         clip: { ty: 0 },

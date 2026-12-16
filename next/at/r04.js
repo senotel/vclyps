@@ -128,7 +128,7 @@
       return "Ethlenos (formerly vClyps) auto template. You fill in a video template from a creator's timed transcript. Reply with ONE JSON object and nothing else.\n" +
         "TEMPLATE: \"Blind ranking\". The creator fills the screen and ranks 3 to 5 things one by one without knowing what comes next. A column of numbers 1 to 5 runs down the left. Each pick shows as one square tile the moment it is named, then shrinks into its number when the creator says \"number N\". A short hook (\"Rank these\" / \"street snacks (blindly)\") shows from the opening words until the first pick.\n" +
         "RULES: a pick is each thing named after the opening hook. Its slot is the number the creator says for it (\"number one\" means 1). A slot can only be used once: if the creator talks about a slot that is already taken (\"number one is gone\"), do not make that a pick; put it in that pick's \"deny\" instead.\n" +
-        "JSON to return:\n{\n \"hook\": {\"top\": \"2 to 3 words, max 14 letters, e.g. Rank these\", \"bottom\": \"what is ranked, max 26 letters, e.g. street snacks (blindly)\", \"say\": \"the transcript word(s) where the hook starts, copied as written\"},\n" +
+        "JSON to return:\n{\n \"hook\": {\"top\": \"2 to 3 words, max 14 letters, e.g. Rank these\", \"bottom\": \"what is ranked, max 26 letters, e.g. street snacks; add (blindly) only if the creator says blind or blindly\", \"say\": \"the transcript word(s) where the hook starts, copied as written\"},\n" +
         " \"items\": [{\"name\": \"as it should read on the tile, 1 to 3 words, max 18 letters\", \"say\": \"the transcript word(s) where it is named, copied as written (even misheard)\", \"slot\": 1 to 5, \"lock\": \"the transcript words where its slot is said, e.g. number three\", \"lockLast\": true only when the creator says that same \\\"number N\\\" more than once and the LAST one is the real lock, else leave out,\n" +
         "   \"deny\": optional {\"say\": \"the transcript word(s) where the creator says a slot is taken\", \"slot\": the taken slot 1 to 5}}],  // in the order named, 3 to 5\n" +
         " \"captionStyle\": \"punch\",\n" +
@@ -203,7 +203,10 @@
       }
       // 3) the hook, from the first opening word to just before the first pick (never longer than 5 s)
       const h = A.hook || {};
-      const top = String(h.top || "Rank these").slice(0, 16), bottom = String(h.bottom || "").slice(0, 30);
+      const top = String(h.top || "Rank these").slice(0, 16);
+      // 0.136.0: "(blindly)" only when the creator says blind / blindly (it could be added when nobody said it)
+      const saidBlind = words.some((w) => /^blind/.test(norm(w.w)));
+      const bottom = (saidBlind ? String(h.bottom || "") : String(h.bottom || "").replace(/\s*\(?\bblind(ly)?\b\)?/gi, "").trim()).slice(0, 30);
       const hi = h.say ? findSaid(words, h.say, 0) : -1;
       const hs = Math.max(0, (hi >= 0 && words[hi].s < items[0].rev ? words[hi].s : words[0].s) - 0.05);
       const hd = Math.min(5, items[0].rev - 0.1 - hs);

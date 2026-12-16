@@ -61,13 +61,13 @@
   const FORMATS = [
     { id: "label-chips", name: "Label and chips", ref: "made", cap: "classic", capY: CAP_Y,
       label: { y: 330, px: 50, box: WHITE_BOX }, chip: { y: 1000, px: 56, box: WHITE_BOX },
-      list: { y: 620, step: 140, px: LIST_PX, gold: GOLD, pts: true } },
+      list: { y: 620, step: 140, px: LIST_PX, gold: GOLD, pts: false } },
     { id: "captions-only", name: "Captions only", ref: "https://www.tiktok.com/@josephgskim/video/7202851010484702510", cap: "classic", capY: 0.62,
       label: null, chip: null, list: { y: 560, step: 110, px: 70, center: true, pts: false } },
     { id: "label-green-words", name: "Label, green words", ref: "https://www.tiktok.com/@itsgoneviral/video/7312401605167500576", cap: "hustle-green", capY: 0.73,
       // 2026-12-14: the reference sets its label at about 63% height and the green words at about 73% (was 31% / 38%)
       label: { y: 1215, px: 44, box: WHITE_BOX, text: "topic", w: 600 }, chip: { y: 1000, px: 56, w: 600 },
-      list: { y: 880, step: 110, px: 66, center: true, pts: true } },
+      list: { y: 880, step: 110, px: 66, center: true, pts: false } },
     { id: "middle-label", name: "One label all along", ref: "https://www.tiktok.com/@interviewingstrangers/video/7259975321544396074", cap: "minimal", capY: 0.8,
       label: { y: 1330, px: 54, text: "topic", w: 600, all: true }, chip: null,
       list: { y: 520, step: 110, px: 70, center: true, pts: false } },
@@ -76,7 +76,7 @@
       list: { y: 420, step: 120, px: 76, center: true, pts: false } },
     { id: "green-label", name: "Green label", ref: "https://www.tiktok.com/@streetcents/video/7164482078443048197", cap: "minimal", capY: 0.7,
       label: { y: 110, px: 50, box: { color: "#3fbf6a", ink: "#ffffff" }, text: "topic", w: 600 }, chip: { y: 640, px: 54, box: { color: "#5b2bd6", ink: "#ffffff" } },
-      list: { y: 560, step: 110, px: 66, center: true, pts: true } },
+      list: { y: 560, step: 110, px: 66, center: true, pts: false } },
     { id: "or-chip", name: "This or that chip", ref: "https://www.tiktok.com/@interviewingstrangers/video/7188394027887381806", cap: "minimal", capY: 0.5,
       label: { y: 1290, px: 46, box: WHITE_BOX, text: "stack", w: 600 }, chip: null,
       list: { y: 520, step: 110, px: 70, center: true, pts: false } },
@@ -85,7 +85,7 @@
       list: { y: 330, step: 104, px: 62, early: true, pts: false, numX: 60 / 1080, nameLeft: 120 } },
     { id: "red-label", name: "Red label", ref: "https://www.tiktok.com/@jubilee/video/7304017464000630058", cap: "minimal", capY: 0.76,
       label: { y: 1340, px: 46, box: { color: "#e5333f", ink: "#ffffff" }, w: 600 }, chip: { y: 330, px: 54, fmt: "ord", w: 600 },
-      list: { y: 560, step: 110, px: 66, center: true, pts: true } },
+      list: { y: 560, step: 110, px: 66, center: true, pts: false } },
     { id: "title-list", name: "Title and numbers", ref: "https://www.tiktok.com/@mindpopyo/video/7453792906458041646", cap: "one-word", capY: 0.55,
       label: { y: 70, px: 42, w: 800, all: true }, chip: null,
       list: { y: 210, step: 100, px: 64, early: true, pts: false, numColor: GOLD, numX: 60 / 1080, nameLeft: 120 } },
@@ -108,8 +108,8 @@
       { id: "up", say: "Filmed upright works best", soft: true, check: (m) => m.length === 1 && (!m[0].w || m[0].h >= m[0].w) }
     ],
     tokens: 5,
-    preview: "next/at/r09.mp4",
-    poster: "next/at/r09.jpg",
+    preview: "next/at/r09.mp4?v=0.136.0",
+    poster: "next/at/r09.jpg?v=0.136.0",
     prompt(words, opt) {
       opt = opt || {};
       const said = words.map((w, i) => i + "|" + w.s.toFixed(2) + "|" + w.w).join(" ");
@@ -161,6 +161,7 @@
       const ri0 = Math.max(0, ri >= 0 ? ri : words.findIndex((w) => w.s >= rs));
 
       // 3) the points, added up from the picks; a tie keeps the host's order
+      /* the points decide the crowd's order only; 0.136.0: they are never shown (numbers nobody said) */
       const pts = [0, 0, 0];
       people.forEach((p) => p.picks.forEach((x) => { pts[x.thing] += PTS[x.slot]; }));
       // 2026-12-14: a tie goes the way the host reads it out (it kept the host's first order, so a three-way tie listed

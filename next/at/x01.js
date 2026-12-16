@@ -11,6 +11,11 @@
      - a small white label lower-left when you name a step (up to 4), made of that step's own words
      - at the reveal: a quick push-in on the video that settles, a quiet whoosh and one big AFTER word
      - plain sentence captions a little below the middle
+   No-speech mode (decided 2026-12-16: the biggest references are silent, music plus typed lines): the creator can type
+   2 to 5 short lines instead (opt.labels): the job first, then one per step. They show one at a time in the look's own
+   text style, evenly from the first frame to the last 3 seconds, which are the reveal (the look's AFTER, push-in or
+   whoosh). The words are not used and no captions are added. Lines show as typed (tidied, at most 40 letters, cut at
+   a space); the only thing the AI does is say whether the first line names the whole job or is just a step.
    Everything is plain editor texts and the clip's own keyframes, so all of it can be changed by hand after.
    ═══════════════════════════════════════════════════════════ */
 (function () {
@@ -90,6 +95,17 @@
   }
   const isReveal = (say) => { const s = " " + norm(say) + " "; return REVEAL_SAYS.some((r) => s.indexOf(" " + r + " ") >= 0); };
 
+  /* typed lines (no-speech mode): one line each, spaces tidied, the first letter up; a line over LINE_LEN letters is
+     cut at a space (the run sheet itself already cuts each line at labels.maxLen, mid-word, before it gets here) */
+  const MAX_LINES = 5, LINE_LEN = 40, REVEAL_HOLD = 3;
+  function tidyLine(s, n) {
+    s = String(s == null ? "" : s).replace(/\s+/g, " ").replace(/^[\s.,;:-]+|[\s,;:-]+$/g, "");
+    if (!s) return "";
+    if (s.length > n) { const c = s.slice(0, n + 1), sp = c.lastIndexOf(" "); s = (sp > n * 0.5 ? c.slice(0, sp) : s.slice(0, n)).replace(/[\s,;:-]+$/, ""); }
+    return s.charAt(0).toUpperCase() + s.slice(1);
+  }
+  const typedLines = (o) => (o && Array.isArray(o.labels) ? o.labels.map((x) => tidyLine(x, LINE_LEN)).filter(Boolean).slice(0, MAX_LINES) : []);
+
   // the index of the last word of a phrase said from word i (the phrase may be one word of the transcript holding two)
   function endOf(words, i, phrase) {
     const want = norm(phrase);
@@ -167,20 +183,31 @@
 
   T.add({
     id: "reveal-job", name: "Job walk-through", lane: "change", look: "talk",
-    about: "One job from dirty to done, in your own words. The job line shows at the start, each step you name gets a small label, and the reveal gets a push-in and a big AFTER.",
-    steps: ["Film one job on your phone and talk it through: what the job is, each step as you start it", "Ethlenos listens for the job, your steps and your \"here it is\"", "Labels use your own words. You can change any of it after"],
+    about: "One job from dirty to done, in your own words or your typed lines. The job line shows at the start, each step gets a small label, and the reveal gets a push-in and a big AFTER.",
+    steps: ["Film one job on your phone and talk it through (what the job is, each step as you start it), or type those lines", "Ethlenos listens for the job, your steps and your \"here it is\", or places your typed lines in order", "Labels use your own words. You can change any of it after"],
     needs: [
       { id: "one", say: "One video of one job, from the before to the finished result (join your clips first if you filmed several)", check: (m) => m.length === 1 && m[0].type === "video" },
       { id: "len", say: "15 seconds to 3 minutes", check: (m) => m.length === 1 && m[0].duration >= 15 && m[0].duration <= 180, wait: (m) => m.length === 1 && !m[0].duration },
-      { id: "say", say: "Talk it through: say what the job is first, name each step as you start it, and say \"and here it is\" or \"all done\" as you show the result. Hold that last shot for 3 seconds", tip: true },
+      { id: "say", say: "Talk it through: say what the job is first, name each step as you start it, and say \"and here it is\" or \"all done\" as you show the result. Hold that last shot for 3 seconds. A silent or music-only video: type the job and your steps instead, and end on the finished result", tip: true },
       { id: "up", say: "Filmed upright works best", soft: true, check: (m) => m.length === 1 && (!m[0].w || m[0].h >= m[0].w) }
     ],
+    // no-speech mode (2026-12-16): the run sheet offers "type your lines" for a template that carries this
+    labels: { say: "Your lines, one per line", what: "lines", placeholder: "Washing this black car\nSnow foam\nHand wash\nRinse",
+      note: "This template follows what you say. No talking? Type the job on the first line, then one line per step. They show one at a time, and the last 3 seconds are the reveal, so end on the finished job.",
+      min: 2, max: MAX_LINES, maxLen: LINE_LEN },
     formats: FORMATS,
     tokens: 3,
     preview: "next/at/x01.mp4",
     poster: "next/at/x01.jpg",
     prompt(words, opt) {
       opt = opt || {};
+      const lines = typedLines(opt);
+      if (lines.length) {
+        return "Ethlenos (formerly vClyps) auto template. You fill in a video template for a creator's video. Reply with ONE JSON object and nothing else.\n" +
+          "TEMPLATE: \"Job walk-through\". A cleaner, detailer, pressure washer, landscaper or repairer films one job from the dirty before to the finished result. The video has no usable speech; the creator typed these lines instead, in order: " + JSON.stringify(lines) + "\n" +
+          "RULES: never invent, add or rewrite a line. \"job\" is true if the FIRST typed line names the whole job (e.g. \"Washing this black car\", \"Pressure washing this driveway\"), false if it is only a step (e.g. \"Snow foam\", \"Rinse\").\n" +
+          "JSON to return:\n{\"job\": true}";
+      }
       const said = words.map((w, i) => i + "|" + w.s.toFixed(2) + "|" + w.w).join(" ");
       return "Ethlenos (formerly vClyps) auto template. You fill in a video template from a creator's timed transcript. Reply with ONE JSON object and nothing else.\n" +
         "TEMPLATE: \"Job walk-through\". A cleaner, detailer, pressure washer, landscaper or repairer films one job from the dirty before to the finished result and talks it through. The job line shows at the top for the first seconds, each step they name gets a small label, and at the reveal the video pushes in under a big AFTER.\n" +
@@ -192,9 +219,12 @@
     build(A, words, ed, o) {
       const F = Object.assign({}, FORMATS[0], (o && o.format) || {});
       const len = ed.length;
-      const sp = speechProblem(words, len);
-      if (sp) throw new Error(sp);
-      if (!A || typeof A !== "object" || A.notTalk) throw new Error(SAY_IT);
+      const lines = typedLines(o);
+      if (!lines.length) {
+        const sp = speechProblem(words, len);
+        if (sp) throw new Error(sp);
+        if (!A || typeof A !== "object" || A.notTalk) throw new Error(SAY_IT);
+      } else if (lines.length < 2) throw new Error("Type at least 2 lines (the job, then a step), then try again.");
       const texts = [], sfx = [];
       // a box hugging its (one or two) lines, pushed against the left edge; y is its middle in pixels
       const leftBox = (lines, px, y, look, extra) => {
@@ -205,83 +235,109 @@
       const YLOOK = { font: SLANT, weight: 700, italic: true, color: "#1b1b1b", boxColor: YBOX, boxRadius: 0.12 };
       const TYPED = { font: MONO, weight: 700, color: "#ff5a78", strokeColor: "#000000", strokeW: 0.06 };
 
-      // 1) the job line, as said, in the first 4 seconds (texts[0 .. hookN) are its lines)
-      const hk = String((A.hook && A.hook.say) || "").trim();
-      let hookText = "";
-      const hi = hk && norm(hk).split(" ").length <= MAX_HOOK_WORDS ? findSaid(words, hk, 0) : -1;
-      if (hi >= 0 && words[hi].s < 4) {
-        const hj = endOf(words, hi, hk);
-        hookText = heard(words, hi, hj);
-        const from = words[hi].s, to = Math.max(words[hj].e + 1.0, from + (F.hookMin || 3.0));
-        const at = { start: from, dur: to - from };
-        if (hookText && F.hook === "top") {
-          const W2 = wrap2(hookText, 64, FW - 2 * PAD - 60, 44), lh = W2.px * 1.18;
-          texts.push(text(Object.assign(at, { text: W2.lines.join("\n"), size: U(W2.px), strokeW: 0.1,
-            x: 0.5, y: (F.hookY + 20 + (lh * W2.lines.length) / 2) / FH, animIn: "fade", animInLen: 0.2 })));
-        } else if (hookText && F.hook === "plain") {
-          const W2 = wrap2(hookText, 50, FW - 2 * PAD - 120, 38, { weight: 700 });
-          texts.push(text(Object.assign(at, { text: W2.lines.join("\n"), size: U(W2.px), weight: 700, strokeW: 0.07, shadow: true, shOpacity: 0.55, shBlur: 0.35,
-            x: 0.5, y: F.hookY / FH, animIn: "fade", animInLen: 0.3, animOut: "fade", animOutLen: 0.3 })));
-        } else if (hookText && F.hook === "chip") {
-          const W2 = wrap2(hookText, 62, FW - 2 * PAD - 240, 44, { weight: 600 });
-          texts.push(text(Object.assign(at, { text: W2.lines.join("\n"), size: U(W2.px), weight: 600, color: INK, strokeW: 0, boxOn: true, boxColor: WHITE,
-            boxOpacity: 1, boxRadius: 0.25, x: 0.5, y: F.hookY / FH, animIn: "fade", animInLen: 0.2 })));
-        } else if (hookText && F.hook === "ybox") {
-          const W2 = wrap2(hookText, 36, 640, 30, YLOOK);
+      // the job line in the look's hook style (`look`), at `at` ({ start, dur }); y is the look's hook height
+      const drawHook = (look, line, at, y) => {
+        if (look === "top") {
+          const W2 = wrap2(line, 64, FW - 2 * PAD - 60, 44), lh = W2.px * 1.18;
+          texts.push(text(Object.assign({}, at, { text: W2.lines.join("\n"), size: U(W2.px), strokeW: 0.1,
+            x: 0.5, y: (y + 20 + (lh * W2.lines.length) / 2) / FH, animIn: "fade", animInLen: 0.2 })));
+        } else if (look === "plain") {
+          const W2 = wrap2(line, 50, FW - 2 * PAD - 120, 38, { weight: 700 });
+          texts.push(text(Object.assign({}, at, { text: W2.lines.join("\n"), size: U(W2.px), weight: 700, strokeW: 0.07, shadow: true, shOpacity: 0.55, shBlur: 0.35,
+            x: 0.5, y: y / FH, animIn: "fade", animInLen: 0.3, animOut: "fade", animOutLen: 0.3 })));
+        } else if (look === "chip") {
+          const W2 = wrap2(line, 62, FW - 2 * PAD - 240, 44, { weight: 600 });
+          texts.push(text(Object.assign({}, at, { text: W2.lines.join("\n"), size: U(W2.px), weight: 600, color: INK, strokeW: 0, boxOn: true, boxColor: WHITE,
+            boxOpacity: 1, boxRadius: 0.25, x: 0.5, y: y / FH, animIn: "fade", animInLen: 0.2 })));
+        } else if (look === "ybox") {
+          const W2 = wrap2(line, 36, 640, 30, YLOOK);
           texts.push(leftBox(W2.lines, W2.px, 1420, YLOOK, at));
-        } else if (hookText && F.hook === "typed") {
+        } else if (look === "typed") {
           // two typed lines, the first to the left and the second to the right, as a shout written over the job
-          const W2 = wrap2(hookText, 58, 700, 40, TYPED);
+          const W2 = wrap2(line, 58, 700, 40, TYPED);
           W2.lines.forEach((ln, k) => {
             const w = widthOf(ln, W2.px, 700, MONO), x = k ? FW - PAD - 40 - w / 2 : PAD + 40 + w / 2;
-            texts.push(text(Object.assign({}, at, TYPED, { text: ln, size: U(W2.px), x: (W2.lines.length > 1 ? x : FW / 2) / FW, y: (F.hookY + k * W2.px * 1.3) / FH,
+            texts.push(text(Object.assign({}, at, TYPED, { text: ln, size: U(W2.px), x: (W2.lines.length > 1 ? x : FW / 2) / FW, y: (y + k * W2.px * 1.3) / FH,
               animIn: "fade", animInLen: 0.1 })));
           });
         }
-      }
-
-      const hookN = texts.length;
-
-      // 2) the steps, in spoken order; each label made of that step's own words
-      const steps = [];
-      let from = 0;
-      (Array.isArray(A.steps) ? A.steps : []).slice(0, MAX_STEPS + 2).forEach((st) => {
-        if (steps.length >= MAX_STEPS || !st) return;
-        const say = String(st.say || "").trim(), lab = String(st.label || "").replace(/\s+/g, " ").trim();
-        const i = say ? findSaid(words, say, from) : -1;
-        if (i < 0) return;
-        from = i + 1;
-        if (!lab || lab.length > 16 || !labelOk(lab, words, i, endOf(words, i, say))) return;
-        steps.push({ label: lab.charAt(0).toUpperCase() + lab.slice(1), t: words[i].s });
-      });
-
-      // 3) the reveal: just after the reveal words, after the last step (else anywhere in the last three quarters)
-      const rv = String((A.reveal && A.reveal.say) || "").trim();
-      if (!rv || !isReveal(rv)) throw new Error(NO_REVEAL);
-      const firstAt = (t) => { let i = 0; while (i < words.length && words[i].s < t) i++; return i; };
-      let ri = findSaid(words, rv, firstAt(Math.max(0.25 * len, steps.length ? steps[steps.length - 1].t + 0.5 : 0)));
-      if (ri < 0 && steps.length) ri = findSaid(words, rv, firstAt(steps[steps.length - 1].t + 0.5));
-      if (ri < 0) throw new Error(NO_REVEAL);
-      const rj = endOf(words, ri, rv);
-      const tr = clamp(words[rj].e + 0.2, 1, Math.max(1, len - 1));
-
-      // 4) the step labels, from when each is said until the next (5 seconds at most)
-      const kept = steps.filter((s) => s.t < tr - 1);
-      kept.forEach((s, k) => {
-        const end = Math.min(k + 1 < kept.length ? kept[k + 1].t - 0.2 : tr, s.t + 5);
-        const at = { start: s.t, dur: Math.max(0.5, end - s.t) };
-        if (F.step === "pill") {
-          const px = 36, w = widthOf(s.label, px) + px * 1.3;
-          texts.push(text(Object.assign(at, { text: s.label, size: U(px), color: INK, strokeW: 0, boxOn: true, boxColor: WHITE,
+      };
+      // a step label in the look's step style (`look`), at `at`
+      const drawStep = (look, label, at) => {
+        if (look === "pill") {
+          const px = 36, w = widthOf(label, px) + px * 1.3;
+          texts.push(text(Object.assign({}, at, { text: label, size: U(px), color: INK, strokeW: 0, boxOn: true, boxColor: WHITE,
             boxOpacity: 0.96, boxRadius: 0.5, x: (PAD + w / 2) / FW, y: (STEP_Y + 32) / FH, animIn: "fade", animInLen: 0.15 })));
-        } else if (F.step === "ybox") texts.push(leftBox([s.label], 36, 1420, YLOOK, at));
-        else if (F.step === "plain") {
-          const px = 40, w = widthOf(s.label, px, 700);
-          texts.push(text(Object.assign(at, { text: s.label, size: U(px), weight: 700, strokeW: 0.07, shadow: true, shOpacity: 0.6, shBlur: 0.35,
+        } else if (look === "ybox") texts.push(leftBox([label], 36, 1420, YLOOK, at));
+        else if (look === "plain") {
+          const px = 40, w = widthOf(label, px, 700);
+          texts.push(text(Object.assign({}, at, { text: label, size: U(px), weight: 700, strokeW: 0.07, shadow: true, shOpacity: 0.6, shBlur: 0.35,
             x: (PAD + w / 2) / FW, y: 250 / FH, animIn: "fade", animInLen: 0.2, animOut: "fade", animOutLen: 0.2 })));
         }
-      });
+      };
 
+      let hookText = "", hookN = 0, kept = [], tr = 0, ri = -1, rj = -1;
+      const firstAt = (t) => { let i = 0; while (i < words.length && words[i].s < t) i++; return i; };
+      if (lines.length) {
+        /* no-speech mode: the typed lines one at a time, evenly from the first frame to the last 3 seconds (the reveal).
+           The job line (the first line, unless the AI says it is only a step) takes the look's hook style and the steps
+           its step style; a look with only one of the two shows every line in it, a look with neither (captions only,
+           calm top-down) shows them as one plain line where its captions would be. */
+        tr = clamp(len - REVEAL_HOLD, len * 0.5, Math.max(1, len - 1));
+        const job = !(A && typeof A === "object" && A.job === false);
+        const hs = F.hook !== "none" ? F.hook : "", ss = F.step !== "none" ? F.step : "";
+        const slot = (tr - 0.3) / lines.length;
+        lines.forEach((line, k) => {
+          const at = { start: k * slot, dur: Math.max(0.8, Math.min(slot - 0.25, 5)) };
+          const asJob = k === 0 && job;
+          if (asJob) hookText = line; else kept.push({ label: line, t: at.start });
+          if (!hs && !ss) drawHook("plain", line, at, F.cap ? (F.capY || 0.5) * FH : 520);
+          else if (hs && (asJob || !ss)) drawHook(hs, line, at, F.hookY);
+          else drawStep(ss || "plain", line, at);
+          if (k === 0) hookN = texts.length;
+        });
+      } else {
+        // 1) the job line, as said, in the first 4 seconds (texts[0 .. hookN) are its lines)
+        const hk = String((A.hook && A.hook.say) || "").trim();
+        const hi = hk && norm(hk).split(" ").length <= MAX_HOOK_WORDS ? findSaid(words, hk, 0) : -1;
+        if (hi >= 0 && words[hi].s < 4) {
+          const hj = endOf(words, hi, hk);
+          hookText = heard(words, hi, hj);
+          const from = words[hi].s, to = Math.max(words[hj].e + 1.0, from + (F.hookMin || 3.0));
+          if (hookText) drawHook(F.hook, hookText, { start: from, dur: to - from }, F.hookY);
+        }
+
+        hookN = texts.length;
+
+        // 2) the steps, in spoken order; each label made of that step's own words
+        const steps = [];
+        let from = 0;
+        (Array.isArray(A.steps) ? A.steps : []).slice(0, MAX_STEPS + 2).forEach((st) => {
+          if (steps.length >= MAX_STEPS || !st) return;
+          const say = String(st.say || "").trim(), lab = String(st.label || "").replace(/\s+/g, " ").trim();
+          const i = say ? findSaid(words, say, from) : -1;
+          if (i < 0) return;
+          from = i + 1;
+          if (!lab || lab.length > 16 || !labelOk(lab, words, i, endOf(words, i, say))) return;
+          steps.push({ label: lab.charAt(0).toUpperCase() + lab.slice(1), t: words[i].s });
+        });
+
+        // 3) the reveal: just after the reveal words, after the last step (else anywhere in the last three quarters)
+        const rv = String((A.reveal && A.reveal.say) || "").trim();
+        if (!rv || !isReveal(rv)) throw new Error(NO_REVEAL);
+        ri = findSaid(words, rv, firstAt(Math.max(0.25 * len, steps.length ? steps[steps.length - 1].t + 0.5 : 0)));
+        if (ri < 0 && steps.length) ri = findSaid(words, rv, firstAt(steps[steps.length - 1].t + 0.5));
+        if (ri < 0) throw new Error(NO_REVEAL);
+        rj = endOf(words, ri, rv);
+        tr = clamp(words[rj].e + 0.2, 1, Math.max(1, len - 1));
+
+        // 4) the step labels, from when each is said until the next (5 seconds at most)
+        kept = steps.filter((s) => s.t < tr - 1);
+        kept.forEach((s, k) => {
+          const end = Math.min(k + 1 < kept.length ? kept[k + 1].t - 0.2 : tr, s.t + 5);
+          drawStep(F.step, s.label, { start: s.t, dur: Math.max(0.5, end - s.t) });
+        });
+      }
       // 5) the reveal
       const aDur = Math.min(2.5, len - tr);
       if (F.after === "end") texts.push(text({ text: "AFTER", start: tr, dur: Math.max(0.5, len - tr), size: U(120), weight: 800, strokeW: 0.06,
@@ -302,7 +358,7 @@
         if (F.before) tag("BEFORE", 0, Math.min(3, Math.max(0.8, tr - 0.5)));
         if (F.after === "serif") tag("AFTER", tr, Math.max(0.5, len - tr));
       } else if (F.after === "said") {
-        const said = heard(words, ri, rj);
+        const said = ri >= 0 ? heard(words, ri, rj) : "";   // typed lines: no reveal words, so nothing here
         if (said) {
           const W2 = wrap2(said, 56, 820, 36, TYPED);
           texts.push(text(Object.assign({}, TYPED, { text: W2.lines.join("\n"), start: tr - 0.2, dur: Math.min(2.5, len - tr + 0.2), size: U(W2.px), x: 0.5, y: F.hookY / FH,
@@ -324,7 +380,7 @@
           // the first clean stripe: where it is said (the optional "stripe" answer), else a short way into the first
           // wash, rinse or scrape step (else the first step, else 40% of the way to the reveal)
           d = 1.6;
-          const ss = String((A.stripe && A.stripe.say) || "").trim(), lo = hookText ? 2 : 0.5, hi = tr - 0.5 - d;
+          const ss = lines.length ? "" : String((A.stripe && A.stripe.say) || "").trim(), lo = hookText ? 2 : 0.5, hi = tr - 0.5 - d;
           const si = ss ? findSaid(words, ss, firstAt(lo)) : -1;
           if (si >= 0 && words[si].s <= hi) { s0 = Math.max(lo, words[si].s - 0.2); how = "the first stripe first (where you said \"" + heard(words, si, endOf(words, si, ss)) + "\")"; }
           else {
@@ -355,7 +411,8 @@
         });
         sfx.forEach((x) => { x.start += lead; });
       }
-      const capStyle = (o && o.capStyle) || F.cap;
+      // typed lines: no captions (there is no speech; captions would only show what the speech model made up)
+      const capStyle = lines.length ? "" : (o && o.capStyle) || F.cap;
 
       return {
         clip: clips ? undefined : main,
@@ -363,8 +420,8 @@
         texts: texts,
         sfx: sfx,
         captions: capStyle ? { style: capStyle, y: F.capY } : undefined,
-        summary: "Reveal at " + tr.toFixed(1) + " s" + (hookText ? ", job line \"" + hookText + "\"" : "") +
-          (kept.length ? ", steps: " + kept.map((s) => s.label).join(", ") : "") + (how ? ", " + how : "")
+        summary: (lines.length ? "Typed lines, reveal in the last " + (len - tr).toFixed(1) + " s" : "Reveal at " + tr.toFixed(1) + " s") +
+          (hookText ? ", job line \"" + hookText + "\"" : "") + (kept.length ? ", steps: " + kept.map((s) => s.label).join(", ") : "") + (how ? ", " + how : "")
       };
     }
   });

@@ -125,14 +125,14 @@
       { id: "up", say: "Filmed upright works best", soft: true, check: (m) => m.length === 1 && (!m[0].w || m[0].h >= m[0].w) }
     ],
     tokens: 3,
-    preview: "next/at/r01.mp4", poster: "next/at/r01.jpg",
+    preview: "next/at/r01.mp4?v=0.136.0", poster: "next/at/r01.jpg?v=0.136.0",
 
     prompt(words, opt) {
       opt = opt || {};
       const said = words.map((w, i) => i + "|" + w.s.toFixed(2) + "|" + w.w).join(" ");
       return "Ethlenos (formerly vClyps) auto template. You fill in a video template from a creator's timed transcript. Reply with ONE JSON object and nothing else.\n" +
         "TEMPLATE: \"Moments countdown\". The creator's video plays full screen. A small title sits at the top with a numbered list under it. The creator counts down their top moments, five first and number one last (\"number five ... number four ... number one\"). Each moment's short name fills its line on the word where the creator says it.\n" +
-        "JSON to return:\n{\n \"title\": \"the list's name in capitals, max 22 letters, e.g. TOP 5 MOMENTS\",\n \"subtitle\": \"a short tag under it in capitals, max 20 letters, e.g. (WAIT FOR #1)\",\n" +
+        "JSON to return:\n{\n \"title\": \"the list's name in capitals, max 22 letters, e.g. TOP 5 MOMENTS\",\n \"subtitle\": \"a short tag under it in capitals, max 20 letters, only if the creator says one (e.g. WAIT FOR NUMBER ONE), copied from their words; otherwise empty\",\n" +
         " \"picks\": [{\"name\": \"the moment's name, 2 to 4 words, capitals, max 20 letters\", \"say\": \"the transcript word(s) where the creator names it, copied as written (even misheard)\"}]\n}\n" +
         "RULES: picks in the order spoken (five first, number one last), at most 5. If the creator counts fewer than five, list only those. The title says how many (TOP 3 MOMENTS if there are three). Use only what the creator said; invent nothing. \"say\" is the first word that names the moment itself, not the words \"number five\".\n" +
         (opt.rules ? "The template's maker set these rules for it (follow them where the transcript allows): " + String(opt.rules).slice(0, 300) + "\n" : "") +
@@ -166,7 +166,9 @@
       // a label as the format writes it: capitals (as the AI gives them) or as a sentence
       const say = (t) => (F.caps ? t : t.charAt(0) + t.slice(1).toLowerCase());
       const title = String(A.title || "").replace(/\s+/g, " ").trim().toUpperCase().slice(0, 22) || ("TOP " + total + " MOMENTS");
-      const sub = String(A.subtitle || "").replace(/\s+/g, " ").trim().toUpperCase().slice(0, 20) || "(WAIT FOR #1)";
+      /* 0.136.0: the tag shows only when the creator says it (it used to default to "(WAIT FOR #1)", words nobody said) */
+      const sub0 = String(A.subtitle || "").replace(/\s+/g, " ").trim().toUpperCase().slice(0, 20);
+      const sub = sub0 && norm(sub0) && (" " + norm(words.map((w) => w.w).join(" ")) + " ").includes(" " + norm(sub0) + " ") ? sub0 : "";
       const tDur = TI.dur ? Math.min(TI.dur, len) : len;
       // a black band behind the title (the footage moved down under it)
       if (F.band) overlays.push({ canvas: band(F.band), start: 0, dur: len, x: 0.5, y: F.band / FH / 2, scale: 1, name: "title band" });
@@ -181,7 +183,7 @@
           texts.push(base(Object.assign({ text: l1, start: 0, dur: tDur, size: px(z), color: WHITE, x: 0.5, y: TI.y / FH }, st, { animIn: TI.anim || null })));
           texts.push(base(Object.assign({ text: l2, start: 0, dur: tDur, size: px(z), color: TI.accent || GOLD, x: 0.5, y: (TI.y + z * 1.05) / FH }, st, { animIn: TI.anim || null })));
         } else texts.push(base(Object.assign({ text: tt, start: 0, dur: tDur, size: px(tz), color: WHITE, x: 0.5, y: TI.y / FH }, st, { strokeW: F.strokeW * 0.8, animIn: TI.anim || null })));
-        if (TI.sub) texts.push(base(Object.assign({ text: sub, start: 0, dur: tDur, size: px(TI.sub), color: GOLD, x: 0.5, y: TI.subY / FH }, st, { strokeW: F.strokeW * 0.9, animIn: TI.anim || null })));
+        if (TI.sub && sub) texts.push(base(Object.assign({ text: sub, start: 0, dur: tDur, size: px(TI.sub), color: GOLD, x: 0.5, y: TI.subY / FH }, st, { strokeW: F.strokeW * 0.9, animIn: TI.anim || null })));
       }
       const numCol = (n) => (F.nums === "rainbow" ? NUM[n] : F.nums === "white" ? WHITE : F.nums);
       const labCol = (n) => (n === 1 && F.gold ? GOLD : F.labels === "match" ? NUM[n] : WHITE);

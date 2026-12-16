@@ -209,17 +209,16 @@
        seg     seconds each sped-up bit lasts when the footage must be cut (short = a montage, long = a calm timelapse)
        open    "start" (the worst state first) or "result" (the finished result for 2 s, then from the start)
        line    how the typed line looks: plain (white, soft shadow), box (black on a white box), tag (white on a black
-               tag, tilted), serif, note (small, top-left, as typed), guess (a question first, the time on the result)
+               tag, tilted), serif, note (small, top-left, as typed), guess (the job first, the creator's time held back for the result)
        say     "stated" = the job, then "<time> in <length>" / "typed" = only the lines as typed, no length
        y, px   where and how big; all = the line stays up until the result
        words   "clock" (1:03) or "secs" (90 seconds)
-       skip    a tiny "Skip to 1:27 for the final result" under it when the edit is over a minute
        stamps  each clip's own time, from the files, small at the top-left (only when the times can be trusted) */
     const FORMATS = [
       { id: "line", name: "One line", ref: "https://www.tiktok.com/@elite_kleanz_detailing/video/7423845965309693216",
         target: 60, seg: 1.5, open: "start", line: "plain", say: "stated", y: 1220, px: 50, words: "clock" },
       { id: "long-calm", name: "Long and calm", ref: "https://www.tiktok.com/@thegardenbutler/video/7346891993068342560",
-        target: 90, seg: 4, open: "start", line: "plain", say: "stated", y: 900, px: 66, weight: 700, words: "secs", skip: true },
+        target: 90, seg: 4, open: "start", line: "plain", say: "stated", y: 900, px: 66, weight: 700, words: "secs" },
       { id: "thirty", name: "30 seconds", ref: "https://www.tiktok.com/@thegardenbutler/video/7351138541616794912",
         target: 30, seg: 1.2, open: "start", line: "plain", say: "stated", y: 620, px: 58, weight: 700, words: "secs" },
       { id: "white-box", name: "White box", ref: "https://www.tiktok.com/@scoobstattoo/video/7332584282700959008",
@@ -228,7 +227,7 @@
         target: 60, seg: 1.5, open: "start", line: "tag", say: "stated", y: 1060, px: 52, all: true, words: "secs" },
       { id: "serif", name: "Serif, no cuts", ref: "https://www.tiktok.com/@balou_tattoo.ink/video/7172902025527627014",
         target: 45, seg: 8, open: "start", line: "serif", say: "typed", y: 720, px: 72 },
-      { id: "guess", name: "Guess how long", ref: "https://www.tiktok.com/@monetmcmichael/video/7507758578317413663",
+      { id: "guess", name: "Time saved for the end", ref: "https://www.tiktok.com/@monetmcmichael/video/7507758578317413663",
         target: 45, seg: 1.5, open: "start", line: "guess", say: "stated", y: 360, px: 48 },
       { id: "result-first", name: "Result first", ref: "https://www.tiktok.com/@mrmurals/video/7468392281750424865",
         target: 40, seg: 1.5, open: "result", line: "plain", say: "stated", y: 1180, px: 50, words: "clock" },
@@ -292,10 +291,12 @@
         // result first: the line sits on the finished result only, and goes as the job starts
         const hookDur = Math.max(1, F.all ? P.holdAt : firstEnd ? firstEnd : Math.min(P.holdAt, F.hook || HOOK));
         if (F.line === "guess") {
-          // the open loop: a question over the worst state, the creator's own time on the finished result
-          const q = (L.J && L.H ? L.J + "\n" : "") + "Guess how long this took";
-          const w = fitLines(q.split("\n"), F.px, maxW, 34, 600);
-          texts.push(text({ text: w.lines.join("\n"), lineH: 1.15, start: 0, dur: HOOK, size: U(w.px), y: F.y / FH }));
+          /* the open loop: the job over the worst state, the creator's own time held back for the finished result.
+             0.136.0: no "Guess how long this took" line any more (words the creator never typed) */
+          if (L.J && L.H) {
+            const w = fitLines([L.J], F.px, maxW, 34, 600);
+            texts.push(text({ text: w.lines.join("\n"), lineH: 1.15, start: 0, dur: HOOK, size: U(w.px), y: F.y / FH }));
+          }
           const ans = L.H || L.J;
           const a = fitLines([ans], 84, maxW, 44, 800);
           texts.push(text({ text: a.lines.join("\n"), lineH: 1.1, start: P.holdAt, dur: len - P.holdAt, size: U(a.px), weight: 800, y: 900 / FH, animIn: "rise", animInLen: 0.3, animOut: null }));
@@ -312,11 +313,7 @@
             Object.assign(base, { align: "left", x: (PAD + w / 2) / FW, weight: 500, shOpacity: 0.7 });
           } else if (F.line === "small-top") Object.assign(base, { weight: 600, text: base.text.toUpperCase(), size: U(Math.min(fl.px, 40)) });
           texts.push(text(base));
-          // a tiny "skip to" note, true by construction: the held result starts there
-          if (F.skip && len > 60) {
-            const sk = "Skip to " + clockOf(P.holdAt) + " for the final result";
-            texts.push(text({ text: sk, start: 0.8, dur: Math.max(0.5, hookDur - 0.8), size: U(32), weight: 500, y: (F.y + fl.lines.length * fl.px * 0.62 + 70) / FH }));
-          }
+          // (0.136.0: the "Skip to 1:27 for the final result" note is gone: words the creator never typed)
         }
         // the creator's end line (a price, "booking for March") on the finished result
         if (L.E && F.line !== "note") {

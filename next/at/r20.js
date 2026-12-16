@@ -7,7 +7,11 @@
    Each round every empty slot shows one option (a picture and its name); the creator says what to keep ("I'll keep the burger");
    that one pops and stays, the other slots show new options. After the last keep the title turns into "MY PERFECT DINNER".
    Everything is the editor's own texts (plus a soft shade and the faint squares), so all of it can be changed by hand.
-   The options nobody said are suggested by the AI: they are only there to be passed over.
+   0.136.0 (owner rule: nothing on screen the creator didn't say): every word on screen is copied from the transcript and
+   checked against it here. The passed-over options are only the ones the creator names ("burger or pizza? I'll keep the
+   burger"); a slot whose other options were never said just waits as an empty slot until its keep pops in. Slot labels
+   and the small second line show only when said; there are no made-up defaults. A picture (emoji) only stands for a
+   said name.
    ═══════════════════════════════════════════════════════════ */
 (function () {
   "use strict";
@@ -141,26 +145,26 @@
 
   T.add({
     id: "rank-build-perfect", name: "Build your perfect", lane: "rank", formats: FORMATS,
-    about: "Build your perfect dinner, outfit or night: empty slots shuffle beside your face, you say what to keep, and each keep pops into place until the whole build is on screen.",
-    steps: ["You talk to the camera and say what you keep each round: “I'll keep the burger”", "Ethlenos listens for each keep and picks the slots and options to go with it", "The slots shuffle and each keep pops in as you say it. You can change any of it after"],
+    about: "Build your perfect dinner, outfit or night: empty slots stand beside your face, you say what to keep, and each keep pops into place until the whole build is on screen.",
+    steps: ["You talk to the camera and say what you keep each round: “I'll keep the burger”", "Ethlenos listens for each keep, and for the other options you name and pass over", "Each keep pops in as you say it. You can change any of it after"],
     needs: [
       { id: "one", say: "One video of you talking to the camera", check: (m) => m.length === 1 && m[0].type === "video" },
       { id: "len", say: "About 25 seconds to 2 minutes", check: (m) => m.length === 1 && m[0].duration >= 20 && m[0].duration <= 120, wait: (m) => m.length === 1 && !m[0].duration },
-      { id: "say", say: "Say what you are building (“Build my perfect dinner, I can only keep one thing each round”), then for 4 to 6 rounds say what you keep, naming it last: “I'll keep the burger”", tip: true },
+      { id: "say", say: "Say what you are building (“Build my perfect dinner, I can only keep one thing each round”), then for 4 to 6 rounds say what you keep, naming it last: “I'll keep the burger”. Name the options you pass over too and they show and shuffle: “Burger or pizza? I'll keep the burger”", tip: true },
       { id: "up", say: "Filmed upright, with your face in the middle of the frame", soft: true, check: (m) => m.length === 1 && (!m[0].w || m[0].h >= m[0].w) }
     ],
     tokens: 4,
-    preview: "next/at/r20.mp4",
-    poster: "next/at/r20.jpg",
+    preview: "next/at/r20.mp4?v=0.136.0",
+    poster: "next/at/r20.jpg?v=0.136.0",
     prompt(words, opt) {
       opt = opt || {};
       const said = words.map((w, i) => i + "|" + w.s.toFixed(2) + "|" + w.w).join(" ");
       return "Ethlenos (formerly vClyps) auto template. You fill in a video template from a creator's timed transcript. Reply with ONE JSON object and nothing else.\n" +
-        "TEMPLATE: \"Build your perfect\". The creator talks to the camera and builds something one slot at a time (a dinner: main, side, drink; an outfit; a movie night). Four to six empty slots stand beside the face. Each round the empty slots show an option each; the creator says which ONE thing to keep (\"I'll keep the burger\"); that slot locks in with a pop and the other slots show new options. The title turns into \"MY PERFECT <topic>\" at the end.\n" +
-        "RULES: one round per keep the creator says, in the order said, each slot kept exactly once; 4 to 6 slots. A slot is a one-word category of what was kept (MAIN, SIDE, DRINK, SAUCE, DESSERT, TOP, SHOES...), max 8 letters. For every slot give 3 options: the one the creator kept, plus two other plausible ones that the creator did NOT keep (they are only shown and passed over). Each option has a short name in capitals (one word, max 9 letters) and ONE emoji that looks like it. \"say\" is the transcript word(s) of the keep, ending on the kept thing's name (\"keep the burger\"), copied as written (even misheard). Never invent a keep the creator didn't say.\n" +
-        "JSON to return:\n{\n \"topic\": \"what is being built, capitals, max 14 letters, e.g. DINNER\",\n \"sub\": \"a short second line in capitals, max 26 letters, e.g. KEEP ONE THING EACH ROUND\",\n" +
-        " \"slots\": [{\"label\": \"ONE WORD\", \"options\": [{\"name\": \"BURGER\", \"emoji\": \"🍔\"}]}],\n" +
-        " \"rounds\": [{\"slot\": 0, \"item\": \"the kept option's name, exactly as in options\", \"say\": \"the transcript word(s) of the keep, ending on the item's name\"}]   // slot is the index in slots; rounds in the order said\n}\n" +
+        "TEMPLATE: \"Build your perfect\". The creator talks to the camera and builds something one slot at a time (a dinner: main, side, drink; an outfit; a movie night). Four to six empty slots stand beside the face. Each round the creator says which ONE thing to keep (\"I'll keep the burger\"), sometimes after naming the options they pass over; that slot locks in with a pop. The title turns into \"MY PERFECT <topic>\" at the end.\n" +
+        "RULES: copy only what is said; never invent a word, a name, a label or an option. One round per keep the creator says, in the order said, each slot kept exactly once; 4 to 6 slots. \"say\" is the transcript word(s) of the keep, ending on the kept thing's name (\"keep the burger\"), copied as written (even misheard). \"item\" is the kept thing's name copied from those words, as written (max 3 words). A slot's options are the kept item plus ONLY the other things the creator names out loud for that round and passes over (\"burger or pizza? I'll keep the burger\": PIZZA), copied as said, each with its own \"say\" (the transcript word(s) where it is named); most videos name none, then options holds just the kept item. Never add an option the creator didn't name. Each option may have ONE emoji that stands for that very thing (a tomato for ketchup is fine), or an empty string if none does; never one for a thing that was not said. A slot's \"label\" is the category word only when the creator says it for that round (\"for the main\", \"drinks round\"), copied as said, else empty. \"sub\" is the creator's own words for the rule of the game, copied exactly (\"I can only keep one thing each round\", max 40 letters), else empty. \"topic\" is what is being built as said (\"build my perfect dinner\": DINNER), else empty. Never invent a keep the creator didn't say.\n" +
+        "JSON to return:\n{\n \"topic\": \"what is being built, as said, max 14 letters, or empty\",\n \"sub\": \"the creator's own rule words, copied exactly, or empty\",\n" +
+        " \"slots\": [{\"label\": \"the said category word, or empty\", \"options\": [{\"name\": \"BURGER\", \"emoji\": \"🍔\", \"say\": \"the transcript word(s) where it is named\"}]}],\n" +
+        " \"rounds\": [{\"slot\": 0, \"item\": \"the kept thing's name, copied from say\", \"say\": \"the transcript word(s) of the keep, ending on the item's name\"}]   // slot is the index in slots; rounds in the order said\n}\n" +
         (opt.note ? "This is a redo. The creator asked for this change, in their words (follow it where the transcript allows; it never overrides what they actually said): " + String(opt.note).slice(0, 400) + "\n" : "") +
         "TRANSCRIPT (index|start seconds|word):\n" + said;
     },
@@ -170,11 +174,15 @@
       if (!A || !Array.isArray(A.slots) || !Array.isArray(A.rounds)) throw new Error(sorry);
       const len = ed.length;
 
-      // 1) the slots, with their options (the kept one is added if the AI left it out)
-      const slots = A.slots.slice(0, 8).map((s) => ({
-        label: clean(s && s.label, 8),
-        options: (Array.isArray(s && s.options) ? s.options : []).slice(0, 4).map((o) => ({ name: cleanName(o && o.name, 12), emoji: emojiOf(o && o.emoji) })).filter((o) => o.name)
-      }));
+      // 1) the slots, with their options. 0.136.0: only words the creator said reach the screen: a label or an option
+      //    that can't be found in the transcript is dropped (the kept one is added below, from the words of the keep)
+      const saidAt = (x) => !!x && findSaid(words, x, 0) >= 0;
+      const slots = A.slots.slice(0, 8).map((s) => {
+        const label = cleanName(s && s.label, 10);
+        const all = (Array.isArray(s && s.options) ? s.options : []).slice(0, 4).map((o) => ({ name: cleanName(o && o.name, 12), emoji: emojiOf(o && o.emoji) })).filter((o) => o.name);
+        return { label: saidAt(label) ? label : "", all: all, options: all.filter((o) => saidAt(o.name)) };
+      });
+      const ART = /^(the|a|an|my|some|this|that|those|these)$/;
 
       // 2) the rounds, in the order said: a keep that can't be found in the words is left out rather than shown at the wrong time
       let from = 0;
@@ -182,8 +190,9 @@
       A.rounds.slice(0, 8).forEach((r) => {
         const si = Math.round(+(r && r.slot));
         const slot = slots[si];
-        if (!slot || used[si] || !slot.label) return;
-        const item = cleanName(r.item, 12);
+        if (!slot || used[si]) return;
+        const aiItem = cleanName(r.item, 12);
+        let item = aiItem;
         let i = String(r.say || "").trim() ? findSaid(words, r.say, from) : -1, end = i + String(r.say || "").split(/\s+/).filter(Boolean).length - 1;
         // the words didn't match (misheard): fall back to the item's name, but only where it follows a "keep" word, never a plain mention
         if (i < 0) {
@@ -198,9 +207,21 @@
         if (i < 0 || !item) return;
         end = Math.min(words.length - 1, Math.max(i, end));
         if (words[end].s > len - 0.3) return;              // said after the footage ends (footage cut short): not shown at a wrong time
+        // the kept thing's name as said: the AI's name when it is in the words of the keep, else the words after the keep
+        // word and its "the" ("keep the white T" shows "WHITE T", never a name the creator didn't say)
+        const at = findSaid(words, item, i);
+        if (at < 0 || at > end) {
+          const cue = /^(keep|keeping|kept|take|taking|choose|choosing|pick|picking|go|going|want)$/;
+          let q = i; for (let j = i; j <= end; j++) if (cue.test(norm(words[j].w)) || ART.test(norm(words[j].w))) q = j + 1;
+          item = cleanName(words.slice(q, end + 1).slice(-3).map((w) => String(w.w).replace(/[^\p{L}\p{N}'&+-]+/gu, " ")).join(" "), 12);
+          if (!item) return;
+        }
         used[si] = true; from = end + 1;
         let opt = slot.options.find((o) => norm(o.name) === norm(item));
-        if (!opt) { opt = { name: item, emoji: "" }; slot.options.unshift(opt); }
+        if (!opt) {
+          const ai = slot.all.find((o) => norm(o.name) === norm(aiItem));    // its picture stands for the same said thing
+          opt = { name: item, emoji: ai ? ai.emoji : "" }; slot.options.unshift(opt);
+        }
         rounds.push({ slot: si, opt: opt, t: clamp(words[end].s, 0.5, len - 0.3) });
       });
       if (rounds.length < 4) throw new Error(sorry);
@@ -208,7 +229,8 @@
       // the slots that were kept, in the order they were kept (kept slots keep their place down the columns by that order)
       const order = rounds.map((r) => r.slot);
       const S = order.map((si) => slots[si]);
-      S.forEach((s) => { if (s.options.length < 2) throw new Error("A slot needs at least two options to shuffle. Try again."); });
+      // a slot whose other options were never said has nothing to shuffle: it waits as an empty slot until its keep pops in
+      const bare = S.map((s, si) => !s.options.some((o) => o !== rounds[si].opt));
       const n = S.length;
       // the slots keep their own order down the columns (not the order they were kept in)
       const rank = order.map((si) => order.filter((x) => x < si).length), L = LAYOUT[F.layout] || LAYOUT.columns, spots = positions(n, L), pos = rank.map((r) => spots[r]);
@@ -242,21 +264,24 @@
       if (F.shade) overlays.push({ canvas: shade(), start: 0, dur: len, x: 0.5, y: 0.15, scale: 1, name: "top shade" });
 
       // the title: its sub line for the first seconds; at the end it turns into "MY PERFECT ..." (or a short "MY DINNER" all the way)
-      const topic = clean(A.topic, 14);
+      const topic = saidAt(clean(A.topic, 14)) ? clean(A.topic, 14) : "";   // only a said topic; none said: no title
       const title = "BUILD YOUR PERFECT" + (topic ? " " + topic : ""), done = "MY PERFECT" + (topic ? " " + topic : "");
       const titleEnd = Math.min(len, tf + 0.35);
-      if (F.title === "top") {
+      if (F.title === "top" && topic) {
         const tz = fit(title, 76, FW - 120), dz = fit(done, 76, FW - 120);
         texts.push(base({ text: title, start: 0, dur: titleEnd, size: px(tz), x: 0.5, y: TITLE_Y / FH, strokeW: 0.08, animIn: "fade", animInLen: 0.2, animOut: "fade", animOutLen: 0.3 }));
         if (len - titleEnd > 0.4) texts.push(base({ text: done, start: titleEnd, dur: len - titleEnd, size: px(dz), x: 0.5, y: TITLE_Y / FH, strokeW: 0.08, animIn: "fade", animInLen: 0.3 }));
-      } else if (F.title === "short") {
-        const t = topic ? "MY " + topic : "MY PICKS";
+      } else if (F.title === "short" && topic) {
+        const t = "MY " + topic;
         texts.push(base({ text: t, start: 0, dur: len, size: px(fit(t, 84, FW - 160)), x: 0.5, y: TITLE_Y / FH, strokeW: 0.1, animIn: "fade", animInLen: 0.2 }));
       }
-      const sub0 = clean(A.sub, 26) || "KEEP ONE THING EACH ROUND";
+      // the small second line: the creator's own rule words, only when said (no default)
+      const sub0 = clean(A.sub, 80).length <= 40 && saidAt(A.sub) ? clean(A.sub, 40) : "";
       const sub = F.subCase === "sentence" ? sub0.charAt(0) + sub0.slice(1).toLowerCase() : sub0;
       const subEnd = F.subMax ? Math.min(F.subMax, tf) : len;
-      if (F.sub === "line" && (F.subMax ? F.subMax < tf : true)) {
+      if (!sub0) {
+        // nothing said for it: no second line
+      } else if (F.sub === "line" && (F.subMax ? F.subMax < tf : true)) {
         const plainSub = F.subCase === "sentence";
         texts.push(base(Object.assign({ text: sub, start: 0, dur: subEnd, size: px(plainSub ? F.subPx : fit(sub, F.subPx, FW - 160)), color: plainSub ? WHITE : "#ebebeb",
           x: F.subX / FW, y: F.subY / FH, strokeW: plainSub ? 0.08 : 0.1, animIn: "fade", animInLen: 0.2, animOut: "fade", animOutLen: 0.3 },
@@ -299,10 +324,10 @@
       if (F.layout !== "row" && F.layout !== "list" && (F.ghosts || F.labels)) {
         const g = F.ghosts ? ghost() : null, box = BOX * L.s;
         S.forEach((s, si) => {
-          const dur = Math.max(0.3, F.shuffle ? when(0, si).flick : rounds[si].t);
+          const dur = Math.max(0.3, F.shuffle && !bare[si] ? when(0, si).flick : rounds[si].t);
           const [x, y] = pos[si];
           if (g) overlays.push({ canvas: g, start: 0, dur: dur, x: x / FW, y: y / FH, scale: box / FW, name: s.label + " slot" });
-          if (F.labels) texts.push(base({ text: s.label, start: 0, dur: dur, size: px(LABEL_PX * Math.max(L.s, 0.75)), x: x / FW, y: (y + box / 2 + 22 * L.s) / FH, strokeW: 0.1 }));
+          if (F.labels && s.label) texts.push(base({ text: s.label, start: 0, dur: dur, size: px(LABEL_PX * Math.max(L.s, 0.75)), x: x / FW, y: (y + box / 2 + 22 * L.s) / FH, strokeW: 0.1 }));
         });
       }
 
@@ -313,9 +338,11 @@
           const pick = r.opt, others = S[k].options.filter((x) => x !== pick).slice(0, 2);
           const opts = others.slice(0, 1).concat([pick], others.slice(1));
           const from = r.a, end = r.t;
-          opts.forEach((x, i) => draw(x, [xs[i] + (opts.length === 2 ? (i ? -150 : 150) : 0), rowY], rs, from + i * STAGGER, end - from - i * STAGGER, { anim: "fade", animLen: 0.2 }));
+          if (others.length) {                               // no other option said: no row, the keep just pops in at the side
+            opts.forEach((x, i) => draw(x, [xs[i] + (opts.length === 2 ? 150 : 0), rowY], rs, from + i * STAGGER, end - from - i * STAGGER, { anim: "fade", animLen: 0.2 }));
+            add("pop", from, 0.3, "round " + (k + 1) + ": the options show");
+          }
           draw(pick, pos[k], L.s, r.t, len - r.t, { anim: "pop", animLen: 0.25 });
-          add("pop", from, 0.3, "round " + (k + 1) + ": the options show");
           add("ding", r.t, 0.5, "keeps " + r.opt.name);
         });
       } else if (F.layout === "list") {
@@ -333,8 +360,14 @@
       } else if (F.shuffle) {
         // the rounds
         rounds.forEach((r, k) => {
+          let shows = false;
           S.forEach((s, si) => {
             if (si < k) return;                               // already kept
+            if (bare[si]) {                                   // nothing said to pass over: the keep pops in on its word
+              if (si === k) item(r.opt, si, r.t, len - r.t, { anim: "pop", animLen: 0.25 });
+              return;
+            }
+            shows = true;
             const w = when(k, si), fl = flick(k, si);
             if (fl && w.st - w.flick > 0.1) item(fl, si, w.flick, w.st - w.flick, { anim: "fade", animLen: 0.06 });
             if (si === k) {
@@ -345,7 +378,7 @@
               item(shown(k, si), si, w.st, when(k + 1, si).flick - w.st, { anim: "pop", animLen: 0.25 });
             }
           });
-          add("pop", r.settle, 0.3, "round " + (k + 1) + ": the options settle");
+          if (shows) add("pop", r.settle, 0.3, "round " + (k + 1) + ": the options settle");
           add("ding", r.t, 0.5, "keeps " + r.opt.name);
         });
       } else {
@@ -364,7 +397,8 @@
         overlays: overlays,
         sfx: sfx,
         captions: capStyle ? { style: capStyle, y: F.capY } : null,   // formats[0] has none: the words on screen are the options
-        summary: n + " kept: " + rounds.map((r, k) => S[k].label.toLowerCase() + " " + r.opt.name.toLowerCase()).join(", ")
+        summary: n + " kept: " + rounds.map((r, k) => (S[k].label ? S[k].label.toLowerCase() + " " : "") + r.opt.name.toLowerCase()).join(", ") +
+          (bare.every(Boolean) ? " (no other options were said, so nothing shuffles)" : "")
       };
     }
   });
