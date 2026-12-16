@@ -1228,6 +1228,34 @@
       .catch(network);
   }
 
+  /* ═══════════ THE LIBRARY (0.134.0) ═══════════
+     Thousands more public-domain (CC0) recordings from Freesound, listed in sfx-library.json and found by the
+     sheet's search. They are not in the code: register() makes one known to this engine under "fs" + its
+     Freesound id, and from then on it loads, plays, caches and exports like the sounds above. Not in NAMES,
+     so the AI's own picks stay with the measured set. A library sound has no measured trim or level: it
+     plays from its start for at most LIB_MAX seconds and is levelled by its peak when it loads. */
+  var LIB_MAX = 12;
+  function register(e) {
+    if (!e || !/^\d+$/.test(String(e.id)) || !/^\d+\/\d+_\d+-(?:hq|lq)\.mp3$/.test(String(e.path))) return null;
+    var name = "fs" + e.id;
+    if (SOUNDS[name]) return name;
+    var dur = Math.max(0.1, Math.min(LIB_MAX, Number(e.dur) || 1));
+    var label = String(e.label || "Sound").slice(0, 60);
+    SOUNDS[name] = { label: label, dur: Math.round(dur * 1000) / 1000, hit: 0, level: 1, lib: true,
+                     tags: (Array.isArray(e.tags) ? e.tags : String(e.tags || "").split(" ")).filter(Boolean).slice(0, 8),
+                     about: label, use: "" };
+    RECORDED[name] = [Number(e.id), String(e.path), 0, dur, Math.min(0.08, dur / 4), null, String(e.by || "").slice(0, 60)];
+    return name;
+  }
+  function autoGain(buf) {
+    var peak = 0;
+    for (var c = 0; c < buf.numberOfChannels; c++) {
+      var d = buf.getChannelData(c);
+      for (var i = 0; i < d.length; i += 2) { var v = d[i] < 0 ? -d[i] : d[i]; if (v > peak) peak = v; }
+    }
+    return peak > 0.001 ? Math.max(0.2, Math.min(4, 0.62 / peak)) : 1;
+  }
+
   var pending = {};   // name -> Promise, so a sound is fetched once however often it is asked for
   function loadOne(name) {
     if (samples[name]) return Promise.resolve(true);
@@ -1240,7 +1268,8 @@
     pending[name] = getBytes(url)
       .then(function (bytes) { return decode(ctx, bytes); })
       .then(function (buf) {
-        samples[name] = { buffer: cut(ctx, buf, r), gain: r[5], url: url };
+        var trimmed = cut(ctx, buf, r);
+        samples[name] = { buffer: trimmed, gain: r[5] == null ? autoGain(trimmed) : r[5], url: url };
         return true;
       })
       .catch(function (e) {
@@ -1459,6 +1488,7 @@
     prepare: prepare,
     ready: ready,
     load: load,
+    register: register,
     source: source,
     available: function () { return !!Ctor(); }
   };

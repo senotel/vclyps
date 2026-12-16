@@ -3350,6 +3350,7 @@
     });
     if (which !== "music") stopMusicPreview();
     if (which !== "mine") stopMineListen();
+    if (which !== "fx" && typeof comStop === "function") comStop();
   }
 
   /* YOUR AUDIO: audio files brought in, and every sound extracted from a
@@ -5211,7 +5212,17 @@
   function sfxAvailable() { const e = sfxEngine(); return !!(e && e.available()); }
   function sfxDur(name) {
     const e = sfxEngine();
+    if (e && !e.has(name)) sfxKnow(name);
     return e && e.has(name) ? e.duration(name) : 0.5;
+  }
+  /* 0.134.0: a sound from the library (sfx-library.json or the live search) is not in sfx.js. Its timeline item
+     carries what the engine needs (lib: id, path, dur, label, by), so a project opened again, an undo or a
+     pasted sound makes it known here, the first time anything asks about it. */
+  function sfxKnow(name) {
+    const e = sfxEngine();
+    if (!e || !e.register) return;
+    const it = S.sfx.find((x) => x.name === name && x.lib);
+    if (it) e.register(it.lib);
   }
 
   /* Sound effects go through the SAME audio graph the exporter records from,
@@ -5484,6 +5495,7 @@
   function primeSfx() {
     const e = sfxEngine();
     if (!e || !e.prepare || !S.sfx.length) return;
+    S.sfx.forEach((x) => { if (x.lib && !e.has(x.name) && e.register) e.register(x.lib); });
     e.prepare(Array.from(new Set(S.sfx.map((x) => x.name))));
   }
   function addSfxAt(name, at) {
@@ -5555,6 +5567,8 @@
     if (cats) {
       cats.innerHTML = "";
       const have = SFX_GROUPS.filter((g) => g[1].some((id) => all.some((s) => s.name === id)));
+      sfxLib.groups.forEach((n) => { if (!have.some((g) => g[0] === n)) have.push([n, []]); });   // the library's own groups
+      if (com.on) have.push(["Community", []]);   // 0.135.0 sounds people shared
       if (!have.some((g) => g[0] === sfxGroup)) sfxGroup = "All";
       [["All"]].concat(have).forEach((g) => {
         const b = mk("button", "fchip" + (sfxGroup === g[0] ? " active" : ""), g[0]);
@@ -5564,6 +5578,17 @@
       });
       cats.classList.toggle("hidden", !!q || have.length < 2);
     }
+    comStop();
+    if (!com.asked) {
+      com.asked = true;
+      const D = comData();
+      if (D && D.soundsOn) D.soundsOn().then((on) => { com.on = !!on; if (on && !$("fxPane").classList.contains("hidden")) renderSoundSheet(); });
+    }
+    const inCom = !q && sfxGroup === "Community" && com.on;
+    const lic = $("sndLicence");
+    if (lic) lic.textContent = inCom ? "Shared by people who use Ethlenos, and reviewed before they appear. Report a sound that isn't the sharer's to give."
+      : "Every sound here is public domain (CC0), most from Freesound: free to use in any video, with no credit needed. Search to find more.";
+    if (inCom) { $("sndNone").classList.add("hidden"); renderCommunity(grid); return; }
     const inGroup = q || sfxGroup === "All" ? null : (SFX_GROUPS.find((g) => g[0] === sfxGroup) || [0, []])[1];
     const pool = inGroup ? inGroup.map((id) => all.find((s) => s.name === id)).filter(Boolean) : all;
     const shown = !q ? pool : all.filter(function (s) {
@@ -5580,31 +5605,280 @@
        scan, and prose about what a whoosh is for is prose nobody reads twice.
        The length stays because it is the one fact that changes what you do
        with it on a timeline. */
-    shown.forEach((s) => {
+    const rowFor = (label, dur, hearIt, addIt) => {
       const row = mk("div", "snd-row");
-      row.appendChild(mk("span", "snd-name", s.label));
-      row.appendChild(mk("span", "snd-dur", s.duration.toFixed(1) + "s"));
-
+      row.appendChild(mk("span", "snd-name", label));
+      row.appendChild(mk("span", "snd-dur", dur.toFixed(1) + "s"));
       const hear = mk("button", "snd-hear", "");
       hear.title = "Preview";
-      hear.setAttribute("aria-label", "Preview " + s.label);
+      hear.setAttribute("aria-label", "Preview " + label);
       hear.innerHTML = '<svg viewBox="0 0 24 24" width="13" height="13" fill="currentColor"><polygon points="6 3 20 12 6 21 6 3"></polygon></svg>';
       hear.addEventListener("click", () => {
-        previewSfx(s.name);
+        hearIt();
         row.classList.add("lit");
-        setTimeout(() => row.classList.remove("lit"), Math.max(220, s.duration * 1000));
+        setTimeout(() => row.classList.remove("lit"), Math.max(220, dur * 1000));
       });
+      const add = mk("button", "snd-add", "Add");
+      add.addEventListener("click", () => { addIt(); closeSheets(); });
+      row.appendChild(hear);
+      row.appendChild(add);
+      return row;
+    };
+    shown.forEach((s) => grid.appendChild(rowFor(s.label, s.duration, () => previewSfx(s.name), () => addSfxAt(s.name))));
 
+    /* 0.134.0 the library: public-domain recordings beyond the measured set. The catalogue (sfx-library.json)
+       loads the first time this tab is drawn; its sounds follow the built-in ones in their group, a page at a
+       time. A search also asks Freesound's whole public-domain shelf through Openverse (searchSfxLive). */
+    if (!sfxLib.asked) { sfxLib.asked = true; loadSfxLib().then(() => { if (!$("fxPane").classList.contains("hidden")) renderSoundSheet(); }); }
+    const libRow = (x) => rowFor(x.label, Math.min(12, x.dur), () => { const n = e.register(x); if (n) previewSfx(n); }, () => {
+      const n = e.register(x);
+      const it = n && addSfxAt(n);
+      if (it) it.lib = { id: x.id, path: x.path, dur: x.dur, label: x.label, by: x.by };
+    });
+    const gi = sfxLib.groups.indexOf(sfxGroup);
+    const libPool = q ? sfxLib.rows.filter((x) => x.find.indexOf(q) >= 0) : sfxGroup === "All" ? sfxLib.rows : sfxLib.rows.filter((x) => x.g === gi);
+    if (sfxLib.key !== sfxGroup + "|" + q) { sfxLib.key = sfxGroup + "|" + q; sfxLib.page = 1; }
+    libPool.slice(0, sfxLib.page * 60).forEach((x) => grid.appendChild(libRow(x)));
+    if (libPool.length > sfxLib.page * 60) {
+      const more = mk("button", "snd-more", "Show more");
+      more.type = "button";
+      more.addEventListener("click", () => { sfxLib.page++; const y = $("soundSheet").scrollTop; renderSoundSheet(); $("soundSheet").scrollTop = y; });
+      grid.appendChild(more);
+    }
+    if (q.length >= 2) {
+      const have = new Set(libPool.map((x) => x.id));
+      const live = sfxLive.get(q);
+      if (live) live.filter((x) => !have.has(x.id)).forEach((x) => grid.appendChild(libRow(x)));
+      else {
+        clearTimeout(sfxLiveT);
+        sfxLiveT = setTimeout(() => { searchSfxLive(q).then(() => { if ((($("sndSearch").value || "").trim().toLowerCase()) === q && !$("fxPane").classList.contains("hidden")) renderSoundSheet(); }); }, 450);
+      }
+    }
+    if (none) {
+      const live = q.length >= 2 ? sfxLive.get(q) : [];
+      const any = shown.length || libPool.length || (live && live.length);
+      none.textContent = live ? 'No sound matches "' + q + '"' : "Searching…";
+      none.classList.toggle("hidden", !q || !!any);
+    }
+  }
+
+  /* 0.135.0 COMMUNITY SOUNDS. The "Community" group of the sound effects: short sounds people shared, most
+     used first. A sound is public only after the admin has heard and approved it; until then only its owner
+     sees it, marked as waiting. Using one brings the file in like any audio you import, so it is saved with the
+     project. Sharing takes a sound from the timeline (its trimmed part) or from Your audio, first 20 seconds,
+     written as a small mono WAV. The group only exists once the backend answers (next/supabase.js soundsOn). */
+  const com = { asked: false, on: false, rows: null, me: false, err: "", view: "list", pick: 0, name: "", mine: false, busy: false, audio: null };
+  const comData = () => (window.OUTCLIP_ACCOUNTS || {}).data;
+  const COM_ICON = {
+    flag: '<svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M5 21V4h11l-1.5 4L16 12H5"></path></svg>',
+    bin: '<svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3"></path></svg>',
+    play: '<svg viewBox="0 0 24 24" width="13" height="13" fill="currentColor"><polygon points="6 3 20 12 6 21 6 3"></polygon></svg>'
+  };
+  function comStop() { try { if (com.audio) { com.audio.pause(); com.audio = null; } } catch (e) {} }
+  function comShown() { return !$("fxPane").classList.contains("hidden") && sfxGroup === "Community"; }
+  function comLoad() {
+    return comData().sounds("").then((o) => { com.rows = o.rows; com.me = o.me; com.err = ""; }, (e) => { com.rows = []; com.err = (e && e.message) || "Couldn't load the sounds."; });
+  }
+  // a second tap within three seconds does it: the first only arms the button
+  function comTwice(btn, label, run) {
+    btn.addEventListener("click", () => {
+      if (btn.classList.contains("armed")) { btn.classList.remove("armed"); run(); return; }
+      btn.classList.add("armed");
+      toast("Tap again to " + label);
+      setTimeout(() => btn.classList.remove("armed"), 3000);
+    });
+  }
+  function comSources() {
+    const out = [];
+    S.audio.forEach((a) => { const m = S.media.find((x) => x.id === a.mediaId); if (m && a.out - a.in >= 0.2) out.push({ label: a.name || m.name, sub: "On the timeline", m: m, in: a.in, out: a.out }); });
+    S.media.filter((m) => (m.type === "audio" || m.soundSaved) && m.duration >= 0.2).forEach((m) => out.push({ label: m.name, sub: "Your audio", m: m, in: 0, out: m.duration }));
+    return out;
+  }
+  async function comEncode(src) {
+    const Ctx = window.OfflineAudioContext || window.webkitOfflineAudioContext;
+    let ctx = null, buf = null;
+    try {
+      ctx = new Ctx(1, 1, 22050);
+      const bytes = await (await fetch(src.m.url)).arrayBuffer();
+      buf = await new Promise((res, rej) => { const p = ctx.decodeAudioData(bytes, res, rej); if (p && p.then) p.then(res, rej); });
+    } catch (e) { throw new Error("This browser couldn't read that sound."); }
+    const sr = buf.sampleRate, a = Math.floor(clamp(src.in, 0, buf.duration) * sr);
+    const n = Math.min(buf.length - a, Math.floor(Math.min(20, src.out - src.in) * sr));
+    if (!(n >= sr * 0.2)) throw new Error("That sound is too short to share.");
+    const out = ctx.createBuffer(1, n, sr), d = out.getChannelData(0);
+    for (let c = 0; c < buf.numberOfChannels; c++) { const x = buf.getChannelData(c); for (let i = 0; i < n; i++) d[i] += x[a + i] / buf.numberOfChannels; }
+    let peak = 0;
+    const fade = Math.min(220, n >> 2);
+    for (let i = 0; i < n; i++) { if (i < fade) d[i] *= i / fade; else if (i >= n - fade) d[i] *= (n - 1 - i) / fade; const v = Math.abs(d[i]); if (v > peak) peak = v; }
+    if (peak < 0.004) throw new Error("That part is silent.");
+    return { blob: wavBlob(out), seconds: n / sr };
+  }
+  function renderCommunity(grid) {
+    const D = comData();
+    const say = (t) => { const p = mk("p", "snd-none", ""); p.textContent = t; grid.appendChild(p); };
+    if (com.view === "share") { renderComShare(grid); return; }
+    const top = mk("div", "com-top");
+    const share = mk("button", "secondary-btn", "Share a sound");
+    share.type = "button";
+    share.addEventListener("click", () => {
+      if (!com.me) { toast("Sign in to share a sound"); return; }
+      com.view = "share"; com.pick = 0; com.name = ""; com.mine = false;
+      renderSoundSheet();
+    });
+    top.appendChild(share);
+    grid.appendChild(top);
+    if (!com.rows) { say("Loading…"); comLoad().then(() => { if (comShown()) renderSoundSheet(); }); return; }
+    if (com.err) { say(com.err); com.rows = null; return; }
+    if (!com.rows.length) { say("No sounds yet. Share the first one."); return; }
+    com.rows.forEach((r) => {
+      const row = mk("div", "snd-row mus-row com-row");
+      const meta = mk("div", "mus-meta");
+      const name = mk("span", "snd-name", "");
+      name.textContent = r.name;
+      meta.appendChild(name);
+      const sub = mk("span", "mus-by", "");
+      sub.textContent = r.state === "pending" ? "Waiting for review" : r.state === "declined" ? "Not approved" : (r.handle ? "@" + r.handle + " · " : "") + r.uses + (r.uses === 1 ? " use" : " uses");
+      meta.appendChild(sub);
+      row.appendChild(meta);
+      row.appendChild(mk("span", "snd-dur", r.seconds.toFixed(1) + "s"));
+      const side = mk("button", "com-side", "");
+      side.type = "button";
+      side.innerHTML = r.mine ? COM_ICON.bin : COM_ICON.flag;
+      side.title = r.mine ? "Remove your sound" : "Report this sound";
+      side.setAttribute("aria-label", side.title + ": " + r.name);
+      comTwice(side, r.mine ? "remove it for everyone" : "report this sound", () => {
+        (r.mine ? D.soundRemove(r) : D.soundReport(r.id)).then(() => {
+          toast(r.mine ? "Removed" : "Reported. Thank you");
+          if (r.mine) { com.rows = com.rows.filter((x) => x !== r); if (comShown()) renderSoundSheet(); }
+        }, (e) => toast(e.message));
+      });
+      row.appendChild(side);
+      const hear = mk("button", "snd-hear", "");
+      hear.title = "Preview";
+      hear.setAttribute("aria-label", "Preview " + r.name);
+      hear.innerHTML = COM_ICON.play;
+      hear.addEventListener("click", () => {
+        comStop();
+        grid.querySelectorAll(".com-row.lit").forEach((x) => x.classList.remove("lit"));
+        const a = com.audio = new Audio(r.url);
+        a.addEventListener("ended", () => row.classList.remove("lit"));
+        a.play().then(() => row.classList.add("lit"), () => toast("Couldn't play that sound"));
+      });
+      row.appendChild(hear);
       const add = mk("button", "snd-add", "Add");
       add.addEventListener("click", () => {
-        addSfxAt(s.name);
-        closeSheets();
+        if (add.disabled) return;
+        add.disabled = true;
+        fetch(r.url).then((res) => { if (!res.ok) throw new Error("gone"); return res.blob(); }).then((blob) => {
+          addFiles([new File([blob], r.name.replace(/[\\/:*?"<>|]/g, " ") + ".wav", { type: "audio/wav" })], "audio");
+          if (r.state === "ok") D.soundUsed(r.id);
+          closeSheets();
+        }).catch(() => { add.disabled = false; toast("Couldn't get that sound. Check your connection"); });
       });
-
-      row.appendChild(hear);
       row.appendChild(add);
       grid.appendChild(row);
     });
+  }
+  function renderComShare(grid) {
+    const D = comData(), src = comSources();
+    const back = mk("button", "com-back", "Back");
+    back.type = "button";
+    back.addEventListener("click", () => { com.view = "list"; renderSoundSheet(); });
+    grid.appendChild(back);
+    if (!src.length) {
+      const p = mk("p", "snd-none", "");
+      p.textContent = "There is no sound to share yet. Import audio or extract it from a video in Your audio, then come back.";
+      grid.appendChild(p);
+      return;
+    }
+    if (com.pick >= src.length) com.pick = 0;
+    grid.appendChild(mk("p", "com-h", "Which sound?"));
+    src.forEach((x, i) => {
+      const row = mk("button", "snd-row mus-row com-src" + (i === com.pick ? " on" : ""), "");
+      row.type = "button";
+      row.setAttribute("aria-pressed", i === com.pick ? "true" : "false");
+      const meta = mk("div", "mus-meta");
+      const name = mk("span", "snd-name", "");
+      name.textContent = x.label;
+      meta.appendChild(name);
+      meta.appendChild(mk("span", "mus-by", x.sub));
+      row.appendChild(meta);
+      row.appendChild(mk("span", "snd-dur", Math.min(20, x.out - x.in).toFixed(1) + "s"));
+      row.appendChild(mk("span", "com-tick", ""));
+      row.addEventListener("click", () => {
+        com.pick = i;
+        grid.querySelectorAll(".com-src").forEach((b, j) => { b.classList.toggle("on", j === i); b.setAttribute("aria-pressed", j === i ? "true" : "false"); });
+      });
+      grid.appendChild(row);
+    });
+    const form = mk("div", "com-form");
+    const wrap = mk("div", "snd-search");
+    const name = document.createElement("input");
+    name.type = "text"; name.maxLength = 60; name.placeholder = "Name it"; name.autocomplete = "off";
+    name.setAttribute("aria-label", "Name of the sound");
+    name.value = com.name;
+    name.addEventListener("input", () => { com.name = name.value; });
+    wrap.appendChild(name);
+    form.appendChild(wrap);
+    const lab = mk("label", "com-own", "");
+    const box = document.createElement("input");
+    box.type = "checkbox"; box.checked = com.mine;
+    box.addEventListener("change", () => { com.mine = box.checked; });
+    lab.appendChild(box);
+    lab.appendChild(mk("span", "", "I made this sound, or I have the right to share it. No songs, shows or other people's recordings."));
+    form.appendChild(lab);
+    const go = mk("button", "snd-add com-go", "Share");
+    go.type = "button";
+    go.addEventListener("click", () => {
+      if (com.busy) return;
+      const pick = src[com.pick], nm = name.value.trim();
+      if (nm.length < 2) { toast("Give the sound a name"); name.focus(); return; }
+      if (!box.checked) { toast("Tick the box to say it is yours to share"); return; }
+      com.busy = true; go.disabled = true; go.textContent = "Sharing…";
+      comEncode(pick).then((o) => D.soundShare({ name: nm, seconds: o.seconds, blob: o.blob })).then(() => {
+        com.busy = false; com.view = "list"; com.rows = null;
+        toast("Sent for review", 3600);
+        if (comShown()) renderSoundSheet();
+      }, (e) => { com.busy = false; go.disabled = false; go.textContent = "Share"; toast((e && e.message) || "Couldn't share it", 4200); });
+    });
+    form.appendChild(go);
+    form.appendChild(mk("p", "mus-licence com-note", "Up to 20 seconds. Everyone can use it once it has been reviewed."));
+    grid.appendChild(form);
+  }
+
+  /* The library's catalogue and its live search. Both are CC0 only, both checked here again, and a file must be
+     a Freesound preview (the host known to send CORS, so the sound reaches the export). */
+  const sfxLib = { asked: false, groups: [], rows: [], key: "", page: 1 };
+  const sfxLive = new Map();
+  let sfxLiveT = 0;
+  const SFX_NOT = /\b(mario|sonic|zelda|minecraft|roblox|fortnite|pok[eé]mon|star ?wars|disney|pixar|marvel|vine|tiktok|meme|simpsons|spongebob|windows|iphone|apple|android|samsung|nokia|nintendo|playstation|xbox|netflix|youtube|skype|discord|whatsapp|facebook|among us|gta|anime|naruto|movie|song|cover|remix|sex|porn|nsfw)\b/i;
+  function loadSfxLib() {
+    return fetch("sfx-library.json").then((r) => (r.ok ? r.json() : null)).then((d) => {
+      if (!d || d.licence !== "CC0" || !Array.isArray(d.s)) return;
+      sfxLib.groups = d.groups || [];
+      sfxLib.rows = d.s.map((r) => ({ id: r[0], path: r[1], dur: r[2], label: r[3], g: r[4], by: r[5], tags: r[6] || "", find: (r[3] + " " + (r[6] || "")).toLowerCase() }));
+    }).catch(() => {});
+  }
+  function searchSfxLive(q) {
+    if (sfxLive.has(q)) return Promise.resolve(sfxLive.get(q));
+    return fetch(MUSIC_API + "?q=" + encodeURIComponent(q) + "&license=cc0&source=freesound&length=shortest&page_size=20", { headers: { Accept: "application/json" } })
+      .then((r) => (r.ok ? r.json() : { results: [] }))
+      .then((d) => {
+        const out = [];
+        (d.results || []).forEach((r) => {
+          const m = /sounds\/(\d+)/.exec((r && r.foreign_landing_url) || "");
+          const sec = ((r && r.duration) || 0) / 1000;
+          if (!m || r.license !== "cc0" || r.mature || typeof r.url !== "string" || r.url.indexOf("https://cdn.freesound.org/previews/") !== 0) return;
+          if (sec < 0.15 || sec > 12 || SFX_NOT.test(r.title || "")) return;
+          let label = cleanTrackTitle(r.title).replace(/\s*[\[(][^\])]*[\])]\s*/g, " ").trim();
+          if (label.length > 38) label = label.slice(0, 38).replace(/\s+\S*$/, "");
+          if (label.length < 3) return;
+          out.push({ id: Number(m[1]), path: r.url.slice(35), dur: Math.round(sec * 100) / 100, label: label.charAt(0).toUpperCase() + label.slice(1), g: -1, by: r.creator || "", tags: "" });
+        });
+        sfxLive.set(q, out);
+        return out;
+      })
+      .catch(() => { sfxLive.set(q, []); return []; });
   }
 
   /* ── free placement: drag along the timeline ──────────────────────────────
@@ -16227,6 +16501,7 @@
     if (typeof stopMusicPreview === "function") stopMusicPreview();
     stopClipWatch();
     stopMineListen();
+    comStop();
     $("sheetBackdrop").classList.add("hidden");
     document.querySelectorAll(".sheet").forEach((s) => s.classList.add("hidden"));
   }

@@ -465,6 +465,70 @@
       if (error) throw new Error("Couldn't delete it. Try again.");
     },
     async tplUsed(id) { try { const c = await sb(); await c.rpc("eth_template_used", { tid: id }); } catch (_) {} },
+    /* 0.135.0 community sounds (table sounds, bucket sounds). A sound is a short WAV its owner uploads into
+       their own folder; it is 'pending' until the admin approves it (eth_admin_review 'sound'), and only 'ok'
+       ones are shown to everyone. soundsOn() is false while the tables aren't there, and the editor then shows
+       nothing of this. */
+    async soundsOn() { try { const c = await sb(); const { error } = await c.from("sounds").select("id").limit(1); return !error; } catch (_) { return false; } },
+    async sounds(q) {
+      const c = await sb();
+      const me = await this.backupMe();
+      const cols = "id, name, seconds, path, state, uses, user_id";
+      let ask = c.from("sounds").select(cols).eq("state", "ok").order("uses", { ascending: false }).order("created_at", { ascending: false }).limit(80);
+      const word = String(q || "").replace(/[%_\\,()]/g, " ").trim();
+      if (word) ask = ask.ilike("name", "%" + word + "%");
+      const [{ data: rows, error }, { data: own }] = await Promise.all([ask,
+        me ? c.from("sounds").select(cols).eq("user_id", me).neq("state", "ok").order("created_at", { ascending: false }).limit(20) : Promise.resolve({ data: [] })]);
+      if (error) throw new Error("Couldn't load the sounds. Check your connection.");
+      const list = (own || []).concat(rows || []), uids = [...new Set(list.map((r) => r.user_id))];
+      const { data: profs } = uids.length ? await c.from("profiles").select("user_id, handle").in("user_id", uids) : { data: [] };
+      const by = {}; (profs || []).forEach((p) => { by[p.user_id] = p.handle; });
+      return { me: !!me, rows: list.map((r) => ({ id: r.id, name: r.name, seconds: Number(r.seconds) || 0, path: r.path, state: r.state, uses: r.uses || 0,
+        mine: !!me && r.user_id === me, handle: by[r.user_id] || "", url: c.storage.from("sounds").getPublicUrl(r.path).data.publicUrl })) };
+    },
+    async soundShare(o) {
+      const c = await sb();
+      const me = await this.backupMe();
+      if (!me) throw new Error("Sign in to share a sound.");
+      const name = String(o.name || "").trim().slice(0, 60);
+      if (name.length < 2) throw new Error("Give the sound a name.");
+      if (!o.blob || o.blob.size > 1048576) throw new Error("That sound is too long to share.");
+      const id = (crypto.randomUUID ? crypto.randomUUID() : String(Date.now()) + Math.random().toString(16).slice(2));
+      const path = me + "/" + id + ".wav";
+      const up = await c.storage.from("sounds").upload(path, o.blob, { contentType: "audio/wav", upsert: false });
+      if (up.error) throw new Error(/row-level|policy|security/i.test(up.error.message || "") ? "You've shared as many sounds as you can for today." : "Couldn't upload it. Check your connection and try again.");
+      const { error } = await c.from("sounds").insert({ name, seconds: Math.round(Math.min(21, Math.max(0.2, o.seconds || 0)) * 100) / 100, path });
+      if (error) { try { await c.storage.from("sounds").remove([path]); } catch (_) {} throw new Error("Couldn't share it. Try again."); }
+    },
+    async soundUsed(id) { try { const c = await sb(); if (await this.backupMe()) await c.rpc("eth_sound_used", { sid: id }); } catch (_) {} },
+    async soundRemove(r) {
+      const c = await sb();
+      const { error } = await c.from("sounds").delete().eq("id", r.id);
+      if (error) throw new Error("Couldn't remove it. Try again.");
+      try { await c.storage.from("sounds").remove([r.path]); } catch (_) {}
+    },
+    async soundReport(id) {
+      const c = await sb();
+      if (!(await this.backupMe())) throw new Error("Sign in to report a sound.");
+      const { error } = await c.from("sound_reports").insert({ sound_id: id });
+      if (error && error.code !== "23505") throw new Error("Couldn't send the report. Try again.");
+    },
+    // the admin's queue: sounds waiting, and live ones somebody reported
+    async soundsWaiting() {
+      const c = await sb();
+      const cols = "id, name, seconds, path, state, uses, user_id";
+      const { data: reps } = await c.from("sound_reports").select("sound_id").limit(500);
+      const n = {}; (reps || []).forEach((r) => { n[r.sound_id] = (n[r.sound_id] || 0) + 1; });
+      const ids = Object.keys(n);
+      const [{ data: wait }, { data: flagged }] = await Promise.all([
+        c.from("sounds").select(cols).eq("state", "pending").order("created_at", { ascending: true }).limit(100),
+        ids.length ? c.from("sounds").select(cols).eq("state", "ok").in("id", ids) : Promise.resolve({ data: [] })]);
+      const list = (wait || []).concat(flagged || []), uids = [...new Set(list.map((r) => r.user_id))];
+      const { data: profs } = uids.length ? await c.from("profiles").select("user_id, handle").in("user_id", uids) : { data: [] };
+      const by = {}; (profs || []).forEach((p) => { by[p.user_id] = p.handle; });
+      return list.map((r) => ({ id: r.id, name: r.name, seconds: Number(r.seconds) || 0, state: r.state, reports: n[r.id] || 0, handle: by[r.user_id] || "",
+        url: c.storage.from("sounds").getPublicUrl(r.path).data.publicUrl }));
+    },
     async tplSuggest(o) {
       const c = await sb();
       if (!(await this.backupMe())) throw new Error("Sign in to send an idea.");

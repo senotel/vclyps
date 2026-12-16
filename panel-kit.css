@@ -412,3 +412,27 @@ body.dark .k-glass { background: rgba(255, 255, 255, 0.1); box-shadow: inset 0 0
   #inspector.inspector, .fp-sheet { animation: none; }
   #inspector *, .fp-sheet *, .ins-switch-knob, #screen-editor .ab-tool, .k-thumb, .k-glass { transition-duration: 1ms !important; }
 }
+
+/* 0.134.0: the sound library's Show more */
+.snd-more { justify-self: center; margin: 10px auto 4px; min-height: 44px; padding: 0 20px; border: 0; border-radius: 999px; background: var(--k-fill); color: var(--k-ink); font: inherit; font-size: 15px; font-weight: 550; cursor: pointer; transition: scale 160ms var(--k-spring, ease); }
+.snd-more:active { scale: 0.96; }
+
+/* 0.135.0 community sounds: the Community group of the sound effects, and its share form */
+.sheet .com-top { display: flex; padding: 0 0 6px; }
+.sheet .com-top .secondary-btn { flex: 1; min-height: 44px; border: 0; border-radius: 14px; background: var(--k-fill); color: var(--k-ink); font-size: 15px; font-weight: 600; }
+.sheet .com-side { flex: 0 0 auto; width: 32px; height: 36px; padding: 0; border: 0; border-radius: 10px; background: none; color: var(--k-dim); display: grid; place-items: center; transition: color 180ms ease, background-color 180ms ease, scale 380ms var(--k-spring); }
+.sheet .com-side:active { scale: 0.9; }
+.sheet .com-side.armed { background: var(--k-fill); color: var(--k-ink); }
+.sheet .com-back { align-self: flex-start; min-height: 36px; padding: 0 14px; margin: 0 0 8px; border: 0; border-radius: 18px; background: var(--k-fill); color: var(--k-ink); font-size: 14px; font-weight: 600; }
+.sheet .com-h { margin: 6px 2px 2px; font-size: 13px; font-weight: 600; color: var(--k-dim); }
+.sheet button.com-src { width: 100%; text-align: left; font: inherit; color: inherit; cursor: pointer; }
+.sheet .com-tick { flex: 0 0 auto; width: 22px; height: 22px; border-radius: 50%; box-shadow: inset 0 0 0 1.5px var(--k-sep); transition: background-color 200ms ease, box-shadow 200ms ease; }
+.sheet .com-src.on .com-tick { background: var(--k-ink); box-shadow: inset 0 0 0 5px var(--k-ink), inset 0 0 0 11px var(--k-ink-inv); }
+.sheet .com-form { display: flex; flex-direction: column; gap: 14px; padding: 16px 0 4px; }
+.sheet .com-form input[type="text"] { width: 100%; min-height: 44px; padding: 0 16px; border: 0; border-radius: 14px; background: var(--k-fill); color: var(--k-ink); font-size: 16px; }
+.sheet .com-form input[type="text"]:focus { outline: none; box-shadow: 0 0 0 2px var(--k-ink); }
+.sheet .com-own { display: flex; gap: 12px; align-items: flex-start; font-size: 14px; line-height: 1.4; color: var(--k-ink); }
+.sheet .com-own input { flex: 0 0 auto; width: 20px; height: 20px; margin: 0; accent-color: var(--k-ink); }
+.sheet .snd-add.com-go { min-height: 46px; border-radius: 23px; font-size: 16px; }
+.sheet .snd-add.com-go:disabled { opacity: 0.55; }
+.sheet .com-note { margin: 0; }

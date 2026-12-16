@@ -55,9 +55,12 @@
     const obP = vcAccount.adminOnboarding ? Promise.resolve().then(() => vcAccount.adminOnboarding()).catch(() => null) : Promise.resolve(null);
     // 0.125.0 the free template's numbers load alongside too (eth_admin_free); null when they can't be read
     const frP = vcAccount.adminFree ? Promise.resolve().then(() => vcAccount.adminFree()).catch(() => null) : Promise.resolve(null);
+    // 0.135.0 community sounds waiting for a yes or no (empty when the tables aren't there)
+    const SD = (window.OUTCLIP_ACCOUNTS || {}).data;
+    const sdP = SD && SD.soundsWaiting ? Promise.resolve().then(() => SD.soundsWaiting()).catch(() => []) : Promise.resolve([]);
     try { o = await vcAccount.adminOverview(); } catch (e) { body.innerHTML = `<p class="adm-wait">${esc(e.message)}</p>`; return; }
     const local = window.vcProjects ? await vcProjects.list().catch(() => []) : [];
-    render(body, Object.assign({}, o || {}, { onboarding: await obP, free: await frP }), local || []);
+    render(body, Object.assign({}, o || {}, { onboarding: await obP, free: await frP, sounds: await sdP }), local || []);
   }
 
   /* 0.120.0 "Where people found us": what new people answered in the onboarding (onboarding.sql). Counts only, a
@@ -137,6 +140,11 @@
       <ul class="adm-list">${review.length ? review.map((r) => `<li class="adm-rv"><span class="adm-tx"><b>${esc(r.name)}</b><i>${r.handle ? "@" + esc(r.handle) : "No profile"} · ${esc(base(r))}${r.about ? " · " + esc(r.about) : ""}</i>${rules(r)}</span>
         <span class="adm-acts"><button type="button" class="adm-try" data-adm-try="${esc(r.id)}">Try</button><button type="button" class="adm-no" data-adm-rv="template" data-id="${esc(r.id)}" data-ok="0">Decline</button><button type="button" class="adm-ok" data-adm-rv="template" data-id="${esc(r.id)}" data-ok="1">Approve</button></span></li>`).join("") : '<li class="adm-empty">Nothing is waiting.</li>'}</ul>
 
+      <h2 class="adm-h">Sounds to approve</h2>
+      <p class="adm-note">Listen first. Approve shows it to everyone; decline keeps it off. A reported sound stays live until you decline it.</p>
+      <ul class="adm-list">${(o.sounds || []).length ? o.sounds.map((r) => `<li class="adm-rv"><span class="adm-tx"><b>${esc(r.name)}</b><i>${r.handle ? "@" + esc(r.handle) : "No profile"} · ${r.seconds.toFixed(1)}s${r.state === "ok" ? " · live, reported " + r.reports + (r.reports === 1 ? " time" : " times") : ""}</i></span>
+        <span class="adm-acts"><button type="button" class="adm-try" data-adm-hear="${esc(r.url)}">Listen</button><button type="button" class="adm-no" data-adm-rv="sound" data-id="${esc(r.id)}" data-ok="0">Decline</button><button type="button" class="adm-ok" data-adm-rv="sound" data-id="${esc(r.id)}" data-ok="1">${r.state === "ok" ? "Keep" : "Approve"}</button></span></li>`).join("") : '<li class="adm-empty">Nothing is waiting.</li>'}</ul>
+
       <h2 class="adm-h">Ideas</h2>
       <p class="adm-note">Approve means you will make it and credit them. Decline means nothing is made.</p>
       <ul class="adm-list">${pending.length ? pending.map((r) => `<li class="adm-rv"><span class="adm-tx"><b>${esc(r.name || "Untitled")}</b><i>${r.handle ? "@" + esc(r.handle) : "No profile"} · ${esc(when(r.created_at))}</i>${r.note ? `<span class="adm-say">${esc(r.note)}</span>` : ""}${r.contact ? `<span class="adm-say">${esc(r.contact)}</span>` : ""}</span>
@@ -158,6 +166,12 @@
       const li = b.closest("li"); li.querySelectorAll("button").forEach((x) => { x.disabled = true; });
       try { await D.adminReview(b.dataset.admRv, b.dataset.id, b.dataset.ok === "1"); li.classList.add("adm-gone"); setTimeout(() => open(), 260); if (window.EthMake) EthMake.load(); }
       catch (e) { li.querySelectorAll("button").forEach((x) => { x.disabled = false; }); li.insertAdjacentHTML("beforeend", `<p class="adm-err" role="alert">${esc(e.message)}</p>`); }
+    }));
+    let hear = null;
+    body.querySelectorAll("[data-adm-hear]").forEach((b) => b.addEventListener("click", () => {
+      if (hear) { try { hear.pause(); } catch (_) {} }
+      hear = new Audio(b.dataset.admHear);
+      hear.play().catch(() => {});
     }));
     body.querySelectorAll("[data-adm-try]").forEach((b) => b.addEventListener("click", () => {
       const r = (o.made || []).find((x) => x.id === b.dataset.admTry), E = window.EthAutoTemplates;
