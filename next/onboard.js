@@ -385,8 +385,8 @@
       html: () => `<div class="ob-done" aria-hidden="true"><svg viewBox="0 0 52 52" width="64" height="64"><circle cx="26" cy="26" r="24" fill="none"/><path d="M15 27l7 7 15-16" fill="none"/></svg></div>
         ${head("ready", "You're set.", GOAL_LINE[R.answers.goal] || "")}
         <div class="ob-cards">
-          <button type="button" class="ob-card" data-ob-go="templates"><span class="ob-card-tx"><b>Auto template</b><span>Add your video. Ethlenos picks the template and makes the edit.</span></span>${I.chev}</button>
-          <button type="button" class="ob-card" data-ob-go="clip"><span class="ob-card-tx"><b>Auto clip</b><span>Add your footage. The AI watches it and makes the edit.</span></span>${I.chev}</button>
+          <button type="button" class="ob-card" data-ob-go="templates"><span class="ob-card-tx"><b>Auto template</b></span>${I.chev}</button>
+          <button type="button" class="ob-card" data-ob-go="clip"><span class="ob-card-tx"><b>Auto clip</b></span>${I.chev}</button>
         </div>
         <p class="ob-fine">AI edits use Tokens. Editing by hand is free.</p>`,
       primary: "Make my first video", quiet: "Look around first",

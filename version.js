@@ -60,9 +60,9 @@
 (function (global) {
   "use strict";
 
-  var VERSION = "0.138.0";
+  var VERSION = "0.139.0";
   var RELEASED = "2026-12-16";
-  var NOTES = "0.138.0: Tap Followers or Following on any profile to see the people (Back closes the list; tap someone to open their profile). The Create tab is a soft red: red, but quieter than a page’s main button. New project shows the mode names only (Auto clip, Auto template, Templates, Manual edit). Me now loads the plan card for everyone (0.137.0 could show an old copy).";
+  var NOTES = "0.139.0: Work is now a desk for your work: today’s date, your Tokens and plan, and how many AI edits you made this week, then one dark card to carry on with your newest project (or make your first). Templates are a swipeable row of pictures with See all. Make a template is quiet now that Create is red. Every editing mode shows its name only, on Home, New project and onboarding.";
               "keeps your edit's cuts, looks, transitions, texts, stickers, effects, sounds and library " +
               "music (never your footage) on this device and as a file to share. On New project, From a " +
               "template lists them (or opens a shared file): choose your own videos and photos and the " +

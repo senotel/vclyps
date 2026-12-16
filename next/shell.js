@@ -1359,34 +1359,67 @@
     const a = accState();
     const me = a.signedIn ? (a.profile || {}) : {};
     const ghosts = (n) => Array.from({ length: n }, () => '<div class="wk-row wk-ghost"><span class="wk-pic"></span><span class="wk-tx"><b></b><i></i></span></div>').join("");
+    /* 0.139.0 (admin 2026-12-16: "a more sophisticated app UI where work stands out more than just making videos"):
+       Work reads as a desk, not a shop. The day and a short summary on top (Tokens and plan, edits this week, both
+       real numbers), then ONE dark card: carry on with the newest project (or make the first one). That card is the
+       page's one standout; Results, your templates and the template carousel stay quiet under it. */
+    const wkDay = new Date().toLocaleDateString([], { weekday: "long", day: "numeric", month: "long" });
+    const weekEdits = (a.ledger || []).filter((l) => /edit/i.test(l.why || "") && l.at && Date.now() - new Date(l.at).getTime() < 7 * 864e5).length;
+    const planNm = a.unlimited ? "Unlimited" : window.vcAccount && vcAccount.planName ? vcAccount.planName() : "Free";
     p.innerHTML = `<header class="sh-bar3"><button type="button" class="sh-ic sh-ic-me" data-w-me aria-label="Your profile">${a.signedIn ? avatar({ name: me.name || a.email, handle: me.handle, avatar: me.avatar_url }, "sh-av-sm") : IC.me}</button><b>Work</b><button type="button" class="sh-ic" data-w-gear aria-label="Settings and account">${IC.gear}</button></header>
       <div class="sh-body wk">
+        <p class="wk-day">${esc(wkDay)}</p>
         <p class="wk-hello" data-w-hi>&nbsp;</p>
+        <div class="wk-sum">
+          <button type="button" class="wk-tile" data-w-tok><i>${a.team ? "Team Tokens" : "Tokens"}</i><b>${esc(tokensText(a))}</b><span>${esc(planNm)}${a.unlimited ? "" : " plan"}</span></button>
+          <div class="wk-tile"><i>This week</i><b>${weekEdits}</b><span>${weekEdits === 1 ? "AI edit" : "AI edits"}</span></div>
+        </div>
+        <div class="wk-hero" data-w-hero><div class="wk-hero-in wk-ghost"></div></div>
         ${a.paid || a.unlimited ? "" : `<div class="wk-store"><span class="wk-store-ic" aria-hidden="true">${IC.cloudOff}</span><p><b>Not backed up</b><span>On the free plan, your projects aren't backed up.</span></p><button type="button" class="wk-up" data-w-up>Upgrade</button></div>`}
         <h2 class="wk-h">Projects</h2>
         <div class="wk-list" data-w-projects>${ghosts(2)}</div>
         <h2 class="wk-h">Results<button type="button" class="wk-edit" data-w-conn hidden>Connections</button></h2>
         <div data-w-results>${ghosts(1)}</div>
+        <h2 class="wk-h">Templates<button type="button" class="wk-edit" data-w-all>See all</button></h2>
+        <div data-w-tpls></div>
         <h2 class="wk-h">Your templates</h2>
         <div class="wk-list" data-w-mine></div>
-        <h2 class="wk-h">Templates</h2>
-        <div class="wk-list" data-w-tpls>${ghosts(2)}</div>
       </div>
 `;   // 0.111.0 (admin): the big red + is gone: the bar's own + makes a video
+    // the one dark card: the newest project, or the first one to make
+    (function () {
+      const box = p.querySelector("[data-w-hero]");
+      const first = () => { box.innerHTML = `<button type="button" class="wk-hero-in" data-w-first><span class="wk-hero-tx"><i>Start here</i><b>Make your first video</b><span>Auto clip, an Auto template or a manual edit</span></span><span class="wk-hero-go" aria-hidden="true">${IC.plus}</span></button>`; box.querySelector("[data-w-first]").addEventListener("click", () => openTab("new")); };
+      if (!window.vcProjects) return first();
+      vcProjects.list().then((l) => {
+        if (!box.isConnected) return;
+        const x = (l || []).slice().sort((m, n) => n.at - m.at)[0];
+        if (!x) return first();
+        const live = vcProjects.working && vcProjects.working() === x.pid;
+        box.innerHTML = `<button type="button" class="wk-hero-in" data-w-cont><span class="wk-hero-pic">${x.thumb ? `<img src="${x.thumb}" alt="" loading="lazy">` : IC.work}</span><span class="wk-hero-tx"><i>${live ? "AI is editing" : "Continue"}</i><b>${esc(x.name || "Untitled")}</b><span>${esc(wkWhen(x.at))}</span></span><span class="wk-hero-go" aria-hidden="true"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 6l6 6-6 6"/></svg></span></button>`;
+        const b = box.querySelector("[data-w-cont]");
+        b.addEventListener("click", () => openingRow(b, () => vcProjects.open(x.pid)));
+      }).catch(first);
+    })();
     greeting().then((g) => { const h = p.querySelector("[data-w-hi]"); if (h) h.textContent = g.open; });
-    paintProjects(p.querySelector("[data-w-projects]"), { limit: 4, empty: true });   // 0.108.1: four before More (two hid most people's work)
+    // 0.139.0 with no projects yet the dark card says how to start, so the empty Projects list goes
+    paintProjects(p.querySelector("[data-w-projects]"), { limit: 4, empty: true }).then((n) => { const bx = p.querySelector("[data-w-projects]"); if (!n && bx && bx.isConnected) { bx.hidden = true; if (bx.previousElementSibling) bx.previousElementSibling.hidden = true; } });   // 0.108.1: four before More
     // 0.110.0 (admin): the auto templates, each opening its own page (next/flow.js); the old templates are gone
     (function () {
       const box = p.querySelector("[data-w-tpls]"), list = window.EthAutoTemplates ? (EthAutoTemplates.all ? EthAutoTemplates.all() : EthAutoTemplates.LIST) : [];
       if (!box) return;
       const lane = (t) => { const l = EthAutoTemplates.LANES.find((x) => x.id === t.lane); return l ? l.name : "Template"; };
+      const allBtn = p.querySelector("[data-w-all]");
       const draw = (all) => {
-        const show = all ? list : list.slice(0, 3);
-        box.innerHTML = (show.map((t) => wkRow({ attr: `data-w-at="${esc(t.id)}"`, pic: t.poster || "", name: t.name, meta: esc(lane(t)), right: t.tokens + " Tokens" })).join("") || '<p class="wk-empty">No templates yet.</p>') +
-          (!all && list.length > 3 ? wkMore(list.length - 3) : "");
+        if (allBtn) { allBtn.textContent = all ? "Show less" : "See all"; allBtn.hidden = list.length <= 3; }
+        box.className = all ? "wk-list" : "wk-car";
+        box.innerHTML = all
+          ? list.map((t) => wkRow({ attr: `data-w-at="${esc(t.id)}"`, pic: t.poster || "", name: t.name, meta: esc(lane(t)), right: t.tokens + " Tokens" })).join("")
+          : list.slice(0, 12).map((t) => `<button type="button" class="wk-card" data-w-at="${esc(t.id)}"><span class="wk-card-pic">${t.poster ? `<img src="${t.poster}" alt="" loading="lazy">` : ""}</span><b>${esc(t.name)}</b><i>${esc(lane(t))} · ${t.tokens} Tokens</i></button>`).join("");
+        if (!list.length) box.innerHTML = '<p class="wk-empty">No templates yet.</p>';
         box.querySelectorAll("[data-w-at]").forEach((b) => b.addEventListener("click", () => window.vcAutoTemplates && window.vcAutoTemplates(b.dataset.wAt)));
-        const m = box.querySelector("[data-w-more]"); if (m) m.addEventListener("click", () => draw(true));
       };
+      if (allBtn) allBtn.addEventListener("click", () => draw(box.className !== "wk-list"));
       draw(false);
     })();
     paintMine(p.querySelector("[data-w-mine]"));
@@ -1394,6 +1427,7 @@
     if (window.EthMake) EthMake.load();
     const q = (s, f) => { const b = p.querySelector(s); if (b) b.addEventListener("click", f); };
     q("[data-w-up]", () => window.vcAccount && vcAccount.openPlans());
+    q("[data-w-tok]", () => window.vcAccount && vcAccount.openPlans());
     q("[data-w-me]", () => openTab("me"));
     q("[data-w-gear]", openGear);
   }
