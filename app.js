@@ -3627,6 +3627,10 @@
     if (!mapped.length) return false;
     const old = S.captions;
     S.captions = C.mapCuesToTimeline(mapped, { maxWords: capWordsAtATime(), lang: S.capLang, emoji: S.capOpts.emoji });
+    /* 0.137.1: a template can keep captions off while its own text says the same words (Verdict stamps: the verdict
+       showed twice, as the stamp and in the caption). Spans are timeline seconds, set by the template run. */
+    const skip = Array.isArray(S.capOpts.skip) ? S.capOpts.skip : [];
+    if (skip.length) S.captions = S.captions.filter((c) => !skip.some((k) => c.start < k.e && c.end > k.s));
     carryTranslations(old, S.captions);
     return true;
   }
@@ -14069,6 +14073,7 @@
       if (many && !clip) { appendClip(vis[0], false); clip = S.clips[0]; }
       S.texts = []; S.broll = []; S.sfx = []; S.effects = []; S.captions = []; S.audio = [];
       if (S.music && S.music.by === "director") S.music = null;
+      if (S.capOpts) S.capOpts.skip = [];   // 0.137.1: the last template's caption gaps go with it
       /* 0.132.0: every template is laid out on an upright 1080x1920 frame, so its edit is upright too, even from
          landscape footage (which was left 16:9 and lost the texts near the top and bottom). The footage fills the
          frame, cropped; the ratio can still be changed by hand after. */
@@ -14226,6 +14231,7 @@
         /* 0.128.0: no emojis in a template's captions unless the template asks (the owner: "less is more"; real videos in
            these niches have none). The captions sheet's emoji switch still turns them back on. */
         S.capOpts.emoji = out.captions.emoji === true;
+        S.capOpts.skip = Array.isArray(out.captions.skip) ? out.captions.skip.filter((k) => k && k.e > k.s).map((k) => ({ s: +k.s, e: +k.e })).slice(0, 40) : [];
         remapCaptions();
         S.captions.forEach((c) => { c.by = "director"; });
       }

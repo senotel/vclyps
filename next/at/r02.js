@@ -13,7 +13,11 @@
   const FW = 1080, FH = 1920, HALF = FH / 2;
   const U = (px) => (px * 420) / FH;
   const YEL = "#ffd23f", COLS = ["#ff5a36", "#2fd1c4"];
-  const LX = 44, LY = 600, RH = 52;        // list: left edge, top of the name line inside a half, row height
+  const LX = 44, LY = 340, RH = 92;        // list: left edge, top of the name line inside a half, row height
+  // 2026-12-16: the halves' lists were half the size of the references' (rows 2.7% of the frame high vs 5.8% in jackcote30);
+  // they are now 76 px type on 92 px rows (4.8%), the list starts higher in each half so its last row still ends ~80 px
+  // above the middle (where captions sit) and ~80 px above the bottom, and each pick is fitted into the left ~60% of the
+  // frame (shrunk per line, never cut), so the right of each half (the face, the watermark) stays clear.
   const POP_HOLD = 0.95, POP_MOVE = 0.35;  // a pick stays big this long, then travels to its row over this long
 
   // how wide a line is (as a share of the frame width) at a text size, measured in the headline font
@@ -34,7 +38,8 @@
     t = String(t).replace(/\s+/g, " ").trim();
     if (t.length <= max) return t;
     const c = t.slice(0, max), sp = c.lastIndexOf(" ");
-    return sp >= 6 ? c.slice(0, sp) : c;
+    // never end on a joining word ("Pepperoni and" from "Pepperoni and sausage")
+    return (sp >= 6 ? c.slice(0, sp) : c).replace(/\s+(and|or|with|of|the|&|n)$/i, "");
   }
 
   // a text in the draft's one plain look: Anton capitals, white, a dark outline
@@ -47,11 +52,14 @@
      examples/rank2/R02-two-person-draft/FORMATS.md). formats[0] is the look this template always had. Pixels on a
      1080 x 1920 frame. lists: each person's list, its top left corner; rh the row height; num the list's type size;
      names: each list headed by its person's name; pop: big (in the person's half), small (at popAt) or none (the pick
-     just appears in its row); ask: the size of WHO WON? at the end (0 = none); cap: a caption style, "ai" or null. */
+     just appears in its row); ask: the size of WHO WON? at the end (0 = none); cap: a caption style, "ai" or null.
+     hdr / hdrY: how far below a list's top its rows start, and where its name line sits (default 50 / 20, for ~44 px type);
+     rowMaxX: the right edge (px) a pick in its row may reach, shrunk per line to fit (default: none); popY: where in its
+     person's half a big pop sits (share of the half, default 0.42). */
   const FORMATS = [
     { id: "halves", name: "Two halves", ref: "https://www.tiktok.com/@jackcote30/video/7369348555414228267",
-      font: "Anton", weight: 400, title: { y: 80, size: 70 }, lists: [{ x: LX, y: LY }, { x: LX, y: HALF + LY }], rh: RH, num: 44, names: true,
-      nums: "player", pop: "big", ask: 120, cap: "ai", capY: 0.5 }
+      font: "Anton", weight: 400, title: { y: 80, size: 70 }, lists: [{ x: LX, y: LY }, { x: LX, y: HALF + LY }], rh: RH, num: 76, names: true,
+      hdr: 92, hdrY: 38, rowMaxX: 640, popY: 0.28, nums: "player", pop: "big", ask: 120, cap: "ai", capY: 0.5 }
     ,
     // a bold title on top, the two lists side by side low down, each pick shown small in the middle first
     { id: "side-by-side", name: "Side-by-side lists", ref: "https://www.tiktok.com/@waterboyzshow/video/7662791960134044958",
@@ -89,8 +97,8 @@
       nums: "white", pop: "none", ask: 90, cap: null },
     // made: the two lists in their halves as always, but no pop and no sounds: the names just appear in their rows
     { id: "quiet-halves", name: "Quiet halves", ref: "made",
-      font: "Anton", weight: 400, title: { y: 140, size: 60 }, lists: [{ x: LX, y: LY }, { x: LX, y: HALF + LY }], rh: RH, num: 40, names: true,
-      nums: "player", pop: "none", ask: 0, cap: null, sounds: false }
+      font: "Anton", weight: 400, title: { y: 140, size: 60 }, lists: [{ x: LX, y: LY }, { x: LX, y: HALF + LY }], rh: RH, num: 76, names: true,
+      hdr: 92, hdrY: 38, rowMaxX: 640, nums: "player", pop: "none", ask: 0, cap: null, sounds: false }
     //FORMATS_MORE
   ];
 
@@ -105,7 +113,7 @@
       { id: "up", say: "Filmed upright works best, with the lower left of each person's half kept clear", soft: true, check: (m) => m.length === 1 && (!m[0].w || m[0].h >= m[0].w) }
     ],
     tokens: 4,
-    preview: "next/at/r02.mp4", poster: "next/at/r02.jpg",
+    preview: "next/at/r02.mp4?v=0.137.1", poster: "next/at/r02.jpg?v=0.137.1",
     prompt(words, opt) {
       const said = words.map((w, i) => i + "|" + w.s.toFixed(2) + "|" + w.w).join(" ");
       return "Ethlenos (formerly vClyps) auto template. You fill in a video template from a creator's timed transcript. Reply with ONE JSON object and nothing else.\n" +
@@ -150,7 +158,9 @@
       if (end > len - 0.4) end = len;  // no room: the title just stays
 
       const texts = [];
-      const F = Object.assign({}, FORMATS[0], (o && o.format) || {}), TI = F.title ? Object.assign({}, FORMATS[0].title, F.title) : { on: false, y: 80 };
+      // a look is laid over formats[0]; the keys only the halves set (hdr, hdrY, rowMaxX, popY) are cleared first, so the
+      // other looks keep their own defaults instead of inheriting the halves' big list
+      const F = Object.assign({}, FORMATS[0], { hdr: 0, hdrY: 0, rowMaxX: 0, popY: 0 }, (o && o.format) || FORMATS[0]), TI = F.title ? Object.assign({}, FORMATS[0].title, F.title) : { on: false, y: 80 };
       const st = { font: F.font, weight: F.weight };
       const W = (t, z) => widthOf(t, z, F), FIT = (t, z, m, mn) => fit(t, z, m, mn, F);
       const cols = F.cols || COLS, ncol = (p) => (F.nums === "white" ? "#ffffff" : cols[p]);
@@ -167,11 +177,12 @@
       const LS = F.lists, RHs = F.rh, NZ = U(F.num), names = Array.isArray(A.players) ? A.players : [];
       // a list with right: true is mirrored (numbers at the right edge, names ending before them)
       const X = (L, x) => (L.right ? FW - x : x) / FW;
+      const HDR = F.hdr || 50;
       for (let p = 0; p < 2 && LS; p++) {
-        const L = LS[p], top = L.y + (F.names ? 50 : 0);
+        const L = LS[p], top = L.y + (F.names ? HDR : 0);
         if (F.names) {
           const nm = String(names[p] || "Player " + (p + 1)).slice(0, 14);
-          texts.push(text(Object.assign({ text: nm, start: 0, dur: len, size: U(F.num + 2), color: cols[p], x: X(L, L.x + W(nm, U(F.num + 2)) * FW / 2), y: (L.y + 20) / FH, animIn: "fade", animInLen: 0.2 }, st)));
+          texts.push(text(Object.assign({ text: nm, start: 0, dur: len, size: U(F.num + 2), color: cols[p], x: X(L, L.x + W(nm, U(F.num + 2)) * FW / 2), y: (L.y + (F.hdrY || 20)) / FH, animIn: "fade", animInLen: 0.2 }, st)));
         }
         texts.push(text(Object.assign({ text: "1.\n2.\n3.\n4.\n5.", start: 0, dur: len, size: NZ, color: ncol(p), lineH: RHs / F.num, x: X(L, L.x + 8 + (15 * F.num) / 44), y: (top + 2 * RHs + RHs / 2 - 4) / FH, animIn: "fade", animInLen: 0.2 }, st)));
       }
@@ -186,12 +197,13 @@
           texts.push(text(Object.assign({ text: k.name, start: k.at, dur: Math.min(1.6, len - k.at), size: z, x: F.popAt.x / FW, y: F.popAt.y / FH, strokeW: 0.08, animIn: "fade", animInLen: 0.2 }, st)));
           return;
         }
-        const L = LS[k.by], top = L.y + (F.names ? 50 : 0);
-        const w = W(k.name, fin), small = fin;
-        const rx = X(L, L.x + (56 * F.num) / 44 + (w * FW) / 2), ry = (top + k.slot * RHs + RHs / 2 - 4) / FH;
+        const L = LS[k.by], top = L.y + (F.names ? HDR : 0), lead = (56 * F.num) / 44;
+        // a long pick is shrunk to end by rowMaxX (each line on its own, never under 60% of the list's type)
+        const small = F.rowMaxX ? FIT(k.name, fin, (F.rowMaxX - L.x - lead) / FW, fin * 0.6) : fin, w = W(k.name, small);
+        const rx = X(L, L.x + lead + (w * FW) / 2), ry = (top + k.slot * RHs + RHs / 2 - 4) / FH;
         if (F.pop === "none") { texts.push(text(Object.assign({ text: k.name, start: k.at, dur: Math.max(0.5, len - k.at), size: small, x: rx, y: ry, animIn: "fade", animInLen: 0.25 }, st))); return; }
         const big = F.pop === "small" ? FIT(k.name, U(F.popSize), 0.6, U(40)) : FIT(k.name, U(120), 0.8, U(70));
-        const px0 = F.pop === "small" ? F.popAt.x / FW : 0.5, py = F.pop === "small" ? F.popAt.y / FH : (k.by * HALF + HALF * 0.42) / FH;
+        const px0 = F.pop === "small" ? F.popAt.x / FW : 0.5, py = F.pop === "small" ? F.popAt.y / FH : (k.by * HALF + HALF * (F.popY || 0.42)) / FH;
         const hold = F.pop === "small" ? 1.3 : POP_HOLD;
         texts.push(text(Object.assign({ text: k.name, start: k.at, dur: Math.max(0.5, len - k.at), size: big, x: px0, y: py, strokeW: 0.07, animInLen: 0.25,
           kf: { x: [[0, px0, "linear"], [hold, px0, "smooth"], [hold + POP_MOVE, rx, "linear"]],

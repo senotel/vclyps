@@ -204,6 +204,7 @@
 
       // 5) each thing: its name when said, then its verdict, both until the next thing is named (or for stampHold seconds)
       const xAt = (X, w) => (X === 0.5 ? 0.5 : (56 + w / 2) / 1080);
+      const capSkip = [];
       items.forEach((p) => {
         const lab = labels[p.li];
         if (F.nameStyle !== "none") {
@@ -228,6 +229,8 @@
         }
         if (F.sfx) add("pop", p.t0, 0.3, p.name + " is named");
         add("ding", p.tv, 0.4, p.name + ": " + lab[0].toLowerCase());
+        // 0.137.1: the verdict shows once: no caption line while its stamp pops (it showed as stamp and caption at once)
+        capSkip.push({ s: p.tv - 0.15, e: p.tv + 0.5 });
       });
 
       // 6) the tally row: one chip per label used, each showing as its label is said (else a beat after the line starts)
@@ -255,7 +258,7 @@
         clip: {},
         texts: texts,
         sfx: sfx,
-        captions: { style: (o && o.capStyle) || F.cap || "classic", y: F.capY },
+        captions: { style: (o && o.capStyle) || F.cap || "classic", y: F.capY, skip: capSkip },
         summary: items.length + " verdicts (" + key + "): " + items.map((p) => p.name + " " + labels[p.li][0].toLowerCase()).join(", ") + (tallyN ? ", then a tally" : "")
       };
     }

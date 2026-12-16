@@ -346,7 +346,8 @@
           last = l.n.i + 1;
         });
 
-        // 4) the total: only one the creator says
+        /* 4) the total: only one the creator says. 0.137.1: labelled "Costs", not "Total": next to the price, "Total $68"
+           read like a second price (the re-audit's finding) */
         let total = null;
         const TT = A.total || {};
         if (rows.length && TT.text && TT.say) {
@@ -388,6 +389,8 @@
         }
         const rowsOn = rows.filter((r) => r.t < listEnd - 0.3);
         const totalOn = total && total.t < listEnd - 0.3 ? total : null;
+        // "Costs" for a total of the costs; "Total" when the creator's total is the price itself
+        const TW = totalOn && price && norm(price.text) === norm(totalOn.text) ? "Total" : "Costs";
         const nextT = (k) => k + 1 < rowsOn.length ? rowsOn[k + 1].t : totalOn ? totalOn.t : listEnd;
         if (F.rows === "list" || F.price === "box" || F.question === "box") {
           // today's look (and its parts other looks share)
@@ -399,7 +402,7 @@
                 x: (LIST_X + w / 2) / FW, y: (LIST_Y + k * ROW_H) / FH, animIn: "fade", animInLen: 0.18 }));
             });
             if (totalOn) {
-              const s = "Total  " + totalOn.text, w = widthOf(s, TOTAL_PX, 800) + 56;
+              const s = TW + "  " + totalOn.text, w = widthOf(s, TOTAL_PX, 800) + 56;
               const t = box(s, TOTAL_PX, totalOn.t, listEnd - totalOn.t, LIST_Y + rows.length * ROW_H + 18);
               t.x = (LIST_X + w / 2) / FW;
               texts.push(t);
@@ -426,17 +429,17 @@
             texts.push(plain(amt, 78, t0, dur, lab ? 660 : 600, 64, { weight: 800, strokeColor: "#000000", strokeW: 0.06 }));
           };
           rowsOn.forEach((r, k) => note(r.label, r.amount, r.t, Math.max(0.6, nextT(k) - r.t - 0.1)));
-          if (totalOn) note("Total", totalOn.text, totalOn.t, Math.max(0.6, Math.min(4, listEnd - totalOn.t)));
+          if (totalOn) note(TW, totalOn.text, totalOn.t, Math.max(0.6, Math.min(4, listEnd - totalOn.t)));
         }
         if (F.rows === "tags") {
           // a tiny two-line label beside the head: what it is over the amount, one at a time
           const tag = (lab, amt, t0, dur) => texts.push(plain(lab ? lab + "\n" + amt : amt, 46, t0, dur, 640, null, { x: 0.22, weight: 600, lineH: 1.1, strokeColor: "#000000", strokeW: 0.05 }));
           rowsOn.forEach((r, k) => tag(r.label, r.amount, r.t, Math.max(0.6, Math.min(4, nextT(k) - r.t - 0.1))));
-          if (totalOn) tag("Total", totalOn.text, totalOn.t, Math.max(0.6, Math.min(4, listEnd - totalOn.t)));
+          if (totalOn) tag(TW, totalOn.text, totalOn.t, Math.max(0.6, Math.min(4, listEnd - totalOn.t)));
         }
         if (F.rows === "serif") {
           // small serif lines stacking lower-left, the total as the last line
-          const all = rowsOn.map((r) => ({ t: r.t, s: r.label ? r.label + " " + r.amount : r.amount })).concat(totalOn ? [{ t: totalOn.t, s: "Total: " + totalOn.text }] : []);
+          const all = rowsOn.map((r) => ({ t: r.t, s: r.label ? r.label + " " + r.amount : r.amount })).concat(totalOn ? [{ t: totalOn.t, s: TW + ": " + totalOn.text }] : []);
           const top = 1360 - (all.length - 1) * 50;
           all.forEach((r, k) => texts.push(plain(r.s, 40, r.t, Math.max(0.6, len - r.t), top + k * 50, 64, { font: SERIF, weight: 400 })));
         }
@@ -444,7 +447,7 @@
         if (F.end && (price || total)) {
           // the summary, when the total (or the question) is said, else for the last 4 s
           const t0 = Math.max(0, Math.min(len - 1, total ? total.t : question ? question.t : len - 4));
-          const lines = (price ? ["Price: " + price.text] : []).concat(total && !(price && price.text === total.text) ? ["Total: " + total.text] : []);
+          const lines = (price ? ["Price: " + price.text] : []).concat(total && !(price && price.text === total.text) ? ["Costs: " + total.text] : []);
           texts.push(plain(lines.join("\n"), 54, t0, len - t0, 560, null, { weight: 700, lineH: 1.2 }));
         }
 

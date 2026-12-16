@@ -1,12 +1,13 @@
 /* ═══════════════════════════════════════════════════════════
    next/at/r12.js: Taste-and-rank leaderboard   id "rank-taste"
    A ranking format built from real tasting-and-ranking videos (ethlenos-dev, NO UPLOAD/autotemplate, R12).
-   Your video plays full screen. "Tasting and ranking five lunch dishes" is a plain white pill for the first
-   seconds. Then one thing at a time: each dish gets one small chip at the lower left (its name, then its score
-   when you say it), and a tiny numbered list in the top-left corner re-sorts by score every time a new score
-   lands. When you read the order out, that same list grows once and number one turns gold.
-   Rows never overlap: a new score first makes room (the lower rows step down together), then its row appears.
-   Everything is the editor's own texts (plus one soft shade), so it can all be changed by hand.
+   Your video plays full screen. formats[0] is the look of the most-watched reference (cc.campbell, 762K views): your
+   opening line ("Tasting and ranking five lunch dishes") in a small white pill at the top for the first seconds, then
+   only plain captions carry the names and scores. The other looks add what their own references show: a tiny
+   numbered list in the top-left corner that re-sorts by score and a NAME + score chip low on the left (`leaderboard`,
+   formerly formats[0], 2026-12-16), a score line, the final order read out, and so on.
+   In the corner list rows never overlap: a new score first makes room (the lower rows step down together), then its row appears.
+   Everything is the editor's own texts (plus one soft shade in `leaderboard`), so it can all be changed by hand.
    ═══════════════════════════════════════════════════════════ */
 (function () {
   "use strict";
@@ -84,7 +85,9 @@
   }
 
   /* Formats: the same answer drawn the way one real tasting video draws it (ethlenos-dev, NO UPLOAD/autotemplate,
-     examples/rank2/R12-taste-and-rank/FORMATS.md). formats[0] is the look above, unchanged. What build() reads:
+     examples/rank2/R12-taste-and-rank/FORMATS.md). formats[0] is the pill-and-captions look above (2026-12-16: it was
+     `leaderboard`, which adds a corner list and chip its reference lacks). Every look is laid over QUIET below, never over
+     formats[0], so a look only gets what it names. What build() reads:
        hook   "pill" (white box) | "plain" (white words, no box) | "none";  hookY, hookPx, hookMax (s), hookCase "upper"|"sentence", hookStay (to the end)
        list   "corner" (the re-sorting list) | "end" (the order builds up from last to first, low and centred, at the recap) | "none"
        chip   the lower-left NAME + score chip;  shade  the soft bottom shade
@@ -93,13 +96,13 @@
        top1   a small "#1 NAME" line when the order is read out
        cap, capY  the caption style (the person's own pick wins) and height;  sfx  the pop on each name */
   const FORMATS = [
+    { id: "pill-captions", name: "Pill and captions", ref: "https://www.tiktok.com/@cc.campbell/video/7562327715102067989",
+      hook: "pill", hookY: 215, hookPx: 50, hookMax: 3, hookCase: "sentence", capAfterHook: true, list: "none", cap: "classic", capY: 0.74 },
     { id: "leaderboard", name: "Corner list", ref: "https://www.tiktok.com/@cc.campbell/video/7562327715102067989",
       hook: "pill", list: "corner", chip: true, shade: true, nameAt: null, score: null, top1: false, cap: null, capY: 0.69, sfx: true },
     { id: "corner-score", name: "Small corner score", ref: "https://www.tiktok.com/@bigdaddybsfoods/video/7555522392748248342",
       hook: "plain", hookY: 860, hookPx: 58, hookMax: 3, hookCase: "sentence", list: "none",
       score: { x: 0.2, y: 0.2, px: 50, hold: 5 }, cap: "minimal", capY: 0.7 },
-    { id: "pill-captions", name: "Pill and captions", ref: "https://www.tiktok.com/@cc.campbell/video/7562327715102067989",
-      hook: "pill", hookY: 215, hookPx: 50, hookMax: 3, hookCase: "sentence", list: "none", cap: "classic", capY: 0.74 },
     { id: "end-list", name: "List at the end", ref: "https://www.tiktok.com/@paigeeatsgood/video/7641361346893843742",
       hook: "plain", hookY: 1380, hookPx: 58, hookMax: 3, hookCase: "sentence", list: "end", cap: "minimal", capY: 0.42 },
     { id: "name-on-top", name: "Name on top", ref: "https://www.tiktok.com/@abigailfmarquez/video/7487973893106355474",
@@ -121,8 +124,8 @@
 
   ET.add({
     id: "rank-taste", name: "Taste-and-rank leaderboard", lane: "rank", formats: FORMATS,
-    about: "Taste or try things one at a time and say a score for each. A tiny list in the corner re-sorts itself by score, and when you read the order out it grows into your final ranking.",
-    steps: ["Open with what you are ranking, then name each thing and say its score out loud", "Ethlenos listens for each name and each score you say", "Each score lands on a small chip and the list in the corner re-sorts. You can change any of it after"],
+    about: "Taste or try things one at a time and say a score for each. What you are ranking sits in a small white label at the top for the first seconds, then your own words carry the names and scores. Some looks add each score on screen, or a small list that re-sorts itself as you go.",
+    steps: ["Open with what you are ranking, then name each thing and say its score out loud", "Ethlenos listens for each name and each score you say", "Your names and scores show as you say them, in the look of a real tasting video. You can change any of it after"],
     needs: [
       { id: "one", say: "One video of you, or your footage with a voice-over, in one take", check: (m) => m.length === 1 && m[0].type === "video" },
       { id: "len", say: "20 seconds to 4 minutes", check: (m) => m.length === 1 && m[0].duration >= 20 && m[0].duration <= 240, wait: (m) => m.length === 1 && !m[0].duration },
@@ -130,7 +133,7 @@
       { id: "up", say: "Filmed upright works best", soft: true, check: (m) => m.length === 1 && (!m[0].w || m[0].h >= m[0].w) }
     ],
     tokens: 3,
-    preview: "next/at/r12.mp4", poster: "next/at/r12.jpg",
+    preview: "next/at/r12.mp4?v=0.137.1", poster: "next/at/r12.jpg?v=0.137.1",
 
     prompt(words, opt) {
       opt = opt || {};
@@ -197,6 +200,7 @@
       // 1) the opening line from where it starts until the first thing is named (a white pill, or plain words), or to the end
       const hl = A.hook && Array.isArray(A.hook.lines) ? A.hook.lines.map((l) => clean(l, 22)).filter(Boolean).slice(0, 2) : [];
       let hookEnd = 0;
+      const capSkip = []; // capAfterHook: captions start when the opening line goes, as in the reference (0.137.1)
       if (hl.length && F.hook !== "none") {
         const hi = A.hook.say ? findSaid(words, A.hook.say, 0) : -1;
         const hs = Math.max(0, (hi >= 0 && words[hi].s < picks[0].t0 ? words[hi].s : words[0].s) - 0.05);
@@ -211,6 +215,7 @@
             boxOn: pill, boxColor: "#ffffff", boxOpacity: 0.96, boxRadius: 0.6, animIn: pill && !font ? "pop" : "fade", animInLen: 0.2, animOut: "fade", animOutLen: 0.25 },
             font ? { font: PLAIN, weight: 700 } : {})));
           hookEnd = hs + hd;
+          if (F.capAfterHook && !F.hookStay) capSkip.push({ s: hs, e: hookEnd });
         }
       }
 
@@ -346,7 +351,7 @@
         // a wide picture is sized by its width, so scale is its width over the frame width (1); it sits on the lowest third
         overlays: F.shade ? [{ canvas: shade(), start: 0, dur: len, x: 0.5, y: 1 - 0.19, scale: 1, name: "bottom shade" }] : [],
         sfx: sfx,
-        captions: { style: (o && o.capStyle) || F.cap || (ET.CAPS[A.captionStyle] ? A.captionStyle : "classic"), y: F.capY },
+        captions: { style: (o && o.capStyle) || F.cap || (ET.CAPS[A.captionStyle] ? A.captionStyle : "classic"), y: F.capY, skip: capSkip },
         summary: picks.length + " ranked out of " + outOf + ", first place " + win.name + " (" + fmt(win.value) + ")"
       };
     }
