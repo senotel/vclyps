@@ -1022,3 +1022,6 @@ html.ai-watch .ac-live { display: none; }
 .pay-msg { min-height: 20px; margin: 0 0 12px; color: var(--f-acc); font-size: 13px; line-height: 20px; }
 .pay-fine { margin: 16px 0 0; color: var(--f-t2); font-size: 13px; line-height: 1.5; }
 @media (max-width: 380px) { .pay-2 { grid-template-columns: 1fr; gap: 0; } }
+/* the browser's autofill tint (blue) stays out of the checkout: filled fields look like typed ones */
+.pay-f input:-webkit-autofill, .pay-f input:-webkit-autofill:hover, .pay-f input:-webkit-autofill:focus { -webkit-text-fill-color: var(--f-ink); box-shadow: 0 0 0 1000px var(--f-bg) inset; transition: background-color 9999s; }
+.pay-msg { overflow-wrap: anywhere; }

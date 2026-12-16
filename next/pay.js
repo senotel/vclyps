@@ -93,7 +93,10 @@
         const name = { line1: "address", city: "city", postal_code: "ZIP or postal code", state: "state", country: "country", customer_name: "name on card", customer_email: "email" }[k];
         return name ? `Check the ${name}.` : "Check the details above.";
       }
-      return (j && typeof j.detail === "string" && j.detail) || "Something went wrong. Nothing was charged.";
+      // Polar passes the processor's own wording through; long technical ones are put plainly
+      const d = j && typeof j.detail === "string" ? j.detail : "";
+      if (/declin|insufficient|expired|incorrect|invalid (card|number|cvc)/i.test(d) && d.length < 140) return d.replace(/^The payment failed:\s*/i, "");
+      return d && d.length < 120 && !/PaymentIntent|PaymentMethod|payment_method/i.test(d) ? d : "The payment didn't go through. Nothing was charged. Try another card.";
     };
 
     // the state field: a list for the US and Canada (Polar wants "US-CA"), plain text elsewhere
@@ -156,7 +159,8 @@
         ? { mode: "subscription", setupFutureUsage: "off_session", paymentMethodCreation: "manual", amount: c.total_amount, currency: c.currency }
         : c.is_payment_required && c.total_amount ? { mode: "payment", paymentMethodCreation: "manual", amount: c.total_amount, currency: c.currency }
         : { mode: "setup", paymentMethodCreation: "manual", setupFutureUsage: "off_session", currency: c.currency };
-      elements = stripe.elements(Object.assign({ fonts: a.fonts, appearance: a.appearance }, mode));
+      // cards only: Polar's order takes cards, so nothing else (Cash App, Link…) may be offered
+      elements = stripe.elements(Object.assign({ fonts: a.fonts, appearance: a.appearance, paymentMethodTypes: ["card"] }, mode));
       const pe = elements.create("payment", {
         layout: "tabs", paymentMethodOrder: ["card"], wallets: { applePay: "never", googlePay: "never", link: "never" },
         fields: { billingDetails: { name: "never", email: "never", phone: "never", address: "never" } },
