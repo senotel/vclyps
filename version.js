@@ -60,9 +60,9 @@
 (function (global) {
   "use strict";
 
-  var VERSION = "0.140.0";
+  var VERSION = "0.141.0";
   var RELEASED = "2026-12-16";
-  var NOTES = "0.140.0: Home in the app now starts with a question, What are we making?, or a short nudge for you. One standout Auto clip card, then Templates and Auto template side by side, then the video wall. The site story, mode list and footer stay on the website only. In dark mode the Auto clip card turns light so it stands out.";
+  var NOTES = "0.141.0: Me is redesigned. Your picture and name sit side by side, your bio and Following and Followers in one quiet line under them, and Edit profile is a soft button. Your plan and Tokens now share one card, the only thing on the page that stands out: tap it to manage your plan or see plans. The tabs have names now: Videos, Templates, Reposts and Saved. Other people’s profiles get the same calmer layout.";
               "keeps your edit's cuts, looks, transitions, texts, stickers, effects, sounds and library " +
               "music (never your footage) on this device and as a file to share. On New project, From a " +
               "template lists them (or opens a shared file): choose your own videos and photos and the " +

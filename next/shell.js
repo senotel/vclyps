@@ -403,9 +403,10 @@
   }
   // Follow on someone's profile (the official account too); followers and following on every profile
   async function wireFollow(root, who, own) {
-    const D = DATA(); if (!D || !D.followInfo) return;
+    const D = DATA();
     const id = own ? accState().id : who.id;
-    if (!id) return;
+    // 0.141.0: no way to follow here, so the Follow row's reserved space goes too
+    if (!D || !D.followInfo || !id) { const r = root.querySelector("[data-pf-follow]"); if (r && r.parentNode) r.parentNode.remove(); return; }
     const info = await D.followInfo(id);
     if (!root.isConnected) return;
     const put = (k, v) => { const el = root.querySelector(`[data-pf-n="${k}"]`); if (el) el.textContent = count(v || 0); };
@@ -681,32 +682,42 @@
     tab = "home"; document.documentElement.classList.toggle("sh-page-on", false); paintBar(); visible();
   }
 
-  /* 0.137.0 (admin 2026-12-16: "I don't know what plan I'm on; show it on Me, like other apps"): the plan, on Me */
+  /* 0.137.0 (admin 2026-12-16: "I don't know what plan I'm on; show it on Me, like other apps"): the plan, on Me.
+     0.141.0: it is Me's one standout card, and the Tokens balance lives in it (no longer a profile number). */
+  // the card is narrow: "January 15, 2027" becomes "Jan 15, 2027", so the line never cuts off
+  const shortLine = (t) => String(t || "").replace(/\b(January|February|March|April|June|July|August|September|October|November|December)\b/g, (m) => m.slice(0, 3));
   function planCard(a) {
     const paid = a.plan && a.plan !== "free";
-    return `<button type="button" class="pf-plan${paid ? " is-paid" : ""}" data-pf-up><span class="pf-plan-what"><b>${esc(vcAccount.planName())}${paid ? " plan" : ""}</b><span data-pf-planline>${paid ? esc(vcAccount.planLine() || "Tap to manage your plan") : "Get AI edits every month"}</span></span><span class="pf-plan-go">${paid ? "Manage" : "See plans"}</span></button>`;
+    const has = !a.unlimited && a.signedIn && window.vcAccount && vcAccount.planName;
+    const name = has ? vcAccount.planName() + (paid ? " plan" : "") : "Your Tokens";
+    const line = !has ? "" : paid ? esc(shortLine(vcAccount.planLine()) || "Tap to manage your plan") : "Get AI edits every month";
+    return `<button type="button" class="pf-plan${paid ? " is-paid" : ""}"${has ? " data-pf-up" : " disabled"}>
+        <span class="pf-plan-what"><i>${esc(name)}</i><b><span data-pf-n="tokens">${tokensText(a)}</span>${a.unlimited ? "" : " Tokens"}</b><span data-pf-planline>${line}</span></span>
+        ${has ? `<span class="pf-plan-go">${paid ? "Manage" : "See plans"}</span>` : ""}</button>`;
   }
-  /* ── a profile: picture, name, @username, bio, numbers, then the videos (0.110.0: the Templates tab went with the old templates) ── */
+  /* ── a profile: picture, name, @username, bio, numbers, then the videos (0.110.0: the Templates tab went with the old templates) ──
+     0.141.0 (admin: "a more sophisticated app UI"): the picture and name sit in one row, the numbers in one quiet
+     line under them; on my own profile the plan and Tokens card is the one thing that stands out. */
   function profileHTML(who, own) {
     const a = accState();
     const vids = own ? [] : FLICKS.filter((f) => f.by.id === who.id);
     const likes = own ? 0 : FLICKS.filter((f) => f.by.id === who.id).reduce((n, f) => n + ((stats[f.id] && stats[f.id].likes) || 0), 0);
-    const edits = (a.ledger || []).filter((l) => /edit/i.test(l.why || "")).length;
     // 0.115.0: Following and Followers, as on TikTok
-    const nums = own
-      ? [["0", "Following", "following"], ["0", "Followers", "followers"], [tokensText(a), "Tokens", "tokens"]]
+    const nums = own ? [["0", "Following", "following"], ["0", "Followers", "followers"]]
       : [["0", "Following", "following"], ["0", "Followers", "followers"], [count(likes), "Likes"]];
-    void edits;
-    return `<div class="pf-top">${avatar(who, "sh-av-lg")}
-        ${who.name ? `<h2 class="pf-name">${esc(who.name)}${who.official ? IC.check : ""}</h2>` : `<button type="button" class="pf-name pf-addname" data-pf-edit-name>Add your name</button>`}
-        ${who.handle ? `<p class="pf-handle">@${esc(who.handle)}</p>` : ""}
+    return `<div class="pf-top">
+        <div class="pf-id">${avatar(who, "sh-av-lg")}
+          <div class="pf-id-t">
+            ${who.name ? `<h2 class="pf-name">${esc(who.name)}${who.official ? IC.check : ""}</h2>` : `<button type="button" class="pf-name pf-addname" data-pf-edit-name>Add your name</button>`}
+            ${who.handle ? `<p class="pf-handle">@${esc(who.handle)}</p>` : ""}
+          </div>
+        </div>
+        ${who.bio ? `<p class="pf-bio">${esc(who.bio)}</p>` : own ? `<button type="button" class="pf-bio pf-dim pf-bio-add" data-pf-edit-bio>Add a bio so people know what you make</button>` : ""}
         <dl class="pf-nums">${nums.map(([v, k, n]) => n === "followers" || n === "following"
-          ? `<div><dt><button type="button" class="pf-num-go" data-pf-list="${n}">${k}</button></dt><dd data-pf-n="${n}">${v}</dd></div>`
-          : `<div><dt>${k}</dt><dd${n ? ` data-pf-n="${n}"` : ""}>${v}</dd></div>`).join("")}</dl>
-        ${who.bio ? `<p class="pf-bio">${esc(who.bio)}</p>` : own ? `<p class="pf-bio pf-dim">Add a bio so people know what you make.</p>` : ""}
-        ${own ? "" : `<div class="pf-acts"><button type="button" class="sh-btn" data-pf-follow hidden>Follow</button></div>`}
-        ${own ? `<div class="pf-acts"><button type="button" class="sh-btn" data-pf-edit>Edit profile</button></div>` : ""}
-        ${own && !a.unlimited && a.signedIn && window.vcAccount && vcAccount.planName ? planCard(a) : ""}
+          ? `<div><dd data-pf-n="${n}">${v}</dd><dt><button type="button" class="pf-num-go" data-pf-list="${n}">${k}</button></dt></div>`
+          : `<div><dd${n ? ` data-pf-n="${n}"` : ""}>${v}</dd><dt>${k}</dt></div>`).join("")}</dl>
+        ${own ? `<div class="pf-acts"><button type="button" class="sh-btn sh-btn-soft" data-pf-edit>Edit profile</button></div>` : `<div class="pf-acts"><button type="button" class="sh-btn" data-pf-follow hidden>Follow</button></div>`}
+        ${own ? planCard(a) : ""}
       </div>
       ${pfTabs(own)}
       ${own ? `<div class="pf-grid" data-pf-p="v"></div>` : `<div class="pf-grid" data-pf-p="v">${vids.length ? vids.map(flickCell).join("") : `<p class="pf-empty">No videos yet.</p>`}</div>`}
@@ -724,7 +735,7 @@
   function pfTabs(own) {
     const t = [["v", "Videos", IC.grid], ["t", "Templates", IC.tpls], ["r", "Reposts", IC.repost]].concat(own ? [["s", "Saved", IC.save]] : [])
       .concat(own && window.EthTeam && EthTeam.tab() ? [["m", "Team", EthTeam.icon]] : []);   // Studio teams (next/team.js): mine only
-    return `<div class="pf-tabs pf-tabs-ic" role="tablist">${t.map(([k, n, ic], i) => `<button type="button" role="tab" class="pf-tab${i ? "" : " on"}" aria-selected="${!i}" aria-label="${n}" title="${n}" data-pf-tab="${k}">${ic}</button>`).join("")}</div>`;
+    return `<div class="pf-tabs pf-tabs-tx" role="tablist">${t.map(([k, n], i) => `<button type="button" role="tab" class="pf-tab${i ? "" : " on"}" aria-selected="${!i}" data-pf-tab="${k}">${n}</button>`).join("")}</div>`;
   }
   // 0.115.0: a still picture, not a video, in the grid (a dozen videos loading at once made the profile slow)
   const flickCell = (f) => `<button type="button" class="pf-cell" data-pf-flick="${f.id}" aria-label="${esc(f.title)}"><img src="${f.src.replace(/\.mp4$/, ".webp")}" alt="" loading="lazy" decoding="async"><span>${esc(f.title)}</span></button>`;
@@ -794,9 +805,10 @@
     root.querySelectorAll("[data-pf-list]").forEach((b) => b.closest("div").addEventListener("click", () => openFollows(own ? Object.assign({}, who, { id: accState().id }) : who, b.dataset.pfList)));
     q("[data-pf-edit]", editProfile);
     q("[data-pf-edit-name]", editProfile);
+    q("[data-pf-edit-bio]", editProfile);
     q("[data-pf-up]", () => { if (!window.vcAccount) return; const a = accState(); if (a.plan && a.plan !== "free" && vcAccount.openManage) vcAccount.openManage(); else vcAccount.openPlans(); });
     // the plan's renewal line arrives from the server after Me is drawn: only the text changes
-    if (window.vcAccount && vcAccount.planStatus && root.querySelector("[data-pf-planline]") && accState().plan && accState().plan !== "free") vcAccount.planStatus().then(() => { const l = root.querySelector("[data-pf-planline]"); if (l && vcAccount.planLine()) l.textContent = vcAccount.planLine(); });
+    if (window.vcAccount && vcAccount.planStatus && root.querySelector("[data-pf-planline]") && accState().plan && accState().plan !== "free") vcAccount.planStatus().then(() => { const l = root.querySelector("[data-pf-planline]"); if (l && vcAccount.planLine()) l.textContent = shortLine(vcAccount.planLine()); });
   }
   function jumpTo(id) {
     const it = pages.flicks && pages.flicks.querySelector(`.fl-item[data-id="${id}"]`);
@@ -1441,7 +1453,7 @@
     const a = accState();
     if (!a.signedIn) {
       p.innerHTML = `<header class="sh-bar3"><span class="sh-ic-gap"></span><b>Me</b><button type="button" class="sh-ic" data-me-gear aria-label="Settings and account">${IC.gear}</button></header>
-        <div class="sh-body pf"><div class="pf-top">${avatar({ name: "?" }, "sh-av-lg")}<h2 class="pf-name">Not signed in</h2><p class="pf-bio pf-dim">Sign in to keep your Tokens, your profile and the videos you like.</p>
+        <div class="sh-body pf"><div class="pf-top"><div class="pf-id">${avatar({ name: "?" }, "sh-av-lg")}<div class="pf-id-t"><h2 class="pf-name">Not signed in</h2></div></div><p class="pf-bio pf-dim">Sign in to keep your Tokens, your profile and the videos you like.</p>
         <div class="pf-acts"><button type="button" class="sh-btn" data-me-in>Sign in</button></div></div></div>`;
       p.querySelector("[data-me-in]").addEventListener("click", () => window.vcAccount && vcAccount.openSignIn("account"));
     } else {
