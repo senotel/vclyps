@@ -39,6 +39,8 @@
   const CFG = Object.assign({ auth: null, pay: null }, window.OUTCLIP_ACCOUNTS || window.VCLYPS_ACCOUNTS || {});
   const LIVE = !!(CFG.auth && CFG.pay);          // payments switched on
   const DATA = CFG.data || null;                // real accounts (next/supabase.js)
+  // 0.137.0 prices in every currency, from the table the payment server charges from (next/money.js shows them)
+  if (DATA && DATA.prices && window.EthMoney) setTimeout(() => EthMoney.load(() => DATA.prices()), 0);
   const esc = (s) => String(s == null ? "" : s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
   const money = (n) => "$" + (Math.round(n * 100) / 100).toFixed(n % 1 ? 2 : 0);
   const KEY = "vc-account-preview";
@@ -108,33 +110,74 @@
 
   /* ── plans (0.105.17 redesign; admin: "looks vibe coded") ──
      Apple's subscription picker in the home page's language: the plans as one list of radio rows (name and edits
-     on the left, the full monthly price on the right), ONE selection outline that slides from row to row
-     (prompt-motion: one shape through every state), the title revealed once, and the red button pinned at the
-     bottom on a phone. Arrow keys move the choice; everything rests under reduced motion. 0.106.6: a Monthly | Yearly
-     switch sits above the rows (yearly is 10% off; nothing is given away, 0.105.18). */
+     on the left, the full price on the right), ONE selection outline that slides from row to row, the title revealed
+     once, and the red button pinned at the bottom on a phone. Arrow keys move the choice.
+     0.137.0 (admin 2026-12-16: "can't cancel, can't upgrade, can't add Tokens, don't know what plan I'm on, show
+     each plan's perks, local currency, yearly 10% off clearly for yearly only"): one page for all of it. Your plan
+     sits on top with Manage; the chosen plan's perks under the list; prices in the person's own currency
+     (next/money.js, the same table the server charges from); a top-up row at the bottom. Someone already paying
+     for a plan switches here (polar-manage), never buys a second plan. */
+  const M = () => window.EthMoney;
+  const fmtM = (n, c) => (M() ? M().fmt(n, c) : money(n / 100));
+  const priceOf = (id, yearly) => (M() ? M().price(id + (yearly ? "_y" : "_m")) : Math.round((yearly ? yearOf(PLANS.find((p) => p.id === id)) : PLANS.find((p) => p.id === id).month) * 100));
+  const curNow = () => (M() ? M().cur() : "usd");
+  const saveOf = (id) => (M() ? M().save(id) : 10);
+  const topupPrice = (n) => (M() ? M().topup(n) : Math.round(Math.max(MIN_TOPUP, n * TOKEN_PRICE) * 100));
+  // what each plan includes, beyond its Tokens (owner 2026-12-16: "Creator doesn't get Khlon; Studio shares one Token pool")
+  const PERKS = {
+    creator: ["1,000 Tokens a month, about 18 edits", "Every AI editor except Khlon", "Exports without the Ethlenos mark", "Unused Tokens roll over for a month"],
+    pro: ["2,800 Tokens a month, about 50 edits", "Khlon 2 AI editor included", "Everything in Creator"],
+    studio: ["7,500 Tokens a month, about 130 edits", "4 people share one Token pool", "Invite your team from Me, each keeps their own projects", "Khlon for everyone on the team", "Everything in Pro"]
+  };
+  const paidPlan = () => !!(acc && acc.signedIn && PERKS[acc.plan]);
+  const dateOf = (s) => (s ? new Date(s).toLocaleDateString([], { day: "numeric", month: "long", year: "numeric" }) : "");
+  // the server's word on this person's plan (polar-manage "status"); the preview makes one up from this device
+  let mine0 = null;
+  function planStatus() {
+    if (!acc || !acc.signedIn) return Promise.resolve(null);
+    if (LIVE && DATA && DATA.manage) return DATA.manage("status").then((s) => (mine0 = s)).catch(() => mine0);
+    const p = acc.plan || "free";
+    return Promise.resolve(mine0 = { plan: p, yearly: !!acc.yearly, preview: true,
+      subscription: PERKS[p] ? { currency: curNow(), amount: priceOf(p, !!acc.yearly), renews: acc.ends ? null : new Date(Date.now() + 30 * 864e5).toISOString(), ends: acc.ends || null } : null,
+      pending: acc.pending || null, refund: null });
+  }
+  const planWord = (id) => (id === "flex" ? "Flex" : (PLANS.find((p) => p.id === id) || PLANS[0]).name);
+  // one line on the plan: "Renews 16 January 2027" / "Ends …" / "Free"
+  const planLine = (s, short) => !s || !s.subscription ? (s && s.plan && s.plan !== "free" ? planWord(s.plan) + " plan" : "The editor is free. A plan adds AI edits every month.")
+    : (s.yearly ? "Yearly" : "Monthly") + " · " + (short ? "" : fmtM(s.subscription.amount, s.subscription.currency) + (s.yearly ? " a year" : " a month") + " · ")
+      + (s.subscription.ends ? "Ends " + dateOf(s.subscription.ends) : "Renews " + dateOf(s.subscription.renews));
+
   function openPlans() {
-    let yearly = false;   // 0.106.6: Monthly or Yearly (10% off, Tokens monthly)
+    let yearly = !!(mine0 && mine0.yearly);
     const subs = PLANS.filter((p) => p.month > 0);
-    const mine = (p) => acc && acc.signedIn && acc.plan === p.id;
+    const mine = (p) => acc && acc.signedIn && acc.plan === p.id && (!mine0 || !!mine0.yearly === yearly);
     let pick = ((subs.find((p) => p.rec && !mine(p)) || subs.find((p) => !mine(p)) || subs[0]) || {}).id;
-    const total = (p) => (yearly ? yearOf(p) : p.month);
     const per = () => (yearly ? "a year" : "a month");
     const edits = (p) => "about " + Math.floor(p.tokens / STANDARD) + " edits";
+    const meta = (p) => (mine(p) ? "Your plan" : yearly ? p.tokens.toLocaleString() + " Tokens a month · save " + saveOf(p.id) + "%" : p.tokens.toLocaleString() + " Tokens · " + (p.seats ? p.seats + " people" : edits(p)));
     const row = (p) => `<button type="button" class="pl-row" role="radio" data-pick="${p.id}" aria-checked="${p.id === pick}" tabindex="${p.id === pick ? 0 : -1}"${mine(p) ? " disabled" : ""}>
         <span class="pl-dot" aria-hidden="true"></span>
         <span class="pl-what"><span class="pl-name">${esc(p.name)}${p.rec ? '<span class="pl-rec">Recommended</span>' : ""}</span>
-          <span class="pl-meta">${mine(p) ? "Your plan" : p.tokens.toLocaleString() + " Tokens · " + (p.seats ? p.seats + " people" : edits(p))}</span></span>
-        <span class="pl-cost"><span class="pl-amt">${money(total(p))}</span><span class="pl-per">${per(p)}</span></span>
+          <span class="pl-meta">${meta(p)}</span></span>
+        <span class="pl-cost"><span class="pl-amt">${fmtM(priceOf(p.id, yearly))}</span><span class="pl-per">${per(p)}</span></span>
       </button>`;
+    // every plan's perks drawn in one cell, only the chosen one shown: the page keeps the height of the longest
+    const perks = () => `<div class="pl-perks" aria-live="polite">${subs.map((p) => `<ul class="pl-perk" data-perk="${p.id}"${p.id === pick ? "" : " hidden"} aria-label="${esc(p.name)} includes">${PERKS[p.id].map((t) => `<li>${esc(t)}</li>`).join("")}</ul>`).join("")}</div>`;
+    const saveAll = Math.round(subs.reduce((n, p) => n + saveOf(p.id), 0) / subs.length);   // each row shows its own exact saving
     const still = () => window.matchMedia && matchMedia("(prefers-reduced-motion: reduce)").matches;
+    const on = !!(acc && acc.signedIn);
     return open(`<div class="pl">
-      <h2 id="accTitle" class="pl-h"><span class="pl-mask"><span>Choose a plan</span></span></h2>
-      <p class="pl-lead">The editor is free. A plan adds AI edits every month.</p>
-      <div class="pl-seg" role="group" aria-label="Billing"><button type="button" data-bill="m" aria-pressed="true">Monthly</button><button type="button" data-bill="y" aria-pressed="false">Yearly<span>10% off</span></button></div>
+      <h2 id="accTitle" class="pl-h"><span class="pl-mask"><span>${paidPlan() ? "Your plan" : "Choose a plan"}</span></span></h2>
+      ${on ? `<div class="pl-now"><span class="pl-now-what"><b data-now-name>${esc(planWord(acc.plan))}</b><span data-now-line>${esc(mine0 ? planLine(mine0) : paidPlan() ? "Checking your plan…" : planLine(null))}</span></span>
+        <button type="button" class="pl-now-go" data-manage>${paidPlan() ? "Manage" : "Details"}</button></div>` : `<p class="pl-lead">The editor is free. A plan adds AI edits every month.</p>`}
+      <div class="pl-seg" role="group" aria-label="Billing"><button type="button" data-bill="m" aria-pressed="${!yearly}">Monthly</button><button type="button" data-bill="y" aria-pressed="${yearly}">Yearly<span>Save ~${saveAll}%</span></button></div>
+      <p class="pl-seg-note" data-segnote>${yearly ? "Paid once a year. Tokens still arrive every month." : `Yearly only: pay once a year and save about ${saveAll}%.`}</p>
       <div class="pl-list" role="radiogroup" aria-label="Plans"><span class="pl-ring" aria-hidden="true"></span>${subs.map(row).join("")}</div>
+      ${perks()}
+      <button type="button" class="pl-top" data-topup><span><b>Need Tokens now?</b><span>Top up from ${fmtM(topupPrice(1000))} for 1,000 Tokens. Bought Tokens never expire.</span></span><span aria-hidden="true">›</span></button>
       <div class="pl-bar"><button type="button" class="acc-btn pl-go" data-upgrade>Continue</button>
         <p class="pl-fine" aria-live="polite"></p>
-        ${acc && acc.signedIn ? "" : '<button type="button" class="pl-in" data-plan-in>Already subscribed? Sign in</button>'}</div>
+        ${on ? "" : '<button type="button" class="pl-in" data-plan-in>Already subscribed? Sign in</button>'}</div>
     </div>`,
       (box) => {
         const list = box.querySelector(".pl-list"), ring = box.querySelector(".pl-ring");
@@ -145,32 +188,48 @@
           if (instant || still()) { void ring.offsetWidth; ring.style.transition = ""; }
         };
         const words = () => {
-          const p = subs.find((x) => x.id === pick);
-          box.querySelector("[data-upgrade]").textContent = "Continue with " + p.name;
-          box.querySelector(".pl-fine").textContent = (yearly ? `${money(total(p))} a year. Cancel any time.` : `${money(total(p))} ${per(p)}. Cancel any time. Tokens roll over 1 month.`)
-            + (p.seats ? ` Includes ${p.seats} people sharing the Tokens; each extra person is ${yearly ? money(yearOf({ month: EXTRA_SEAT })) + " a year" : money(EXTRA_SEAT) + " a month"}.` : "");
+          const p = subs.find((x) => x.id === pick), go = box.querySelector("[data-upgrade]");
+          const up = paidPlan() && mine0 && !!mine0.yearly === yearly && p.tokens > ((PLANS.find((x) => x.id === acc.plan) || {}).tokens || 0);
+          go.textContent = !paidPlan() ? "Continue with " + p.name : up ? "Upgrade to " + p.name : "Switch to " + p.name;
+          go.disabled = mine(p);
+          box.querySelector(".pl-fine").textContent = paidPlan()
+            ? (up ? "Starts now. You pay only the difference for the rest of this period." : "Starts at your next renewal. Nothing is charged today.")
+            : `${fmtM(priceOf(p.id, yearly))} ${per()}. Cancel any time.`;
+          box.querySelectorAll("[data-perk]").forEach((u) => { u.hidden = u.dataset.perk !== pick; });
         };
         const choosePlan = (id, focus) => {
           pick = id;
           list.querySelectorAll(".pl-row").forEach((r) => { const on = r.dataset.pick === id; r.setAttribute("aria-checked", String(on)); r.tabIndex = on ? 0 : -1; if (on && focus) r.focus(); });
           place(); words();
         };
+        const paint = () => list.querySelectorAll(".pl-row").forEach((r) => {
+          const p = subs.find((x) => x.id === r.dataset.pick);
+          r.querySelector(".pl-amt").textContent = fmtM(priceOf(p.id, yearly)); r.querySelector(".pl-per").textContent = per();
+          r.querySelector(".pl-meta").textContent = meta(p); r.disabled = !!mine(p);
+        });
         list.addEventListener("click", (e) => { const r = e.target.closest(".pl-row"); if (r && !r.disabled) choosePlan(r.dataset.pick); });
         list.addEventListener("keydown", (e) => {
           const k = { ArrowDown: 1, ArrowRight: 1, ArrowUp: -1, ArrowLeft: -1 }[e.key]; if (!k) return;
           e.preventDefault(); const ids = subs.filter((p) => !mine(p)).map((p) => p.id), i = ids.indexOf(pick);
-          choosePlan(ids[(i + k + ids.length) % ids.length], true);
+          if (ids.length) choosePlan(ids[(i + k + ids.length) % ids.length], true);
         });
         box.querySelectorAll("[data-bill]").forEach((b) => b.addEventListener("click", () => {
           yearly = b.dataset.bill === "y";
           box.querySelectorAll("[data-bill]").forEach((x) => x.setAttribute("aria-pressed", String(x === b)));
-          list.querySelectorAll(".pl-row").forEach((r) => { const p = subs.find((x) => x.id === r.dataset.pick); r.querySelector(".pl-amt").textContent = money(total(p)); r.querySelector(".pl-per").textContent = per(p); if (!mine(p)) r.querySelector(".pl-meta").textContent = p.tokens.toLocaleString() + (yearly ? " Tokens every month" : " Tokens · " + (p.seats ? p.seats + " people" : edits(p))); });
+          box.querySelector("[data-segnote]").textContent = yearly ? "Paid once a year. Tokens still arrive every month." : `Yearly only: pay once a year and save about ${saveAll}%.`;
+          paint();
+          if (mine(subs.find((x) => x.id === pick))) { const n = subs.find((x) => !mine(x)); if (n) return choosePlan(n.id); }
           words();
         }));
         box.querySelector("[data-upgrade]").addEventListener("click", () => choose(pick, yearly));
+        box.querySelector("[data-topup]").addEventListener("click", () => { if (!on) { close(false); openSignIn("plans"); return; } openTopUp(); });
+        const mg = box.querySelector("[data-manage]"); if (mg) mg.addEventListener("click", () => openManage());
         const si = box.querySelector("[data-plan-in]"); if (si) si.addEventListener("click", () => { close(false); openSignIn("plans"); });
         words();
         place(true);
+        // the server's word on the plan and the person's own prices arrive after the page is drawn: the text changes, never the layout
+        if (on) planStatus().then((s) => { if (!s || !box.isConnected) return; const l = box.querySelector("[data-now-line]"); if (l) l.textContent = planLine(s); paint(); words(); });
+        if (M()) M().onChange(() => { if (box.isConnected) { paint(); words(); const t = box.querySelector("[data-topup] span span"); if (t) t.textContent = `Top up from ${fmtM(topupPrice(1000))} for 1,000 Tokens. Bought Tokens never expire.`; } });
         if (window.ResizeObserver) { const ro = new ResizeObserver(() => place(true)); ro.observe(list); }
         (document.fonts && document.fonts.ready ? document.fonts.ready : Promise.resolve()).then(() => place(true));
         const t = box.querySelector(".pl-mask > span"); if (t && !still()) { t.classList.add("is-in"); requestAnimationFrame(() => requestAnimationFrame(() => t.classList.remove("is-in"))); }
@@ -179,9 +238,127 @@
   async function choose(id, yearly) {
     if (id === "free") { close(false); if (!acc || !acc.signedIn) openSignIn("plans"); return; }
     if (!acc || !acc.signedIn) { close(false); const ok = await openSignIn("plans"); if (!ok) return; }
-    // 0.134.1: live too, a plan goes through Review and pay, so a refused checkout can say so there
     const p = id === "flex" ? { id, name: FLEX.name, month: 0 } : PLANS.find((x) => x.id === id);
-    checkout({ kind: "plan", plan: p, yearly });
+    // already paying for a plan: a switch, never a second plan
+    if (paidPlan()) return openChange(p, yearly);
+    // 0.134.1: live too, a plan goes through Review and pay, so a refused checkout can say so there
+    checkout({ kind: "plan", plan: p, yearly, currency: curNow() });
+  }
+
+  /* ── 0.137.0 Manage plan: what you're on, when it renews, change, cancel or resume, and a refund when one is allowed
+     (admin 2026-12-16: within 14 days, unused, minus what the refund itself costs: Polar's fee is kept). Every amount
+     is the server's (polar-manage); this page only shows it. ── */
+  function openManage(note) {
+    if (!acc || !acc.signedIn) return openSignIn("account");
+    const s0 = mine0;
+    return open(`<p class="acc-eyebrow">Plan</p>
+      <h2 id="accTitle" class="acc-h1" data-m-name>${esc(planWord(s0 ? s0.plan : acc.plan))}</h2>
+      <p class="acc-lead" data-m-line>${esc(s0 ? planLine(s0) : "Checking your plan…")}</p>
+      <dl class="acc-order"><div><dt>${team() ? "Team Tokens" : "Tokens"}</dt><dd><b>${acc.unlimited ? "Unlimited" : balance().toLocaleString()}</b></dd></div>
+        <div><dt>Includes</dt><dd data-m-perk>${esc(PERKS[acc.plan] ? PERKS[acc.plan][1] : "Manual editing")}</dd></div>
+        <div data-m-pend hidden><dt>Next</dt><dd><span data-m-pend-t></span> <button type="button" class="acc-link" data-keep>Keep current plan</button></dd></div></dl>
+      <p class="acc-msg" role="status" aria-live="polite">${esc(note || "")}</p>
+      <div class="acc-actions"><button type="button" class="acc-btn" data-change>${paidPlan() ? "Change plan" : "See plans"}</button><button type="button" class="acc-btn acc-ghost" data-top>Top up</button></div>
+      <div class="acc-refund" data-m-ref hidden><p class="acc-eyebrow acc-mt">Refund</p><p class="acc-fine" data-m-ref-t></p><button type="button" class="acc-btn acc-ghost acc-wide" data-refund></button></div>
+      <p class="acc-fine acc-mt" data-m-rule>Purchases can be refunded within 14 days while none of their Tokens have been used. The payment provider's fee isn't refunded.</p>
+      <button type="button" class="acc-del" data-cancel hidden>Cancel plan</button>`,
+      (box) => {
+        const msg = box.querySelector(".acc-msg");
+        const paint = (s) => {
+          if (!s || !box.isConnected) return;
+          box.querySelector("[data-m-name]").textContent = planWord(s.plan);
+          box.querySelector("[data-m-line]").textContent = planLine(s);
+          const pend = box.querySelector("[data-m-pend]"); pend.hidden = !s.pending;
+          if (s.pending) box.querySelector("[data-m-pend-t]").textContent = `${planWord(s.pending.plan)}, ${s.pending.yearly ? "yearly" : "monthly"}, from ${dateOf(s.pending.at)}.`;
+          const rf = box.querySelector("[data-m-ref]"); rf.hidden = !s.refund;
+          if (s.refund) {
+            box.querySelector("[data-m-ref-t]").textContent = `Your ${s.refund.what && s.refund.what.startsWith("topup") ? "top-up" : planWord(String(s.refund.what).split("_")[0]) + " payment"} can be refunded. You'd get ${fmtM(s.refund.back, s.refund.currency)} back${s.refund.kept ? " (" + fmtM(s.refund.kept, s.refund.currency) + " is the payment provider's fee, which isn't refunded)" : ""}. Its ${(+s.refund.tokens).toLocaleString()} Tokens are removed${s.refund.what && !s.refund.what.startsWith("topup") ? " and the plan ends now" : ""}.`;
+            box.querySelector("[data-refund]").textContent = "Refund " + fmtM(s.refund.back, s.refund.currency);
+          }
+          box.querySelector("[data-m-rule]").hidden = !!s.refund;
+          const c = box.querySelector("[data-cancel]"); c.hidden = !s.subscription;
+          if (s.subscription) c.textContent = s.subscription.ends ? "Keep my plan (undo cancel)" : "Cancel plan";
+          c.classList.toggle("acc-undo", !!(s.subscription && s.subscription.ends));
+        };
+        const run = async (btn, action, extra, done) => {
+          btn.disabled = true; msg.textContent = "";
+          try { paint(await manageAct(action, extra)); msg.textContent = done; } catch (e) { msg.textContent = e.message || "That didn't go through. Try again."; }
+          btn.disabled = false;
+        };
+        box.querySelector("[data-change]").addEventListener("click", () => openPlans());
+        box.querySelector("[data-top]").addEventListener("click", () => openTopUp());
+        box.querySelector("[data-keep]").addEventListener("click", (e) => run(e.currentTarget, "keep", null, "Done. You stay on your current plan."));
+        box.querySelector("[data-cancel]").addEventListener("click", (e) => {
+          const s = mine0;
+          if (s && s.subscription && s.subscription.ends) return run(e.currentTarget, "resume", null, "Done. Your plan renews as usual.");
+          openConfirm({ h: `Cancel ${planWord(s ? s.plan : acc.plan)}?`, p: `You keep it, and its Tokens, until ${dateOf(s && s.subscription ? s.subscription.renews : null) || "the end of the period you paid for"}. Nothing more is charged. After that you're on Free.`, yes: "Cancel plan", no: "Keep my plan",
+            action: "cancel", done: "Cancelled. Nothing more is charged." });
+        });
+        box.querySelector("[data-refund]").addEventListener("click", (e) => {
+          const r = mine0 && mine0.refund; if (!r) return;
+          openConfirm({ h: `Refund ${fmtM(r.back, r.currency)}?`, p: box.querySelector("[data-m-ref-t]").textContent + " The money goes back to your card in 5 to 10 days.", yes: "Refund", no: "Not now",
+            action: "refund", extra: { order: r.order }, done: "Refunded. The payment provider emails you a receipt." });
+        });
+        if (s0) paint(s0);
+        planStatus().then(paint);
+      }, true);
+  }
+  // one plan action, on the server (or this device in the preview); the new status comes back
+  async function manageAct(action, extra) {
+    let s;
+    if (LIVE && DATA && DATA.manage) s = mine0 = await DATA.manage(action, extra);
+    else { previewManage(action, extra); s = await planStatus(); }
+    try { await window.vcAccount.reload(); } catch (e) {}
+    return s;
+  }
+  // a yes-or-no page in the app's own look; yes runs the action here, then Manage plan says how it went
+  function openConfirm(o) {
+    return open(`<h2 id="accTitle" class="acc-h2">${esc(o.h)}</h2><p class="acc-lead">${esc(o.p)}</p>
+      <p class="acc-msg" role="alert" aria-live="polite"></p>
+      <button type="button" class="acc-btn acc-wide" data-yes>${esc(o.yes)}</button>
+      <button type="button" class="acc-btn acc-ghost acc-wide acc-mt8" data-no>${esc(o.no)}</button>`,
+      (box) => {
+        box.querySelector("[data-no]").addEventListener("click", () => openManage());
+        box.querySelector("[data-yes]").addEventListener("click", async (e) => {
+          const b = e.currentTarget, was = b.textContent; b.disabled = true; b.textContent = "One moment…";
+          try { await manageAct(o.action, o.extra); openManage(o.done); }
+          catch (err) { box.querySelector(".acc-msg").textContent = err.message || "That didn't go through. Try again."; b.disabled = false; b.textContent = was; }
+        });
+      }, true);
+  }
+  // switching from one plan to another: an upgrade now, anything else at the renewal
+  function openChange(p, yearly) {
+    const s = mine0, cur = PLANS.find((x) => x.id === acc.plan) || {};
+    const up = !!(s && !!s.yearly === yearly && p.tokens > (cur.tokens || 0));
+    const when = s && s.subscription ? dateOf(s.subscription.renews || s.subscription.ends) : "your next renewal";
+    const price = `${fmtM(priceOf(p.id, yearly))} ${yearly ? "a year" : "a month"}`;
+    return open(`<p class="acc-eyebrow">Change plan</p><h2 id="accTitle" class="acc-h1">${up ? "Upgrade to " : "Switch to "}${esc(p.name)}</h2>
+      <p class="acc-lead">${up
+        ? `Starts now. Today you pay only the difference for the rest of this ${s && s.yearly ? "year" : "month"}, and the extra ${(p.tokens - (cur.tokens || 0)).toLocaleString()} Tokens are added right away. Then ${price}.`
+        : `Starts on ${esc(when)}, when your plan renews. Until then you keep ${esc(cur.name || "your plan")} and its Tokens. Then ${price}. Nothing is charged today.`}</p>
+      <dl class="acc-order"><div><dt>New plan</dt><dd>${esc(p.name)}, ${yearly ? "yearly" : "monthly"}</dd></div><div><dt>Includes</dt><dd>${esc(PERKS[p.id][1])}</dd></div></dl>
+      <p class="acc-msg" role="alert" aria-live="polite"></p>
+      <button type="button" class="acc-btn acc-wide" data-go>${up ? "Upgrade now" : "Switch on " + esc(when)}</button>
+      <button type="button" class="acc-btn acc-ghost acc-wide acc-mt8" data-back>Not now</button>`,
+      (box) => {
+        box.querySelector("[data-back]").addEventListener("click", () => openPlans());
+        box.querySelector("[data-go]").addEventListener("click", async (e) => {
+          const b = e.currentTarget; b.disabled = true; b.textContent = up ? "Upgrading…" : "Saving…";
+          try {
+            await manageAct("change", { plan: p.id, yearly, up });
+            if (up) return (LIVE ? arrived : paid)({ kind: "plan", plan: p, yearly }, `${p.name}, ${yearly ? "yearly" : "monthly"}`);
+            openManage(`Done. ${p.name} starts on ${when}.`);
+          } catch (err) { box.querySelector(".acc-msg").textContent = err.message || "That didn't go through. Try again."; b.disabled = false; b.textContent = up ? "Upgrade now" : "Switch on " + when; }
+        });
+      }, true);
+  }
+  // the preview (no payments): the same steps on this device only, nothing charged
+  function previewManage(action, x) {
+    if (action === "change") { if (x.up) { const p = PLANS.find((q) => q.id === x.plan), was = PLANS.find((q) => q.id === acc.plan) || { tokens: 0 }; acc.tokens += p.tokens - was.tokens; acc.ledger.push({ at: Date.now(), d: p.tokens - was.tokens, why: "Upgrade to " + p.name + " plan (preview, nothing charged)" }); acc.plan = x.plan; acc.yearly = x.yearly; acc.pending = null; } else acc.pending = { plan: x.plan, yearly: x.yearly, at: new Date(Date.now() + 30 * 864e5).toISOString() }; }
+    if (action === "keep") acc.pending = null;
+    if (action === "cancel") acc.ends = new Date(Date.now() + 30 * 864e5).toISOString();
+    if (action === "resume") acc.ends = null;
+    changed();
   }
 
   /* ── checkout PREVIEW: the real steps, nothing charged ──
@@ -190,7 +367,11 @@
      card details. The preview shows the order and charges nothing. */
   function checkout(o) {
     const isPlan = o.kind === "plan", flex = isPlan && o.plan.id === "flex", seat = o.kind === "seat";
-    const amount = seat ? (o.yearly ? yearOf({ month: EXTRA_SEAT }) : EXTRA_SEAT) : isPlan ? (flex ? 0 : (o.yearly ? yearOf(o.plan) : o.plan.month)) : Math.max(MIN_TOPUP, o.tokens * TOKEN_PRICE);
+    // 0.137.0 in the person's own currency (next/money.js); Flex and a team seat stay in US dollars
+    const usd = seat || flex;
+    if (!usd && !o.currency) o.currency = curNow();
+    const amount = seat ? Math.round((o.yearly ? yearOf({ month: EXTRA_SEAT }) : EXTRA_SEAT) * 100) : isPlan ? (flex ? 0 : priceOf(o.plan.id, o.yearly)) : topupPrice(o.tokens);
+    const show = (n) => (usd ? money(n / 100) : fmtM(n));
     const what = seat ? "One more person on Studio" : isPlan ? (flex ? "Flex, pay per edit" : `${o.plan.name}, ${o.yearly ? "yearly" : "monthly"}`) : `${o.tokens.toLocaleString()} Tokens`;
     const gets = seat ? "A place on your team for one more person" : isPlan ? (flex ? "Edits billed at $0.012 a Token, once a month" : `${(o.plan.tokens || 0).toLocaleString()} Tokens ${o.yearly ? "every month for a year" : "every month"}${o.plan.seats ? ", shared by up to " + o.plan.seats + " people" : ""}`) : `About ${Math.floor(o.tokens / STANDARD)} Standard edits; never expire${team() ? ", added to the team balance" : ""}`;
     const per = (isPlan && !flex) || seat ? (o.yearly ? " a year" : " a month") : "";
@@ -201,11 +382,11 @@
       <h2 id="accTitle" class="acc-h1">Review and pay</h2>
       <dl class="acc-order"><div><dt>Item</dt><dd>${esc(what)}</dd></div><div><dt>You get</dt><dd>${esc(gets)}</dd></div>
         <div><dt>Tax</dt><dd data-tax>From your address</dd></div>
-        <div><dt>${flex ? "Today" : "Total"}</dt><dd><b data-total>${money(amount)}</b>${per}</dd></div></dl>
+        <div><dt>${flex ? "Today" : "Total"}</dt><dd><b data-total>${show(amount)}</b>${per}</dd></div></dl>
       <div class="pay-box" data-payform></div>`,
       (box) => {
         const tax = box.querySelector("[data-tax]"), tot = box.querySelector("[data-total]");
-        const fmt = (c, cur) => { try { return new Intl.NumberFormat(undefined, { style: "currency", currency: (cur || "usd").toUpperCase() }).format(c / 100); } catch (e) { return money(c / 100); } };
+        const fmt = (c, cur) => fmtM(c, cur);
         EthPay.mount(box.querySelector("[data-payform]"), CFG.pay.here(o), {
           email: acc && acc.email,
           // where the price already includes tax (VAT countries), the total stays and the tax line says so
@@ -217,7 +398,7 @@
       <p class="acc-eyebrow">Checkout</p>
       <h2 id="accTitle" class="acc-h1">Review and pay</h2>
       <dl class="acc-order"><div><dt>Item</dt><dd>${esc(what)}</dd></div><div><dt>You get</dt><dd>${esc(gets)}</dd></div>
-        <div><dt>${flex ? "Today" : "Total"}</dt><dd><b>${money(amount)}</b>${per}</dd></div></dl>
+        <div><dt>${flex ? "Today" : "Total"}</dt><dd><b>${show(amount)}</b>${per}</dd></div></dl>
       <button type="button" class="acc-btn acc-wide" data-pay>Continue to secure checkout</button>
       ${LIVE ? "" : DATA ? `<p class="acc-preview-note">Payments open soon. Nothing is charged.</p>` : `<p class="acc-preview-note">Preview: the live site opens the provider's checkout here. This one charges nothing and adds ${seat ? "the place to your preview team" : (isPlan ? "the plan" : "the Tokens") + " to your preview balance"}.</p>`}`,
       (box) => box.querySelector("[data-pay]").addEventListener("click", () => {
@@ -276,7 +457,7 @@
   function calcWire(box, start, onDone) {
     const r = box.querySelector("#accTok"), n = box.querySelector("#accTokN");
     const set = (v) => { v = Math.max(+r.min, Math.round(+v / 100) * 100 || +r.min); r.value = Math.min(v, +r.max); n.value = v;
-      box.querySelector("#accPrice").textContent = money(Math.max(MIN_TOPUP, v * TOKEN_PRICE));
+      box.querySelector("#accPrice").textContent = fmtM(topupPrice(v));
       box.querySelector("#accEdits").textContent = `about ${Math.floor(v / STANDARD)} edits`; };
     r.addEventListener("input", () => set(r.value));
     n.addEventListener("change", () => set(n.value));
@@ -284,7 +465,7 @@
     box.querySelector("#accBuy").addEventListener("click", async () => {
       if (!acc || !acc.signedIn) { close(false); if (!(await openSignIn("plans"))) return; }
       const after = onDone;
-      checkout({ kind: "topup", tokens: +n.value }).then((v) => { if (after) after(v); });
+      checkout({ kind: "topup", tokens: +n.value, currency: curNow() }).then((v) => { if (after) after(v); });
     });
   }
 
@@ -451,11 +632,12 @@
     if (!acc || !acc.signedIn) return openSignIn("account");
     const plan = acc.plan === "flex" ? "Flex" : (PLANS.find((p) => p.id === acc.plan) || PLANS[0]).name;
     return open(`<p class="acc-eyebrow">Account</p><h2 id="accTitle" class="acc-h1 acc-mail" style="--n:${(acc.email || "Your account").length}" title="${esc(acc.email || "")}">${esc(acc.email || "Your account")}</h2>
-      <dl class="acc-order"><div><dt>Plan</dt><dd>${esc(plan)}</dd></div>${window.ETH_PUBLIC ? "" : `<div><dt>${team() ? "Team Tokens" : "Tokens"}</dt><dd><b>${acc.unlimited ? "Unlimited" : balance().toLocaleString()}</b></dd></div>`}<div><dt>Member since</dt><dd>${acc.since ? new Date(acc.since).toLocaleDateString([], { day: "numeric", month: "long", year: "numeric" }) : "Today"}</dd></div><div><dt>Edits made</dt><dd>${(acc.ledger || []).filter((l) => /edit/i.test(l.why || "")).length}</dd></div></dl>
-      <div class="acc-actions">${acc.unlimited || window.ETH_PUBLIC ? "" : '<button type="button" class="acc-btn" data-plans>Upgrade</button>'}<button type="button" class="acc-btn acc-ghost" data-out>Sign out</button></div>${DATA ? '<button type="button" class="acc-del" data-del>Delete account</button>' : ""}
+      <dl class="acc-order"><div><dt>Plan</dt><dd>${esc(plan)}${window.ETH_PUBLIC ? "" : ' <button type="button" class="acc-link" data-manage>Manage</button>'}</dd></div>${window.ETH_PUBLIC ? "" : `<div><dt>${team() ? "Team Tokens" : "Tokens"}</dt><dd><b>${acc.unlimited ? "Unlimited" : balance().toLocaleString()}</b></dd></div>`}<div><dt>Member since</dt><dd>${acc.since ? new Date(acc.since).toLocaleDateString([], { day: "numeric", month: "long", year: "numeric" }) : "Today"}</dd></div><div><dt>Edits made</dt><dd>${(acc.ledger || []).filter((l) => /edit/i.test(l.why || "")).length}</dd></div></dl>
+      <div class="acc-actions">${acc.unlimited || window.ETH_PUBLIC ? "" : '<button type="button" class="acc-btn" data-plans>${paidPlan() ? "Plans" : "Upgrade"}</button>'}<button type="button" class="acc-btn acc-ghost" data-out>Sign out</button></div>${DATA ? '<button type="button" class="acc-del" data-del>Delete account</button>' : ""}
       <p class="acc-eyebrow acc-mt">History</p><ul class="acc-ledger">${acc.ledger.filter((l) => !(l.d === 0 && /welcome/i.test(l.why || ""))).map((l) => (/welcome/i.test(l.why || "") ? Object.assign({}, l, { why: "Free Tokens" }) : l)).slice(-20).reverse().map((l) => `<li><span>${esc(l.why)}</span><b>${l.d > 0 ? "+" : ""}${l.d}</b></li>`).join("")}</ul>`,
       (box) => {
-        const pl = box.querySelector("[data-plans]"); if (pl) pl.addEventListener("click", () => { close(false); openPlans(); });
+        const pl = box.querySelector("[data-plans]"); if (pl) pl.addEventListener("click", () => openPlans());
+        const mg = box.querySelector("[data-manage]"); if (mg) mg.addEventListener("click", () => openManage());
         // 0.105.11: the CSS size is a guess from the length; measure and step down until the email truly fits on one line
         const fit = () => { const h = box.querySelector(".acc-mail"); if (!h || !h.clientWidth) return; h.style.fontSize = ""; let fs = parseFloat(getComputedStyle(h).fontSize); while (h.scrollWidth > h.clientWidth && fs > 14) { fs -= 1; h.style.fontSize = fs + "px"; } };
         requestAnimationFrame(fit); if (document.fonts && document.fonts.ready) document.fonts.ready.then(fit);
@@ -585,6 +767,6 @@
     handleCheck, handleSuggest, handleSet, markOnboarded,
     ready, begin, end, atRun, freeState, freeText, runText, googleSignIn, canGoogle,
     adminFree: () => (DATA && DATA.adminFree ? Promise.resolve(DATA.adminFree()).catch(() => null) : Promise.resolve(null)),
-    continueSheet, openPlans, openTopUp, openAccount, openSignIn, openStatus, adopt, signOut, deleteAccount, isAdmin, adminOverview: () => DATA.adminOverview(), adminOnboarding: () => (DATA && DATA.adminOnboarding ? DATA.adminOnboarding() : Promise.resolve(null)), PLANS, FLEX
+    continueSheet, openPlans, openManage, openTopUp, planName: () => planWord(acc && acc.signedIn ? acc.plan : "free"), planLine: () => (mine0 ? planLine(mine0, true) : ""), planStatus, openAccount, openSignIn, openStatus, adopt, signOut, deleteAccount, isAdmin, adminOverview: () => DATA.adminOverview(), adminOnboarding: () => (DATA && DATA.adminOnboarding ? DATA.adminOnboarding() : Promise.resolve(null)), PLANS, FLEX
   };
 })();

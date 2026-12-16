@@ -681,6 +681,11 @@
     tab = "home"; document.documentElement.classList.toggle("sh-page-on", false); paintBar(); visible();
   }
 
+  /* 0.137.0 (admin 2026-12-16: "I don't know what plan I'm on; show it on Me, like other apps"): the plan, on Me */
+  function planCard(a) {
+    const paid = a.plan && a.plan !== "free";
+    return `<button type="button" class="pf-plan${paid ? " is-paid" : ""}" data-pf-up><span class="pf-plan-what"><b>${esc(vcAccount.planName())}${paid ? " plan" : ""}</b><span data-pf-planline>${paid ? esc(vcAccount.planLine() || "Tap to manage your plan") : "Get AI edits every month"}</span></span><span class="pf-plan-go">${paid ? "Manage" : "See plans"}</span></button>`;
+  }
   /* ── a profile: picture, name, @username, bio, numbers, then the videos (0.110.0: the Templates tab went with the old templates) ── */
   function profileHTML(who, own) {
     const a = accState();
@@ -698,7 +703,8 @@
         <dl class="pf-nums">${nums.map(([v, k, n]) => `<div><dt>${k}</dt><dd${n ? ` data-pf-n="${n}"` : ""}>${v}</dd></div>`).join("")}</dl>
         ${who.bio ? `<p class="pf-bio">${esc(who.bio)}</p>` : own ? `<p class="pf-bio pf-dim">Add a bio so people know what you make.</p>` : ""}
         ${own ? "" : `<div class="pf-acts"><button type="button" class="sh-btn" data-pf-follow hidden>Follow</button></div>`}
-        ${own ? `<div class="pf-acts"><button type="button" class="sh-btn" data-pf-edit>Edit profile</button>${a.unlimited ? "" : `<button type="button" class="sh-btn sh-btn-soft" data-pf-up>Upgrade</button>`}</div>` : ""}
+        ${own ? `<div class="pf-acts"><button type="button" class="sh-btn" data-pf-edit>Edit profile</button></div>` : ""}
+        ${own && !a.unlimited && a.signedIn && window.vcAccount && vcAccount.planName ? planCard(a) : ""}
       </div>
       ${pfTabs(own)}
       ${own ? `<div class="pf-grid" data-pf-p="v"></div>` : `<div class="pf-grid" data-pf-p="v">${vids.length ? vids.map(flickCell).join("") : `<p class="pf-empty">No videos yet.</p>`}</div>`}
@@ -785,7 +791,9 @@
     wireFollow(root, who, own);
     q("[data-pf-edit]", editProfile);
     q("[data-pf-edit-name]", editProfile);
-    q("[data-pf-up]", () => window.vcAccount && vcAccount.openPlans());
+    q("[data-pf-up]", () => { if (!window.vcAccount) return; const a = accState(); if (a.plan && a.plan !== "free" && vcAccount.openManage) vcAccount.openManage(); else vcAccount.openPlans(); });
+    // the plan's renewal line arrives from the server after Me is drawn: only the text changes
+    if (window.vcAccount && vcAccount.planStatus && root.querySelector("[data-pf-planline]") && accState().plan && accState().plan !== "free") vcAccount.planStatus().then(() => { const l = root.querySelector("[data-pf-planline]"); if (l && vcAccount.planLine()) l.textContent = vcAccount.planLine(); });
   }
   function jumpTo(id) {
     const it = pages.flicks && pages.flicks.querySelector(`.fl-item[data-id="${id}"]`);

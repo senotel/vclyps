@@ -568,3 +568,11 @@ body.dark .wk-menu, body.dark .wk-ask { --s-bg: #0e0d0c; --s-bg2: #1b1a17; --s-i
 .ac-mopt[disabled] .ac-mopt-tx b, .ac-mopt[disabled] .ac-mopt-tx small { opacity: 0.5; }
 .ac-mopt[disabled]:active { background: none; }
 .ac-mopt-tier { padding: 2px 7px; border-radius: 6px; background: var(--s-bg2, rgba(120, 120, 128, 0.12)); color: var(--s-t2, #6e6e73); font-size: 11px; font-weight: 650; }
+/* 0.137.0 the plan on Me: what you're on and when it renews, one tap to manage it (not a red button: Me's standout stays the profile) */
+.pf-plan { display: flex; align-items: center; gap: 14px; width: 100%; max-width: 360px; margin-top: 14px; padding: 12px 14px 12px 16px; border: 0; border-radius: 14px; background: var(--s-bg2); color: var(--s-ink); font: inherit; text-align: left; cursor: pointer; -webkit-tap-highlight-color: transparent; }
+.pf-plan-what { display: grid; gap: 2px; flex: 1; min-width: 0; }
+.pf-plan-what b { font-size: 15px; font-weight: 650; }
+.pf-plan-what span { overflow: hidden; color: var(--s-t2); font-size: 13px; line-height: 1.35; white-space: nowrap; text-overflow: ellipsis; }
+.pf-plan-go { flex: none; font-size: 14px; font-weight: 600; }
+.pf-plan-go::after { content: " ›"; color: var(--s-t2); }
+.pf-plan:active { scale: 0.99; }

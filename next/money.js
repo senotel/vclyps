@@ -1,0 +1,60 @@
+/* next/money.js — 2026-12-16 (admin: "local currency per region, rounded to nice numbers, USD if we can't tell").
+   Which currency to show: the device's time zone, else the region in its language settings (no location prompt),
+   mapped to that country's currency. Prices come from the same table the payment server charges from
+   (public.prices, made by backend/supabase/functions/_shared/mkprices.py: nice rounded numbers per currency, not a
+   straight conversion). A currency missing from the table, or no region at all, shows US dollars. */
+(function () {
+  "use strict";
+  // country -> currency (only those we sell in; anywhere else pays in US dollars)
+  const CC = {};
+  "ACshp ADeur AEaed AGxcd AIxcd ALall AMamd AOaoa ARars ATeur AUaud AWawg AXeur AZazn BAbam BBbbd BDbdt BEeur BFxof BGeur BIbif BJxof BLeur BMbmd BNbnd BObob BRbrl BSbsd BTinr BVnok BWbwp BZbzd CAcad CCaud CDcdf CFxaf CGxaf CHchf CIxof CKnzd CLclp CMxaf CNcny COcop CRcrc CVcve CWxcg CXaud CYeur CZczk DEeur DJdjf DKdkk DMxcd DOdop DZdzd EAeur EEeur EGegp EHmad ESeur ETetb EUeur FIeur FJfjd FKfkp FOdkk FReur GAxaf GBgbp GDxcd GEgel GFeur GGgbp GIgip GLdkk GMgmd GNgnf GPeur GQxaf GReur GSgbp GTgtq GWxof GYgyd HKhkd HMaud HNhnl HReur HThtg HUhuf ICeur IDidr IEeur ILils IMgbp INinr ISisk ITeur JEgbp JMjmd JPjpy KEkes KGkgs KHkhr KIaud KMkmf KNxcd KRkrw KYkyd KZkzt LAlak LCxcd LIchf LKlkr LRlrd LSlsl LTeur LUeur LVeur MAmad MCeur MDmdl MEeur MFeur MGmga MKmkd MLxof MNmnt MOmop MQeur MSxcd MTeur MUmur MVmvr MWmwk MXmxn MYmyr MZmzn NAnad NCxpf NExof NFaud NGngn NInio NLeur NOnok NPnpr NRaud NUnzd NZnzd PApab PEpen PFxpf PGpgk PHphp PKpkr PLpln PMeur PNnzd PSils PTeur PYpyg QAqar REeur ROron RSrsd RWrwf SAsar SBsbd SCscr SEsek SGsgd SHshp SIeur SJnok SKeur SMeur SNxof SOsos SRsrd SXxcg SZszl TAgbp TDxaf TFeur TGxof THthb TJtjs TKnzd TOtop TRtry TTttd TVaud TWtwd TZtzs UAuah UGugx UYuyu UZuzs VAeur VCxcd VNvnd VUvuv WFxpf WSwst XKeur YEyer YTeur ZAzar ZMzmw".split(" ").forEach((x) => { CC[x.slice(0, 2)] = x.slice(2); });
+  // time zone -> country (IANA zone.tab with its old names), only for the countries above
+  const TZ = {};
+  "AD=Europe/Andorra;AE=Asia/Dubai;AG=America/Antigua;AI=America/Anguilla;AL=Europe/Tirane;AM=Asia/Yerevan;AO=Africa/Luanda;AR=America/Argentina/Buenos_Aires,America/Argentina/Catamarca,America/Argentina/ComodRivadavia,America/Argentina/Cordoba,America/Argentina/Jujuy,America/Argentina/La_Rioja,America/Argentina/Mendoza,America/Argentina/Rio_Gallegos,America/Argentina/Salta,America/Argentina/San_Juan,America/Argentina/San_Luis,America/Argentina/Tucuman,America/Argentina/Ushuaia,America/Buenos_Aires,America/Catamarca,America/Cordoba,America/Jujuy,America/Mendoza,America/Rosario;AT=Europe/Vienna;AU=Antarctica/Macquarie,Australia/ACT,Australia/Adelaide,Australia/Brisbane,Australia/Broken_Hill,Australia/Canberra,Australia/Currie,Australia/Darwin,Australia/Eucla,Australia/Hobart,Australia/LHI,Australia/Lindeman,Australia/Lord_Howe,Australia/Melbourne,Australia/NSW,Australia/North,Australia/Perth,Australia/Queensland,Australia/South,Australia/Sydney,Australia/Tasmania,Australia/Victoria,Australia/West,Australia/Yancowinna;AW=America/Aruba;AX=Europe/Mariehamn;AZ=Asia/Baku;BA=Europe/Sarajevo;BB=America/Barbados;BD=Asia/Dhaka;BE=Europe/Brussels;BF=Africa/Ouagadougou;BG=Europe/Sofia;BI=Africa/Bujumbura;BJ=Africa/Porto-Novo;BL=America/St_Barthelemy;BM=Atlantic/Bermuda;BN=Asia/Brunei;BO=America/La_Paz;BR=America/Araguaina,America/Bahia,America/Belem,America/Boa_Vista,America/Campo_Grande,America/Cuiaba,America/Eirunepe,America/Fortaleza,America/Maceio,America/Manaus,America/Noronha,America/Porto_Acre,America/Porto_Velho,America/Recife,America/Rio_Branco,America/Santarem,America/Sao_Paulo,Brazil/Acre,Brazil/DeNoronha,Brazil/East,Brazil/West;BS=America/Nassau;BT=Asia/Thimphu;BW=Africa/Gaborone;BZ=America/Belize;CA=America/Atikokan,America/Blanc-Sablon,America/Cambridge_Bay,America/Coral_Harbour,America/Creston,America/Dawson,America/Dawson_Creek,America/Edmonton,America/Fort_Nelson,America/Glace_Bay,America/Goose_Bay,America/Halifax,America/Inuvik,America/Iqaluit,America/Moncton,America/Montreal,America/Nipigon,America/Pangnirtung,America/Rainy_River,America/Rankin_Inlet,America/Regina,America/Resolute,America/St_Johns,America/Swift_Current,America/Thunder_Bay,America/Toronto,America/Vancouver,America/Whitehorse,America/Winnipeg,America/Yellowknife,Canada/Atlantic,Canada/Central,Canada/Eastern,Canada/Mountain,Canada/Newfoundland,Canada/Pacific,Canada/Saskatchewan,Canada/Yukon;CC=Indian/Cocos;CD=Africa/Kinshasa,Africa/Lubumbashi;CF=Africa/Bangui;CG=Africa/Brazzaville;CH=Europe/Zurich;CI=Africa/Abidjan;CK=Pacific/Rarotonga;CL=America/Coyhaique,America/Punta_Arenas,America/Santiago,Chile/Continental,Chile/EasterIsland,Pacific/Easter;CM=Africa/Douala;CN=Asia/Chongqing,Asia/Chungking,Asia/Harbin,Asia/Kashgar,Asia/Shanghai,Asia/Urumqi,PRC;CO=America/Bogota;CR=America/Costa_Rica;CV=Atlantic/Cape_Verde;CW=America/Curacao;CX=Indian/Christmas;CY=Asia/Famagusta,Asia/Nicosia,Europe/Nicosia;CZ=Europe/Prague;DE=Europe/Berlin,Europe/Busingen;DJ=Africa/Djibouti;DK=Europe/Copenhagen;DM=America/Dominica;DO=America/Santo_Domingo;DZ=Africa/Algiers;EE=Europe/Tallinn;EG=Africa/Cairo;EH=Africa/El_Aaiun;ES=Africa/Ceuta,Atlantic/Canary,Europe/Madrid;ET=Africa/Addis_Ababa;FI=Europe/Helsinki;FJ=Pacific/Fiji;FK=Atlantic/Stanley;FO=Atlantic/Faroe;FR=Europe/Paris;GA=Africa/Libreville;GB=Europe/London;GD=America/Grenada;GE=Asia/Tbilisi;GF=America/Cayenne;GG=Europe/Guernsey;GI=Europe/Gibraltar;GL=America/Danmarkshavn,America/Godthab,America/Nuuk,America/Scoresbysund,America/Thule;GM=Africa/Banjul;GN=Africa/Conakry;GP=America/Guadeloupe;GQ=Africa/Malabo;GR=Europe/Athens;GS=Atlantic/South_Georgia;GT=America/Guatemala;GW=Africa/Bissau;GY=America/Guyana;HK=Asia/Hong_Kong;HN=America/Tegucigalpa;HR=Europe/Zagreb;HT=America/Port-au-Prince;HU=Europe/Budapest;ID=Asia/Jakarta,Asia/Jayapura,Asia/Makassar,Asia/Pontianak,Asia/Ujung_Pandang;IE=Europe/Dublin;IL=Asia/Jerusalem;IM=Europe/Isle_of_Man;IN=Asia/Kolkata;IS=Atlantic/Reykjavik;IT=Europe/Rome;JE=Europe/Jersey;JM=America/Jamaica;JP=Asia/Tokyo;KE=Africa/Nairobi;KG=Asia/Bishkek;KH=Asia/Phnom_Penh;KI=Pacific/Enderbury,Pacific/Kanton,Pacific/Kiritimati,Pacific/Tarawa;KM=Indian/Comoro;KN=America/St_Kitts;KR=Asia/Seoul;KY=America/Cayman;KZ=Asia/Almaty,Asia/Aqtau,Asia/Aqtobe,Asia/Atyrau,Asia/Oral,Asia/Qostanay,Asia/Qyzylorda;LA=Asia/Vientiane;LC=America/St_Lucia;LI=Europe/Vaduz;LK=Asia/Colombo;LR=Africa/Monrovia;LS=Africa/Maseru;LT=Europe/Vilnius;LU=Europe/Luxembourg;LV=Europe/Riga;MA=Africa/Casablanca;MC=Europe/Monaco;MD=Europe/Chisinau;ME=Europe/Podgorica;MF=America/Marigot;MG=Indian/Antananarivo;MK=Europe/Skopje;ML=Africa/Bamako;MN=Asia/Choibalsan,Asia/Hovd,Asia/Ulaanbaatar,Asia/Ulan_Bator;MO=Asia/Macau;MQ=America/Martinique;MS=America/Montserrat;MT=Europe/Malta;MU=Indian/Mauritius;MV=Indian/Maldives;MW=Africa/Blantyre;MX=America/Bahia_Banderas,America/Cancun,America/Chihuahua,America/Ciudad_Juarez,America/Ensenada,America/Hermosillo,America/Matamoros,America/Mazatlan,America/Merida,America/Mexico_City,America/Monterrey,America/Ojinaga,America/Santa_Isabel,America/Tijuana,Mexico/BajaNorte,Mexico/BajaSur,Mexico/General;MY=Asia/Kuala_Lumpur,Asia/Kuching;MZ=Africa/Maputo;NA=Africa/Windhoek;NC=Pacific/Noumea;NE=Africa/Niamey;NF=Pacific/Norfolk;NG=Africa/Lagos;NI=America/Managua;NL=Europe/Amsterdam;NO=Europe/Oslo;NP=Asia/Kathmandu;NR=Pacific/Nauru;NU=Pacific/Niue;NZ=NZ,NZ-CHAT,Pacific/Auckland,Pacific/Chatham;PA=America/Panama;PE=America/Lima;PF=Pacific/Gambier,Pacific/Marquesas,Pacific/Tahiti;PG=Pacific/Bougainville,Pacific/Port_Moresby;PH=Asia/Manila;PK=Asia/Karachi;PL=Europe/Warsaw;PM=America/Miquelon;PN=Pacific/Pitcairn;PS=Asia/Gaza,Asia/Hebron;PT=Atlantic/Azores,Atlantic/Madeira,Europe/Lisbon,Portugal;PY=America/Asuncion;QA=Asia/Qatar;RE=Indian/Reunion;RO=Europe/Bucharest;RS=Europe/Belgrade;RW=Africa/Kigali;SA=Asia/Riyadh;SB=Pacific/Guadalcanal;SC=Indian/Mahe;SE=Europe/Stockholm;SG=Asia/Singapore;SH=Atlantic/St_Helena;SI=Europe/Ljubljana;SJ=Arctic/Longyearbyen;SK=Europe/Bratislava;SM=Europe/San_Marino;SN=Africa/Dakar;SO=Africa/Mogadishu;SR=America/Paramaribo;SX=America/Lower_Princes;SZ=Africa/Mbabane;TD=Africa/Ndjamena;TF=Indian/Kerguelen;TG=Africa/Lome;TH=Asia/Bangkok;TJ=Asia/Dushanbe;TK=Pacific/Fakaofo;TO=Pacific/Tongatapu;TR=Europe/Istanbul;TT=America/Port_of_Spain;TV=Pacific/Funafuti;TW=Asia/Taipei;TZ=Africa/Dar_es_Salaam;UA=Europe/Kiev,Europe/Kyiv,Europe/Simferopol,Europe/Uzhgorod,Europe/Zaporozhye;UG=Africa/Kampala;UY=America/Montevideo;UZ=Asia/Samarkand,Asia/Tashkent;VA=Europe/Vatican;VC=America/St_Vincent;VN=Asia/Ho_Chi_Minh;VU=Pacific/Efate;WF=Pacific/Wallis;WS=Pacific/Apia;YE=Asia/Aden;YT=Indian/Mayotte;ZA=Africa/Johannesburg;ZM=Africa/Lusaka".split(";").forEach((g) => { const [c, zs] = g.split("="); zs.split(",").forEach((z) => { TZ[z] = c; }); });
+  // US dollars, always here, so a price can be shown before the table arrives
+  const USD = { minor: 100, creator_m: 999, pro_m: 2499, studio_m: 5999, creator_y: 10799, pro_y: 26999, studio_y: 64999, topup10: 1000 };
+  const KEY = "eth-prices";
+  let table = (() => { try { const t = JSON.parse(localStorage.getItem(KEY)); return t && t.usd ? t : { usd: USD }; } catch (e) { return { usd: USD }; } })();
+
+  const country = (() => {
+    try { const z = Intl.DateTimeFormat().resolvedOptions().timeZone; if (z && TZ[z]) return TZ[z]; } catch (e) {}
+    for (const l of navigator.languages || [navigator.language || ""]) { const m = /[-_]([A-Za-z]{2})\b/.exec(l || ""); if (m) return m[1].toUpperCase(); }
+    return "";
+  })();
+  const wanted = CC[country] || "usd";
+  // the currency shown and charged: the person's own once its prices are here, US dollars until then
+  const cur = () => (table[wanted] ? wanted : "usd");
+  const row = (c) => table[c || cur()] || table.usd || USD;
+  const price = (key, c) => row(c)[key];
+  // an amount in the currency's smallest unit, written the local way; whole amounts without cents (฿349, ¥1,690)
+  function fmt(n, c) {
+    c = (c || cur()).toLowerCase();
+    const r = table[c], v = r && r.minor === 1 ? n : n / 100, whole = Math.round(v * 100) % 100 === 0;
+    // the short local sign (฿, ₹, €) unless it is a bare "$" for another dollar, which keeps its letters (CA$, A$)
+    const o = { style: "currency", currency: c.toUpperCase(), minimumFractionDigits: whole ? 0 : 2, maximumFractionDigits: whole ? 0 : 2 };
+    try {
+      const narrow = new Intl.NumberFormat(undefined, Object.assign({ currencyDisplay: "narrowSymbol" }, o));
+      const sign = (narrow.formatToParts(1).find((x) => x.type === "currency") || {}).value;
+      return (sign === "$" && c !== "usd" ? new Intl.NumberFormat(undefined, o) : narrow).format(v);
+    }
+    catch (e) { return c.toUpperCase() + " " + v.toFixed(whole ? 0 : 2); }
+  }
+  // a top-up's price, exactly as polar-checkout works it out: 1,000 Tokens cost topup10; big-number currencies in whole units
+  function topup(tokens, c) {
+    const T = row(c), unit = T.minor === 1 ? 1 : (T.topup10 >= 10000 ? 100 : 1);
+    return Math.max(T.topup10, Math.ceil(tokens * T.topup10 / 1000 / unit) * unit);
+  }
+  // how much a yearly plan saves against twelve months, in whole percent
+  const save = (plan, c) => Math.round((1 - price(plan + "_y", c) / (12 * price(plan + "_m", c))) * 100);
+  const subs = [];
+  // read the table once (a cached copy draws the first screen); anyone showing prices redraws when it changes
+  function load(get) {
+    return Promise.resolve(get && get()).then((t) => {
+      if (!t || !t.usd) return;
+      const was = JSON.stringify(table[wanted] || null);
+      table = t; try { localStorage.setItem(KEY, JSON.stringify(t)); } catch (e) {}
+      if (JSON.stringify(table[wanted] || null) !== was) subs.forEach((f) => { try { f(); } catch (e) {} });
+    }).catch(() => {});
+  }
+  window.EthMoney = { cur, price, fmt, topup, save, load, country: () => country, onChange: (f) => subs.push(f) };
+})();

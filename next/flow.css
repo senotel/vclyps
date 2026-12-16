@@ -1025,3 +1025,29 @@ html.ai-watch .ac-live { display: none; }
 /* the browser's autofill tint (blue) stays out of the checkout: filled fields look like typed ones */
 .pay-f input:-webkit-autofill, .pay-f input:-webkit-autofill:hover, .pay-f input:-webkit-autofill:focus { -webkit-text-fill-color: var(--f-ink); box-shadow: 0 0 0 1000px var(--f-bg) inset; transition: background-color 9999s; }
 .pay-msg { overflow-wrap: anywhere; }
+
+/* 0.137.0 one Plans page for everything: your plan, the chosen plan's perks, a top-up; and Manage plan */
+.pl-now { display: flex; align-items: center; gap: 16px; margin: 16px 0 28px; padding: 16px 18px; border-radius: 16px; box-shadow: inset 0 0 0 1px var(--f-hair2); }
+.pl-now-what { display: grid; gap: 3px; flex: 1; min-width: 0; }
+.pl-now-what b { font-size: 17px; font-weight: 600; letter-spacing: -0.01em; }
+.pl-now-what span { color: var(--f-t2); font-size: 13px; line-height: 1.4; min-height: 1.4em; }
+.pl-now-go { flex: none; min-height: 40px; padding: 0 16px; border: 0; border-radius: 999px; background: var(--f-s1); color: var(--f-ink); font: inherit; font-size: 14px; font-weight: 600; cursor: pointer; }
+@media (hover: hover) { .pl-now-go:hover { background: var(--f-s2); } }
+.pl-seg-note { margin: 0 0 16px; color: var(--f-t2); font-size: 13px; line-height: 1.4; min-height: 2.8em; }
+.pl-perks { display: grid; margin: 20px 0 0; }
+.pl-perk { grid-area: 1 / 1; margin: 0; padding: 0; list-style: none; display: grid; gap: 10px; align-content: start; }
+.pl-perk[hidden] { display: grid; visibility: hidden; }
+.pl-perk li { position: relative; padding-left: 28px; font-size: 15px; line-height: 1.4; }
+.pl-perk li::before { content: ""; position: absolute; left: 2px; top: 4px; width: 14px; height: 8px; border-left: 2px solid var(--f-ink); border-bottom: 2px solid var(--f-ink); transform: rotate(-45deg); }
+.pl-top { display: flex; align-items: center; gap: 12px; width: 100%; margin: 28px 0 0; padding: 16px 18px; border: 0; border-radius: 16px; background: var(--f-s1); color: var(--f-ink); font: inherit; text-align: left; cursor: pointer; }
+.pl-top > span:first-child { display: grid; gap: 3px; flex: 1; }
+.pl-top b { font-size: 15px; font-weight: 600; }
+.pl-top > span:first-child span { color: var(--f-t2); font-size: 13px; line-height: 1.4; }
+.pl-top > span:last-child { color: var(--f-t2); font-size: 22px; }
+@media (hover: hover) { .pl-top:hover { background: var(--f-s2); } }
+.pl-go:disabled { opacity: 0.5; cursor: default; }
+.acc-link { margin-left: 8px; padding: 0; border: 0; background: none; color: var(--f-ink); font: inherit; font-size: 14px; font-weight: 600; text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
+.acc-msg { min-height: 20px; margin: 0 0 12px; color: var(--f-t1); font-size: 14px; line-height: 1.45; overflow-wrap: anywhere; }
+.acc-mt8 { margin-top: 8px; }
+.acc-del.acc-undo { color: var(--f-ink); }
+.acc-order > div[hidden] { display: none; }

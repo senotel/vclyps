@@ -240,8 +240,30 @@
     async checkoutHere(body) {
       const c = await sb();
       const { data: r, error } = await c.functions.invoke("polar-checkout", { body: Object.assign({}, body, { embed: true, returnUrl: location.origin + location.pathname }) });
-      if (error || !r || !r.client_secret) throw new Error("Checkout isn't available right now.");
-      return { client_secret: r.client_secret, server: r.server };
+      if (error || !r || !r.client_secret) {
+        // 2026-12-16 someone already on a plan changes it in Manage plan (polar-manage), never buys a second one
+        let code = ""; try { code = error && error.context && (await error.context.json()).error; } catch (_) {}
+        throw new Error(code === "has_plan" ? "You already have a plan. Change it from Manage plan." : "Checkout isn't available right now.");
+      }
+      return { client_secret: r.client_secret, server: r.server, currency: r.currency };
+    },
+    /* 2026-12-16 the person's own plan, through Polar (polar-manage): "status", "change" {plan, yearly}, "cancel",
+       "resume", "keep" (drop a waiting downgrade), "refund" {order}. Amounts are always worked out by the server. */
+    async manage(action, extra) {
+      const c = await sb();
+      const { data: r, error } = await c.functions.invoke("polar-manage", { body: Object.assign({ action }, extra || {}) });
+      if (error || !r) {
+        let m = ""; try { m = error && error.context && (await error.context.json()).error; } catch (_) {}
+        throw new Error(m ? m[0].toUpperCase() + m.slice(1) + "." : "That didn't go through. Try again in a moment.");
+      }
+      return r;
+    },
+    // prices in every currency (public.prices, readable by anyone; the same table the payment server charges from)
+    async prices() {
+      const c = await sb();
+      const { data, error } = await c.from("prices").select("cur, p");
+      if (error || !data) return null;
+      return Object.fromEntries(data.map((x) => [x.cur, x.p]));
     },
     /* 0.105.0 profiles and Flicks: everyone reads likes, comments and profiles; you write only your own (RLS) */
     async saveProfile(p) {
