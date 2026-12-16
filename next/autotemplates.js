@@ -30,7 +30,7 @@
   ];
   // 0.114.0: the words people search with, per kind (search finds a template by these too)
   const LANE_WORDS = {
-    rank: "rank ranking rankings ranked tier tiers tierlist tier-list list top top5 top10 countdown best worst goat goated overrated underrated bracket versus vs rate rating",
+    rank: "rank ranking rankings ranked tier tiers tierlist tier-list list top top5 top10 countdown best worst goat goated overrated underrated bracket versus vs rate rating budget build spend dollars money fix face house dream perfect auction draft bid",
     talk: "talk talking tips tip advice lesson facts story podcast speech explain explainer list hook mistakes mistake myth myths fact did you know expert",
     react: "react reaction reacting duet split stitch commentary greenscreen", beat: "montage beat edit music highlights compilation",
     change: "before after transformation glow up makeover reveal client customer fix repair job progress timelapse year years then now first restore restoration started journey growth day", story: "story storytime text pov", life: "day vlog routine morning grwm",
