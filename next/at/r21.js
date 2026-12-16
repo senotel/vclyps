@@ -198,28 +198,65 @@
     });
     return { side: side, unused: unused, how: how };
   }
+  /* 0.134.0: which photo is which, as the AI saw it (small copies of up to 12 photos are sent with the words). pics:
+     [{ n: photo number from 1, buy: index in the AI's buys list or -1 for a start picture, by: 0 | 1 | -1 }]. Used
+     only when it is consistent (each photo and each buy once, the buy's side the same as the photo's) and places at
+     least half the buys; else the order-added rule above. A buy with no photo of its own keeps the one before. */
+  function aiAssign(P, imgs, buys, k) {
+    if (!Array.isArray(P) || !P.length) return null;
+    const sent = Math.min(12, imgs.length), seenN = {}, seenB = {};
+    const side = [{ start: null, perBuy: new Array(k[0]).fill(null) }, { start: null, perBuy: new Array(k[1]).fill(null) }];
+    let placed = 0, shared = null;
+    for (const x of P.slice(0, 24)) {
+      const n = Math.round(+(x && x.n)), bi = Math.round(+(x && x.buy)), by = Math.round(+(x && x.by));
+      if (!(n >= 1 && n <= sent) || seenN[n]) return null;
+      seenN[n] = 1;
+      const mm = imgs[n - 1];
+      if (bi === -1) {
+        if (by === 0 || by === 1) { if (side[by].start) return null; side[by].start = mm; }
+        else if (by === -1) { if (shared) return null; shared = mm; }
+        else return null;
+        continue;
+      }
+      const b = buys.find((y) => y.ai === bi);
+      if (!b) continue;                                   // a buy that was left out: its photo isn't used
+      if (seenB[bi] || ((by === 0 || by === 1) && by !== b.by)) return null;
+      seenB[bi] = 1;
+      side[b.by].perBuy[b.n] = mm; placed++;
+    }
+    if (placed * 2 < k[0] + k[1] || !side[0].perBuy.some(Boolean) || !side[1].perBuy.some(Boolean)) return null;
+    [0, 1].forEach((s) => { if (!side[s].start && shared) side[s].start = shared; });
+    // the stages, one per buy: a buy without its own photo keeps the last one (before the first, nothing new)
+    side.forEach((S) => { let last = null; S.stages = S.perBuy.map((m) => (last = m || last)); });
+    const used = Object.keys(seenN).length;
+    return { side: side, unused: imgs.length - used, how: "matched by looking at the pictures" };
+  }
 
   const PROMPT_HEAD = "Ethlenos (formerly vClyps) auto template. You fill in a video template from a creator's timed transcript. Reply with ONE JSON object and nothing else.\n" +
     "TEMPLATE: \"Budget build\". One video of two people (sometimes a host too). Both get the same budget and spend it on things to build something each (a face, a house, a beach house, a car, a room, a burger...). Each thing is named, then bought by one of the two: either one person simply buys it at a price, or the two bid against each other out loud and the last bid wins. Each person's picture of their build changes as they buy. The money is added up by the code, not by you.\n" +
-    "RULES: copy only what is said; never invent a name, a price or a title. things in the order they are named, at most " + MAX_BUYS + ". \"by\" is who gets the thing: 0 for the person who buys or bids FIRST in the whole video (shown on the left), 1 for the other one; use who answers whom, \"you\" / \"me\" and any names to keep each person on the same side all video. \"bids\" are the numbers said for that thing, in order, as plain numbers (\"I'll go three\", \"five\", \"take it for ten\" give [3, 5, 10]); a straight buy (\"I'll take the pool for 300\") is one number; the last number is the price. A price said twice counts once. Leave bids empty if no price is said. \"budget\" is the amount each person starts with as a number, or 0 if it is never said. \"names\" are the two people's names as said, left then right, or empty strings. \"title\" is the words where they say what they are building, copied exactly (\"build the perfect beach house\", \"fix your face\"), or empty.\n" +
+    "RULES: copy only what is said; never invent a name, a price or a title. things in the order they are named, at most " + MAX_BUYS + ". \"by\" is who gets the thing: 0 for the person who buys or bids FIRST in the whole video (shown on the left), 1 for the other one; use who answers whom, \"you\" / \"me\" and any names to keep each person on the same side all video. \"bids\" are the numbers said for that thing, in order, as plain numbers (\"I'll go three\", \"five\", \"take it for ten\" give [3, 5, 10]); a straight buy (\"I'll take the pool for 300\") is one number; the last number is the price. A price said twice counts once. Leave bids empty if no price is said. \"budget\" is the amount each person starts with as a number, or 0 if it is never said. If it is never said, look for a remark that gives it away and the code works it out from the prices: someone saying how much they have left (\"I've got 5 left\") gives \"budgetHow\": \"left\" with that number in \"budgetLeft\"; someone saying they have spent all of it (\"that's all my money\", \"I'm out\", \"I'm broke\") gives \"budgetHow\": \"all\". Then \"budgetSay\" is the transcript word(s) of that remark, copied as written, and \"budgetBy\" who said it about their own money (0 or 1). Otherwise \"budgetHow\" is empty. \"names\" are the two people's names as said, left then right, or empty strings. \"title\" is the words where they say what they are building, copied exactly (\"build the perfect beach house\", \"fix your face\"), or empty.\n" +
+    "PHOTOS: when pictures are attached, they are the creator's pictures of the two builds at each stage. For each picture you can match, give \"n\" (its number), and either \"buy\": the index in your buys list (0 = the first thing) of the buy it shows the build after (the picture where the pool first appears goes with the pool), or \"buy\": -1 for a start picture from before any buy, with \"by\" 0 or 1 for whose build it is, or -1 for a start both share. Match by what each picture shows and how the pictures follow on from each other; leave out a picture you can't place. With no pictures attached, \"pics\" is [].\n" +
     "JSON to return:\n{\n \"title\": \"the said words, or empty\",\n \"budget\": 100,\n \"cur\": \"$\",\n \"names\": [\"\", \"\"],\n" +
+    " \"budgetHow\": \"\", \"budgetLeft\": 0, \"budgetSay\": \"\", \"budgetBy\": 0,\n" +
+    " \"pics\": [{\"n\": 1, \"buy\": -1, \"by\": -1}],\n" +
     " \"buys\": [{\"name\": \"the thing, as said, max 24 letters\", \"say\": \"the transcript word(s) where the thing is named, copied as written (even misheard)\", \"by\": 0 or 1, \"bids\": [numbers], \"sold\": \"optional: the transcript word(s) said right after the last number, like take it, or empty\"}]\n}\n";
 
   ET.add({
     id: "rank-budget-build", formats: FORMATS, name: "Budget build (spend it to build it)", lane: "rank", input: "media",
     about: "Two people, the same budget, five buys each to build something: a face, a house, a beach house, a dream kitchen. Each buy changes that person's picture, the budget drops as prices are said, and it ends on the two finished builds side by side. Add your own pictures of each stage, or it lists the buys instead.",
     steps: ["You film one wide shot of the two of you spending the same budget, naming each thing and its price out loud",
-      "After the video, add your build pictures in order: an optional start picture, then the left person's (one per buy), then the right person's",
+      "After the video, add your build pictures, one per buy (and a start picture if you like). Ethlenos looks at them to match each to its buy; if it can't tell, it uses the order you added them: start, the left person's, then the right person's",
       "Ethlenos listens for each buy and price; the budgets, the price cards and the pictures change as it is said. You can change any of it after"],
     needs: [
       { id: "one", say: "One video of the two of you, one wide shot, no cuts", check: (m) => m.filter((x) => x.type === "video").length === 1 },
       { id: "len", say: "30 seconds to 4 minutes", check: (m) => { const v = m.filter((x) => x.type === "video"); return v.length === 1 && v[0].duration >= 30 && v[0].duration <= 240; },
         wait: (m) => m.some((x) => x.type === "video" && !x.duration) },
-      { id: "say", say: "Say the budget and what you're building (“We each have $100 to build the perfect face”), name each thing before its price, and say prices as plain numbers. Whoever buys or bids first is shown on the left. Usually five buys each", tip: true },
-      { id: "pics", say: "Optional: your build pictures after the video, in order: a start picture, then the left person's (one per buy), then the right person's. Without them each person's buys list up under them", tip: true },
+      { id: "say", say: "Say what you're building and, if you like, the budget (“We each have $100 to build the perfect face”; if it's never said, it can be worked out from “I've got $5 left”), name each thing before its price, and say prices as plain numbers. Whoever buys or bids first is shown on the left. Usually five buys each", tip: true },
+      { id: "pics", say: "Optional: your build pictures after the video, one per buy. They're matched to the buys by what they show; if that can't be told, by the order added (a start picture, the left person's, then the right person's). Without them each person's buys list up under them", tip: true },
       { id: "up", say: "Filmed upright works best", soft: true, check: (m) => { const v = m.find((x) => x.type === "video"); return !v || !v.w || v.h >= v.w; } }
     ],
     tokens: 5,
+    pics: 12,   // 0.134.0: small copies of up to 12 photos go to the AI, which says which buy each one shows
     preview: "next/at/r21.mp4?v=0.133.0", poster: "next/at/r21.jpg?v=0.133.0",
 
     prompt(words, opt) {
@@ -241,14 +278,14 @@
       // 1) each thing where it is named, in order; its numbers after it, before the next thing is named
       let from = 0;
       const named = [];
-      A.buys.slice(0, MAX_BUYS).forEach((it) => {
+      A.buys.slice(0, MAX_BUYS).forEach((it, ai) => {
         if (!it || (it.by !== 0 && it.by !== 1)) return;
         const name = oneLine(it.name, 24);
         if (!name) return;
         let si = findSaid(words, it.say || name, from);
         if (si < 0) si = findSaid(words, name, from);
         if (si < 0) return;
-        named.push({ it: it, name: name.toUpperCase(), si: si });
+        named.push({ it: it, name: name.toUpperCase(), si: si, ai: ai });
         from = si + 1;
       });
       if (named.length < 2) throw new Error("Fewer than 2 buys could be matched to your words. Name each thing out loud before its price, then try again.");
@@ -275,7 +312,7 @@
         if (n.it.sold && bids.length) { const m = findSaid(words, n.it.sold, bids[bids.length - 1].j + 1); if (m >= 0 && m < nextS) end = words[Math.min(m + norm(n.it.sold).split(" ").length - 1, nextS - 1)].e; }
         const tsold = clamp(end + 0.15, t0 + 0.4, Math.max(t0 + 0.4, nextT - 0.05));
         if (tsold >= len - 0.1) { left.push(n.name); return; }
-        buys.push({ name: n.name, t0: t0, bids: bids, price: price, tsold: tsold, by: n.it.by, nextT: nextT });
+        buys.push({ name: n.name, t0: t0, bids: bids, price: price, tsold: tsold, by: n.it.by, nextT: nextT, ai: n.ai });
       });
       const k = [0, 1].map((s) => buys.filter((b) => b.by === s).length);
       if (buys.length < 2) throw new Error("Fewer than 2 buys could be placed in time. Name each thing and its price out loud, then try again.");
@@ -284,7 +321,24 @@
       buys.forEach((b) => { b.n = buys.filter((x) => x.by === b.by && x.tsold <= b.tsold).length - 1; });
 
       // 2) the budget, the names and the title: only when said
-      const bSaid = +A.budget > 0 && numberAt(words, +A.budget, 0, words.length) >= 0 ? +A.budget : 0;
+      let bSaid = +A.budget > 0 && numberAt(words, +A.budget, 0, words.length) >= 0 ? +A.budget : 0, bHow = bSaid ? "said" : "";
+      /* 0.134.0: a budget nobody says out loud, worked out from what is said: "I've got 5 left" after spending 15 means
+         20; "that's all my money" after spending 20 means 20. Only from heard prices (every buy of theirs before the
+         remark has one), and only when the other person never spends more than that. */
+      if (!bSaid && (A.budgetHow === "left" || A.budgetHow === "all") && (A.budgetBy === 0 || A.budgetBy === 1) && A.budgetSay) {
+        const bi = findSaid(words, A.budgetSay, 0);
+        if (bi >= 0) {
+          const at = words[bi].s + 0.5, mine = buys.filter((b) => b.by === A.budgetBy && b.tsold <= at + 2);
+          const priced = mine.every((b) => b.price != null), spentThen = mine.reduce((m, b) => m + (b.price || 0), 0);
+          let v = 0;
+          if (A.budgetHow === "left") {
+            const lv = +A.budgetLeft, span = norm(A.budgetSay).split(" ").length + 3;
+            if (lv >= 0 && (lv === 0 || numberAt(words, lv, bi, Math.min(words.length, bi + span)) >= 0)) v = spentThen + lv;
+          } else v = spentThen;
+          const most = Math.max.apply(null, [0, 1].map((s) => buys.filter((b) => b.by === s && b.price != null).reduce((m, b) => m + b.price, 0)));
+          if (priced && mine.length && v > 0 && most <= v) { bSaid = v; bHow = A.budgetHow; }
+        }
+      }
       const nm = Array.isArray(A.names) ? A.names.map((x) => oneLine(x, 14)) : [];
       const names = nm.length === 2 && nm.every((x) => x && findSaid(words, x, 0) >= 0) ? nm.map((x) => x.charAt(0).toUpperCase() + x.slice(1)) : null;
       let title = "";
@@ -348,20 +402,22 @@
 
       // 5) the builds: each person's picture changes to the next stage as they buy; without photos their buys list up
       const imgs = media.filter((m) => m.type === "image");
-      const asg = assign(imgs, k);
+      const asg = aiAssign(A.pics, imgs, buys, k) || assign(imgs, k);
       const PI = F.pic, pw = PI.w, ph = PI.w * PI.ar * FW / FH;   // width and height as shares of the frame
       const cell = { w: 1, h: (PI.ar * FW) / FH };
       const lastSold = Math.max.apply(null, buys.map((b) => b.tsold));
       // (only with photos on both sides: without them the lists stay up under the people, nothing to split)
-      const splitAt = F.end === "split" && asg.side[0].stages.length && asg.side[1].stages.length && len - lastSold >= 1.6 ? Math.min(lastSold + 0.6, len - 1.2) : null;
+      const splitAt = F.end === "split" && asg.side[0].stages.some(Boolean) && asg.side[1].stages.some(Boolean) && len - lastSold >= 1.6 ? Math.min(lastSold + 0.6, len - 1.2) : null;
       const picEnd = splitAt || len;
       [0, 1].forEach((s) => {
         const S = asg.side[s], mine = buys.filter((b) => b.by === s);
         const at = { x: PI.cx[s], y: PI.y / FH };
         const pic = (mm, a, b, nameIt) => { if (mm && b - a > 0.05) broll.push({ mediaId: mm.id, start: a, dur: b - a, x: at.x, y: at.y, scale: pw, cell: cell, shape: PI.round ? "round" : "square", name: nameIt }); };
-        if (S.stages.length) {
-          if (S.start) pic(S.start, 0, Math.min(mine[0].tsold, picEnd), (names ? names[s] : s ? "right" : "left") + " start");
-          else if (mine[0].tsold > 0.3) overlays.push({ canvas: emptyFrame(PI.ar, PI.round), start: 0, dur: Math.min(mine[0].tsold, picEnd), x: at.x, y: at.y, scale: pw, name: "empty frame " + (s + 1) });
+        if (S.stages.some(Boolean)) {
+          // (matched by the AI, a person's first buys may have no photo: the start, or the empty frame, stays until one comes)
+          const firstJ = Math.max(0, S.stages.findIndex(Boolean)), firstT = mine[Math.min(firstJ, mine.length - 1)].tsold;
+          if (S.start) pic(S.start, 0, Math.min(firstT, picEnd), (names ? names[s] : s ? "right" : "left") + " start");
+          else if (firstT > 0.3) overlays.push({ canvas: emptyFrame(PI.ar, PI.round), start: 0, dur: Math.min(firstT, picEnd), x: at.x, y: at.y, scale: pw, name: "empty frame " + (s + 1) });
           mine.forEach((b, j) => {
             const mm = S.stages[Math.min(j, S.stages.length - 1)];
             const until = j + 1 < mine.length ? mine[j + 1].tsold : picEnd;
@@ -413,7 +469,7 @@
       });
 
       const spent = [0, 1].map((s) => buys.filter((x) => x.by === s && x.price != null).reduce((m, x) => m + x.price, 0));
-      const pics = asg.side[0].stages.length + asg.side[1].stages.length;
+      const pics = asg.side[0].stages.filter(Boolean).length + asg.side[1].stages.filter(Boolean).length;
       return {
         clip: {},
         texts: texts,
@@ -421,7 +477,7 @@
         broll: broll.length ? broll : undefined,
         sfx: sfx,
         captions: F.cap || (o && o.capStyle) ? { style: (o && o.capStyle) || F.cap, y: F.capY } : undefined,
-        summary: k[0] + " buys on the left (" + money(cur, spent[0]) + "), " + k[1] + " on the right (" + money(cur, spent[1]) + ")" + (bSaid ? " of " + money(cur, bSaid) + " each" : ", no budget heard") +
+        summary: k[0] + " buys on the left (" + money(cur, spent[0]) + "), " + k[1] + " on the right (" + money(cur, spent[1]) + ")" + (bSaid ? " of " + money(cur, bSaid) + " each" + (bHow === "left" || bHow === "all" ? " (worked out from what was said)" : "") : ", no budget heard") +
           ". Pictures: " + (pics ? asg.how + (asg.unused ? " (" + asg.unused + " not used)" : "") : "none, so the buys are listed") +
           (left.length ? ". Left out (named too late): " + left.join(", ") : "") + "."
       };

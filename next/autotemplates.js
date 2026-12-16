@@ -508,7 +508,13 @@
       note: one(opt.note, 400),
       name: t && t.made ? one(t.name, 40) : "",
       // 0.127.0: typed lines (a template with `labels`): the items, the steps, or the comment
-      labels: t && !t.made && t.labels && Array.isArray(opt.labels) ? opt.labels.slice(0, 8).map((x) => one(x, 120)).filter(Boolean) : []
+      labels: t && !t.made && t.labels && Array.isArray(opt.labels) ? opt.labels.slice(0, 8).map((x) => one(x, 120)).filter(Boolean) : [],
+      // 0.134.0: small JPEG copies of the creator's photos, for a template that looks at them (t.pics)
+      pics: (() => {
+        // all of them or none: the numbering must match the photos the template places
+        const P = t && !t.made && t.pics && Array.isArray(opt.pics) ? opt.pics.slice(0, Math.min(12, +t.pics || 0)) : [];
+        return P.length >= 2 && P.every((x) => typeof x === "string" && /^data:image\/jpeg;base64,[A-Za-z0-9+/=]+$/.test(x) && x.length <= 40000) ? P : [];
+      })()
     };
   }
   window.EthAutoTemplates = { request: request, pickFormat: pickFormat, LANES: LANES, LANE_WORDS: LANE_WORDS, LIST: LIST, CAPS: CAPS, BASES: BASES, PALETTES: PALETTES, fromSpec: fromSpec, addMade: addMade, made: made, add: add, norm: norm, clamp: clamp,

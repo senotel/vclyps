@@ -13834,7 +13834,26 @@
       else if (ACC && ACC.atRun && accSt && !accSt.preview) {
         const ET = window.EthAutoTemplates;
         if (words.length > 1500 || words.some((w) => !(w.s <= 300))) { const x = new Error(ACC.runText("too_long")); x.code = "too_long"; throw x; }
-        const req = ET.request(tpl, words, Object.assign({ note: o.prompt || "" }, o.opt || {}));
+        /* 0.134.0: a template with tpl.pics may also send small copies (224 px, JPEG) of the creator's photos, in the
+           order added, so the AI can see which photo is which (Budget build matches each to the buy it shows). One that
+           can't be read sends none, so the numbering always matches; the template falls back to the order added. */
+        let pics = [];
+        if (tpl.pics) {
+          const ims = vis.filter((x) => x.type === "image").slice(0, Math.min(12, +tpl.pics || 0));
+          try {
+            progress("Looking at your pictures…");
+            for (const x of ims) {
+              const img = await new Promise((ok, no) => { const i = new Image(); i.onload = () => ok(i); i.onerror = no; i.src = x.url; });
+              const k = Math.min(1, 224 / Math.max(img.naturalWidth || 1, img.naturalHeight || 1));
+              const c = document.createElement("canvas");
+              c.width = Math.max(1, Math.round((img.naturalWidth || 1) * k)); c.height = Math.max(1, Math.round((img.naturalHeight || 1) * k));
+              c.getContext("2d").drawImage(img, 0, 0, c.width, c.height);
+              pics.push(c.toDataURL("image/jpeg", 0.6));
+            }
+          } catch (e) { pics = []; }
+          if (pics.length < 2) pics = [];
+        }
+        const req = ET.request(tpl, words, Object.assign({ note: o.prompt || "" }, o.opt || {}, { pics: pics }));
         if (o.expectFree) req.expect = "free";   // a hint for the server: this person was told the run is free
         if (o.onRun) o.onRun({ sent: true });
         const r = await ACC.atRun(req);
