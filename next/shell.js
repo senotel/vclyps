@@ -1091,6 +1091,8 @@
     }));
   }
 
+  // 0.140.0 Home's title in the app is the same friendly line as Work's, never the website's tagline
+  setTimeout(() => greeting().then((g) => { const h = document.querySelector("[data-app-hi]"); if (h && g && g.nudge) h.textContent = g.nudge; }).catch(() => {}), 0);
   /* ── Work: a greeting for the time of day, what you are making, templates to try, one big Create ── */
   let greet = null;
   async function greeting() {

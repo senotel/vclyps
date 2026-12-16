@@ -60,9 +60,9 @@
 (function (global) {
   "use strict";
 
-  var VERSION = "0.139.0";
+  var VERSION = "0.140.0";
   var RELEASED = "2026-12-16";
-  var NOTES = "0.139.0: Work is now a desk for your work: today’s date, your Tokens and plan, and how many AI edits you made this week, then one dark card to carry on with your newest project (or make your first). Templates are a swipeable row of pictures with See all. Make a template is quiet now that Create is red. Every editing mode shows its name only, on Home, New project and onboarding.";
+  var NOTES = "0.140.0: Home in the app now starts with a question, What are we making?, or a short nudge for you. One standout Auto clip card, then Templates and Auto template side by side, then the video wall. The site story, mode list and footer stay on the website only. In dark mode the Auto clip card turns light so it stands out.";
               "keeps your edit's cuts, looks, transitions, texts, stickers, effects, sounds and library " +
               "music (never your footage) on this device and as a file to share. On New project, From a " +
               "template lists them (or opens a shared file): choose your own videos and photos and the " +

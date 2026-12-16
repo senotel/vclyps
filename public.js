@@ -229,6 +229,8 @@
     b.addEventListener("click", function () { if (b.dataset.live === "auto") startAuto(b); else { var go = function () { if (b.dataset.live === "autotpl") startAutoTemplate(); else startTemplates(); }; if (window.ethPress) window.ethPress(b, go); else go(); } });
   });
   document.querySelectorAll("[data-auto]").forEach(function (b) { b.addEventListener("click", function () { startAuto(b); }); });
+  // 0.140.0 the app's Home has Auto template beside Templates
+  document.querySelectorAll("[data-home-autotpl]").forEach(function (b) { b.addEventListener("click", function () { var go = function () { startAutoTemplate(); }; if (window.ethPress) window.ethPress(b, go); else go(); }); });
   document.querySelectorAll("[data-home-tpl]").forEach(function (b) { b.addEventListener("click", function () { var go = function () { startTemplates(); }; if (window.ethPress) window.ethPress(b, go); else go(); }); });
   document.querySelectorAll("[data-nav-account]").forEach(function (b) {
     b.addEventListener("click", function () { if (window.vcAccount) window.vcAccount.openAccount(); });
