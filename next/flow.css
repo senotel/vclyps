@@ -1051,3 +1051,35 @@ html.ai-watch .ac-live { display: none; }
 .acc-mt8 { margin-top: 8px; }
 .acc-del.acc-undo { color: var(--f-ink); }
 .acc-order > div[hidden] { display: none; }
+
+/* ── 0.144.0 Manage plan: one plan card, then grouped rows (Change plan, Top up Tokens; Cancel plan on its own) ── */
+.mg-card { display: grid; gap: 4px; margin: 4px 0 14px; padding: 20px 20px 18px; border-radius: 22px; background: #111210; color: #fff; }
+body.dark .mg-card { background: #f4f2ed; color: #111210; }
+.mg-k { font-size: 13px; font-weight: 600; opacity: 0.62; }
+.mg-name { margin: 0; font-size: 34px; font-weight: 650; letter-spacing: -0.03em; line-height: 1.1; }
+.mg-line { font-size: 14px; line-height: 1.4; opacity: 0.68; min-height: 1.4em; }
+.mg-nums { display: grid; grid-template-columns: auto 1fr; gap: 18px; margin: 14px 0 0; padding-top: 14px; border-top: 1px solid color-mix(in srgb, currentColor 14%, transparent); }
+.mg-nums div { display: grid; gap: 2px; min-width: 0; }
+.mg-nums dt { font-size: 12px; font-weight: 600; opacity: 0.62; }
+.mg-nums dd { margin: 0; font-size: 17px; font-weight: 600; font-variant-numeric: tabular-nums; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.mg-pend { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; margin: 0 0 12px; padding: 12px 16px; border-radius: 14px; background: var(--f-s1); font-size: 14px; }
+.mg-pend[hidden] { display: none; }
+.mg-group { display: grid; margin: 0 0 12px; border-radius: 16px; background: var(--f-s1); overflow: hidden; }
+.mg-group:not(:has(.mg-row:not([hidden]))) { display: none; }
+.mg-row { position: relative; display: flex; align-items: center; justify-content: space-between; width: 100%; min-height: 54px; margin: 0; padding: 0 18px; border: 0; background: none; color: var(--f-ink); font: inherit; font-size: 16px; font-weight: 500; text-align: left; cursor: pointer; -webkit-tap-highlight-color: transparent; transition: background-color 160ms cubic-bezier(0.2, 0, 0, 1); }
+.mg-row[hidden] { display: none; }
+.mg-row::after { content: "›"; color: var(--f-t2); font-size: 20px; line-height: 1; }
+.mg-row + .mg-row::before { content: ""; position: absolute; top: 0; left: 18px; right: 0; height: 1px; background: var(--f-hair); }
+.mg-row:active { background: var(--f-s2); }
+@media (hover: hover) { .mg-row:hover { background: var(--f-s2); } }
+.mg-row:disabled { opacity: 0.5; cursor: default; }
+.mg-danger .mg-row { color: #d0342c; font-weight: 500; }
+.mg-danger .mg-row::after, .mg-row.acc-undo::after { content: ""; }
+.mg-danger .mg-row.acc-undo { color: var(--f-ink); }
+.mg-refund .acc-fine { margin: 0 4px 8px; }
+.mg-fine { margin: 6px 4px 0; }
+@media (prefers-reduced-motion: reduce) { .mg-row { transition: none; } }
+/* Plans: the current-plan line is quiet, and Recommended no longer competes with the red button */
+.pl-now { margin: 12px 0 22px; box-shadow: none; background: var(--f-s1); }
+.pl-rec { background: var(--f-s2); color: var(--f-t2); }
+.pl-now .pl-now-go { background: var(--f-bg, #fff); }

@@ -251,17 +251,18 @@
   function openManage(note) {
     if (!acc || !acc.signedIn) return openSignIn("account");
     const s0 = mine0;
-    return open(`<p class="acc-eyebrow">Plan</p>
-      <h2 id="accTitle" class="acc-h1" data-m-name>${esc(planWord(s0 ? s0.plan : acc.plan))}</h2>
-      <p class="acc-lead" data-m-line>${esc(s0 ? planLine(s0) : "Checking your plan…")}</p>
-      <dl class="acc-order"><div><dt>${team() ? "Team Tokens" : "Tokens"}</dt><dd><b>${acc.unlimited ? "Unlimited" : balance().toLocaleString()}</b></dd></div>
-        <div><dt>Includes</dt><dd data-m-perk>${esc(PERKS[acc.plan] ? PERKS[acc.plan][1] : "Manual editing")}</dd></div>
-        <div data-m-pend hidden><dt>Next</dt><dd><span data-m-pend-t></span> <button type="button" class="acc-link" data-keep>Keep current plan</button></dd></div></dl>
+    // 0.144.0 (admin: "a more sophisticated app UI"): the plan and Tokens as one card, then the things to do in one list
+    return open(`<div class="mg-card"><span class="mg-k">Your plan</span>
+        <h2 id="accTitle" class="mg-name" data-m-name>${esc(planWord(s0 ? s0.plan : acc.plan))}</h2>
+        <span class="mg-line" data-m-line>${esc(s0 ? planLine(s0) : "Checking your plan…")}</span>
+        <dl class="mg-nums"><div><dt>${team() ? "Team Tokens" : "Tokens"}</dt><dd>${acc.unlimited ? "Unlimited" : balance().toLocaleString()}</dd></div>
+          <div><dt>Includes</dt><dd data-m-perk>${esc(PERKS[acc.plan] ? PERKS[acc.plan][1] : "Manual editing")}</dd></div></dl></div>
+      <div class="mg-pend" data-m-pend hidden><span data-m-pend-t></span><button type="button" class="acc-link" data-keep>Keep current plan</button></div>
       <p class="acc-msg" role="status" aria-live="polite">${esc(note || "")}</p>
-      <div class="acc-actions"><button type="button" class="acc-btn" data-change>${paidPlan() ? "Change plan" : "See plans"}</button><button type="button" class="acc-btn acc-ghost" data-top>Top up</button></div>
-      <div class="acc-refund" data-m-ref hidden><p class="acc-eyebrow acc-mt">Refund</p><p class="acc-fine" data-m-ref-t></p><button type="button" class="acc-btn acc-ghost acc-wide" data-refund></button></div>
-      <p class="acc-fine acc-mt" data-m-rule>Purchases can be refunded within 14 days while none of their Tokens have been used. The payment provider's fee isn't refunded.</p>
-      <button type="button" class="acc-del" data-cancel hidden>Cancel plan</button>`,
+      <div class="mg-group"><button type="button" class="mg-row" data-change>${paidPlan() ? "Change plan" : "See plans"}</button><button type="button" class="mg-row" data-top>Top up Tokens</button></div>
+      <div class="acc-refund mg-refund" data-m-ref hidden><p class="acc-fine" data-m-ref-t></p><div class="mg-group"><button type="button" class="mg-row" data-refund></button></div></div>
+      <div class="mg-group mg-danger"><button type="button" class="mg-row acc-del" data-cancel hidden>Cancel plan</button></div>
+      <p class="acc-fine mg-fine" data-m-rule>Purchases can be refunded within 14 days while none of their Tokens have been used. The payment provider's fee isn't refunded.</p>`,
       (box) => {
         const msg = box.querySelector(".acc-msg");
         const paint = (s) => {

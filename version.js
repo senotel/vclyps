@@ -60,9 +60,9 @@
 (function (global) {
   "use strict";
 
-  var VERSION = "0.143.0";
+  var VERSION = "0.144.0";
   var RELEASED = "2026-12-16";
-  var NOTES = "0.143.0: Create is redesigned. Auto clip stays the one big card. Under it, every other way to start sits in one tidy list of equal rows: Auto template, Templates, Manual edit and Captions. Captions no longer hides behind a More button, so nothing grows or jumps. The empty Projects note is gone; your projects still show here once you have some.";
+  var NOTES = "0.144.0: Manage plan is redesigned: your plan, renewal, Tokens and what it includes sit on one card, then Change plan and Top up Tokens in one tidy list, and Cancel plan on its own below. On Choose a plan, the current-plan line is quieter and the Recommended label no longer competes with the button.";
               "keeps your edit's cuts, looks, transitions, texts, stickers, effects, sounds and library " +
               "music (never your footage) on this device and as a file to share. On New project, From a " +
               "template lists them (or opens a shared file): choose your own videos and photos and the " +
