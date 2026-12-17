@@ -1082,11 +1082,11 @@
     sh.innerHTML = `<div class="fl-sheet-box"><header class="fl-sheet-head"><b>Settings and account</b><button type="button" class="fl-sheet-x" aria-label="Close">${IC.x}</button></header>
       <div class="sh-group">
         ${a.signedIn ? `<button type="button" class="sh-row" data-g="acc"><span>Account</span><span class="sh-val">${esc(a.email || "")}</span></button>` : `<button type="button" class="sh-row" data-g="in"><span>Sign in</span>${IC.chev}</button>`}
-        ${a.unlimited ? `<div class="sh-row sh-static"><span>Tokens</span><b>Unlimited</b></div>` : `<button type="button" class="sh-row" data-g="plans"><span>Upgrade</span>${IC.chev}</button>`}
+        ${a.unlimited ? `<div class="sh-row sh-static"><span>Tokens</span><b>Unlimited</b></div>` : `<button type="button" class="sh-row" data-g="plans"><span>Plan</span><span class="sh-val">${esc(window.vcAccount && vcAccount.planName ? vcAccount.planName() : "Free")}</span>${IC.chev}</button>`}
       </div>
       <div class="sh-group">
         <button type="button" class="sh-row" data-g="settings"><span>Settings</span>${IC.chev}</button>
-        <button type="button" class="sh-row" data-g="theme"><span>Dark mode</span><span class="sh-val">${document.body.classList.contains("dark") ? "On" : "Off"}</span></button>
+        <button type="button" class="sh-row" data-g="theme" role="switch" aria-checked="${document.body.classList.contains("dark")}"><span>Dark mode</span><i class="sh-sw" aria-hidden="true"></i></button>
       </div>
       <div class="sh-group" data-g-admin hidden><button type="button" class="sh-row" data-g="admin"><span>Admin</span>${IC.chev}</button></div>
       ${a.signedIn ? `<div class="sh-group">
@@ -1102,10 +1102,10 @@
     if (a.signedIn && window.vcAccount && vcAccount.isAdmin) vcAccount.isAdmin().then((yes) => { const g = sh.querySelector("[data-g-admin]"); if (g) g.hidden = !yes; });
     sh.querySelectorAll("[data-g]").forEach((b) => b.addEventListener("click", () => {
       const g = b.dataset.g;
-      if (g === "theme") { const t = document.querySelector("[data-theme-toggle]"); if (t) t.click(); b.querySelector(".sh-val").textContent = document.body.classList.contains("dark") ? "On" : "Off"; return; }
+      if (g === "theme") { const t = document.querySelector("[data-theme-toggle]"); if (t) t.click(); b.setAttribute("aria-checked", String(document.body.classList.contains("dark"))); return; }
       close(() => {
         if (g === "acc" || g === "in") { if (window.vcAccount) vcAccount.openAccount(); }
-        else if (g === "plans") { if (window.vcAccount) vcAccount.openPlans(); }
+        else if (g === "plans") { if (window.vcAccount) { const p = accState().plan; if (p && p !== "free" && vcAccount.openManage) vcAccount.openManage(); else vcAccount.openPlans(); } }   // 0.145.0: a paid plan opens Manage
         else if (g === "settings") { const s = $("settingsBtn"); if (s) s.click(); }
         else if (g === "out") { if (window.vcAccount) vcAccount.signOut(); }
         else if (g === "del") { if (window.vcAccount) vcAccount.deleteAccount(); }

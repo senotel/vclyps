@@ -60,9 +60,9 @@
 (function (global) {
   "use strict";
 
-  var VERSION = "0.144.0";
+  var VERSION = "0.145.0";
   var RELEASED = "2026-12-16";
-  var NOTES = "0.144.0: Manage plan is redesigned: your plan, renewal, Tokens and what it includes sit on one card, then Change plan and Top up Tokens in one tidy list, and Cancel plan on its own below. On Choose a plan, the current-plan line is quieter and the Recommended label no longer competes with the button.";
+  var NOTES = "0.145.0: Settings and account: the Upgrade row is now Plan and shows the plan you're on; on a paid plan it opens Manage plan. Dark mode is a proper on/off switch.";
               "keeps your edit's cuts, looks, transitions, texts, stickers, effects, sounds and library " +
               "music (never your footage) on this device and as a file to share. On New project, From a " +
               "template lists them (or opens a shared file): choose your own videos and photos and the " +
