@@ -182,20 +182,30 @@
             <div class="fl-info">
               <button type="button" class="fl-by" data-fl-prof><b>${esc(f.by.name)}</b>${f.by.official ? IC.check : ""}</button>
               <span class="fl-t">${esc(f.title)}</span>
-              <span class="fl-how">Made with Ethlenos · ${esc(f.how)}</span>
+              <button type="button" class="fl-how" data-fl-make="${f.how === "Manual edit" ? "manual" : "auto"}"><span class="fl-how-k">${esc(f.how)}</span><span class="fl-how-go">Make one like this</span></button>
               <span class="fl-rp" hidden>${IC.repost}<span></span></span>
             </div>
             <div class="fl-side">
               <div class="fl-face-w"><button type="button" class="fl-face" data-fl-prof aria-label="${esc(f.by.name)}'s profile">${avatar(f.by, "sh-av-sm")}</button><button type="button" class="fl-plus" data-fl-follow data-who="${esc(f.by.id || "")}" aria-label="Follow ${esc(f.by.name)}">${IC.plus}</button></div>
               <button type="button" class="fl-act" data-fl-like aria-pressed="false" aria-label="Like">${IC.heart}<span data-n="likes">0</span></button>
               <button type="button" class="fl-act" data-fl-com aria-label="Comments">${IC.comment}<span data-n="comments">0</span></button>
-              <button type="button" class="fl-act" data-fl-save aria-pressed="false" aria-label="Save">${IC.save}<span>Save</span></button>
-              <button type="button" class="fl-act" data-fl-share aria-label="Share">${IC.share}<span>Share</span></button>
+              <button type="button" class="fl-act fl-act-ic" data-fl-save aria-pressed="false" aria-label="Save">${IC.save}</button>
+              <button type="button" class="fl-act fl-act-ic" data-fl-share aria-label="Share">${IC.share}</button>
               <button type="button" class="fl-act fl-snd" data-fl-sound aria-label="Sound">${IC.mute}</button>
             </div>
           </article>`).join("")}</div>
         <div class="fl-toast" role="status" aria-live="polite"></div>`;
       p.querySelectorAll("[data-fl-feed]").forEach((b) => b.addEventListener("click", () => setFeed(b.dataset.flFeed)));
+      /* 0.142.0 (admin: "work stands out more than just watching"): every flick says how it was made and starts
+         the same kind of edit in one tap. Home first, so the feed stops and Back from the edit lands somewhere calm. */
+      p.querySelector(".fl-feed").addEventListener("click", (e) => {
+        const b = e.target.closest("[data-fl-make]"); if (!b) return;
+        e.stopPropagation();
+        const go = document.querySelector(b.dataset.flMake === "manual" ? "[data-manual]" : '[data-live="auto"]');
+        if (!go) return;
+        openTab("home");
+        go.click();
+      });
       p.querySelector("[data-fl-search]").addEventListener("click", () => openSearch(""));
       p.querySelector("[data-fl-back]").addEventListener("click", () => (p.classList.contains("is-waiting") ? closeWaiting() : flFrom && flFrom.who ? (() => { const w = flFrom.who; flFrom = null; paintWaiting(); openProfile(w); })() : flFrom && flFrom.search != null ? (() => { const f = flFrom; flFrom = null; paintWaiting(); openSearch(f.search, f.tk); })() : history.back()));
       const feed = p.querySelector(".fl-feed");

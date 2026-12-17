@@ -60,9 +60,9 @@
 (function (global) {
   "use strict";
 
-  var VERSION = "0.141.0";
+  var VERSION = "0.142.0";
   var RELEASED = "2026-12-16";
-  var NOTES = "0.141.0: Me is redesigned. Your picture and name sit side by side, your bio and Following and Followers in one quiet line under them, and Edit profile is a soft button. Your plan and Tokens now share one card, the only thing on the page that stands out: tap it to manage your plan or see plans. The tabs have names now: Videos, Templates, Reposts and Saved. Other people’s profiles get the same calmer layout.";
+  var NOTES = "0.142.0: Flicks is redesigned. A soft shade at the top and bottom keeps names and titles readable on bright videos. Each flick now shows how it was made (Auto clip or Manual edit) on a glass button that says Make one like this: tap it to start that kind of edit with your own videos. Save and Share are icons only, so the side column is calmer.";
               "keeps your edit's cuts, looks, transitions, texts, stickers, effects, sounds and library " +
               "music (never your footage) on this device and as a file to share. On New project, From a " +
               "template lists them (or opens a shared file): choose your own videos and photos and the " +
