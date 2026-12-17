@@ -1083,3 +1083,10 @@ body.dark .mg-card { background: #f4f2ed; color: #111210; }
 .pl-now { margin: 12px 0 22px; box-shadow: none; background: var(--f-s1); }
 .pl-rec { background: var(--f-s2); color: var(--f-t2); }
 .pl-now .pl-now-go { background: var(--f-bg, #fff); }
+
+/* ── 0.147.0 Templates library: each card is the moving preview, its name and its price; kinds are soft chips ── */
+.at-lane { border: 0; background: var(--s-bg2); }
+.at-lane.on { background: var(--s-ink); color: var(--s-bg); }
+.at-card-tx { gap: 2px; padding: 0 2px; }
+.at-card-tx b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.at-card-tx em { font-size: 13px; font-weight: 500; opacity: 1; }

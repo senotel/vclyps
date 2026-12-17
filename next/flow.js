@@ -1332,7 +1332,7 @@
           (w.length >= 4 && (near(w, h) || near(w, h.slice(0, w.length)) || near(w, h.slice(0, w.length + 1))))));
       };
 
-      const card = (t) => `<button type="button" class="at-card" data-tpl="${t.id}">${atMock(t)}<span class="at-card-tx"><b>${esc(t.name)}</b><span>${esc(t.about)}</span><em>${t.made && !t.official ? (t.by ? "@" + esc(t.by) + " · " : "") : ""}${t.ai === false ? "Free" : t.tokens + " Tokens"}${t.made ? "" : " · " + esc(t.needs[0].say)}</em></span></button>`;
+      const card = (t) => `<button type="button" class="at-card" data-tpl="${t.id}">${atMock(t)}<span class="at-card-tx"><b>${esc(t.name)}</b><em>${t.made && !t.official ? (t.by ? "@" + esc(t.by) + " · " : "") : ""}${t.ai === false ? "Free" : t.tokens + " Tokens"}</em></span></button>`;   // 0.147.0: name and price only; what it needs is on its page
       body.innerHTML = `<label class="at-search"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="6.5"/><path d="m16 16 4.5 4.5"/></svg><input type="search" data-at-q placeholder="Search templates" aria-label="Search templates" autocomplete="off" enterkeyhint="search" value="${esc(AT.q || "")}"></label>
         <div class="at-lanes" role="tablist" aria-label="Kinds">${[{ id: "all", name: "All" }].concat(L).map((l) => `<button type="button" role="tab" class="at-lane${AT.lane === l.id ? " on" : ""}" aria-selected="${AT.lane === l.id}" data-lane="${l.id}">${esc(l.name)}</button>`).join("")}</div>
         <div class="at-grid" data-at-grid></div>
