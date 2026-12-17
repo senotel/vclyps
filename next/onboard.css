@@ -163,3 +163,9 @@ html.ob-on #ethTabs { display: none !important; }
   .ob, .ob * { animation: none !important; transition: none !important; }
   .ob-done path { stroke-dashoffset: 0; }
 }
+
+/* ── 0.149.0 onboarding in the app's look: bolder questions, soft filled answers (the picked one in ink) ── */
+.ob-h1 { font-weight: 650; letter-spacing: -0.03em; }
+.ob-choice { border-color: transparent; background: var(--f-s1); }
+.ob-choice:hover { border-color: transparent; background: var(--f-s2); }
+.ob-choice[aria-checked=true], .ob-choice.is-on { border-color: var(--f-ink); box-shadow: inset 0 0 0 1px var(--f-ink); background: var(--f-bg); }

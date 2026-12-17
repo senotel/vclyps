@@ -60,9 +60,9 @@
 (function (global) {
   "use strict";
 
-  var VERSION = "0.148.0";
+  var VERSION = "0.149.0";
   var RELEASED = "2026-12-16";
-  var NOTES = "0.148.0: Auto template opens straight on Your video, with no paragraph about the mode; What happens explains it step by step. A Make my edit button that can't be pressed yet is grey instead of a faded red. Sign in has a bolder heading with room before Continue with Google.";
+  var NOTES = "0.149.0: Onboarding matches the rest of the app: bolder questions and soft filled answers, with the one you pick outlined in ink.";
               "keeps your edit's cuts, looks, transitions, texts, stickers, effects, sounds and library " +
               "music (never your footage) on this device and as a file to share. On New project, From a " +
               "template lists them (or opens a shared file): choose your own videos and photos and the " +
