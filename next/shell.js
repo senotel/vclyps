@@ -59,6 +59,7 @@
   let tab = "home";
 
   /* ── the bar ── */
+  document.documentElement.classList.add("sh-app");   // 0.143.0: stays while a screen (Create, the editor) hides the bar
   const bar = document.createElement("nav");
   bar.id = "ethTabs"; bar.className = "sh-tabs"; bar.setAttribute("aria-label", "Main");
   bar.innerHTML = TABS.map(([id, label]) => id === "new"

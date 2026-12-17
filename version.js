@@ -60,9 +60,9 @@
 (function (global) {
   "use strict";
 
-  var VERSION = "0.142.0";
+  var VERSION = "0.143.0";
   var RELEASED = "2026-12-16";
-  var NOTES = "0.142.0: Flicks is redesigned. A soft shade at the top and bottom keeps names and titles readable on bright videos. Each flick now shows how it was made (Auto clip or Manual edit) on a glass button that says Make one like this: tap it to start that kind of edit with your own videos. Save and Share are icons only, so the side column is calmer.";
+  var NOTES = "0.143.0: Create is redesigned. Auto clip stays the one big card. Under it, every other way to start sits in one tidy list of equal rows: Auto template, Templates, Manual edit and Captions. Captions no longer hides behind a More button, so nothing grows or jumps. The empty Projects note is gone; your projects still show here once you have some.";
               "keeps your edit's cuts, looks, transitions, texts, stickers, effects, sounds and library " +
               "music (never your footage) on this device and as a file to share. On New project, From a " +
               "template lists them (or opens a shared file): choose your own videos and photos and the " +

@@ -31,13 +31,15 @@
         // the developer site: every mode is live (Auto clip and Templates open the AI chat and the template library)
         : '<button class="pub-opt pub-opt-auto pub-live" type="button" data-live="auto"><span class="pub-opt-ic">' + I.auto + '</span><span class="pub-opt-tx"><b>Auto clip</b></span>' + I.chev + '</button>' +
           // 0.123.0: Auto template (Ethlenos picks the template) and Templates (you choose one) are separate
+          // 0.143.0: in the app the other ways to start sit together in one list under Auto clip
+          '<div class="pub-group">' +
           '<button class="pub-opt pub-opt-tpl pub-live" type="button" data-live="autotpl"><span class="pub-opt-ic">' + I.autotpl + '</span><span class="pub-opt-tx"><b>Auto template</b></span>' + I.chev + '</button>' +
           '<button class="pub-opt pub-opt-tpl pub-live" type="button" data-live="templates"><span class="pub-opt-ic">' + I.tpl + '</span><span class="pub-opt-tx"><b>Templates</b></span>' + I.chev + '</button>') +
       '<button class="pub-opt pub-opt-main" type="button" data-manual>' +
         '<span class="pub-opt-ic">' + I.manual + '</span><span class="pub-opt-tx"><b>Manual edit</b></span>' +
         '<span class="pub-tag pub-tag-free">Free</span>' + I.chev + "</button>" +
       // 0.99.1 (admin + design-skills01): More reveals more tool cards right here (progressive disclosure), no other page
-      '<div class="pub-extra" id="pubExtra" hidden></div>' +
+      '<div class="pub-extra" id="pubExtra" hidden></div>' + (PUB ? '' : '</div>') +
       '<button class="pub-more" type="button" data-more-new aria-expanded="false" aria-controls="pubExtra"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" aria-hidden="true"><circle cx="6" cy="12" r="1.4"/><circle cx="12" cy="12" r="1.4"/><circle cx="18" cy="12" r="1.4"/></svg><span class="pub-more-tx">More</span></button>' +
       // 0.106.4 (admin: "projects here"): the projects kept on this device, to go back into one
       '<div class="pub-projects" data-pub-projects><h2 class="wk-h">Projects</h2><p class="pub-proj-none" data-pub-none hidden>You don\'t have any projects yet. Start one above.</p><div class="wk-list" data-pub-plist></div></div>' +
@@ -162,7 +164,8 @@
   // 0.122.1: the list belongs to whoever is signed in (app.js "eth-owner"); the developer site's shell repaints its own rows
   document.addEventListener("eth-owner", function () { if (!el.hidden && !(window.ethShell && ethShell.projectRows)) paintProjects(); });
   function openNew(srcBtn, withExtra) {
-    setExtra(!!withExtra, true);
+    // 0.143.0: the app shows every way to start at once (More held only Captions), so nothing grows or jumps
+    setExtra(!!withExtra || (!PUB && document.documentElement.classList.contains("sh-app")), true);
     paintProjects();
     if (window.ethMenuClose) window.ethMenuClose(true);
     from = srcBtn || null;
