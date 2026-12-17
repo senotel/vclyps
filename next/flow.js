@@ -1482,8 +1482,8 @@
     const key = m.map((x) => x.id).join(",");
     if (key !== AP.key && AP.state !== "picking") { AP.key = key; AP.state = "idle"; AP.res = null; AP.sel = ""; }
     body.dataset.sig = "";
-    body.innerHTML = `<div class="ap-head"><span class="ap-head-ic">${AP_SPARK}</span><p>Add your video, even a rough one. Ethlenos listens to what you say, picks the template that fits and makes the edit.</p></div>
-      <p class="ac-kicker">Your video</p>
+    // 0.148.0 (admin: mode names only): no paragraph about the mode; What happens below says it step by step
+    body.innerHTML = `<p class="ac-kicker">Your video</p>
       <div class="ac-clips" id="atClips">${m.map((x) => `<span class="ac-clip">${x.thumb ? `<img src="${x.thumb}" alt="">` : I.film}<span class="ac-dur">${x.duration ? fmt(x.duration) : ""}</span><button type="button" class="ac-x" data-rm="${x.id}" aria-label="Remove ${esc(x.name)}"${AP.state === "picking" ? " disabled" : ""}>${I.x}</button></span>`).join("")}${m.length ? "" : `<button type="button" class="ac-add is-empty" data-at-add><span class="ac-add-sq">${I.plus}</span><span>Add your video</span></button>`}</div>
       <div class="ap-stage" data-state="${AP.state}" aria-live="polite">${apStage()}</div>`;
     atDemoFill(body);

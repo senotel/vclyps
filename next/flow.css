@@ -1090,3 +1090,6 @@ body.dark .mg-card { background: #f4f2ed; color: #111210; }
 .at-card-tx { gap: 2px; padding: 0 2px; }
 .at-card-tx b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .at-card-tx em { font-size: 13px; font-weight: 500; opacity: 1; }
+
+/* 0.148.0 a button that can't be pressed yet is grey, not a faded red */
+.ac-go:disabled { opacity: 1; background: var(--s-bg2); color: var(--s-t2); }

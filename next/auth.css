@@ -157,3 +157,7 @@ body.dark .auth-google:hover { background: #ffffff; }
    .is-ready with emailOk), and back when it doesn't; only colours change, never size or place */
 .auth-quiet { transition: background-color 220ms var(--f-ease), color 220ms var(--f-ease); }
 .auth-quiet.is-ready, .auth-quiet.is-ready:hover { background: var(--f-ink); color: var(--f-bg); }
+
+/* 0.148.0 sign in: the heading in the app's weight, with room before Continue with Google */
+.auth-step h1 { font-weight: 650; letter-spacing: -0.03em; line-height: 1.1; }
+.auth-step h1 { margin-bottom: 24px; }
