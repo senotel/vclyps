@@ -359,8 +359,8 @@
     p.classList.add("sh-srch");
     if (p.hidden) { try { history.pushState({ tab: tab, srch: 1 }, ""); } catch (e) {} }
     p.innerHTML = `<header class="sr-bar"><button type="button" class="sh-ic" data-sr-back aria-label="Back">${IC.back}</button>
-        <label class="sr-field">${IC.search}<input type="search" data-sr-q placeholder="Search Flicks, templates and people" enterkeyhint="search" autocomplete="off" value="${esc(q || "")}"></label></header>
-      <div class="sr-tabs" role="tablist">${[["top", "Top"], ["f", "Flicks"], ["t", "Templates"], ["u", "Users"]].map(([k, n]) => `<button type="button" role="tab" data-sr-tab="${k}" class="${k === (tabKey || "top") ? "on" : ""}" aria-selected="${k === (tabKey || "top")}">${n}</button>`).join("")}</div>
+        <label class="sr-field">${IC.search}<input type="search" data-sr-q placeholder="Search" aria-label="Search Flicks, templates and people" enterkeyhint="search" autocomplete="off" value="${esc(q || "")}"></label></header>
+      <div class="sr-tabs" role="tablist">${[["top", "Top"], ["f", "Flicks"], ["t", "Templates"], ["u", "People"]].map(([k, n]) => `<button type="button" role="tab" data-sr-tab="${k}" class="${k === (tabKey || "top") ? "on" : ""}" aria-selected="${k === (tabKey || "top")}">${n}</button>`).join("")}</div>
       <div class="sh-body sr-body" data-sr-out></div>`;
     p.hidden = false;
     requestAnimationFrame(() => p.classList.add("in"));
@@ -369,7 +369,7 @@
     let cur = tabKey || "top";
     p.querySelectorAll("[data-sr-tab]").forEach((b) => b.addEventListener("click", () => { cur = b.dataset.srTab; p.querySelectorAll("[data-sr-tab]").forEach((x) => { const on = x === b; x.classList.toggle("on", on); x.setAttribute("aria-selected", String(on)); }); runSearch(p, inp.value, cur); }));
     inp.addEventListener("input", () => { clearTimeout(srchT); srchT = setTimeout(() => runSearch(p, inp.value, cur), 160); });
-    inp.addEventListener("keydown", (e) => { if (e.key === "Enter") { e.preventDefault(); inp.blur(); runSearch(p, inp.value, cur); } });
+    inp.addEventListener("keydown", (e) => { if (e.key === "Enter") { e.preventDefault(); inp.blur(); recentAdd(inp.value); runSearch(p, inp.value, cur); } });
     runSearch(p, q || "", cur);
     if (!q) setTimeout(() => inp.focus({ preventScroll: true }), 60);
   }
@@ -379,23 +379,43 @@
     p.classList.remove("in"); p.hidden = true; p.innerHTML = "";
     if (tab === "flicks") renderFlicks();
   }
+  /* 0.146.0 (admin: "a more sophisticated app UI"): an empty search shows what you looked for before (kept on this
+     device only) and the kinds of templates to browse, not a blank page */
+  const RECENT = "eth-recent-search";
+  const recentGet = () => { try { const l = JSON.parse(localStorage.getItem(RECENT) || "[]"); return Array.isArray(l) ? l.filter((x) => typeof x === "string").slice(0, 6) : []; } catch (e) { return []; } };
+  const recentSet = (l) => { try { localStorage.setItem(RECENT, JSON.stringify(l.slice(0, 6))); } catch (e) {} };
+  const recentAdd = (q) => { q = String(q || "").trim().slice(0, 60); if (q.length < 2) return; recentSet([q].concat(recentGet().filter((x) => x.toLowerCase() !== q.toLowerCase()))); };
+  function paintBrowse(p, out) {
+    const E = window.EthAutoTemplates, rec = recentGet(), inp = p.querySelector("[data-sr-q]");
+    const lanes = E && E.LANES ? E.LANES : [];
+    out.innerHTML = (rec.length ? `<div class="sr-head"><h3 class="sr-h">Recent</h3><button type="button" class="sr-clear" data-sr-clear>Clear</button></div>
+        <div class="sr-recent">${rec.map((r) => `<div class="sr-rec"><button type="button" class="sr-rec-go" data-sr-rec="${esc(r)}">${IC.search}<span>${esc(r)}</span></button><button type="button" class="sr-rec-x" data-sr-recx="${esc(r)}" aria-label="Remove ${esc(r)}">${IC.x}</button></div>`).join("")}</div>` : "")
+      + (lanes.length ? `<h3 class="sr-h">Browse templates</h3><div class="sr-chips">${lanes.map((l) => `<button type="button" class="sr-chip" data-sr-lane="${esc(l.name)}">${esc(l.name)}</button>`).join("")}</div>` : "")
+      || `<p class="pf-empty">Search for flicks, templates and people.</p>`;
+    const go = (q, tk) => { inp.value = q; if (tk) { const b = p.querySelector(`[data-sr-tab="${tk}"]`); if (b) b.click(); else runSearch(p, q, "top"); } else inp.dispatchEvent(new Event("input")); };
+    out.querySelectorAll("[data-sr-rec]").forEach((b) => b.addEventListener("click", () => go(b.dataset.srRec)));
+    out.querySelectorAll("[data-sr-lane]").forEach((b) => b.addEventListener("click", () => go(b.dataset.srLane, "t")));
+    out.querySelectorAll("[data-sr-recx]").forEach((b) => b.addEventListener("click", () => { recentSet(recentGet().filter((x) => x !== b.dataset.srRecx)); paintBrowse(p, out); }));
+    const c = out.querySelector("[data-sr-clear]"); if (c) c.addEventListener("click", () => { recentSet([]); paintBrowse(p, out); });
+  }
   async function runSearch(p, q, cur) {
     const out = p.querySelector("[data-sr-out]"), D = DATA(), E = window.EthAutoTemplates;
     const qq = String(q || "").trim();
-    if (!qq) { out.innerHTML = `<p class="pf-empty">Search for flicks, templates and people.</p>`; return; }
+    if (!qq) { paintBrowse(p, out); return; }
+    const laneOf = (t) => { const l = E && E.LANES && E.LANES.find((x) => x.id === t.lane); return l ? l.name : ""; };
     const flicks = FLICKS.filter((f) => matches(qq, f.title, f.how, f.by.name, f.by.handle));
-    const tpls = E ? (E.all ? E.all() : E.LIST).filter((t) => matches(qq, t.name, t.about, t.lane, (E.LANE_WORDS && E.LANE_WORDS[t.lane]) || "", t.by)) : [];
+    const tpls = E ? (E.all ? E.all() : E.LIST).filter((t) => matches(qq, t.name, t.about, t.lane, laneOf(t), (E.LANE_WORDS && E.LANE_WORDS[t.lane]) || "", t.by)) : [];
     const paint = (users) => {
       if (!out.isConnected) return;
       const off = matches(qq, OFFICIAL.name, OFFICIAL.handle) ? [{ user_id: "ethlenos", handle: "ethlenos", name: "Ethlenos", official: true }] : [];
       const ppl = off.concat(users || []);
       const uRow = (u) => `<button type="button" class="sr-user" data-sr-user="${esc(u.user_id)}">${avatar({ name: u.name || u.handle, handle: u.handle, avatar: u.avatar_url, official: u.official }, "sh-av-sm")}<span><b>${esc(u.name || "@" + u.handle)}${u.official ? IC.check : ""}</b><i>@${esc(u.handle || "")}${u.followers ? " · " + count(u.followers) + (u.followers === 1 ? " follower" : " followers") : ""}</i></span></button>`;
-      const tRow = (t) => wkRow({ attr: `data-sr-tpl="${esc(t.id)}"`, pic: t.poster || "", name: t.name, meta: esc((t.by ? "@" + t.by + " · " : "") + (t.lane || "Template")), right: t.tokens + " Tokens" });
+      const tRow = (t) => wkRow({ attr: `data-sr-tpl="${esc(t.id)}"`, pic: t.poster || "", name: t.name, meta: esc((t.by ? "@" + t.by + " · " : "") + (laneOf(t) || "Template")), right: t.tokens + " Tokens" });
       const grid = (l) => `<div class="pf-grid">${l.map(flickCell).join("")}</div>`;
       const none = (w) => `<p class="pf-empty">No ${w} match “${esc(qq)}”.</p>`;
       let h = "";
       if (cur === "top") {
-        if (ppl.length) h += `<h3 class="sr-h">Users</h3>${ppl.slice(0, 3).map(uRow).join("")}`;
+        if (ppl.length) h += `<h3 class="sr-h">People</h3>${ppl.slice(0, 3).map(uRow).join("")}`;
         if (flicks.length) h += `<h3 class="sr-h">Flicks</h3>${grid(flicks.slice(0, 6))}`;
         if (tpls.length) h += `<h3 class="sr-h">Templates</h3><div class="wk-list">${tpls.slice(0, 3).map(tRow).join("")}</div>`;
         if (!h) h = `<p class="pf-empty">Nothing matches “${esc(qq)}”. Try another word.</p>`;
@@ -403,6 +423,7 @@
       else if (cur === "t") h = tpls.length ? `<div class="wk-list">${tpls.map(tRow).join("")}</div>` : none("templates");
       else h = ppl.length ? ppl.map(uRow).join("") : users === null ? '<p class="pf-empty">Loading</p>' : none("people");
       out.innerHTML = h;
+      out.querySelectorAll("[data-pf-flick], [data-sr-tpl], [data-sr-user]").forEach((b) => b.addEventListener("click", () => recentAdd(qq), true));
       out.querySelectorAll("[data-pf-flick]").forEach((b) => b.addEventListener("click", () => { const id = b.dataset.pfFlick; closeSearch(); openTab("flicks"); flFrom = { search: qq, tk: cur }; setFeed("foryou"); paintWaiting(); jumpTo(id); }));
       out.querySelectorAll("[data-sr-tpl]").forEach((b) => b.addEventListener("click", () => { closeSearch(); window.vcAutoTemplates && vcAutoTemplates(b.dataset.srTpl); }));
       out.querySelectorAll("[data-sr-user]").forEach((b) => b.addEventListener("click", () => { const u = ppl.find((x) => String(x.user_id) === b.dataset.srUser); if (!u) return; openProfile(u.official ? OFFICIAL : { id: u.user_id, handle: u.handle, name: u.name || "@" + u.handle, bio: u.bio, avatar: u.avatar_url }); }));
@@ -917,7 +938,7 @@
     D.notifications().then((list) => {
       if (!box.isConnected) return;
       box.innerHTML = list.length ? `<ul class="nt-list">${list.map((n) => `<li><button type="button" class="nt-row${n.read_at ? "" : " is-new"}" data-nt-id="${n.id}"><span class="nt-ic nt-${esc(n.kind)}">${IC[NI[n.kind]] || IC.bell}</span><span class="nt-tx"><b>${esc(n.title)}</b>${n.body ? `<span>${esc(n.body)}</span>` : ""}<i>${esc(wkWhen(Date.parse(n.at)))}</i></span></button></li>`).join("")}</ul>`
-        : '<p class="pf-empty">Nothing yet. Replies, likes on your comments and answers about your templates show up here.</p>';
+        : `<div class="sh-empty"><span class="sh-empty-ic">${IC.bell}</span><b>No notifications yet</b><p>Replies, likes on your comments and answers about your templates show up here.</p></div>`;
       box.querySelectorAll("[data-nt-id]").forEach((b) => b.addEventListener("click", () => {
         const n = list.find((x) => String(x.id) === b.dataset.ntId), l = (n && n.link) || {};
         closeProfile(true);

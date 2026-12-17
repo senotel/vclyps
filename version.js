@@ -60,9 +60,9 @@
 (function (global) {
   "use strict";
 
-  var VERSION = "0.145.0";
+  var VERSION = "0.146.0";
   var RELEASED = "2026-12-16";
-  var NOTES = "0.145.0: Settings and account: the Upgrade row is now Plan and shows the plan you're on; on a paid plan it opens Manage plan. Dark mode is a proper on/off switch.";
+  var NOTES = "0.146.0: Search is redesigned. An empty search shows your recent searches (kept on this device, with Clear) and the kinds of templates to browse; tap a kind to see its templates. Template results say their kind in words, like Rankings, the box just says Search, and Users is now People. An empty Notifications page shows a calm note with an icon.";
               "keeps your edit's cuts, looks, transitions, texts, stickers, effects, sounds and library " +
               "music (never your footage) on this device and as a file to share. On New project, From a " +
               "template lists them (or opens a shared file): choose your own videos and photos and the " +
