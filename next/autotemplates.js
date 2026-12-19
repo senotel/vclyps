@@ -44,7 +44,7 @@
     "hustle-green": "bold, the spoken word green", "red-box": "white words, the spoken one in a red box", "yellow-box": "the spoken word in a yellow box",
     "black-bar": "a black bar behind the line", "minimal": "small and quiet", "neon-cyan": "cyan glow", "marker": "handwritten marker", "classic": "plain subtitle" };
 
-  const norm = (s) => String(s || "").toLowerCase().replace(/[’'`]/g, "").replace(/[^\p{L}\p{N}+]+/gu, " ").trim();   // 0.126.0: "that's" is one word (it never matched)
+  const norm = (s) => String(s || "").normalize("NFKD").replace(/\p{M}/gu, "").toLowerCase().replace(/[’'`]/g, "").replace(/[^\p{L}\p{N}+]+/gu, " ").trim();   // 0.126.0: "that's" is one word (it never matched)
   const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
 
   /* Where a phrase is said: the first run of words, at or after word `from`, that spells it (punctuation and
@@ -294,7 +294,8 @@
       // 0.153.0 (fuzz): the board shows only words the creator said: an AI-worded tier or name that wasn't said is dropped
       const BAG = saidBag(words);
       const saidT = (A.tiers && A.tiers.length ? A.tiers : A.items.map((x) => x.tier)).map(cutT);
-      const keptT = saidT.filter((t) => keepSaid(t, words, null, BAG));
+      // "Mid Tier" when only "mid" was said: the board shows "Mid" (the prompt asks for that anyway)
+      const keptT = saidT.map((t) => keepSaid(t, words, null, BAG) || keepSaid(t.replace(/\s*\btiers?\b\s*/gi, " ").trim(), words, null, BAG)).filter(Boolean);
       const tiers = o.tiers && o.tiers.length ? o.tiers.slice(0, 8) : boardTiers(keptT.length ? keptT : saidT);
       const row = (name) => { const k = tierKey(name); const i = tiers.findIndex((t) => tierKey(t) === k); return i >= 0 ? i : -1; };
       const len = ed.length;
