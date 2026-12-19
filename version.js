@@ -60,9 +60,9 @@
 (function (global) {
   "use strict";
 
-  var VERSION = "0.151.0";
+  var VERSION = "0.152.0";
   var RELEASED = "2026-12-19";
-  var NOTES = "0.150.1: Auto templates made on the server use each template's current instructions again (they had fallen behind the template changes since 0.130.0). 0.150.0: Onboarding ends by reading back what your videos are for and your goal, then straight into Auto template, where each person can get one free run after signing in with Google. After that free run's video is exported, Plans opens once on the plan that fits your goal. 0.149.0: Onboarding matches the rest of the app: bolder questions and soft filled answers, with the one you pick outlined in ink.";
+  var NOTES = "0.152.0: Four new Auto templates. Show me it works: you demo your product and the edit keeps to your own words, with the result held at the end. Honest unboxing: you open it, and your own verdict closes the video. Silent quick fix: the mess, the fix sped up, the clean result, with one line you type. POV: you ordered from us: your parcel opened layer by layer under your POV line. Fixes: the Ranking board leaves out anything said after the video ends, cuts names at a whole word and shows a title only in your own words; the Talking video pops up only words you said; Top moments, Two-person draft and Start, bench, cut show no count, title or name you didn’t say, and Start, bench, cut keeps clear of the Ethlenos mark. New previews for the draft and Start, bench, cut. 0.150.1: Auto templates made on the server use each template's current instructions again (they had fallen behind the template changes since 0.130.0). 0.150.0: Onboarding ends by reading back what your videos are for and your goal, then straight into Auto template, where each person can get one free run after signing in with Google. After that free run's video is exported, Plans opens once on the plan that fits your goal. 0.149.0: Onboarding matches the rest of the app: bolder questions and soft filled answers, with the one you pick outlined in ink.";
               "keeps your edit's cuts, looks, transitions, texts, stickers, effects, sounds and library " +
               "music (never your footage) on this device and as a file to share. On New project, From a " +
               "template lists them (or opens a shared file): choose your own videos and photos and the " +

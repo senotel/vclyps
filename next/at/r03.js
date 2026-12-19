@@ -24,7 +24,7 @@
   // the ways each verdict is said, in case the creator says "benched" or "cutting"
   const SAYS = { start: ["start", "starts", "starting", "started"], bench: ["bench", "benched", "benching", "benches"], cut: ["cut", "cuts", "cutting"] };
   const FONT = "Anton";
-  // layout, in fractions of the frame (the design is 1080 x 1920: 270 px tiles, 40 px apart, top at y 1565)
+  // layout, in fractions of the frame (the design is 1080 x 1920: 270 px tiles, 40 px apart; formats[0] puts their top at y 1505)
   const TILE = 270 / 1080, CY = (1565 + 135) / 1920, CX = [200 / 1080, 510 / 1080, 820 / 1080];
   const LABEL_Y = 1491 / 1920, NAME_Y = (1565 + 270 - 34) / 1920;
   const px = (n) => n * 420 / 1920;   // text size is on a 420 px high frame; this turns pixels of a 1920 high one into it
@@ -68,8 +68,11 @@
      title: the chip ({ y, size, dur, color, ink, plain }) or null; recap: a 3-line pill at the end; cap: caption style. */
   const FORMATS = [
     { id: "tiles", name: "Three tiles", ref: "https://www.tiktok.com/@sportscenternext/video/7498948408028237086",
-      font: FONT, weight: 400, strip: "tiles", tile: 1, stripY: 1700, spread: 1, label: 56, slam: true, pulse: true,
-      title: { y: 192, size: 40 }, recap: false, cap: "ai", capY: 1385, clip: {} }
+      // 2026-12-17: the strip a little higher (centre 1640, was 1700) so the right tile's name clears the Ethlenos mark
+      // and the feed's bottom bar; the captions move up with it. Small quiet captions (the AI's pick let loud punch
+      // captions sit on top of the tiles and labels; the reference has none); a style the creator chose still wins
+      font: FONT, weight: 400, strip: "tiles", tile: 1, stripY: 1640, spread: 1, label: 56, slam: true, pulse: true,
+      title: { y: 192, size: 40 }, recap: false, cap: "minimal", capY: 1290, clip: {} }
     ,
     // START. BENCH. CUT. across the top from the first frame; each name goes under its word when it is judged
     { id: "headings", name: "Top headings", ref: "https://www.tiktok.com/@kenlovehoops/video/7344520111665220910",
@@ -112,7 +115,7 @@
       { id: "up", say: "Filmed upright, with your face in the top part of the frame", soft: true, check: (m) => m.length === 1 && (!m[0].w || m[0].h >= m[0].w) }
     ],
     tokens: 4,
-    preview: "next/at/r03.mp4", poster: "next/at/r03.jpg",
+    preview: "next/at/r03.mp4?v=w3", poster: "next/at/r03.jpg?v=w3",
     prompt(words, opt) {
       const heard = words.map((w, i) => i + "|" + w.s.toFixed(2) + "|" + w.w).join(" ");
       return "Ethlenos (formerly vClyps) auto template. You fill in a video template from a creator's timed transcript. Reply with ONE JSON object and nothing else.\n" +
@@ -138,6 +141,13 @@
         let i = said(words, o.say, 0); if (i < 0) i = said(words, o.name, 0);
         if (i < 0) throw new Error("\"" + o.name + "\" wasn't heard as one of your three. Name all three out loud near the start, then try again.");
         o.first = i;
+        /* 2026-12-17: the tile shows the creator's word. A name the AI wrote that isn't said anywhere becomes the words
+           said where the option is first named (punctuation cleaned) */
+        if (said(words, o.name, 0) < 0) {
+          const n = Math.max(1, norm(o.say || o.name).split(" ").filter(Boolean).length);
+          const own = cut(words.slice(i, i + n).map((w) => w.w).join(" ").replace(/[^\p{L}\p{N}'’ -]+/gu, " ").replace(/\s+(and|or|with|of|the|&)$/i, ""), 10);
+          if (own) o.name = own;
+        }
       });
       const introEnd = Math.max.apply(null, opts.map((o) => o.first));
       // where each is talked about: its name (or the AI's words) said again after all three were named
@@ -206,7 +216,9 @@
           texts.push(lab(o, { text: nm, start: o.land, dur: len - o.land, size: px(nm.length > 7 ? 46 : 56), color: "#ffffff", x: hx, y: (F.headY + 80) / 1920, animIn: "fade", animInLen: 0.25 }));
         } else if (F.strip === "tag") {
           // a small tag in the lower middle for a moment: START  PIZZA
-          texts.push(lab(o, { text: WORD[o.verdict] + ": " + nm, start: o.land, dur: Math.min(2.2, len - o.land), size: s, color: "#111111", strokeW: 0, x: 0.5, y: F.tagY / 1920,
+          // it leaves when the next verdict's tag comes, so two tags never sit on one spot
+          const nx = opts.reduce((m, q) => (q !== o && q.land > o.land - 0.01 && q.land < m ? q.land : m), len);
+          texts.push(lab(o, { text: WORD[o.verdict] + ": " + nm, start: o.land, dur: Math.max(0.3, Math.min(2.2, nx - o.land - 0.05)), size: s, color: "#111111", strokeW: 0, x: 0.5, y: F.tagY / 1920,
             boxOn: true, boxColor: F.tagColor || COL[o.verdict], boxOpacity: 1, boxRadius: 0.2, animIn: "fade", animInLen: 0.2 }));
         }
         if (F.sounds !== false) {
@@ -223,7 +235,10 @@
           x: 0.5, y: F.recapY / 1920, lineH: 1.25, boxOn: true, boxColor: F.recapColor || "#0a0c16", boxOpacity: 0.85, boxRadius: 0.25, animIn: "fade", animInLen: 0.3 }));
       }
       // the title chip, from the first frame
-      const title = String(A.title || "").replace(/\s+/g, " ").trim().slice(0, 18).toUpperCase();
+      // the edition only in the creator's words (2026-12-17: it was shown unchecked); else the chip is just START, BENCH, CUT
+      const heard = new Set(); words.forEach((w) => norm(w.w).split(" ").forEach((x) => x && heard.add(x)));
+      let title = cut(String(A.title || ""), 18).toUpperCase();
+      if (!norm(title) || !norm(title).split(" ").every((x) => heard.has(x) || heard.has(x.replace(/s$/, "")) || heard.has(x + "s"))) title = "";
       if (TI) texts.unshift(Object.assign({ text: "START, BENCH, CUT" + (title ? ": " + title : ""), start: 0, dur: TI.dur ? Math.min(TI.dur, len) : len, size: px(TI.size), color: "#ffffff", x: 0.5, y: TI.y / 1920,
         font: F.font, weight: F.weight, upper: true, boxOn: true, boxColor: TI.color || "#0a0c16", boxOpacity: TI.opacity || 0.75, boxRadius: 0.5, shadow: false },
         TI.ink ? { color: TI.ink } : {}, TI.plain ? { boxOn: false, strokeColor: "#000000", strokeW: 0.1 } : {}));

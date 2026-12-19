@@ -113,7 +113,7 @@
       { id: "up", say: "Filmed upright works best, with the lower left of each person's half kept clear", soft: true, check: (m) => m.length === 1 && (!m[0].w || m[0].h >= m[0].w) }
     ],
     tokens: 4,
-    preview: "next/at/r02.mp4?v=0.137.1", poster: "next/at/r02.jpg?v=0.137.1",
+    preview: "next/at/r02.mp4?v=w3", poster: "next/at/r02.jpg?v=w3",
     prompt(words, opt) {
       const said = words.map((w, i) => i + "|" + w.s.toFixed(2) + "|" + w.w).join(" ");
       return "Ethlenos (formerly vClyps) auto template. You fill in a video template from a creator's timed transcript. Reply with ONE JSON object and nothing else.\n" +
@@ -165,7 +165,11 @@
       const W = (t, z) => widthOf(t, z, F), FIT = (t, z, m, mn) => fit(t, z, m, mn, F);
       const cols = F.cols || COLS, ncol = (p) => (F.nums === "white" ? "#ffffff" : cols[p]);
       // the title: small, at the top, from the first frame until they ask (or for its own few seconds)
-      const title = cut(A.title || "Draft", 24);
+      // 2026-12-17: the title only in the creator's words (a topic they never said, "Pizza toppings draft!" for a video
+      // that never says pizza, is not shown); else the plain "Draft"
+      const heard = new Set(["draft"]); words.forEach((w) => norm(w.w).split(" ").forEach((x) => x && heard.add(x)));
+      let title = cut(A.title || "", 24);
+      if (!norm(title) || !norm(title).split(" ").every((x) => heard.has(x) || heard.has(x.replace(/s$/, "")) || heard.has(x + "s"))) title = "Draft";
       const tEnd = TI.dur ? Math.min(TI.dur, end, len) : Math.min(end, len);
       if (TI.on !== false) texts.push(text(Object.assign({ text: title, start: 0, dur: Math.max(0.5, tEnd), size: FIT(title, U(TI.size), 0.9, U(Math.round((TI.size * 4) / 7))), y: TI.y / FH, strokeW: 0.06, animIn: "fade", animInLen: 0.2 }, st,
         TI.chip ? { color: "#111111", strokeW: 0, boxOn: true, boxColor: "#ffffff", boxOpacity: 1, boxRadius: 0.25 } : {},
@@ -181,7 +185,8 @@
       for (let p = 0; p < 2 && LS; p++) {
         const L = LS[p], top = L.y + (F.names ? HDR : 0);
         if (F.names) {
-          const nm = String(names[p] || "Player " + (p + 1)).slice(0, 14);
+          // 2026-12-17 (fuzz: "Player 8"): a name shows only when it is said in the talk; else the plain Player 1 / Player 2
+          const said = names[p] && cut(String(names[p]), 14), nm = said && findSaid(words, said, 0) >= 0 ? said : "Player " + (p + 1);
           texts.push(text(Object.assign({ text: nm, start: 0, dur: len, size: U(F.num + 2), color: cols[p], x: X(L, L.x + W(nm, U(F.num + 2)) * FW / 2), y: (L.y + (F.hdrY || 20)) / FH, animIn: "fade", animInLen: 0.2 }, st)));
         }
         texts.push(text(Object.assign({ text: "1.\n2.\n3.\n4.\n5.", start: 0, dur: len, size: NZ, color: ncol(p), lineH: RHs / F.num, x: X(L, L.x + 8 + (15 * F.num) / 44), y: (top + 2 * RHs + RHs / 2 - 4) / FH, animIn: "fade", animInLen: 0.2 }, st)));

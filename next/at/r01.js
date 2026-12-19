@@ -116,7 +116,7 @@
 
   ET.add({
     id: "rank-moments", name: "Moments countdown (Top 5)", lane: "rank",
-    about: "Your five best moments, counted down. A small title and a numbered list sit over your video; each moment's name fills its line the moment you say it, and number 1 comes last in gold.",
+    about: "Your best moments, up to five, counted down. A small title and a numbered list sit over your video; each moment's name fills its line the moment you say it, and number 1 comes last in gold.",
     steps: ["Cut your clips into one video and talk over it, naming each moment: number five, number four… down to number one", "Ethlenos listens for each moment you name", "The list fills in as you say each one. You can change any of it after"],
     needs: [
       { id: "one", say: "One video, already cut from your clips, in the order you count down", check: (m) => m.length === 1 && m[0].type === "video" },
@@ -165,7 +165,15 @@
       const W = (t, z) => textW(t, z, F);
       // a label as the format writes it: capitals (as the AI gives them) or as a sentence
       const say = (t) => (F.caps ? t : t.charAt(0) + t.slice(1).toLowerCase());
-      const title = String(A.title || "").replace(/\s+/g, " ").trim().toUpperCase().slice(0, 22) || ("TOP " + total + " MOMENTS");
+      /* 2026-12-17 (fuzz: "TOP 9275 MOMENTS"): the title holds only the creator's words. Its count is the number they said
+         or the real count of the list; any other number, or a word nobody said, and the title is the plain TOP N MOMENTS. */
+      const NW = { one: "1", two: "2", three: "3", four: "4", five: "5", six: "6", seven: "7", eight: "8", nine: "9", ten: "10" };
+      const toks = (t) => norm(String(t || "").replace(/(\d)([a-z])/gi, "$1 $2")).split(" ").filter(Boolean).map((x) => NW[x] || x);
+      const heard = new Set(["top", "moments", String(total)]);
+      words.forEach((w) => toks(w.w).forEach((x) => heard.add(x)));
+      let title = cut(String(A.title || "").replace(/\s+/g, " ").trim().toUpperCase(), 22);
+      if (!toks(title).every((x) => heard.has(x) || heard.has(x.replace(/s$/, "")) || heard.has(x + "s"))) title = "";
+      title = title || ("TOP " + total + " MOMENTS");
       /* 0.136.0: the tag shows only when the creator says it (it used to default to "(WAIT FOR #1)", words nobody said) */
       const sub0 = String(A.subtitle || "").replace(/\s+/g, " ").trim().toUpperCase().slice(0, 20);
       const sub = sub0 && norm(sub0) && (" " + norm(words.map((w) => w.w).join(" ")) + " ").includes(" " + norm(sub0) + " ") ? sub0 : "";

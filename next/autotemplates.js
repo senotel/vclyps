@@ -184,7 +184,7 @@
      or null, cap: a caption style, "ai" (the answer's) or null, clip: the footage's place. */
   const RANK_FORMATS = [
     { id: "split", name: "Split board", ref: "https://www.tiktok.com/@austinfelt/video/7369338514397318443",
-      board: null, look: null, tile: "white", land: "hover", title: { y: 0.075, size: 26 }, cap: "ai", capY: 0.43, clip: { ty: -0.17 } }
+      board: null, look: null, tile: "white", land: "hover", title: { y: 0.075, size: 26 }, cap: "ai", capY: 0.415, clip: { ty: -0.17 } }
     ,
     // a small face strip on top, a tall board under it with thin label cells; each thing appears on its row in its tier's colour
     { id: "tall", name: "Tall board", ref: "https://www.tiktok.com/@austinfelt/video/7356021463977037098",
@@ -201,7 +201,7 @@
       board: { x: 0.04, y: 0.1, w: 0.92, h: 0.28 }, look: { lw: 150, cap: 30 }, tile: "white", land: "place", title: { y: 0.075, size: 16, plain: true }, cap: null, clip: { ty: 0.12 } },
     // the title big for the first three seconds only, outlined words on the board, bold captions
     { id: "title-first", name: "Title first", ref: "https://www.tiktok.com/@.ishoya/video/7370005523447532843",
-      board: null, tile: "plain", title: { y: 0.1, size: 40, dur: 3, plain: true }, cap: "punch", capY: 0.43, clip: { ty: -0.17 } },
+      board: null, tile: "plain", title: { y: 0.1, size: 40, dur: 3, plain: true }, cap: "punch", capY: 0.415, clip: { ty: -0.17 } },
     // the plainest board: no title, no sounds, small captions, each thing just appears on its row
     { id: "quiet", name: "Quiet board", ref: "made",
       board: null, tile: "white", land: "place", title: null, cap: "minimal", capY: 0.44, sounds: false, clip: { ty: -0.17 } },
@@ -213,7 +213,7 @@
       board: { x: 0, y: 0.05, w: 1, h: 0.42 }, tile: "white", title: null, cap: "classic", capY: 0.58, clip: { ty: 0.2 } },
     // a narrow board down the left side, the face on the right, a big title for the first seconds only
     { id: "side-board", name: "Side board", ref: "https://www.tiktok.com/@ricoincarnati/video/7424968628166085930",
-      board: { x: 0.02, y: 0.16, w: 0.55, h: 0.5 }, look: { lw: 220, cap: 64 }, tile: "row", land: "place", title: { y: 0.1, size: 30, dur: 3 }, cap: "minimal", capY: 0.74, clip: { tx: 0.2, zoom: 1.45 } },
+      board: { x: 0.02, y: 0.16, w: 0.55, h: 0.5 }, look: { lw: 220, cap: 64 }, tileScale: 1.8, tile: "row", land: "place", title: { y: 0.1, size: 30, dur: 3 }, cap: "minimal", capY: 0.74, clip: { tx: 0.2, zoom: 1.45 } },
     //RANK_FORMATS_MORE
   ];
 
@@ -258,11 +258,15 @@
     build(A, words, ed, o) {
       o = o || {};
       if (!A || !Array.isArray(A.items) || !A.items.length) throw new Error("No ranked items were heard. Name each thing and say its tier out loud, then try again.");
-      const tiers = o.tiers && o.tiers.length ? o.tiers.slice(0, 8) : boardTiers(A.tiers && A.tiers.length ? A.tiers : A.items.map((x) => x.tier));
+      // 2026-12-17: a tier name longer than its cell is shortened at a whole word (boardTiers cut it mid-word: "a mu")
+      const cutT = (t) => { t = String(t || "").replace(/\s+/g, " ").trim(); if (t.length <= 14) return t; const c = t.slice(0, 14), sp = c.lastIndexOf(" "); return sp >= 2 ? c.slice(0, sp) : c; };
+      const tiers = o.tiers && o.tiers.length ? o.tiers.slice(0, 8) : boardTiers((A.tiers && A.tiers.length ? A.tiers : A.items.map((x) => x.tier)).map(cutT));
       const row = (name) => { const k = tierKey(name); const i = tiers.findIndex((t) => tierKey(t) === k); return i >= 0 ? i : -1; };
       const len = ed.length;
+      // 2026-12-17: a long name or title is shortened at a whole word, never mid-word ("Cheerios and a much lo")
+      const cutW = (t, max) => { t = String(t || "").replace(/\s+/g, " ").trim(); if (t.length <= max) return t; const c = t.slice(0, max), sp = c.lastIndexOf(" "); return (sp >= 3 ? c.slice(0, sp) : c).replace(/[\s,;:.!?-]+$/, "").replace(/\s+(and|or|with|of|the|a|an|to|in|on|for|your|my)$/i, ""); };
       // where each item comes in and lands
-      let from = 0;
+      let from = 0, late = 0;
       const items = [];
       A.items.forEach((it) => {
         let r = row(it.tier);
@@ -280,11 +284,16 @@
         let vi = it.verdict ? findSaid(words, it.verdict, at) : -1, guessed = false;
         if (vi < 0) { vi = findSaid(words, tiers[r], at); guessed = true; }
         if (vi >= 0 && words[vi].s - appear > (guessed ? 6 : 25)) vi = -1;   // a tier word far away is another item's
-        const land = clamp(vi >= 0 ? words[vi].s + 0.3 : appear + 1.5, appear + 0.9, len - 0.2);
         if (si >= 0) from = si + 1;
-        items.push({ name: String(it.name || it.say || "").slice(0, 22), row: r, appear: appear, land: land });
+        // 2026-12-17 (fuzz): one that would come in too late to land before the video ends (an unheard name near the end,
+        // or a transcript longer than the footage) is left out; it used to start after the end with negative keyframes
+        if (appear + 0.9 > len - 0.2) { late++; return; }
+        const land = clamp(vi >= 0 ? words[vi].s + 0.3 : appear + 1.5, appear + 0.9, len - 0.2);
+        const name = cutW(it.name || (si >= 0 ? it.say : ""), 22);   // no name: its said words, only when they were heard
+        if (!name) return;   // nothing to write on its tile
+        items.push({ name: name, row: r, appear: appear, land: land });
       });
-      if (!items.length) throw new Error("The items and the tiers didn't match up. Say each tier clearly and try again.");
+      if (!items.length) throw new Error(late ? "Your list comes after the video ends, so nothing could land on the board. Use a video that holds all of your talking, then try again." : "The items and the tiers didn't match up. Say each tier clearly and try again.");
 
       /* 0.128.0 the format (formats[0] is the board as it always was): where the board sits (BR, fractions of the
          frame), how it is drawn, the tiles, the title, the captions and the face */
@@ -292,15 +301,40 @@
       const BR = F.board || { x: 0, y: 0.5, w: 1, h: 0.5 };
       const PAL = PALETTES[o.palette] || F.cols || null;
       const FOOT = BR.foot || 0;   // an empty strip of board under the rows (a fraction of the frame), so no tile sits under the app's buttons
-      const B = drawBoard(tiers, PAL, Object.assign({ H: ((BR.h + FOOT) * 1920) / BR.w, foot: (FOOT * 1920) / BR.w }, F.look || {})), n = tiers.length;
+      // 2026-12-17 (re-audit): a thin label column made for letters (S, A, B) gets wider when the tiers are words ("Goated"
+      // was too small to read in it)
+      const LK = Object.assign({}, F.look || {});
+      if (LK.lw && LK.lw < 200 && tiers.some((t) => t.replace(/[+-]/g, "").length > 2)) LK.lw = 210;
+      const B = drawBoard(tiers, PAL, Object.assign({ H: ((BR.h + FOOT) * 1920) / BR.w, foot: (FOOT * 1920) / BR.w }, LK)), n = tiers.length;
       const COLS = PAL && PAL.length ? PAL : TIER_COLORS, rowCol = (r) => COLS[Math.round((r / Math.max(1, n - 1)) * (COLS.length - 1))];
       // tileSlots lays tiles out on a board in the bottom half; the same layout moved and scaled onto this board
       const bx = (x) => BR.x + x * BR.w, by = (y) => BR.y + (y - 0.5) * 2 * BR.h;
-      const slots = tileSlots(items, n, B.labelW).map((s) => ({ size: s.size * BR.w * (F.tileScale || 1), x: bx(s.x), y: by(s.y) }));
+      let raw = tileSlots(items, n, B.labelW);
+      /* 2026-12-17 (re-audit: the side board's things were too small to read): a format's tileScale makes the tiles bigger
+         and lays each line of a row out again from the label column, so no tile sits on another; a line that would run past
+         the edge is scaled down to fit */
+      if (F.tileScale && F.tileScale !== 1) {
+        const L0 = B.labelW + 0.025, avail = 0.985 - L0, gap = 0.015, lines = {};
+        raw.forEach((s, k) => { const key = items[k].row + ":" + s.y.toFixed(4); (lines[key] = lines[key] || []).push(k); });
+        const out = raw.slice();
+        Object.keys(lines).forEach((key) => {
+          const ks = lines[key], need = ks.reduce((t, k) => t + raw[k].w, 0), kk = Math.min(F.tileScale, (avail - gap * (ks.length - 1)) / need);
+          let left = L0;
+          ks.forEach((k) => { const w = raw[k].w * kk; out[k] = { size: raw[k].size * kk, w: w, x: left + w / 2, y: raw[k].y }; left += w + gap; });
+        });
+        raw = out;
+      }
+      const slots = raw.map((s) => ({ size: s.size * BR.w, x: bx(s.x), y: by(s.y) }));
       const texts = [];
       // the title: over the forehead line the whole video, or the format's own
       const TT = F.title;
-      if (A.title && o.title !== false && TT) texts.push(Object.assign({ text: String(A.title).slice(0, 24), start: 0, dur: TT.dur ? Math.min(TT.dur, len) : len, size: TT.size, color: "#ffffff", x: 0.5, y: TT.y,
+      // a big title that wraps onto two lines comes down a little, so its first line never runs off the top
+      // 2026-12-17: the title only in the creator's own words (a plural or singular of a said word counts); else no title
+      const heard = new Set(); words.forEach((w) => norm(w.w).split(" ").forEach((x) => x && heard.add(x)));
+      const saidTok = (x) => heard.has(x) || heard.has(x.replace(/s$/, "")) || heard.has(x + "s");
+      let tt = cutW(A.title, TT && TT.dur ? 18 : 24);
+      if (tt && !norm(tt).split(" ").every(saidTok)) tt = "";
+      if (tt && o.title !== false && TT) texts.push(Object.assign({ text: tt, start: 0, dur: TT.dur ? Math.min(TT.dur, len) : len, size: TT.size, color: "#ffffff", x: 0.5, y: TT.size >= 36 && tt.length > 10 ? Math.max(TT.y, 0.135) : TT.y,
         font: "Bricolage Grotesque", weight: 800, strokeColor: "#000000", strokeW: 0.1, shadow: false, animIn: "pop", animInLen: 0.5 },
         TT.chip ? { color: "#111111", strokeW: 0, boxOn: true, boxColor: "#ffffff", boxOpacity: 1, boxRadius: 0.25, animIn: "fade", animInLen: 0.3 } : {},
         TT.bar ? { strokeW: 0, boxOn: true, boxColor: "#000000", boxOpacity: 0.85, boxRadius: 0.1, animIn: "fade", animInLen: 0.3 } : {},
@@ -308,7 +342,10 @@
       const TS = { white: { color: "#111111", boxOn: true, boxColor: "#ffffff", boxOpacity: 1, boxRadius: 0.18 },
         dark: { color: "#ffffff", boxOn: true, boxColor: "#111111", boxOpacity: 0.9, boxRadius: 0.18 },
         plain: { color: "#ffffff", strokeColor: "#000000", strokeW: 0.12 } };
-      const hx = F.wait ? F.wait.x : bx(0.6), hy = F.wait ? F.wait.y : by(0.75);   // where a tile waits for its tier
+      /* where a tile waits for its tier. 2026-12-17 (re-audit: a waiting tile sat on a row line, over a tile that had already
+         landed): it waits just outside the board, on the edge toward the face (the top edge of a board in the lower part
+         of the frame, the bottom edge of one at the top), never over a row */
+      const hx = F.wait ? F.wait.x : bx(0.6), hy = F.wait ? F.wait.y : BR.y >= 0.3 ? BR.y - 0.018 : Math.min(0.9, BR.y + BR.h + FOOT + 0.03);
       items.forEach((it, k) => {
         const size = slots[k].size, slotX = slots[k].x, y = slots[k].y;
         const hold = Math.max(0.05, it.land - 0.3 - it.appear), drop = it.land - it.appear;
@@ -367,7 +404,7 @@
   const TALK = {
     id: "talk-video", name: "Talking video", lane: "talk", look: "talk", base: true,
     about: "You talking to the camera, with a hook title, key words popping up as you say them, captions and sounds on the beats.",
-    steps: ["You talk to the camera", "Ethlenos picks the hook, the key words and the beats", "You can change any of it after"],
+    steps: ["You talk to the camera", "Ethlenos picks the hook and the key words from what you say, and the beats", "You can change any of it after"],
     needs: [
       { id: "one", say: "One video of you talking to the camera", check: (m) => m.length === 1 && m[0].type === "video" },
       { id: "len", say: "5 seconds to 4 minutes", check: (m) => m.length === 1 && m[0].duration >= 5 && m[0].duration <= 240, wait: (m) => m.length === 1 && !m[0].duration }
@@ -377,7 +414,7 @@
       const said = words.map((w, i) => i + "|" + w.s.toFixed(2) + "|" + w.w).join(" ");
       return "Ethlenos (formerly vClyps) auto template. You fill in a video template from a creator's timed transcript. Reply with ONE JSON object and nothing else.\n" +
         "TEMPLATE: \"Talking video\". The creator talks to the camera. A short hook title shows for the first seconds; a few key words pop up big on the moment they are said; captions run along the speech; a sound lands only where it clearly lands a joke or a beat.\n" +
-        "JSON to return:\n{\n \"title\": \"the hook, max 28 letters, in the creator's voice\",\n \"pops\": [{\"say\": \"the transcript word(s), copied as written\", \"text\": \"what pops up, max 16 letters\"}],  // 2 to 6, the words that matter most, spread out\n \"captionStyle\": \"one of the caption styles\",\n \"sfx\": [{\"say\": \"transcript word(s)\", \"sound\": \"from the sounds\", \"why\": \"the joke or beat it lands\"}]  // an empty list is better than one that doesn't fit\n}\n" +
+        "JSON to return:\n{\n \"title\": \"the hook, max 28 letters: the creator's own words, copied as said (usually from their first sentence), or empty\",\n \"pops\": [{\"say\": \"the transcript word(s), copied as written\", \"text\": \"what pops up: those same said words or a part of them, max 16 letters (a number may be written in digits); never a word that is not said there\"}],  // 2 to 6, the words that matter most, spread out\n \"captionStyle\": \"one of the caption styles\",\n \"sfx\": [{\"say\": \"transcript word(s)\", \"sound\": \"from the sounds\", \"why\": \"the joke or beat it lands\"}]  // an empty list is better than one that doesn't fit\n}\n" +
         "Caption styles: " + Object.keys(CAPS).map((k) => k + " (" + CAPS[k] + ")").join("; ") + ".\n" +
         "Sounds (real recordings): " + (opt.sounds || []).join("; ") + ".\n" +
         (opt.capStyle ? "The creator chose the caption style " + opt.capStyle + ": use it.\n" : "") +
@@ -389,20 +426,39 @@
       o = o || {};
       if (!A || typeof A !== "object") throw new Error("Nothing came back for this video. Try again.");
       const len = ed.length, texts = [];
-      if (A.title && o.title !== false) texts.push({ text: String(A.title).slice(0, 30), start: 0, dur: Math.min(3.2, len), size: 24, color: "#ffffff", x: 0.5, y: 0.16,
+      // 2026-12-17: shortened at a whole word, never mid-word
+      const cutW = (t, max) => { t = String(t || "").replace(/\s+/g, " ").trim(); if (t.length <= max) return t; const c = t.slice(0, max), sp = c.lastIndexOf(" "); return (sp >= 3 ? c.slice(0, sp) : c).replace(/[\s,;:.!?-]+$/, "").replace(/\s+(and|or|with|of|the|a|an|to|in|on|for|your|my)$/i, ""); };
+      /* 2026-12-17 (fuzz: "3146 AM" popped up, a number nobody said): a pop shows only words said where it pops. Its words
+         (numbers as digits or words) must all be in the transcript around that spot; if not, the said words themselves pop
+         (punctuation cleaned), and if those don't fit either, nothing pops there. */
+      const NW = { zero: "0", one: "1", two: "2", three: "3", four: "4", five: "5", six: "6", seven: "7", eight: "8", nine: "9", ten: "10", eleven: "11", twelve: "12",
+        thirteen: "13", fourteen: "14", fifteen: "15", sixteen: "16", seventeen: "17", eighteen: "18", nineteen: "19", twenty: "20", thirty: "30", forty: "40", fifty: "50", hundred: "100", first: "1", second: "2", third: "3" };
+      const toks = (t) => norm(String(t || "").replace(/(\d)([a-z])/gi, "$1 $2").replace(/([a-z])(\d)/gi, "$1 $2")).split(" ").filter(Boolean).map((x) => NW[x] || x);
+      // the hook title too: only when its words are the creator's own (said somewhere), else no title
+      const all = new Set(); words.forEach((w) => toks(w.w).forEach((x) => all.add(x)));
+      let title = cutW(A.title, 30);
+      if (title && !toks(title).every((x) => all.has(x) || all.has(x.replace(/s$/, "")) || all.has(x + "s"))) title = "";
+      if (title && o.title !== false) texts.push({ text: title, start: 0, dur: Math.min(3.2, len), size: 24, color: "#ffffff", x: 0.5, y: 0.16,
         font: "Bricolage Grotesque", weight: 800, boxOn: true, boxColor: "#000000", boxOpacity: 0.78, boxRadius: 0.2, shadow: false, animIn: "pop", animInLen: 0.4 });
       let from = 0, last = -9;
       if (o.pops !== false) (Array.isArray(A.pops) ? A.pops : []).slice(0, 6).forEach((p) => {
         const i = findSaid(words, p && p.say, from); if (i < 0) return;
-        const t = words[i].s; if (t - last < 2.5 || t < 2) return;
+        const t = words[i].s; if (t - last < 2.5 || t < 2 || t > len - 0.5) return;
+        const n = Math.max(1, toks(p.say).length), near = new Set();
+        words.slice(Math.max(0, i - 3), i + n + 6).forEach((w) => toks(w.w).forEach((x) => near.add(x)));
+        const own = words.slice(i, i + n).map((w) => w.w).join(" ").replace(/[^\p{L}\p{N}'’ -]+/gu, " ").replace(/\s+/g, " ").trim();
+        let shown = cutW(p.text, 18);
+        if (!shown || !toks(shown).length || !toks(shown).every((x) => near.has(x))) shown = own.length <= 18 ? own : "";
+        if (!shown) return;
         from = i + 1; last = t;
-        texts.push({ text: String(p.text || p.say).slice(0, 18).toUpperCase(), start: Math.max(0, t - 0.05), dur: 1.3, size: 34, color: "#ffffff", x: 0.5, y: 0.36,
+        // 2026-12-17 (re-audit): under the chin (y 0.5, was 0.36 right over the face), above the captions
+        texts.push({ text: shown.toUpperCase(), start: Math.max(0, t - 0.05), dur: Math.min(1.3, len - t + 0.05), size: 34, color: "#ffffff", x: 0.5, y: 0.5,
           font: "Bricolage Grotesque", weight: 800, strokeColor: "#000000", strokeW: 0.12, shadow: false, animIn: "pop", animInLen: 0.3 });
       });
       const sfx = [];
       if (o.sounds !== false) (Array.isArray(A.sfx) ? A.sfx : []).slice(0, 5).forEach((c) => {
         if (!c || !c.sound || !c.why || !ed.hasSound(c.sound)) return;
-        const i = findSaid(words, c.say, 0); if (i >= 0) sfx.push({ name: c.sound, start: words[i].s, gain: 0.8, why: c.why });
+        const i = findSaid(words, c.say, 0); if (i >= 0 && words[i].s < len - 0.2) sfx.push({ name: c.sound, start: words[i].s, gain: 0.8, why: c.why });
       });
       return { clip: { ty: 0 }, texts: texts, sfx: sfx, captions: { style: CAPS[A.captionStyle] ? A.captionStyle : "punch", y: 0.72 },
         summary: texts.length + " on-screen words, " + sfx.length + " sound" + (sfx.length === 1 ? "" : "s") };
