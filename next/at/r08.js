@@ -31,8 +31,79 @@
   const NAME_Y = 1180 / 1920, BIG_Y = 1130 / 1920, TOP_Y = 172 / 1920;
 
   // a size (px) that keeps a line of this many letters inside maxw pixels (Inter Bold is about 0.58 em a letter)
-  const fit = (s, px, maxw) => Math.max(40, Math.min(px, maxw / (0.58 * Math.max(1, String(s).length))));
-  const clean = (s, n) => String(s == null ? "" : s).replace(/\s+/g, " ").trim().slice(0, n);
+  // (2026-12-17: capitals and digits count wider, about 0.7 em; "CHEAPEST TO MOST EXPENSIVE" ran onto a second line)
+  const emOf = (s) => { let e = 0; for (const ch of String(s)) e += /[A-Z0-9$#@MW]/.test(ch) ? 0.7 : ch === " " ? 0.3 : 0.58; return Math.max(0.58, e); };
+  const fit = (s, px, maxw) => Math.max(40, Math.min(px, maxw / emOf(s)));
+  // a line's width in frame pixels, measured in the template's font (the estimate above when there is no canvas)
+  let ruler = null;
+  const measure = (s, px) => { try { if (!ruler) ruler = document.createElement("canvas").getContext("2d"); ruler.font = "700 " + px + 'px "Inter", system-ui, sans-serif'; return ruler.measureText(String(s)).width; } catch (e) { return emOf(s) * px; } };
+  // cut to n letters, at a word when the cut would split one (2026-12-17: "Champagne and a mu")
+  const clean = (s, n) => { const x = String(s == null ? "" : s).replace(/\s+/g, " ").trim(); if (x.length <= n) return x; const c = x.slice(0, n), sp = c.lastIndexOf(" "); let r = (x[n] === " " || sp < 1 ? c : c.slice(0, sp)).trim(); for (let k = 0; k < 3; k++) r = r.replace(/\s+(and|a|an|the|of|or|to|with|for|in|on|&|-)$/i, ""); return r; };   // never ends on a joining word (2026-12-19)
+
+  /* 2026-12-17 ── the numbers heard in the words (from r21.js): a number the AI puts on screen (a price, a score) shows only
+     when the creator said it where the AI points. Digits ("$1,000", "10k", "2.5") and words ("twenty five", "a hundred"). ── */
+  const ONES_W = { zero: 0, one: 1, two: 2, three: 3, four: 4, five: 5, six: 6, seven: 7, eight: 8, nine: 9, ten: 10, eleven: 11, twelve: 12, thirteen: 13,
+    fourteen: 14, fifteen: 15, sixteen: 16, seventeen: 17, eighteen: 18, nineteen: 19 };
+  const TENS_W = { twenty: 20, thirty: 30, forty: 40, fifty: 50, sixty: 60, seventy: 70, eighty: 80, ninety: 90 };
+  const MULT_W = { hundred: 100, thousand: 1000, grand: 1000, k: 1000, million: 1e6, mil: 1e6, billion: 1e9 };
+  const numTok = (w) => String(w || "").toLowerCase().replace(/[“”"!?;:()]/g, "").replace(/\.$/, "").trim();
+  function digitVal(t) {
+    const m = /^[$£€]?(\d{1,3}(?:,\d{3})+|\d+(?:\.\d+)?)(k|m|bn|million|thousand|grand)?[$£€%]?$/.exec(t.replace(/,$/, ""));
+    if (!m) { const u = /^[$£€#]?(\d+(?:\.\d+)?)(am|pm|st|nd|rd|th|s|x|kg|g|lb|lbs|ml|oz)$/.exec(t.replace(/,$/, "")); return u ? parseFloat(u[1]) : null; }   // "6am", "5th"
+    let v = parseFloat(m[1].replace(/,/g, ""));
+    if (m[2]) v *= m[2] === "k" || m[2] === "thousand" || m[2] === "grand" ? 1000 : m[2] === "bn" ? 1e9 : 1e6;
+    return v;
+  }
+  // every value the words from i on can mean ("five" / "five hundred"; "$1" ",000")
+  function valuesAt(words, i) {
+    const out = [], parts = [];
+    for (let k = i; k < Math.min(words.length, i + 8); k++) numTok(words[k].w).split(/[-/]/).forEach((p) => p && parts.push(p));
+    if (!parts.length) return out;
+    while (parts.length > 1 && /^[$£€]?\d/.test(parts[0]) && /^[,.]\d/.test(parts[1])) parts.splice(0, 2, parts[0] + parts[1]);
+    const d = digitVal(parts[0]);
+    if (d != null) {
+      out.push(d);
+      let v = d;
+      for (let k = 1; k < parts.length && MULT_W[parts[k].replace(/[^a-z]/g, "")]; k++) { v *= MULT_W[parts[k].replace(/[^a-z]/g, "")]; out.push(v); }
+      // 2026-12-19: "8 and a half" (8.5) and "9 point 5" (9.5)
+      const w1 = (k) => String(parts[k] || "").replace(/[^a-z0-9]/g, "");
+      if (out.length === 1 && w1(1) === "and" && w1(2) === "a" && w1(3) === "half") out.push(d + 0.5);
+      if (out.length === 1 && w1(1) === "point") { const f = digitVal(parts[2] || "") != null ? digitVal(parts[2]) : ONES_W[w1(2)]; if (f != null && f < 10 && f >= 0) out.push(d + f / 10); }
+      return out;
+    }
+    let total = 0, cur = 0, any = false;
+    for (let k = 0; k < parts.length; k++) {
+      const p = parts[k].replace(/[^a-z]/g, "");
+      if (p === "a" && k === 0 && parts[1] && MULT_W[parts[1].replace(/[^a-z]/g, "")]) { cur = 1; continue; }
+      if (p === "and" && any && parts[k + 1] === "a" && parts[k + 2] && parts[k + 2].replace(/[^a-z]/g, "") === "half") { cur += 0.5; k += 2; out.push(total + cur); continue; }   // "four and a half (thousand)"
+      if (p === "point" && any && parts[k + 1] && ONES_W[parts[k + 1].replace(/[^a-z]/g, "")] != null && ONES_W[parts[k + 1].replace(/[^a-z]/g, "")] < 10) { out.push(total + cur + ONES_W[parts[k + 1].replace(/[^a-z]/g, "")] / 10); break; }   // "nine point five"
+      if (p === "and" && any) continue;
+      if (ONES_W[p] != null) cur += ONES_W[p];
+      else if (TENS_W[p] != null) cur += TENS_W[p];
+      else if (MULT_W[p] && (any || cur)) { if (MULT_W[p] === 100) cur = (cur || 1) * 100; else { total += (cur || 1) * MULT_W[p]; cur = 0; } }
+      else break;
+      any = true;
+      out.push(total + cur);
+    }
+    return out;
+  }
+  // the numbers written in a shown value ("$12", "8/10", "$1,500", "2.5k")
+  function numsIn(s) {
+    const out = [];
+    for (const m of String(s || "").matchAll(/\d[\d,]*(?:\.\d+)?(k\b)?/gi)) { const v = parseFloat(m[0].replace(/,/g, "")); if (isFinite(v)) out.push(m[1] ? v * 1000 : v); }
+    return out;
+  }
+  // true when every number in `shown` is said between word a and word b, and so is every other word in it ("12 dollars")
+  function numsHeard(words, shown, a, b) {
+    const want = numsIn(shown), heard = [], said = new Set();
+    for (let i = Math.max(0, a); i < Math.min(b, words.length); i++) { valuesAt(words, i).forEach((v) => heard.push(v)); said.add(norm(words[i].w)); }
+    const rest = norm(String(shown || "").replace(/\d[\d,]*(?:\.\d+)?k?/gi, " ")).split(" ").filter((x) => x.length > 1);
+    // "3.50" said as "three fifty": the whole part and the cents each said
+    const got = (v) => heard.some((h) => Math.abs(h - v) < 1e-6) ||
+      (v % 1 > 0 && heard.some((h) => h === Math.floor(v)) && heard.some((h) => Math.abs(h - Math.round((v % 1) * 100)) < 1e-6)) ||
+      (v % 1 > 0 && v < 100 && heard.some((h) => h >= 100 && Math.abs(h - Math.round(v * 100)) < 1e-6));   // "one fifty" written "150" for $1.50
+    return want.every(got) && rest.every((x) => said.has(x));
+  }
 
   // a soft dark shade over the footage (bottom and a little at the top) so white words read on anything
   function shade() {
@@ -171,6 +242,11 @@
       /* 0.136.0: the scale shows only when both ends are said (it fell back to "cheapest" / "priciest", words nobody said) */
       let low = clean(crit.low || "", 14).toLowerCase(), high = clean(crit.high || "", 14).toLowerCase();
       if (!low || !high || findSaid(words, low, 0) < 0 || findSaid(words, high, 0) < 0) low = high = "";
+      // the high end as said: "cheapest to most expensive" reads "most expensive", not the AI's one word (2026-12-17)
+      if (low) {
+        const li = findSaid(words, low, 0), hi = li >= 0 ? findSaid(words, high, li + 1) : -1;
+        if (hi > li + 2 && hi <= li + 4 && norm(words[li + 1].w) === "to") high = clean(words.slice(li + 2, hi + 1).map((w) => norm(w.w)).join(" "), 20);
+      }
 
       // 1) the opening, and where each thing is named in the lineup (before the countdown)
       const hi = A.hook && A.hook.say ? findSaid(words, A.hook.say, 0) : -1;
@@ -190,10 +266,21 @@
         if (ai < 0) throw new Error("The countdown wasn't heard. " + NEED);
         const a = words[Math.min(words.length - 1, ai + norm(cd.after).split(" ").length - 1)];
         steps.length = 0; for (let k = 0; k < 3; k++) steps.push(a.e + 0.45 + k);
+        // 2026-12-17: the count was not heard, so it is placed; it must end before "number one" is said (a fast creator
+        // says it within a second or two): then the three beats share the time up to there
+        let n1 = findSaid(words, "number one", ai + 1);
+        if (n1 < 0) n1 = findSaid(words, "number 1", ai + 1);
+        if (n1 < 0) TWIN[0].some((h) => { n1 = findSaid(words, "number " + h, ai + 1); return n1 >= 0; });
+        if (n1 >= 0 && words[n1].s - 0.35 < steps[2] + 0.3 && words[n1].s - a.e > 1.2) {
+          const room = words[n1].s - 0.35 - (a.e + 0.15);
+          for (let k = 0; k < 3; k++) steps[k] = a.e + 0.15 + (room * k) / 3;
+        }
       }
       const ti = cd.end ? findSaid(words, cd.end, at) : -1;
-      const tEnd = ti >= 0 && words[ti].s > steps[2] ? words[ti].s : steps[2] + 1;
+      let tEnd = ti >= 0 && words[ti].s > steps[2] ? words[ti].s : steps[2] + 1;
 
+      const BAG = T.saidBag(words);
+      const saidAt = (i, say) => words.slice(i, i + Math.max(1, norm(say).split(" ").length)).map((w) => String(w.w)).join(" ").replace(/[.,!?;:]+(?=\s|$)/g, "").trim();
       const picks = [];
       let nameFrom = lineFrom;
       const seen = [];
@@ -206,13 +293,18 @@
         let i = findSaid(words, say, lineFrom);
         if (i < 0 || words[i].s >= steps[0]) i = findSaid(words, name, lineFrom);
         if (i < 0 || words[i].s >= steps[0]) throw new Error("\"" + name + "\" wasn't heard before the countdown. " + NEED);
-        picks.push({ name: name, value: clean(it.value, 9), appear: words[i].s, say: say, pick: it.pick, valueSay: it.valueSay, k: k });
+        // 2026-12-19: a name the AI worded shows only when every word of it was said; else the words said where it is named
+        let shown = T.keepSaid(name, words, null, BAG);
+        if (!shown) shown = clean(saidAt(i, norm(say) && findSaid(words, say, lineFrom) === i ? say : name), 18);
+        picks.push({ name: shown, value: clean(it.value, 9), appear: words[i].s, say: say, pick: it.pick, valueSay: it.valueSay, k: k });
         seen.push(i);
       }
       if (new Set(picks.map((p) => p.appear.toFixed(2))).size < n) throw new Error("Two of the things were heard at the same moment. " + NEED);
 
       // 2) the reveals: "number N" said after the countdown, then the name, then the value
-      let prev = words.findIndex((w) => w.s >= tEnd);
+      // 2026-12-17: with no "time" heard, "number one" may follow the count at once (a misheard count, "Hey, what's up?"):
+      // the reveals are looked for right after the last count word, and "Time" then ends where "number one" starts
+      let prev = words.findIndex((w) => w.s >= (ti >= 0 && words[ti].s > steps[2] ? tEnd : steps[2] + 0.05));
       if (prev < 0) throw new Error("Nothing was said after the countdown. " + NEED);
       picks.forEach((p, k) => {
         let m = findSaid(words, "number " + SLOT_WORD[k], prev);
@@ -220,6 +312,7 @@
         if (m < 0) TWIN[k].some((h) => { m = findSaid(words, "number " + h, prev); return m >= 0; });
         if (m < 0) throw new Error("\"number " + SLOT_WORD[k] + "\" wasn't heard after the countdown. " + NEED);
         p.num = words[m].s;
+        if (k === 0 && p.num < tEnd) tEnd = Math.max(steps[2] + 0.3, p.num - 0.05);
         const afterNum = m + 2;
         let ni = findSaid(words, p.pick || p.say, afterNum);
         if (ni < 0) ni = findSaid(words, p.name, afterNum);
@@ -229,8 +322,12 @@
         if (p.value) {
           let vi = p.valueSay ? findSaid(words, p.valueSay, ni >= 0 ? ni + 1 : afterNum) : -1;
           if (vi < 0) vi = findSaid(words, p.value.replace(/[^0-9a-z]/gi, ""), ni >= 0 ? ni + 1 : afterNum);
+          // 2026-12-17: the value shows only when its number is said right there (the AI's "$12" is checked against the words)
+          const vn = vi >= 0 ? Math.max(1, norm(p.valueSay || p.value).split(" ").length) : 0;
+          if (vi >= 0 && !numsHeard(words, p.value, vi, vi + vn + 2)) vi = -1;
           if (vi >= 0 && words[vi].s - p.cut < 6) { vt = Math.max(words[vi].s, p.cut + 0.15); prev = vi + 1; }
         }
+        if (vt < 0) p.value = "";
         p.valueAt = vt > 0 ? Math.max(vt, p.cut + 0.3) : vt;
         if (vt < 0) prev = Math.max(m + 2, ni >= 0 ? ni + 1 : m + 2);
       });
@@ -308,7 +405,8 @@
       const TM = F.timer;
       const big = (txt, px, s, e) => texts.push(plain(txt, px, TM.y / 1920, s, e - s, Object.assign({ animIn: "pop", animInLen: 0.15, strokeW: 0.04 }, look(TM.box), TM.w ? { weight: TM.w } : {})));
       steps.forEach((s, i) => { if (TM) big(String(3 - i), TM.px, s, i < 2 ? steps[i + 1] : tEnd); sfx.push({ name: "ding", start: s, gain: TM ? 0.5 : 0.3, why: "the timer shows " + (3 - i) }); });
-      if (TM && TM.time !== false) big("Time", Math.round(TM.px * 0.733), tEnd, Math.max(tEnd + 0.5, Math.min(tEnd + 0.9, picks[0].num)));
+      // "Time" only when there is room for it before "number one" (2026-12-17: it sat on the "#1" for 0.4 s)
+      if (TM && TM.time !== false && picks[0].num - tEnd >= 0.4) big("Time", Math.round(TM.px * 0.733), tEnd, Math.min(tEnd + 0.9, picks[0].num - 0.02));
       sfx.push({ name: "ding", start: tEnd, gain: 0.7, why: "time is up" });
 
       // each reveal: a plain #N while the board waits, then the pick's one line (the price joins it when said)
@@ -340,11 +438,13 @@
         const lbSize = Math.min.apply(null, labels.map((l) => fit(l, 62, 480)));   // one size for the four lines
         picks.forEach((p, k) => {
           const from = cell(p.cellIdx), to = cell(k);
-          const labelAt = rankedAt + 0.8 + 0.12 * k;
-          texts.push(Object.assign({}, tile, { text: p.name, start: rankedAt, dur: labelAt - rankedAt, size: fit(p.name, 56, 440) / PX, x: from.x, y: from.y,
+          const labelAt = Math.max(rankedAt + 0.2, Math.min(rankedAt + 0.8, len - 1.1) + 0.12 * k);   // 2026-12-17: still readable when the video ends right after the last reveal
+          const g1 = Math.min(0.75, labelAt - rankedAt - 0.02), g0 = Math.min(0.15, g1 / 3);
+          if (labelAt - rankedAt >= 0.45) texts.push(Object.assign({}, tile, { text: p.name, start: rankedAt, dur: labelAt - rankedAt, size: fit(p.name, 56, 440) / PX, x: from.x, y: from.y,
             animIn: "fade", animInLen: 0.1,
-            kf: { x: [[0, from.x, "linear"], [0.15, from.x, "smooth"], [0.75, to.x, "linear"]], y: [[0, from.y, "linear"], [0.15, from.y, "smooth"], [0.75, to.y, "linear"]] } }));
-          texts.push(Object.assign({}, tile, { text: labels[k], start: labelAt, dur: Math.max(0.5, len - labelAt), size: lbSize / PX, x: to.x, y: to.y, animIn: "fade", animInLen: 0.1 }));
+            kf: { x: [[0, from.x, "linear"], [g0, from.x, "smooth"], [g1, to.x, "linear"]], y: [[0, from.y, "linear"], [g0, from.y, "smooth"], [g1, to.y, "linear"]] } }));
+          const la = labelAt - rankedAt >= 0.45 ? labelAt : rankedAt;   // no room to glide: the true order simply shows
+          texts.push(Object.assign({}, tile, { text: labels[k], start: la, dur: Math.max(0.5, len - la), size: lbSize / PX, x: to.x, y: to.y, animIn: "fade", animInLen: 0.1 }));
         });
       } else if (F.payoff === "list") {
         // the payoff: the true order as plain lines over the footage, one after the other
@@ -358,8 +458,10 @@
         const P = F.list, z = Math.min.apply(null, labels.map((l) => fit(l, P.px, 900)));
         picks.forEach((p, k) => {
           const y = (P.y + k * P.step) / 1920;
-          texts.push(plain(String(k + 1), z, y, gridAt, Math.max(0.3, p.cut - gridAt), { opacity: 0.6, strokeW: 0.1, animIn: "fade" }));
-          texts.push(plain(labels[k], z, y, p.cut, Math.max(0.5, len - p.cut), { strokeW: 0.1, animIn: "fade" }));
+          // left-aligned, so the numbers stand in one column like the reference (2026-12-17: centred lines made them wander)
+          const lx = (s) => Math.min(0.5, (90 + measure(s, z) / 2) / 1080);
+          texts.push(plain(String(k + 1), z, y, gridAt, Math.max(0.3, p.cut - gridAt), { opacity: 0.6, strokeW: 0.1, animIn: "fade", x: lx(String(k + 1)) }));
+          texts.push(plain(labels[k], z, y, p.cut, Math.max(0.5, len - p.cut), { strokeW: 0.1, animIn: "fade", x: lx(labels[k]) }));
         });
       }
       if (F.payoff !== "none") sfx.push({ name: "success", start: rankedAt, gain: 0.5, why: "the true order lands" });

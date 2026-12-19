@@ -24,7 +24,77 @@
   const LEFT_X = 0.27, RIGHT_X = 0.73;                        // centres of the two labels
   const FS = 62, FS_SMALL = 50, FS_MIN = 44, MAXW = 380;      // pixels at 1080 wide; no label is ever under 44
 
-  const clean = (s, n) => String(s == null ? "" : s).replace(/\s+/g, " ").trim().slice(0, n);
+  // a text field, cut to n letters at a word (2026-12-17: no "Tell me in the comme"; a true/false from the AI is no text)
+  const clean = (s, n) => { if (s == null || typeof s === "boolean" || typeof s === "object") return ""; const x = String(s).replace(/\s+/g, " ").trim(); if (x.length <= n) return x; const c = x.slice(0, n), sp = c.lastIndexOf(" "); let r = (x[n] === " " || sp < 1 ? c : c.slice(0, sp)).trim(); for (let k = 0; k < 3; k++) r = r.replace(/\s+(and|a|an|the|of|or|to|with|for|in|on|&|-)$/i, ""); return r; };   // never ends on a joining word (2026-12-19)
+
+  /* 2026-12-17 ── the numbers heard in the words (from r21.js): a number the AI puts on screen (a price, a score) shows only
+     when the creator said it where the AI points. Digits ("$1,000", "10k", "2.5") and words ("twenty five", "a hundred"). ── */
+  const ONES_W = { zero: 0, one: 1, two: 2, three: 3, four: 4, five: 5, six: 6, seven: 7, eight: 8, nine: 9, ten: 10, eleven: 11, twelve: 12, thirteen: 13,
+    fourteen: 14, fifteen: 15, sixteen: 16, seventeen: 17, eighteen: 18, nineteen: 19 };
+  const TENS_W = { twenty: 20, thirty: 30, forty: 40, fifty: 50, sixty: 60, seventy: 70, eighty: 80, ninety: 90 };
+  const MULT_W = { hundred: 100, thousand: 1000, grand: 1000, k: 1000, million: 1e6, mil: 1e6, billion: 1e9 };
+  const numTok = (w) => String(w || "").toLowerCase().replace(/[“”"!?;:()]/g, "").replace(/\.$/, "").trim();
+  function digitVal(t) {
+    const m = /^[$£€]?(\d{1,3}(?:,\d{3})+|\d+(?:\.\d+)?)(k|m|bn|million|thousand|grand)?[$£€%]?$/.exec(t.replace(/,$/, ""));
+    if (!m) { const u = /^[$£€#]?(\d+(?:\.\d+)?)(am|pm|st|nd|rd|th|s|x|kg|g|lb|lbs|ml|oz)$/.exec(t.replace(/,$/, "")); return u ? parseFloat(u[1]) : null; }   // "6am", "5th"
+    let v = parseFloat(m[1].replace(/,/g, ""));
+    if (m[2]) v *= m[2] === "k" || m[2] === "thousand" || m[2] === "grand" ? 1000 : m[2] === "bn" ? 1e9 : 1e6;
+    return v;
+  }
+  // every value the words from i on can mean ("five" / "five hundred"; "$1" ",000")
+  function valuesAt(words, i) {
+    const out = [], parts = [];
+    for (let k = i; k < Math.min(words.length, i + 8); k++) numTok(words[k].w).split(/[-/]/).forEach((p) => p && parts.push(p));
+    if (!parts.length) return out;
+    while (parts.length > 1 && /^[$£€]?\d/.test(parts[0]) && /^[,.]\d/.test(parts[1])) parts.splice(0, 2, parts[0] + parts[1]);
+    const d = digitVal(parts[0]);
+    if (d != null) {
+      out.push(d);
+      let v = d;
+      for (let k = 1; k < parts.length && MULT_W[parts[k].replace(/[^a-z]/g, "")]; k++) { v *= MULT_W[parts[k].replace(/[^a-z]/g, "")]; out.push(v); }
+      // 2026-12-19: "8 and a half" (8.5) and "9 point 5" (9.5)
+      const w1 = (k) => String(parts[k] || "").replace(/[^a-z0-9]/g, "");
+      if (out.length === 1 && w1(1) === "and" && w1(2) === "a" && w1(3) === "half") out.push(d + 0.5);
+      if (out.length === 1 && w1(1) === "point") { const f = digitVal(parts[2] || "") != null ? digitVal(parts[2]) : ONES_W[w1(2)]; if (f != null && f < 10 && f >= 0) out.push(d + f / 10); }
+      return out;
+    }
+    let total = 0, cur = 0, any = false;
+    for (let k = 0; k < parts.length; k++) {
+      const p = parts[k].replace(/[^a-z]/g, "");
+      if (p === "a" && k === 0 && parts[1] && MULT_W[parts[1].replace(/[^a-z]/g, "")]) { cur = 1; continue; }
+      if (p === "and" && any && parts[k + 1] === "a" && parts[k + 2] && parts[k + 2].replace(/[^a-z]/g, "") === "half") { cur += 0.5; k += 2; out.push(total + cur); continue; }   // "four and a half (thousand)"
+      if (p === "point" && any && parts[k + 1] && ONES_W[parts[k + 1].replace(/[^a-z]/g, "")] != null && ONES_W[parts[k + 1].replace(/[^a-z]/g, "")] < 10) { out.push(total + cur + ONES_W[parts[k + 1].replace(/[^a-z]/g, "")] / 10); break; }   // "nine point five"
+      if (p === "and" && any) continue;
+      if (ONES_W[p] != null) cur += ONES_W[p];
+      else if (TENS_W[p] != null) cur += TENS_W[p];
+      else if (MULT_W[p] && (any || cur)) { if (MULT_W[p] === 100) cur = (cur || 1) * 100; else { total += (cur || 1) * MULT_W[p]; cur = 0; } }
+      else break;
+      any = true;
+      out.push(total + cur);
+    }
+    return out;
+  }
+  // the numbers written in a shown value ("$12", "8/10", "$1,500", "2.5k")
+  function numsIn(s) {
+    const out = [];
+    for (const m of String(s || "").matchAll(/\d[\d,]*(?:\.\d+)?(k\b)?/gi)) { const v = parseFloat(m[0].replace(/,/g, "")); if (isFinite(v)) out.push(m[1] ? v * 1000 : v); }
+    return out;
+  }
+  // true when every number in `shown` is said between word a and word b, and so is every other word in it ("12 dollars")
+  function numsHeard(words, shown, a, b) {
+    const want = numsIn(shown), heard = [], said = new Set();
+    for (let i = Math.max(0, a); i < Math.min(b, words.length); i++) { valuesAt(words, i).forEach((v) => heard.push(v)); said.add(norm(words[i].w)); }
+    const rest = norm(String(shown || "").replace(/\d[\d,]*(?:\.\d+)?k?/gi, " ")).split(" ").filter((x) => x.length > 1);
+    // "3.50" said as "three fifty": the whole part and the cents each said
+    const got = (v) => heard.some((h) => Math.abs(h - v) < 1e-6) ||
+      (v % 1 > 0 && heard.some((h) => h === Math.floor(v)) && heard.some((h) => Math.abs(h - Math.round((v % 1) * 100)) < 1e-6)) ||
+      (v % 1 > 0 && v < 100 && heard.some((h) => h >= 100 && Math.abs(h - Math.round(v * 100)) < 1e-6));   // "one fifty" written "150" for $1.50
+    return want.every(got) && rest.every((x) => said.has(x));
+  }
+  // only the numbers of a text (the option words themselves may be the AI's spelling of a misheard word)
+  const numsOnly = (s) => String(s || "").replace(/[^0-9.,$£€\s]/g, " ");
+  // the words said from word i, n of them, as a plain label (punctuation cleaned)
+  const saidText = (words, i, n) => words.slice(i, i + n).map((w) => String(w.w).replace(/[^\p{L}\p{N}'’$£€%.-]+/gu, "").replace(/^[.'’-]+|[.'’-]+$/g, "")).filter(Boolean).join(" ");
 
   let ruler = null;
   // the width in pixels (on a 1080 wide frame) of one line of bold text
@@ -140,10 +210,11 @@
 
       // 1) where each pair is said: the first option, the second, then the pick. One that can't be found is left out.
       let from = 0, lastLeft = -1;
+      const BAG = T.saidBag(words);
       const pairs = [];
       A.pairs.slice(0, 10).forEach((p) => {
         if (!p) return;
-        const left = clean(p.left, 18).toUpperCase(), right = clean(p.right, 18).toUpperCase();
+        let left = clean(p.left, 18).toUpperCase(), right = clean(p.right, 18).toUpperCase();
         if (!left || !right) return;
         let li = findSaid(words, p.leftSay || p.left, from);
         if (li < 0) li = findSaid(words, p.left, from);
@@ -157,6 +228,13 @@
         if (words[ri].s - words[li].s > 8) return;
         if (words[ri].s > len - 0.7) return;                 // said after the footage ends: never shown at a wrong time
         const rn = norm(p.rightSay || p.right).split(" ").filter(Boolean).length || 1;
+        // 2026-12-17: a number in an option ("6AM") shows only when it is said right there; else the label is the said words
+        if (!numsHeard(words, numsOnly(left), li, li + ln + 1)) left = clean(saidText(words, li, ln), 18).toUpperCase();
+        if (!numsHeard(words, numsOnly(right), ri, ri + rn + 1)) right = clean(saidText(words, ri, rn), 18).toUpperCase();
+        // 2026-12-19: and every word of an option must be said, else the label is the words said there
+        if (!T.keepSaid(left, words, null, BAG)) left = clean(saidText(words, li, ln), 18).toUpperCase();
+        if (!T.keepSaid(right, words, null, BAG)) right = clean(saidText(words, ri, rn), 18).toUpperCase();
+        if (!left || !right) return;
         // the pick: where the AI heard it, else the word right after the second option
         let pi = p.pickSay ? findSaid(words, p.pickSay, ri + 1) : -1;
         if (pi < 0 || words[pi].s - words[ri].s > 6) pi = ri + rn < words.length ? ri + rn : -1;
@@ -171,7 +249,14 @@
       const ci = A.cta && A.cta.say ? findSaid(words, A.cta.say, 0) : -1;
       let ctaAt = ci >= 0 && words[ci].s > last.pick + 0.3 ? words[ci].s : -1;
       if (ctaAt < 0) ctaAt = last.pick + 2.2 < len - 1 ? last.pick + 2.2 : -1;
-      const top = clean(A.cta && A.cta.top, 24).toUpperCase() || "WHICH ONE ARE YOU?", bottom = clean(A.cta && A.cta.bottom, 20).toUpperCase() || "COMMENT YOURS";
+      // a number in the title, edition or closing lines shows only when it is said somewhere (else that line falls back or goes)
+      const said = (s) => numsHeard(words, numsOnly(s), 0, words.length) && !!T.keepSaid(s, words, null, BAG);   // 2026-12-19: every word said too
+      // (2026-12-17: an empty second line no longer falls back to a copy of the first: "COMMENT YOURS" twice)
+      const ctaTop = clean(A.cta && A.cta.top, 28).toUpperCase(), ctaBot = clean(A.cta && A.cta.bottom, 28).toUpperCase();
+      const top = (said(ctaTop) ? ctaTop : "") || "WHICH ONE ARE YOU?";
+      let bottom = said(ctaBot) ? ctaBot : "";
+      if (!bottom && top === "WHICH ONE ARE YOU?") bottom = "COMMENT YOURS";
+      if (norm(bottom) === norm(top)) bottom = "";
 
       const texts = [], sfx = [];
       // the format's look for a label: box or no box, colours, case
@@ -186,7 +271,8 @@
       const firstAt = Math.max(0, pairs[0].tL - 0.05);
       if (F.title && firstAt >= 0.9) {
         const H = F.title, until = Math.min(firstAt, H.max || firstAt);
-        const title = clean(A.title, 22).toUpperCase() || "THIS OR THAT", ed2 = clean(A.edition, 26).toUpperCase();
+        const ti = clean(A.title, 22), ed1 = clean(A.edition, 26);
+        const title = (said(ti) ? ti : "").toUpperCase() || "THIS OR THAT", ed2 = (said(ed1) ? ed1 : "").toUpperCase();
         const L = { box: H.box || null, ink: H.ink || INK, upper: H.upper, stroke: H.stroke };
         const big = H.px > 90;   // a big centred title, one word to a line
         const t1 = big ? { text: say(title, L).split(" ").join("\n"), size: H.px } : fitLabel(say(title, L), H.px, 640);
@@ -226,10 +312,11 @@
             texts.push(label(lab.text, lab.size, pos[0], pos[1], t0 + rel, d - rel, Object.assign({}, st, { color: "#3ee05a", animIn: null })));
             return;
           }
+          const re = Math.min(rel + 0.25, d - 0.01);   // 2026-12-17: the settle ends inside the label's own time
           const o2 = F.pick !== "grow" || !p.choice ? {}
             : chosen
-            ? { kf: { size: [[0, lab.size / PX, "linear"], [rel, lab.size / PX, "linear"], [rel + 0.25, (lab.size * 1.06) / PX, "smooth"]] } }
-            : { kf: { opacity: [[0, 1, "linear"], [rel, 1, "linear"], [rel + 0.25, 0.3, "smooth"]] } };
+            ? { kf: { size: [[0, lab.size / PX, "linear"], [rel, lab.size / PX, "linear"], [re, (lab.size * 1.06) / PX, "smooth"]] } }
+            : { kf: { opacity: [[0, 1, "linear"], [rel, 1, "linear"], [re, 0.3, "smooth"]] } };
           texts.push(label(lab.text, lab.size, pos[0], pos[1], t0, d, Object.assign({}, st, o2)));
         });
         if (F.or) {
@@ -243,7 +330,7 @@
         const H = F.title || {}, L = { box: H.box || null, ink: H.ink || INK, upper: H.upper !== false, stroke: H.stroke };
         const c1 = fitLabel(say(top, L), FS, 640), c2 = fitLabel(say(bottom, L), FS_SMALL, 640);
         texts.push(label(c1.text, c1.size, 0.5, F.ctaY, ctaAt, len - ctaAt, look(L)));
-        texts.push(label(c2.text, c2.size, 0.5, F.ctaY === HOOK_Y ? SUB_Y : F.ctaY + 0.085, Math.min(ctaAt + 0.5, len - 0.4), Math.max(0.3, len - ctaAt - 0.5), look(L)));
+        if (bottom) texts.push(label(c2.text, c2.size, 0.5, F.ctaY === HOOK_Y ? SUB_Y : F.ctaY + 0.085, Math.min(ctaAt + 0.5, len - 0.4), Math.max(0.3, len - ctaAt - 0.5), look(L)));
       }
       return {
         clip: {},

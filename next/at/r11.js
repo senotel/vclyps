@@ -42,7 +42,10 @@
   async function fontReady() {
     try { await Promise.race([document.fonts.load('400 56px "Anton"'), new Promise((r) => setTimeout(r, 1500))]); } catch (e) {}
   }
-  const clean = (s, n) => String(s || "").replace(/\s+/g, " ").trim().toUpperCase().slice(0, n);
+  // cut to n letters, at a word when the cut would split one (2026-12-17: "WAFFLES AN")
+  // (2026-12-19: and never ends on a joining word: "DESSERT AND A")
+  const cutAt = (x, n) => { if (x.length <= n) return x; const c = x.slice(0, n), sp = c.lastIndexOf(" "); let r = (x[n] === " " || sp < 1 ? c : c.slice(0, sp)).trim(); for (let k = 0; k < 3; k++) r = r.replace(/\s+(and|a|an|the|of|or|to|with|for|in|on|&|-)$/i, ""); return r; };
+  const clean = (s, n) => cutAt(String(s || "").replace(/\s+/g, " ").trim().toUpperCase(), n);
 
   // the first word between word `a` and word `b` that says the number v, as a digit or spelled out. When it is not there, a bid
   // that was misheard as its twin ("For." for four, "To." for two) still counts, but only as a one-word sentence of its own,
@@ -99,7 +102,7 @@
       budget: { y: 310, px: 46, label: "Budget:", cx: SIDE_CX },
       list: { y: 1290, step: 62, px: 38, x: LIST_X, nums: false },
       card: { y: 760, size: 200, tile: true, price: "above", ppx: 56, ndy: 135, npx: 44 },
-      ask: { text: "WHO WON?", px: 60, y: 1540, box: true } },
+      ask: { text: "WHO WON?", px: 60, y: 1680, box: true } },   // 2026-12-17: was 1540, on list row 5 (1538)
     { id: "small-card", name: "Small card", ref: "https://www.tiktok.com/@waterboyzshow/video/7713304920878763294", shade: "full",
       title: { y: 105, px: 64, color: GOLD },
       budget: { y: 335, px: 40, label: "Budget:", cx: SIDE_CX },
@@ -136,7 +139,7 @@
       budget: { y: 110, px: 72, label: "Budget:", cx: SIDE_CX, color: WHITE },
       list: { y: 1300, step: 64, px: 38, x: LIST_X, nums: true },
       card: { y: 1020, size: 260, tile: true },
-      ask: { text: "WHO WON?", px: 56, y: 1560, box: true } },
+      ask: { text: "WHO WON?", px: 56, y: 1700, box: true } },   // 2026-12-17: was 1560, on list row 5 (1556)
     { id: "quiet-plain", name: "Plain and quiet", ref: "made", shade: false,
       title: { y: 150, px: 64, color: WHITE, secs: 3 },
       budget: { y: 260, px: 44, label: "", cx: SIDE_CX, color: WHITE },
@@ -153,7 +156,7 @@
 
   ET.add({
     id: "rank-auction", formats: FORMATS, name: "Auction draft (highest bid takes it)", lane: "rank",
-    about: "Two players bid out loud on things the host names. A card counts each price up, the winner's budget drops and the thing lands in his list of five. One wide shot, nothing hides the people.",
+    about: "Two players bid out loud on things the host names. A card counts each price up, the winner's budget drops and the thing lands in their list of five. One wide shot, nothing hides the people.",
     steps: ["You film one wide shot of two players bidding; a host names each thing", "Ethlenos listens for each thing and each bid said", "The budgets, lists and price cards run as it is said. You can change any of it after"],
     needs: [
       { id: "one", say: "One video, one wide shot of two players (a host is fine), no cuts", check: (m) => m.length === 1 && m[0].type === "video" },
@@ -180,18 +183,25 @@
       const F = Object.assign({}, FORMATS[0], (o && o.format) || {});
       if (!A || !Array.isArray(A.items) || !A.items.length) throw new Error("No bidding was heard. Name each thing out loud and let the two players bid with plain numbers, then try again.");
       const len = ed.length;
-      const B = clamp(Math.round(+A.budget) || 20, 5, 20);
+      // the budget: the said one, else the template's own $20 (2026-12-17: an unsaid budget is no longer taken from the AI)
+      let B = clamp(Math.round(+A.budget) || 20, 5, 20);
+      if (B !== 20 && numberAt(words, B, 0, words.length) < 0) B = 20;
 
       // 1) where each thing is named: in the order said, each after the one before
       let from = 0;
       const named = [];
+      const BAG = ET.saidBag(words);
       A.items.slice(0, MAX_ITEMS).forEach((it) => {
-        const name = clean(it && it.name, 10);
+        const name = clean(it && it.name, 14);   // 2026-12-17: 14 (fit() sizes it); at 10 "ORANGE JUICE" read "ORANGE"
         if (!name || !it || !Array.isArray(it.bids) || !it.bids.length) return;
         let si = findSaid(words, it.say || name, from);
         if (si < 0) si = findSaid(words, name, from);
         if (si < 0) return;
-        named.push({ it: it, name: name, si: si });
+        // 2026-12-19: a name the AI worded shows only when all of it was said; else the words said where it is named
+        let shown = ET.keepSaid(name, words, null, BAG);
+        if (!shown && it.say && findSaid(words, it.say, si) === si) shown = clean(words.slice(si, si + Math.max(1, norm(it.say).split(" ").length)).map((w) => String(w.w)).join(" ").replace(/[.,!?;:]+(?=\s|$)/g, ""), 14);
+        if (!shown) return;
+        named.push({ it: it, name: shown, si: si });
         from = si + 1;
       });
       if (named.length < 2) throw new Error("Fewer than 2 things could be matched to your words. Name each thing out loud (“Your next drink is coffee”) before its bids, then try again.");
@@ -239,11 +249,15 @@
       const TI = F.title;
       if (TI) {
         const tdur = TI.secs ? Math.min(TI.secs, len) : len;
-        const title = clean(A.title, 16) || "AUCTION DRAFT";
+        const title = ET.keepSaid(clean(A.title, 16), words, null, BAG) || "AUCTION DRAFT";   // 2026-12-19: only a said title; else the fixed heading
         const tz = fit(title, TI.px, FW - 140, 40);
         texts.push(base({ text: title, start: 0, dur: tdur, size: px(tz), color: TI.color, x: 0.5, y: TI.y / FH, strokeW: TI.stroke == null ? 0.1 : TI.stroke, animIn: "pop", animInLen: 0.3 },
           TI.box ? { strokeW: 0, boxOn: true, boxColor: TI.box.color, boxOpacity: 1, boxRadius: 0.3, color: TI.box.ink } : {}, TI.font ? { font: TI.font, weight: TI.weight || 800 } : {}, TI.secs ? { animOut: "fade", animOutLen: 0.2 } : {}));
-        const sub = String(A.sub || "").replace(/\s+/g, " ").trim().slice(0, 24);
+        // the second line only when its words were said (2026-12-17: the AI wrote "(Highest Bid Takes It!)" from the prompt's
+        // example even when nobody said it)
+        const said = new Set(words.map((w) => norm(w.w)));
+        const subRaw = cutAt(String(A.sub || "").replace(/\s+/g, " ").trim(), 24);
+        const sub = norm(subRaw).split(" ").filter((x) => x.length > 2).every((x) => said.has(x)) ? ET.keepSaid(subRaw, words, null, BAG) : "";
         if (sub && TI.sub) texts.push(base({ text: sub, start: 0, dur: tdur, size: px(fit(sub, TI.sub.px, FW - 200, 24)), color: TI.sub.color || WHITE, x: 0.5, y: TI.sub.y / FH, strokeW: 0.08 },
           TI.font ? { font: TI.font, weight: TI.weight || 800 } : {}));
       }

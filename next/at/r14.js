@@ -16,8 +16,75 @@
   "use strict";
   const T = window.EthAutoTemplates;
   if (!T) return;
-  const clamp = T.clamp;
+  const clamp = T.clamp, norm = T.norm;
   const findSaid = T._findSaid;
+  // cut to n letters, at a word when the cut would split one (2026-12-17)
+  const cutAt = (s, n) => { const x = String(s == null ? "" : s).replace(/\s+/g, " ").trim(); if (x.length <= n) return x; const c = x.slice(0, n), sp = c.lastIndexOf(" "); let r = (x[n] === " " || sp < 1 ? c : c.slice(0, sp)).trim(); for (let k = 0; k < 3; k++) r = r.replace(/\s+(and|a|an|the|of|or|to|with|for|in|on|&|-)$/i, ""); return r; };   // never ends on a joining word (2026-12-19)
+
+  /* 2026-12-17 ── the numbers heard in the words (from r21.js): a number the AI puts on screen (a price, a score) shows only
+     when the creator said it where the AI points. Digits ("$1,000", "10k", "2.5") and words ("twenty five", "a hundred"). ── */
+  const ONES_W = { zero: 0, one: 1, two: 2, three: 3, four: 4, five: 5, six: 6, seven: 7, eight: 8, nine: 9, ten: 10, eleven: 11, twelve: 12, thirteen: 13,
+    fourteen: 14, fifteen: 15, sixteen: 16, seventeen: 17, eighteen: 18, nineteen: 19 };
+  const TENS_W = { twenty: 20, thirty: 30, forty: 40, fifty: 50, sixty: 60, seventy: 70, eighty: 80, ninety: 90 };
+  const MULT_W = { hundred: 100, thousand: 1000, grand: 1000, k: 1000, million: 1e6, mil: 1e6, billion: 1e9 };
+  const numTok = (w) => String(w || "").toLowerCase().replace(/[“”"!?;:()]/g, "").replace(/\.$/, "").trim();
+  function digitVal(t) {
+    const m = /^[$£€]?(\d{1,3}(?:,\d{3})+|\d+(?:\.\d+)?)(k|m|bn|million|thousand|grand)?[$£€%]?$/.exec(t.replace(/,$/, ""));
+    if (!m) { const u = /^[$£€#]?(\d+(?:\.\d+)?)(am|pm|st|nd|rd|th|s|x|kg|g|lb|lbs|ml|oz)$/.exec(t.replace(/,$/, "")); return u ? parseFloat(u[1]) : null; }   // "6am", "5th"
+    let v = parseFloat(m[1].replace(/,/g, ""));
+    if (m[2]) v *= m[2] === "k" || m[2] === "thousand" || m[2] === "grand" ? 1000 : m[2] === "bn" ? 1e9 : 1e6;
+    return v;
+  }
+  // every value the words from i on can mean ("five" / "five hundred"; "$1" ",000")
+  function valuesAt(words, i) {
+    const out = [], parts = [];
+    for (let k = i; k < Math.min(words.length, i + 8); k++) numTok(words[k].w).split(/[-/]/).forEach((p) => p && parts.push(p));
+    if (!parts.length) return out;
+    while (parts.length > 1 && /^[$£€]?\d/.test(parts[0]) && /^[,.]\d/.test(parts[1])) parts.splice(0, 2, parts[0] + parts[1]);
+    const d = digitVal(parts[0]);
+    if (d != null) {
+      out.push(d);
+      let v = d;
+      for (let k = 1; k < parts.length && MULT_W[parts[k].replace(/[^a-z]/g, "")]; k++) { v *= MULT_W[parts[k].replace(/[^a-z]/g, "")]; out.push(v); }
+      // 2026-12-19: "8 and a half" (8.5) and "9 point 5" (9.5)
+      const w1 = (k) => String(parts[k] || "").replace(/[^a-z0-9]/g, "");
+      if (out.length === 1 && w1(1) === "and" && w1(2) === "a" && w1(3) === "half") out.push(d + 0.5);
+      if (out.length === 1 && w1(1) === "point") { const f = digitVal(parts[2] || "") != null ? digitVal(parts[2]) : ONES_W[w1(2)]; if (f != null && f < 10 && f >= 0) out.push(d + f / 10); }
+      return out;
+    }
+    let total = 0, cur = 0, any = false;
+    for (let k = 0; k < parts.length; k++) {
+      const p = parts[k].replace(/[^a-z]/g, "");
+      if (p === "a" && k === 0 && parts[1] && MULT_W[parts[1].replace(/[^a-z]/g, "")]) { cur = 1; continue; }
+      if (p === "and" && any && parts[k + 1] === "a" && parts[k + 2] && parts[k + 2].replace(/[^a-z]/g, "") === "half") { cur += 0.5; k += 2; out.push(total + cur); continue; }   // "four and a half (thousand)"
+      if (p === "point" && any && parts[k + 1] && ONES_W[parts[k + 1].replace(/[^a-z]/g, "")] != null && ONES_W[parts[k + 1].replace(/[^a-z]/g, "")] < 10) { out.push(total + cur + ONES_W[parts[k + 1].replace(/[^a-z]/g, "")] / 10); break; }   // "nine point five"
+      if (p === "and" && any) continue;
+      if (ONES_W[p] != null) cur += ONES_W[p];
+      else if (TENS_W[p] != null) cur += TENS_W[p];
+      else if (MULT_W[p] && (any || cur)) { if (MULT_W[p] === 100) cur = (cur || 1) * 100; else { total += (cur || 1) * MULT_W[p]; cur = 0; } }
+      else break;
+      any = true;
+      out.push(total + cur);
+    }
+    return out;
+  }
+  // the numbers written in a shown value ("$12", "8/10", "$1,500", "2.5k")
+  function numsIn(s) {
+    const out = [];
+    for (const m of String(s || "").matchAll(/\d[\d,]*(?:\.\d+)?(k\b)?/gi)) { const v = parseFloat(m[0].replace(/,/g, "")); if (isFinite(v)) out.push(m[1] ? v * 1000 : v); }
+    return out;
+  }
+  // true when every number in `shown` is said between word a and word b, and so is every other word in it ("12 dollars")
+  function numsHeard(words, shown, a, b) {
+    const want = numsIn(shown), heard = [], said = new Set();
+    for (let i = Math.max(0, a); i < Math.min(b, words.length); i++) { valuesAt(words, i).forEach((v) => heard.push(v)); said.add(norm(words[i].w)); }
+    const rest = norm(String(shown || "").replace(/\d[\d,]*(?:\.\d+)?k?/gi, " ")).split(" ").filter((x) => x.length > 1);
+    // "3.50" said as "three fifty": the whole part and the cents each said
+    const got = (v) => heard.some((h) => Math.abs(h - v) < 1e-6) ||
+      (v % 1 > 0 && heard.some((h) => h === Math.floor(v)) && heard.some((h) => Math.abs(h - Math.round((v % 1) * 100)) < 1e-6)) ||
+      (v % 1 > 0 && v < 100 && heard.some((h) => h >= 100 && Math.abs(h - Math.round(v * 100)) < 1e-6));   // "one fifty" written "150" for $1.50
+    return want.every(got) && rest.every((x) => said.has(x));
+  }
 
   // the frame is 1080 x 1920; a text's size is its pixel height / 4.571 (the editor measures it against a 420 high frame)
   const FW = 1080, FH = 1920;
@@ -126,6 +193,7 @@
       // 1) each round's moments, found in the words in the order they are said
       const R = [];
       let from = 0;
+      const BAG = T.saidBag(words);
       A.rounds.slice(0, MAX_ROUNDS + 2).forEach((r) => {
         if (!r || R.length >= MAX_ROUNDS) return;
         const gs = side(r.guessSide), ex = side(r.expensive);
@@ -144,13 +212,21 @@
             if (!(k > 0 && /^(the|expensive|cheap|cheaper|cheapest|pricier|pricey)$/i.test(String(words[k - 1].w).replace(/[^a-z]/gi, "")))) return k;
           return findSaid(words, say, gi + 1);
         };
-        let pa = priceAt(r.sayA), pb = priceAt(r.sayB);
-        if (pa < 0 && pb < 0) return;
-        const tA = pa >= 0 ? words[pa].s : words[pb].s + 1.5, tB = pb >= 0 ? words[pb].s : words[pa].s + 1.5;
         const price = (v) => String(v == null ? "" : v).replace(/\s+/g, " ").trim().slice(0, 8);
         if (!price(r.priceA) || !price(r.priceB)) return;
-        const name = String(r.name || "").replace(/\s+/g, " ").trim().slice(0, 14);
-        R.push({ name: name, gs: gs, ex: ex, price: [price(r.priceA), price(r.priceB)],
+        // 2026-12-17: a price shows only when its number is said where the AI points (the AI's "$4" is checked against the
+        // words), and both prices must be heard: a tag is never made up for a price that wasn't said
+        const heardAt = (say, shown) => { const k = priceAt(say); return k >= 0 && numsHeard(words, shown, k, k + Math.max(1, norm(say).split(" ").length) + 2) ? k : -1; };
+        const pa = heardAt(r.sayA, price(r.priceA)), pb = heardAt(r.sayB, price(r.priceB));
+        if (pa < 0 || pb < 0) return;
+        const tA = words[pa].s, tB = words[pb].s;
+        // the expensive side follows the two said prices (the AI's "expensive" only when they can't be compared)
+        const na = numsIn(r.priceA), nb = numsIn(r.priceB);
+        const exSaid = na.length === 1 && nb.length === 1 && na[0] !== nb[0] ? (na[0] > nb[0] ? 0 : 1) : ex;
+        // 2026-12-19: the round's name only when all of it was said; else the words where the round is named after "round one"
+        let name = T.keepSaid(cutAt(r.name, 14), words, null, BAG);
+        if (!name) { const nw = []; for (let k = ii + 1; k < Math.min(ai, ii + 5); k++) { const x = String(words[k].w).replace(/[.,!?;:]+$/, ""); if (/^(round|one|two|three|four|five|1|2|3|4|5|number)$/i.test(x) && !nw.length) continue; nw.push(x); if (/[.,!?;:]$/.test(String(words[k].w))) break; } name = cutAt(T.keepSaid(nw.join(" "), words, null, BAG), 14); if (name) name = name.charAt(0).toUpperCase() + name.slice(1); }
+        R.push({ name: name, gs: gs, ex: exSaid, price: [price(r.priceA), price(r.priceB)],
           tIntro: words[ii].s, tA: words[ai].s, tB: words[bi].s, tGuess: words[gi].s, tPrice: [tA, tB] });
         from = Math.max(pa, pb, gi) + 1;
       });
@@ -159,8 +235,9 @@
         r.end = k + 1 < R.length ? Math.min(R[k + 1].tIntro - 0.05, Math.max(r.tPrice[0], r.tPrice[1]) + 5) : len;   // a round that was not matched in between must not leave its tags on the wrong footage
         r.tFirst = Math.min(r.tPrice[0], r.tPrice[1]);
         r.right = r.gs === r.ex;
-        r.mk = r.tPrice[r.gs] + 0.5 < r.end - 0.2;                 // room for the tick or cross
-        r.tMark = r.tPrice[r.gs] + 0.5;
+        // 2026-12-19: the tick or cross (and the score) wait until BOTH prices are said: right or wrong is not known before
+        r.tMark = Math.max(r.tPrice[0], r.tPrice[1]) + 0.4;
+        r.mk = r.tMark < r.end - 0.2;                              // room for the tick or cross
         r.tScore = r.mk ? r.tMark : Math.min(r.end - 0.1, r.tFirst + 0.5);
         r.tIntro = Math.min(r.tIntro, r.tA - 0.1);
       });
@@ -171,7 +248,7 @@
       const add = (name, start, gain, why) => { if (ed.hasSound(name)) sfx.push({ name: name, start: Math.max(0, start), gain: gain, why: why }); };
 
       // 2) the hook: two plain lines (or one small pill) at the start, until round one is named (left out when round one comes right away)
-      const hook = (Array.isArray(A.hook) ? A.hook : []).map((h) => String(h || "").replace(/\s+/g, " ").trim().slice(0, 24)).filter(Boolean).slice(0, 2);
+      const hook = (Array.isArray(A.hook) ? A.hook : []).map((h) => T.keepSaid(cutAt(h, 32), words, null, BAG)).filter(Boolean).slice(0, 2);   // only said lines (2026-12-19)
       const hookEnd = F.hookStay ? len : F.hookMax ? Math.min(R[0].tIntro - 0.1, F.hookMax) : R[0].tIntro - 0.1;
       if (hook.length && F.hook !== "none" && hookEnd > 1.2) {
         if (F.hook === "pill") {
@@ -218,7 +295,8 @@
             texts.push(text({ text: letter, start: t0, dur: dur, size: U(42), color: GREY, weight: 800, strokeW: 0, x: (x0 + 28 + widthOf(letter, 42, 800) / 2) / FW, y: (CARD_CY - 65) / FH, animIn: "fade" }));
             const ppx = fitPx(r.price[s], 96, 270, 40, 800);
             texts.push(text({ text: r.price[s], start: t0, dur: dur, size: U(ppx), color: INK, weight: 800, strokeW: 0, x: cx / FW, y: (CARD_CY - 21) / FH, animIn: "pop", animInLen: 0.25 }));
-            texts.push(text({ text: exp ? "EXPENSIVE" : "CHEAP", start: t0, dur: dur, size: U(30), color: GREY, strokeW: 0, x: cx / FW, y: (CARD_CY + 45) / FH, animIn: "fade" }));
+            const tBoth = Math.max(r.tPrice[0], r.tPrice[1]);   // 2026-12-19: "cheap" / "expensive" only once both prices are said
+            if (tBoth < r.end - 0.3) texts.push(text({ text: exp ? "EXPENSIVE" : "CHEAP", start: tBoth, dur: r.end - tBoth, size: U(30), color: GREY, strokeW: 0, x: cx / FW, y: (CARD_CY + 45) / FH, animIn: "fade" }));
             return;
           }
           if (F.tags === "none") return;
@@ -229,7 +307,7 @@
           else if (F.tags === "plain") t = Object.assign(t, { text: F.tagSides ? letter + "\n" + r.price[s] : letter + "  " + r.price[s], strokeW: 0.1 });
           else if (F.tags === "pill") t = Object.assign(t, { text: letter + "  " + r.price[s], color: INK, strokeW: 0, weight: 800, boxOn: true, boxColor: WHITE, boxOpacity: 0.96, boxRadius: 0.4 });
           else {   // "big": the price alone, in the middle, each in turn
-            const next = s === 0 && r.tPrice[1] > t0 ? r.tPrice[1] : r.end;
+            const other = r.tPrice[1 - s], next = other > t0 ? other : r.end;   // 2026-12-17: B said first no longer sits under A
             const e = Math.min(F.tagHold ? t0 + F.tagHold : r.end, next - 0.05, r.end);
             t = Object.assign(t, { text: r.price[s], dur: Math.max(0.5, e - t0), size: U(fitPx(r.price[s], F.tagPx, FW - 2 * PAD, 40, 800)), color: F.tagColor, weight: 800, strokeW: 0.1, animIn: "pop" });
           }
@@ -239,7 +317,7 @@
         if (F.guess) {
           const gEnd = r.end, gq = "Guess: " + L[r.gs], an = "Answer: " + L[r.ex] + " " + r.price[r.ex];
           texts.push(text({ text: gq, start: r.tGuess, dur: Math.max(0.5, gEnd - r.tGuess), size: U(44), color: INK, strokeW: 0, weight: 800, boxOn: true, boxColor: WHITE, boxOpacity: 0.96, boxRadius: 0.4, y: 1180 / FH, animIn: "pop", animInLen: 0.2 }));
-          const ta = r.tPrice[r.ex];
+          const ta = Math.max(r.tPrice[0], r.tPrice[1]);   // the answer once both prices are said
           texts.push(text({ text: an, start: ta, dur: Math.max(0.5, gEnd - ta), size: U(44), weight: 800, strokeW: 0, boxOn: true, boxColor: r.right ? GREEN : RED, boxOpacity: 1, boxRadius: 0.4, y: 1262 / FH, animIn: "pop", animInLen: 0.2 }));
         }
         if (F.mark && r.mk) {

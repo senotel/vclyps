@@ -11,7 +11,7 @@
   "use strict";
   const ET = window.EthAutoTemplates;
   if (!ET) return;
-  const clamp = ET.clamp;
+  const clamp = ET.clamp, norm = ET.norm;
   // where a phrase is said; "number four" also matches when the speech model wrote "number 4" (and the other way round)
   const NUMS = ["zero", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten"];
   function findSaid(words, phrase, from) {
@@ -61,8 +61,75 @@
     s = String(s || "").replace(/\s+/g, " ").trim().toUpperCase();
     if (s.length <= n) return s;
     const cut = s.slice(0, n + 1), sp = cut.lastIndexOf(" ");
-    return (sp >= Math.floor(n / 2) ? cut.slice(0, sp) : s.slice(0, n)).replace(/[\s·,;:\-–]+$/, "");
+    let r = (sp >= Math.floor(n / 2) ? cut.slice(0, sp) : s.slice(0, n)).replace(/[\s·,;:\-–]+$/, "");
+    for (let k = 0; k < 3; k++) r = r.replace(/\s+(AND|A|AN|THE|OF|OR|TO|WITH|FOR|IN|ON|&)$/, "");   // never ends on a joining word (2026-12-19)
+    return r;
   };
+
+  /* 2026-12-17 ── the numbers heard in the words (from r21.js): a number the AI puts on screen (a price, a score) shows only
+     when the creator said it where the AI points. Digits ("$1,000", "10k", "2.5") and words ("twenty five", "a hundred"). ── */
+  const ONES_W = { zero: 0, one: 1, two: 2, three: 3, four: 4, five: 5, six: 6, seven: 7, eight: 8, nine: 9, ten: 10, eleven: 11, twelve: 12, thirteen: 13,
+    fourteen: 14, fifteen: 15, sixteen: 16, seventeen: 17, eighteen: 18, nineteen: 19 };
+  const TENS_W = { twenty: 20, thirty: 30, forty: 40, fifty: 50, sixty: 60, seventy: 70, eighty: 80, ninety: 90 };
+  const MULT_W = { hundred: 100, thousand: 1000, grand: 1000, k: 1000, million: 1e6, mil: 1e6, billion: 1e9 };
+  const numTok = (w) => String(w || "").toLowerCase().replace(/[“”"!?;:()]/g, "").replace(/\.$/, "").trim();
+  function digitVal(t) {
+    const m = /^[$£€]?(\d{1,3}(?:,\d{3})+|\d+(?:\.\d+)?)(k|m|bn|million|thousand|grand)?[$£€%]?$/.exec(t.replace(/,$/, ""));
+    if (!m) { const u = /^[$£€#]?(\d+(?:\.\d+)?)(am|pm|st|nd|rd|th|s|x|kg|g|lb|lbs|ml|oz)$/.exec(t.replace(/,$/, "")); return u ? parseFloat(u[1]) : null; }   // "6am", "5th"
+    let v = parseFloat(m[1].replace(/,/g, ""));
+    if (m[2]) v *= m[2] === "k" || m[2] === "thousand" || m[2] === "grand" ? 1000 : m[2] === "bn" ? 1e9 : 1e6;
+    return v;
+  }
+  // every value the words from i on can mean ("five" / "five hundred"; "$1" ",000")
+  function valuesAt(words, i) {
+    const out = [], parts = [];
+    for (let k = i; k < Math.min(words.length, i + 8); k++) numTok(words[k].w).split(/[-/]/).forEach((p) => p && parts.push(p));
+    if (!parts.length) return out;
+    while (parts.length > 1 && /^[$£€]?\d/.test(parts[0]) && /^[,.]\d/.test(parts[1])) parts.splice(0, 2, parts[0] + parts[1]);
+    const d = digitVal(parts[0]);
+    if (d != null) {
+      out.push(d);
+      let v = d;
+      for (let k = 1; k < parts.length && MULT_W[parts[k].replace(/[^a-z]/g, "")]; k++) { v *= MULT_W[parts[k].replace(/[^a-z]/g, "")]; out.push(v); }
+      // 2026-12-19: "8 and a half" (8.5) and "9 point 5" (9.5)
+      const w1 = (k) => String(parts[k] || "").replace(/[^a-z0-9]/g, "");
+      if (out.length === 1 && w1(1) === "and" && w1(2) === "a" && w1(3) === "half") out.push(d + 0.5);
+      if (out.length === 1 && w1(1) === "point") { const f = digitVal(parts[2] || "") != null ? digitVal(parts[2]) : ONES_W[w1(2)]; if (f != null && f < 10 && f >= 0) out.push(d + f / 10); }
+      return out;
+    }
+    let total = 0, cur = 0, any = false;
+    for (let k = 0; k < parts.length; k++) {
+      const p = parts[k].replace(/[^a-z]/g, "");
+      if (p === "a" && k === 0 && parts[1] && MULT_W[parts[1].replace(/[^a-z]/g, "")]) { cur = 1; continue; }
+      if (p === "and" && any && parts[k + 1] === "a" && parts[k + 2] && parts[k + 2].replace(/[^a-z]/g, "") === "half") { cur += 0.5; k += 2; out.push(total + cur); continue; }   // "four and a half (thousand)"
+      if (p === "point" && any && parts[k + 1] && ONES_W[parts[k + 1].replace(/[^a-z]/g, "")] != null && ONES_W[parts[k + 1].replace(/[^a-z]/g, "")] < 10) { out.push(total + cur + ONES_W[parts[k + 1].replace(/[^a-z]/g, "")] / 10); break; }   // "nine point five"
+      if (p === "and" && any) continue;
+      if (ONES_W[p] != null) cur += ONES_W[p];
+      else if (TENS_W[p] != null) cur += TENS_W[p];
+      else if (MULT_W[p] && (any || cur)) { if (MULT_W[p] === 100) cur = (cur || 1) * 100; else { total += (cur || 1) * MULT_W[p]; cur = 0; } }
+      else break;
+      any = true;
+      out.push(total + cur);
+    }
+    return out;
+  }
+  // the numbers written in a shown value ("$12", "8/10", "$1,500", "2.5k")
+  function numsIn(s) {
+    const out = [];
+    for (const m of String(s || "").matchAll(/\d[\d,]*(?:\.\d+)?(k\b)?/gi)) { const v = parseFloat(m[0].replace(/,/g, "")); if (isFinite(v)) out.push(m[1] ? v * 1000 : v); }
+    return out;
+  }
+  // true when every number in `shown` is said between word a and word b, and so is every other word in it ("12 dollars")
+  function numsHeard(words, shown, a, b) {
+    const want = numsIn(shown), heard = [], said = new Set();
+    for (let i = Math.max(0, a); i < Math.min(b, words.length); i++) { valuesAt(words, i).forEach((v) => heard.push(v)); said.add(norm(words[i].w)); }
+    const rest = norm(String(shown || "").replace(/\d[\d,]*(?:\.\d+)?k?/gi, " ")).split(" ").filter((x) => x.length > 1);
+    // "3.50" said as "three fifty": the whole part and the cents each said
+    const got = (v) => heard.some((h) => Math.abs(h - v) < 1e-6) ||
+      (v % 1 > 0 && heard.some((h) => h === Math.floor(v)) && heard.some((h) => Math.abs(h - Math.round((v % 1) * 100)) < 1e-6)) ||
+      (v % 1 > 0 && v < 100 && heard.some((h) => h >= 100 && Math.abs(h - Math.round(v * 100)) < 1e-6));   // "one fifty" written "150" for $1.50
+    return want.every(got) && rest.every((x) => said.has(x));
+  }
 
   // a soft dark shade over the lowest third, so the chip and captions read on any footage (one picture)
   function shade() {
@@ -171,24 +238,33 @@
       // where each place is named, in order; one that can't be matched is left out
       let from = 0, cutShort = false;
       const picks = [];
+      // 2026-12-19: words the AI worded (a name, a note, the topic) show only when all were said; else the words said there
+      const BAG = ET.saidBag(words);
+      const span = (i, say) => i < 0 ? "" : words.slice(i, i + Math.max(1, norm(say).split(" ").length)).map((w) => String(w.w)).join(" ").replace(/[.,!?;:]+(?=\s|$)/g, "").trim();
+      const kept = (t, i, say, n) => ET.keepSaid(t, words, null, BAG) || clean(ET.keepSaid(span(i, say), words, null, BAG), n);
       A.picks.slice(0, MAX_PICKS).forEach((p) => {
-        const name = clean(p && p.name, 16);
-        if (!name) return;
+        const name0 = clean(p && p.name, 16);
+        if (!name0) return;
         const ni = findSaid(words, p.say, from), ii = p.intro ? findSaid(words, p.intro, from) : -1;
         if (ni < 0 && ii < 0) return;
         const ref = ni >= 0 ? ni : ii;
+        const name = kept(name0, ni, p.say, 16);
+        if (!name) return;
         // the badge shows on the rank words; the name on the name; both never before they are said
         const t0 = clamp(words[ii >= 0 && ii <= ref ? ii : ref].s - 0.05, 0, len - 0.5);
         const tn = clamp(Math.max(t0, words[ref].s - 0.05), t0, len - 0.4);
         let note = clean(p.note, 42), tl = -1;
         if (note) {
           const li = p.noteSay ? findSaid(words, p.noteSay, ref) : -1;
-          if (li >= 0 && words[li].s - words[ref].s < 12) tl = Math.max(tn, words[li].s - 0.05); else note = "";
+          if (li >= 0 && words[li].s - words[ref].s < 12) { tl = Math.max(tn, words[li].s - 0.05); note = kept(note, li, p.noteSay, 42); if (!note) tl = -1; } else note = "";
         }
         let score = scoreOf(p.score), ts = -1;
         if (score) {
           const si = p.scoreSay ? findSaid(words, p.scoreSay, ref) : -1;
-          if (si >= 0 && words[si].s - words[ref].s < 20) ts = Math.max(tn, words[si].s - 0.05); else score = "";
+          // 2026-12-17: the score's number must be said right there (the "/10" after it is the scale and may go unsaid)
+          const sn = Math.max(1, ET.norm(p.scoreSay || "").split(" ").length);
+          if (si >= 0 && !numsHeard(words, score.split("/")[0], si, si + sn + 3)) score = "";
+          else if (si >= 0 && words[si].s - words[ref].s < 20) ts = Math.max(tn, words[si].s - 0.05); else score = "";
         }
         if (t0 > len - 0.6 || tn > len - 0.6) { cutShort = true; return; }   // said after the footage ends: never shown at a wrong time
         if (ts > len - 0.4) { score = ""; ts = -1; }
@@ -215,17 +291,20 @@
       let cta = null;
       if (A.cta && A.cta.say) {
         const ci = findSaid(words, A.cta.say, 0);
-        if (ci >= 0 && words[ci].s > win.tn + 1) cta = { t: Math.max(win.tn + 0.5, words[ci].s - 0.1), text: clean(A.cta.text, 18) || "SAVE THIS LIST" };
+        // 2026-12-19: the AI's save line only when all of it was said; else the words said there ("SAVE THIS")
+        if (ci >= 0 && words[ci].s > win.tn + 1) cta = { t: Math.max(win.tn + 0.5, words[ci].s - 0.1), text: kept(clean(A.cta.text, 18), ci, A.cta.say, 18) };
+        if (cta && !cta.text) cta = null;
       }
       picks.forEach((p, k) => { p.end = k + 1 < n ? Math.max(p.tn + 0.5, picks[k + 1].t0 - 0.05) : (cta ? cta.t : len); });
 
       const texts = [];
       // 1) the topic label, one small white pill near the top, from the first words to the end, never moves
-      const topic = clean(A.topic, 44);
+      const topic = kept(clean(A.topic, 44), A.topicSay ? findSaid(words, A.topicSay, 0) : -1, A.topicSay || "", 44);
       if (topic && F.chip) {
         const ti = A.topicSay ? findSaid(words, A.topicSay, 0) : -1;
         const z = fit(topic, TOPIC_SIZE, FW - 2 * PAD - 100, 30);
-        texts.push(base({ text: topic, start: ti >= 0 ? Math.max(0, words[ti].s - 0.05) : 0, dur: len, size: px(z), color: INK, x: 0.5, y: TOPIC_CY / FH, strokeW: 0,
+        const tt0 = ti >= 0 ? Math.max(0, words[ti].s - 0.05) : 0;
+        texts.push(base({ text: topic, start: tt0, dur: Math.max(0.5, len - tt0), size: px(z), color: INK, x: 0.5, y: TOPIC_CY / FH, strokeW: 0,
           boxOn: true, boxColor: "#ffffff", boxOpacity: 0.95, boxRadius: 1, animIn: "pop", animInLen: 0.2 }));
       } else if (topic && F.topic) {
         // the formats' topic line: plain, serif or red capitals; from its words, for the whole video or a few seconds
@@ -274,9 +353,12 @@
             texts.push(plain({ text: nt, start: p.tl, dur: end - p.tl, size: px(nz), y: S.y + (S.px * 1.15) / FH, weight: 600 }));
           }
         } else if (S.kind === "card") {
-          const line = "#" + p.rank + "   " + nm + (p.score && p.ts >= 0 ? "   " + p.score : "");
-          const z = plainFit(line, S.px, FW - 2 * PAD - 80, 28);
-          texts.push(plain({ text: line, start: p.tn, dur: dur, size: px(z), y: S.y, color: INK, strokeW: 0, boxOn: true, boxColor: "#ffffff", boxOpacity: 0.95, boxRadius: 0.3 }));
+          // 2026-12-19: the score joins the strip when it is said (it sat there from the name, seconds early)
+          const head = "#" + p.rank + "   " + nm, line = head + (p.score && p.ts >= 0 ? "   " + p.score : "");
+          const z = plainFit(line, S.px, FW - 2 * PAD - 80, 28), card = { size: px(z), y: S.y, color: INK, strokeW: 0, boxOn: true, boxColor: "#ffffff", boxOpacity: 0.95, boxRadius: 0.3 };
+          const tsc = p.score && p.ts >= 0 ? Math.min(Math.max(p.ts, p.tn), p.tn + dur - 0.3) : p.tn;
+          if (tsc > p.tn + 0.05) texts.push(plain(Object.assign({ text: head, start: p.tn, dur: tsc - p.tn }, card)));
+          texts.push(plain(Object.assign({ text: line, start: tsc, dur: Math.max(0.3, p.tn + dur - tsc) }, card, tsc > p.tn + 0.05 ? { animIn: null } : {})));
         } else if (S.kind === "rank") {
           const line = p.rank + ".\n" + p.name, z = plainFit(p.name, S.px, FW - 2 * PAD, 40, FONT);
           texts.push(plain({ text: line, start: p.tn, dur: dur, size: px(z), y: S.y, font: FONT, weight: 400, color: RED, strokeColor: "#ffffff", strokeW: 0.06, animIn: "pop", animInLen: 0.2 }));
