@@ -65,6 +65,37 @@
     return -1;
   }
 
+  /* 0.153.0 keepSaid: the owner's rule is that no word goes on screen that the creator didn't say or type. A text the AI
+     worded itself (a name, a title, a label, a price) is kept only when every word and number in it was said (or typed:
+     pass the typed lines as `extra`); otherwise it is "" and the caller falls back to the said words or leaves it out.
+     Forgiving where it must be: case, punctuation, plurals and endings (knead / kneading, cake / cakes), numbers as
+     digits or words ("twelve" = 12, "$12" = 12), "&" for "and", and a few joining words the AI may add. */
+  const NUMW = { zero: 0, one: 1, two: 2, three: 3, four: 4, five: 5, six: 6, seven: 7, eight: 8, nine: 9, ten: 10, eleven: 11, twelve: 12,
+    thirteen: 13, fourteen: 14, fifteen: 15, sixteen: 16, seventeen: 17, eighteen: 18, nineteen: 19, twenty: 20, thirty: 30, forty: 40,
+    fifty: 50, sixty: 60, seventy: 70, eighty: 80, ninety: 90, hundred: 100, thousand: 1000, first: 1, second: 2, third: 3, fourth: 4, fifth: 5 };
+  const GLUE = new Set(["dollar", "a", "an", "the", "and", "or", "of", "to", "in", "on", "for", "with", "vs", "versus", "my", "your", "our", "is", "at", "by"]);
+  const stem = (t) => t.replace(/(?:'s|s'|ies|es|s|ing|ed|er|ly)$/, (m) => (m === "ies" ? "y" : "")).replace(/(.)\1$/, "$1").replace(/e$/, "");
+  function saidBag(words, extra) {
+    const bag = new Set(), add = (t) => { if (!t) return; bag.add(t); bag.add(stem(t)); if (NUMW[t] != null) bag.add(String(NUMW[t])); };
+    const all = (words || []).map((w) => (w && (w.w != null ? w.w : w.text)) || "").concat(extra || []);
+    let prev = "";
+    all.forEach((x) => norm(String(x).replace(/\$\s*(\d[\d,]*(?:\.\d+)?)/g, " $1 dollar ").replace(/&/g, " and ").replace(/(\d),(\d{3})/g, "$1$2")).split(" ").forEach((t) => {
+      add(t); if (prev) add(prev + t);   // "cup cake" heard, "cupcake" written
+      // "twenty five" → 25
+      if (NUMW[prev] >= 20 && NUMW[prev] < 100 && NUMW[t] != null && NUMW[t] < 10) bag.add(String(NUMW[prev] + NUMW[t]));
+      prev = t;
+    }));
+    return bag;
+  }
+  function keepSaid(text, words, extra, bag) {
+    const t = String(text == null ? "" : text).trim();
+    if (!t) return "";
+    const B = bag || saidBag(words, extra);
+    const toks = norm(t.replace(/\$\s*(\d[\d,]*(?:\.\d+)?)/g, " $1 dollar ").replace(/&/g, " and ").replace(/(\d),(\d{3})/g, "$1$2")).split(" ").filter(Boolean);
+    if (!toks.length) return t;   // only marks ("?", "!"): nothing to check
+    return toks.every((x) => GLUE.has(x) || B.has(x) || B.has(stem(x)) || (/^\d+(\.\d+)?$/.test(x) && B.has(String(+x)))) ? t : "";
+  }
+
   // ── Ranking board, split screen (from rank-board-split.at.json) ──
   const LETTERS = ["S", "A", "B", "C", "D", "E", "F"];
   const TIER_COLORS = ["#ff7f7f", "#ffbf7f", "#ffdf7f", "#ffff7f", "#bfff7f", "#7fff7f", "#7fbfff", "#bf7fff"];
@@ -260,7 +291,11 @@
       if (!A || !Array.isArray(A.items) || !A.items.length) throw new Error("No ranked items were heard. Name each thing and say its tier out loud, then try again.");
       // 2026-12-17: a tier name longer than its cell is shortened at a whole word (boardTiers cut it mid-word: "a mu")
       const cutT = (t) => { t = String(t || "").replace(/\s+/g, " ").trim(); if (t.length <= 14) return t; const c = t.slice(0, 14), sp = c.lastIndexOf(" "); return sp >= 2 ? c.slice(0, sp) : c; };
-      const tiers = o.tiers && o.tiers.length ? o.tiers.slice(0, 8) : boardTiers((A.tiers && A.tiers.length ? A.tiers : A.items.map((x) => x.tier)).map(cutT));
+      // 0.153.0 (fuzz): the board shows only words the creator said: an AI-worded tier or name that wasn't said is dropped
+      const BAG = saidBag(words);
+      const saidT = (A.tiers && A.tiers.length ? A.tiers : A.items.map((x) => x.tier)).map(cutT);
+      const keptT = saidT.filter((t) => keepSaid(t, words, null, BAG));
+      const tiers = o.tiers && o.tiers.length ? o.tiers.slice(0, 8) : boardTiers(keptT.length ? keptT : saidT);
       const row = (name) => { const k = tierKey(name); const i = tiers.findIndex((t) => tierKey(t) === k); return i >= 0 ? i : -1; };
       const len = ed.length;
       // 2026-12-17: a long name or title is shortened at a whole word, never mid-word ("Cheerios and a much lo")
@@ -289,8 +324,10 @@
         // or a transcript longer than the footage) is left out; it used to start after the end with negative keyframes
         if (appear + 0.9 > len - 0.2) { late++; return; }
         const land = clamp(vi >= 0 ? words[vi].s + 0.3 : appear + 1.5, appear + 0.9, len - 0.2);
-        const name = cutW(it.name || (si >= 0 ? it.say : ""), 22);   // no name: its said words, only when they were heard
+        const name = cutW(keepSaid(it.name, words, null, BAG) || (si >= 0 ? it.say : ""), 22);   // an unsaid name: its said words, only when they were heard
         if (!name) return;   // nothing to write on its tile
+        // 0.153.0 (fuzz): the same thing listed twice on the same row was two tiles stacked on one spot
+        if (items.some((x) => x.row === r && x.name.toLowerCase() === name.toLowerCase())) return;
         items.push({ name: name, row: r, appear: appear, land: land });
       });
       if (!items.length) throw new Error(late ? "Your list comes after the video ends, so nothing could land on the board. Use a video that holds all of your talking, then try again." : "The items and the tiers didn't match up. Say each tier clearly and try again.");
@@ -576,5 +613,5 @@
   window.EthAutoTemplates = { request: request, pickFormat: pickFormat, LANES: LANES, LANE_WORDS: LANE_WORDS, LIST: LIST, CAPS: CAPS, BASES: BASES, PALETTES: PALETTES, fromSpec: fromSpec, addMade: addMade, made: made, add: add, norm: norm, clamp: clamp,
     // the ones anyone can pick: the built-in ones, then the approved, then the published
     all: () => LIST.concat(made().filter((t) => t.official), made().filter((t) => !t.official && t.row.visibility === "public")),
-    get: (id) => { madeGuard(); return LIST.find((t) => t.id === id) || MADE[id] || null; }, _boardTiers: boardTiers, _findSaid: findSaid, drawBoard: drawBoard, tileSlots: tileSlots };
+    get: (id) => { madeGuard(); return LIST.find((t) => t.id === id) || MADE[id] || null; }, _boardTiers: boardTiers, _findSaid: findSaid, keepSaid: keepSaid, saidBag: saidBag, drawBoard: drawBoard, tileSlots: tileSlots };
 })();
