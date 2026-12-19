@@ -1638,8 +1638,27 @@
     if (change) talk(pid, "ai", "Done." + (res && res.summary ? " " + String(res.summary).replace(/\.?$/, ".") : "") + (how ? " " + (how === "free" ? "Free." : how + ".") : ""));
     AC.busy = false;
     liveDone(true, "Your edit is ready");
+    if (how === "free") { const sub = $("acLiveSub"); if (sub) sub.textContent = "That was your free Auto template."; afterFree(); }
     if (head) setTimeout(() => { head.textContent = "Auto clip"; }, 500);
     window.vcFlow.play();
+  }
+  /* 0.150.0 the moment after the free run: once its video is exported (they have what they came for), Plans opens
+     once for this account, on the plan that fits the goal they chose in onboarding (Creator unless they aim for
+     five a week or more). Research: most paid conversions happen on the first day, right after the first result. */
+  function afterFree() {
+    const a = acState(), id = String(a.id || a.email || ""), K = "eth-free-plans-" + id;
+    if (!id) return;
+    try { if (localStorage.getItem(K)) return; } catch (e) { return; }
+    const onExport = () => {
+      document.removeEventListener("eth-exported", onExport);
+      try { if (localStorage.getItem(K)) return; localStorage.setItem(K, String(Date.now())); } catch (e) { return; }
+      let plan = "creator";
+      try { const ob = JSON.parse(localStorage.getItem("vc-onboard") || "null"); if (ob && ob.setup && ob.setup.plan) plan = ob.setup.plan; } catch (e) {}
+      const A = window.vcAccount, now = A && A.state ? A.state() : null;
+      if (!A || !A.openPlans || !now || now.unlimited || (now.plan && now.plan !== "free")) return;
+      setTimeout(() => { if (!document.querySelector(".acc-veil.open")) A.openPlans({ pick: plan, lead: "That was your free Auto template. A plan keeps the AI edits coming every month." }); }, 1200);
+    };
+    document.addEventListener("eth-exported", onExport);
   }
   window.vcAutoTemplates = (id) => openAT(id);   // Templates: choose one yourself
   window.vcAutoTemplate = () => openAuto();        // Auto template: Ethlenos picks

@@ -7,8 +7,8 @@
    - Endowed progress: the bar starts at 12% (opening the app counts).
    - Two one-tap questions (what for, what slows you down), then the person
      TRIES it (next/onboard-demo.js, ethObDemo: rank a few cereals); a goal they
-     commit to; where they found us; then "You're set" and straight into Auto
-     templates (or the New project chooser).
+     commit to; where they found us; then "Your plan is ready" (their answers read
+     back) and straight into Auto template, where the one free run is (0.150.0).
    - Head, progress bar and foot have fixed heights; only the middle changes.
    - Signed out (a guest): it opens the first time this browser starts a project
      (vcBegin, ethNew and the landing's start buttons); this BROWSER remembers it.
@@ -81,7 +81,10 @@
   const PAIN = [["time", "Editing takes too long"], ["ideas", "Not knowing what works"], ["consistency", "Posting consistently"], ["polish", "Making it look professional"]];
   const GOAL = [["w1", "Once a week", "Casual"], ["w3", "3 times a week", "Steady"], ["w5", "5 times a week", "Serious"], ["daily", "Every day", "All in"]];
   const FOUND = [["instagram", "Instagram"], ["tiktok", "TikTok"], ["youtube", "YouTube"], ["ai", "AI"]];
-  const GOAL_LINE = { w1: "Your goal: one video a week.", w3: "Your goal: three videos a week.", w5: "Your goal: five videos a week.", daily: "Your goal: a video a day." };
+  // the one free Auto template, in the words the What works page uses (always true: it says how it is given)
+  const FREE_LINE = "Each person can get one free Auto template, after signing in with Google. After that, AI edits use Tokens from a plan. Editing by hand is free.";
+  // the plan that fits the goal they chose (account.js PLANS "for": Creator "Posting every week", Pro "Posting most days")
+  const PLAN_FOR = { w1: "creator", w3: "creator", w5: "pro", daily: "pro" };
   function demoLine(secs) {
     const s = secs == null ? "" : String(secs);
     return {
@@ -381,18 +384,29 @@
         paintOther();
       }
     },
+    /* 0.150.0 the end: their answers, read back from their answers (what it's for, the goal), and the one way in that
+       matches the real app's first step: Auto template, where Ethlenos picks a proven format for their video. The
+       free line says only what is always true; "is free" only when the server says this account still has it. */
     ready: {
-      html: () => `<div class="ob-done" aria-hidden="true"><svg viewBox="0 0 52 52" width="64" height="64"><circle cx="26" cy="26" r="24" fill="none"/><path d="M15 27l7 7 15-16" fill="none"/></svg></div>
-        ${head("ready", "You're set.", GOAL_LINE[R.answers.goal] || "")}
-        <div class="ob-cards">
-          <button type="button" class="ob-card" data-ob-go="templates"><span class="ob-card-tx"><b>Auto template</b></span>${I.chev}</button>
-          <button type="button" class="ob-card" data-ob-go="clip"><span class="ob-card-tx"><b>Auto clip</b></span>${I.chev}</button>
-        </div>
-        <p class="ob-fine">AI edits use Tokens. Editing by hand is free.</p>`,
+      html: () => {
+        const a = R.answers, rows = [];
+        const why = (WHY.find((x) => x[0] === a.why) || [])[1], goal = (GOAL.find((x) => x[0] === a.goal) || [])[1];
+        if (why) rows.push(["Videos for", why]);
+        if (goal) rows.push(["Goal", goal]);
+        rows.push(["Start with", "Auto template"]);
+        return `<div class="ob-done" aria-hidden="true"><svg viewBox="0 0 52 52" width="64" height="64"><circle cx="26" cy="26" r="24" fill="none"/><path d="M15 27l7 7 15-16" fill="none"/></svg></div>
+        ${head("ready", "You're all set.", "Add a video. Ethlenos picks the format that fits it and makes the edit.")}
+        <dl class="ob-plan">${rows.map(([k, v]) => `<div class="ob-plan-row"><dt>${esc(k)}</dt><dd>${esc(v)}</dd></div>`).join("")}</dl>
+        <p class="ob-fine" data-ob-free>${esc(FREE_LINE)}</p>`;
+      },
       primary: "Make my first video", quiet: "Look around first",
       onPrimary() { end("primary", "templates"); },
       onQuiet() { end("look"); },
-      wire(el) { el.querySelectorAll("[data-ob-go]").forEach((b) => b.addEventListener("click", () => end("primary", b.dataset.obGo))); }
+      wire(el) {
+        const line = el.querySelector("[data-ob-free]"), A = window.vcAccount;
+        if (!line || !acct() || !A || !A.freeState) return;
+        Promise.resolve(A.freeState()).then((r) => { if (r && r.free === true && line.isConnected) line.textContent = "Your first Auto template is free. After that, AI edits use Tokens from a plan."; }).catch(() => {});
+      }
     }
   };
 
@@ -536,7 +550,7 @@
       if (m === "account") { R.uid = acctId; write(); }
       const a = R.answers;
       try {
-        const setup = { cat: "all", way: "auto", level: a.goal === "daily" ? "light" : "standard" };
+        const setup = { cat: "all", way: "auto", level: a.goal === "daily" ? "light" : "standard", plan: PLAN_FOR[a.goal] || "creator" };
         localStorage.setItem("vc-onboard", JSON.stringify({ answers: a, setup, at: Date.now() }));
       } catch (e) {}
       log("onboard_done", { skipped, why: a.why, pain: a.pain, goal: a.goal, found: a.found === "other" ? "other:" + (a.foundOther || "") : a.found, demo: R.demo.done ? (R.demo.secs || true) : false, how, step: seq[cur], account: m === "account" });
@@ -548,7 +562,7 @@
     const r = resolveIt; resolveIt = null;
     setTimeout(() => {
       if (how === "primary") {
-        const tpl = action !== "clip" && R.answers.why !== "clients" && typeof window.vcAutoTemplates === "function";
+        const tpl = action !== "clip" && typeof (window.vcAutoTemplate || window.vcAutoTemplates) === "function";   // 0.150.0: everyone starts where the free run is
         if (tpl) (window.vcAutoTemplate || window.vcAutoTemplates)(); else newRaw();
       } else if (how === "account") {
         if (window.vcAccount && vcAccount.openSignIn) vcAccount.openSignIn("account");

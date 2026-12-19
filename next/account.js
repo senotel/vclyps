@@ -147,11 +147,13 @@
     : (s.yearly ? "Yearly" : "Monthly") + " · " + (short ? "" : fmtM(s.subscription.amount, s.subscription.currency) + (s.yearly ? " a year" : " a month") + " · ")
       + (s.subscription.ends ? "Ends " + dateOf(s.subscription.ends) : "Renews " + dateOf(s.subscription.renews));
 
-  function openPlans() {
+  // o (0.150.0, optional): { pick: a plan id to start on, lead: the line under the heading for someone on Free }
+  function openPlans(o) {
+    o = o && typeof o === "object" && !o.type ? o : {};
     let yearly = !!(mine0 && mine0.yearly);
     const subs = PLANS.filter((p) => p.month > 0);
     const mine = (p) => acc && acc.signedIn && acc.plan === p.id && (!mine0 || !!mine0.yearly === yearly);
-    let pick = ((subs.find((p) => p.rec && !mine(p)) || subs.find((p) => !mine(p)) || subs[0]) || {}).id;
+    let pick = ((subs.find((p) => p.id === o.pick && !mine(p)) || subs.find((p) => p.rec && !mine(p)) || subs.find((p) => !mine(p)) || subs[0]) || {}).id;
     const per = () => (yearly ? "a year" : "a month");
     const edits = (p) => "about " + Math.floor(p.tokens / STANDARD) + " edits";
     const meta = (p) => (mine(p) ? "Your plan" : yearly ? p.tokens.toLocaleString() + " Tokens a month · save " + saveOf(p.id) + "%" : p.tokens.toLocaleString() + " Tokens · " + (p.seats ? p.seats + " people" : edits(p)));
@@ -168,7 +170,7 @@
     const on = !!(acc && acc.signedIn);
     return open(`<div class="pl">
       <h2 id="accTitle" class="pl-h"><span class="pl-mask"><span>${paidPlan() ? "Your plan" : "Choose a plan"}</span></span></h2>
-      ${on ? `<div class="pl-now"><span class="pl-now-what"><b data-now-name>${esc(planWord(acc.plan))}</b><span data-now-line>${esc(mine0 ? planLine(mine0) : paidPlan() ? "Checking your plan…" : planLine(null))}</span></span>
+      ${o.lead && !paidPlan() ? `<p class="pl-lead">${esc(o.lead)}</p>` : on ? `<div class="pl-now"><span class="pl-now-what"><b data-now-name>${esc(planWord(acc.plan))}</b><span data-now-line>${esc(mine0 ? planLine(mine0) : paidPlan() ? "Checking your plan…" : planLine(null))}</span></span>
         <button type="button" class="pl-now-go" data-manage>${paidPlan() ? "Manage" : "Details"}</button></div>` : `<p class="pl-lead">The editor is free. A plan adds AI edits every month.</p>`}
       <div class="pl-seg" role="group" aria-label="Billing"><button type="button" data-bill="m" aria-pressed="${!yearly}">Monthly</button><button type="button" data-bill="y" aria-pressed="${yearly}">Yearly<span>Save ~${saveAll}%</span></button></div>
       <p class="pl-seg-note" data-segnote>${yearly ? "Paid once a year. Tokens still arrive every month." : `Yearly only: pay once a year and save about ${saveAll}%.`}</p>

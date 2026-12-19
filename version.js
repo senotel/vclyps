@@ -60,9 +60,9 @@
 (function (global) {
   "use strict";
 
-  var VERSION = "0.149.0";
-  var RELEASED = "2026-12-16";
-  var NOTES = "0.149.0: Onboarding matches the rest of the app: bolder questions and soft filled answers, with the one you pick outlined in ink.";
+  var VERSION = "0.150.0";
+  var RELEASED = "2026-12-19";
+  var NOTES = "0.150.0: Onboarding ends by reading back what your videos are for and your goal, then straight into Auto template, where each person can get one free run after signing in with Google. After that free run's video is exported, Plans opens once on the plan that fits your goal. 0.149.0: Onboarding matches the rest of the app: bolder questions and soft filled answers, with the one you pick outlined in ink.";
               "keeps your edit's cuts, looks, transitions, texts, stickers, effects, sounds and library " +
               "music (never your footage) on this device and as a file to share. On New project, From a " +
               "template lists them (or opens a shared file): choose your own videos and photos and the " +

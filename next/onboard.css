@@ -131,7 +131,13 @@ html.ob-on #ethTabs { display: none !important; }
 .ob-card-tx b { font-size: 16px; font-weight: 600; letter-spacing: -0.015em; }
 .ob-card-tx span { color: var(--f-t1); font-size: 14px; line-height: 1.4; }
 .ob-card svg { flex: 0 0 auto; color: var(--f-t2); }
-.ob-fine { margin: 16px 0 0; color: var(--f-t2); font-size: 13px; line-height: 1.45; }
+/* 0.150.0 the plan read back: one quiet grouped list, label left, answer right */
+.ob-plan { margin: 26px 0 0; padding: 4px 18px; border-radius: 16px; background: var(--f-s1); }
+.ob-plan-row { display: flex; align-items: baseline; justify-content: space-between; gap: 16px; padding: 13px 0; }
+.ob-plan-row + .ob-plan-row { border-top: 1px solid var(--f-hair); }
+.ob-plan dt { color: var(--f-t1); font-size: 15px; }
+.ob-plan dd { margin: 0; color: var(--f-ink); font-size: 15px; font-weight: 600; letter-spacing: -0.01em; text-align: right; }
+.ob-fine { min-height: 3.6em; margin: 16px 0 0; color: var(--f-t2); font-size: 13px; line-height: 1.45; }
 
 /* foot: one crimson button and one reserved line for a quiet link, the same on every step */
 .ob-foot { flex: 0 0 auto; box-sizing: content-box; height: 108px; padding: 12px 0 env(safe-area-inset-bottom); background: var(--f-bg); }
@@ -155,7 +161,7 @@ html.ob-on #ethTabs { display: none !important; }
 /* short screens: a little less air */
 @media (max-height: 700px) {
   .ob-col { padding-top: 22px; }
-  .ob-choices, .ob-cards { margin-top: 20px; }
+  .ob-choices, .ob-cards, .ob-plan { margin-top: 20px; }
   .ob-reel { margin-top: 22px; }
 }
 
