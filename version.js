@@ -60,7 +60,7 @@
 (function (global) {
   "use strict";
 
-  var VERSION = "0.150.1";
+  var VERSION = "0.151.0";
   var RELEASED = "2026-12-19";
   var NOTES = "0.150.1: Auto templates made on the server use each template's current instructions again (they had fallen behind the template changes since 0.130.0). 0.150.0: Onboarding ends by reading back what your videos are for and your goal, then straight into Auto template, where each person can get one free run after signing in with Google. After that free run's video is exported, Plans opens once on the plan that fits your goal. 0.149.0: Onboarding matches the rest of the app: bolder questions and soft filled answers, with the one you pick outlined in ink.";
               "keeps your edit's cuts, looks, transitions, texts, stickers, effects, sounds and library " +

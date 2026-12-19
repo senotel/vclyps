@@ -15,7 +15,15 @@
     tpl: '<svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="7.5" height="10" rx="1.5"/><rect x="13.5" y="3" width="7.5" height="6" rx="1.5"/><rect x="3" y="15.5" width="7.5" height="5.5" rx="1.5"/><rect x="13.5" y="11.5" width="7.5" height="9.5" rx="1.5"/></svg>'
   };
   var MARK = document.querySelector(".lp-brand .brand-mark");
-  var PUB = !!window.ETH_PUBLIC;   // 0.100.0: this file serves both sites; the developer site has every mode live
+  var PUB = !!window.ETH_PUBLIC;
+  // 0.151.0 one line per way to start, what it does (the same words on Home, index.html)
+  var EM = {
+    autotpl: "Add a video. Ethlenos picks the template that fits and edits it.",
+    auto: "No template. Ethlenos finds the story and cuts it.",
+    templates: "Choose a template, then add your clips.",
+    manual: "Edit it yourself on the timeline.",
+    captions: "Add captions to a video you already have."
+  };   // 0.100.0: this file serves both sites; the developer site has every mode live
 
   var el = document.createElement("section");
   el.className = "pub-new"; el.id = "pubNew"; el.hidden = true;
@@ -29,15 +37,16 @@
       (PUB
         ? ''
         // the developer site: every mode is live (Auto clip and Templates open the AI chat and the template library)
-        : '<button class="pub-opt pub-opt-auto pub-live" type="button" data-live="auto"><span class="pub-opt-ic">' + I.auto + '</span><span class="pub-opt-tx"><b>Auto clip</b></span>' + I.chev + '</button>' +
-          // 0.123.0: Auto template (Ethlenos picks the template) and Templates (you choose one) are separate
-          // 0.143.0: in the app the other ways to start sit together in one list under Auto clip
-          '<div class="pub-group">' +
-          '<button class="pub-opt pub-opt-tpl pub-live" type="button" data-live="autotpl"><span class="pub-opt-ic">' + I.autotpl + '</span><span class="pub-opt-tx"><b>Auto template</b></span>' + I.chev + '</button>' +
-          '<button class="pub-opt pub-opt-tpl pub-live" type="button" data-live="templates"><span class="pub-opt-ic">' + I.tpl + '</span><span class="pub-opt-tx"><b>Templates</b></span>' + I.chev + '</button>') +
-      '<button class="pub-opt pub-opt-main" type="button" data-manual>' +
-        '<span class="pub-opt-ic">' + I.manual + '</span><span class="pub-opt-tx"><b>Manual edit</b></span>' +
-        '<span class="pub-tag pub-tag-free">Free</span>' + I.chev + "</button>" +
+        /* 0.151.0 (admin: "make auto template the new big thing"; "don't make the other modes look out of place, like
+           they are inferior"): Auto template is the one big card; every other way to start is a card of the same
+           family (same shape, icon, name and one line saying what it does), four in a grid. em-* in next/shell.css */
+        : '<button class="pub-opt pub-opt-auto pub-live em-hero" type="button" data-live="autotpl"><span class="pub-opt-ic em-ic">' + I.autotpl + '</span><span class="pub-opt-tx em-tx"><b>Auto template</b><span>' + EM.autotpl + '</span></span><span class="em-go">' + I.chev + '</span></button>' +
+          '<div class="pub-group em-grid">' +
+          '<button class="pub-opt pub-opt-tpl pub-live em-card" type="button" data-live="auto"><span class="pub-opt-ic em-ic">' + I.auto + '</span><span class="pub-opt-tx em-tx"><b>Auto clip</b><span>' + EM.auto + '</span></span></button>' +
+          '<button class="pub-opt pub-opt-tpl pub-live em-card" type="button" data-live="templates"><span class="pub-opt-ic em-ic">' + I.tpl + '</span><span class="pub-opt-tx em-tx"><b>Templates</b><span>' + EM.templates + '</span></span></button>') +
+      '<button class="pub-opt pub-opt-main' + (PUB ? '' : ' em-card') + '" type="button" data-manual>' +
+        '<span class="pub-opt-ic em-ic">' + I.manual + '</span><span class="pub-opt-tx em-tx"><b>Manual edit</b>' + (PUB ? '' : '<span>' + EM.manual + '</span>') + '</span>' +
+        '<span class="pub-tag pub-tag-free">Free</span>' + (PUB ? I.chev : '') + "</button>" +
       // 0.99.1 (admin + design-skills01): More reveals more tool cards right here (progressive disclosure), no other page
       '<div class="pub-extra" id="pubExtra" hidden></div>' + (PUB ? '' : '</div>') +
       '<button class="pub-more" type="button" data-more-new aria-expanded="false" aria-controls="pubExtra"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" aria-hidden="true"><circle cx="6" cy="12" r="1.4"/><circle cx="12" cy="12" r="1.4"/><circle cx="18" cy="12" r="1.4"/></svg><span class="pub-more-tx">More</span></button>' +
@@ -172,10 +181,10 @@
     el.hidden = false;
     document.documentElement.classList.add("pub-new-on");
     if (!history.state || !history.state.pubNew) history.pushState({ pubNew: 1 }, "");
-    var manual = el.querySelector(".pub-opt-main"), card = PUB ? manual : (el.querySelector('[data-live="auto"]') || manual);   // the + grows into what works today, never into a mode that is not open yet (admin)
+    var manual = el.querySelector(".pub-opt-main"), card = PUB ? manual : (el.querySelector('[data-live="autotpl"]') || manual);   // the + grows into what works today, never into a mode that is not open yet (admin)
     var sq = srcBtn && srcBtn.querySelector(".pub-plus-sq");
     if (!reduce.matches) {
-      el.querySelectorAll(".pub-new-title, .pub-opt-auto, .pub-opt-tpl, .pub-now").forEach(function (n, i) {
+      el.querySelectorAll(PUB ? ".pub-new-title, .pub-opt-auto, .pub-opt-tpl, .pub-now" : ".pub-new-title, .em-hero, .em-card").forEach(function (n, i) {
         n.animate([{ transform: "translateY(14px)", opacity: 0 }, { transform: "none", opacity: 1 }], { duration: 420, delay: 80 + i * 50, easing: SPRING, fill: "backwards" });
       });
       if (sq) {
@@ -234,6 +243,9 @@
   document.querySelectorAll("[data-auto]").forEach(function (b) { b.addEventListener("click", function () { startAuto(b); }); });
   // 0.140.0 the app's Home has Auto template beside Templates
   document.querySelectorAll("[data-home-autotpl]").forEach(function (b) { b.addEventListener("click", function () { var go = function () { startAutoTemplate(); }; if (window.ethPress) window.ethPress(b, go); else go(); }); });
+  // 0.151.0 Home lists every way to start: Manual edit and Captions open as they do from New project
+  document.querySelectorAll("[data-home-manual]").forEach(function (b) { b.addEventListener("click", function () { pickThen(b, function (files) { closeNew(true); intoEditor(); if (window.vcStartWith) window.vcStartWith(files); else if (window.vcFlow) window.vcFlow.openEditor(); }, null, "manual"); }); });
+  document.querySelectorAll("[data-home-captions]").forEach(function (b) { b.addEventListener("click", function () { pickThen(b, function (files) { closeNew(true); intoEditor(); if (window.vcFlow && vcFlow.openFocus) vcFlow.openFocus("captions", files); }, "Add a video", "captions"); }); });
   document.querySelectorAll("[data-home-tpl]").forEach(function (b) { b.addEventListener("click", function () { var go = function () { startTemplates(); }; if (window.ethPress) window.ethPress(b, go); else go(); }); });
   document.querySelectorAll("[data-nav-account]").forEach(function (b) {
     b.addEventListener("click", function () { if (window.vcAccount) window.vcAccount.openAccount(); });
@@ -265,7 +277,7 @@
   var extra = el.querySelector("#pubExtra"), moreBtn = el.querySelector("[data-more-new]");
   function renderExtra() {
     extra.innerHTML =
-      '<button class="pub-opt pub-opt-main" type="button" data-focus="captions"><span class="pub-opt-ic">' + CAP + '</span><span class="pub-opt-tx"><b>Captions</b></span><span class="pub-tag pub-tag-free">Free</span>' + I.chev + '</button>';   // 0.109.0: the old Template designer and Your templates are gone; Auto templates replace them
+      '<button class="pub-opt pub-opt-main' + (PUB ? '' : ' em-card') + '" type="button" data-focus="captions"><span class="pub-opt-ic em-ic">' + CAP + '</span><span class="pub-opt-tx em-tx"><b>Captions</b>' + (PUB ? '' : '<span>' + EM.captions + '</span>') + '</span><span class="pub-tag pub-tag-free">Free</span>' + (PUB ? I.chev : '') + '</button>';   // 0.109.0: the old Template designer and Your templates are gone; Auto templates replace them
     extra.querySelectorAll("[data-focus]").forEach(function (b) {
       b.addEventListener("click", function () {
         var k = b.dataset.focus, open = function (files) { closeNew(true); intoEditor(); if (window.vcFlow && vcFlow.openFocus) vcFlow.openFocus(k, files); window.ethBackTo = function () { openNew(null, true); }; };

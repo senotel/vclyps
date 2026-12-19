@@ -608,7 +608,7 @@
   wrapGlobal("vcBegin", (v) => { rawBegin = v; });
   wrapGlobal("ethNew", (v) => { rawNew = v; });
   // the landing's buttons call public.js and landing.js privately, so they are caught before their own handlers run
-  const STARTERS = "[data-new], [data-more], [data-auto], [data-home-tpl], [data-home-autotpl], [data-start]";
+  const STARTERS = "[data-new], [data-more], [data-auto], [data-home-tpl], [data-home-autotpl], [data-home-manual], [data-home-captions], [data-start]";
   document.addEventListener("click", (e) => {
     const b = e.target && e.target.closest ? e.target.closest(STARTERS) : null;
     if (!b || b.closest(".ob, .pub-new, .auth") || !eligible()) return;
