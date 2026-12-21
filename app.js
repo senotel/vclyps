@@ -14694,6 +14694,8 @@
         /* 0.128.0: no emojis in a template's captions unless the template asks (the owner: "less is more"; real videos in
            these niches have none). The captions sheet's emoji switch still turns them back on. */
         S.capOpts.emoji = out.captions.emoji === true;
+        // 0.166.0: a template whose references have plain captions turns the coloured keyword off (the captions sheet's switch still turns it on)
+        S.capOpts.highlight = out.captions.highlight !== false;
         S.capOpts.skip = Array.isArray(out.captions.skip) ? out.captions.skip.filter((k) => k && k.e > k.s).map((k) => ({ s: +k.s, e: +k.e })).slice(0, 40) : [];
         remapCaptions();
         S.captions.forEach((c) => { c.by = "director"; });
