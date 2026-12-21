@@ -279,6 +279,16 @@
     return (m < 10 ? "0" : "") + m + ":" + (s < 10 ? "0" : "") + s;
   }
   const fmt1 = (sec) => fmt(sec) + "." + Math.floor((sec % 1) * 10);
+  /* 0.164.0 What went wrong, in words a person can use. An error the app throws says it plainly already; one
+     from the browser ("Failed to fetch dynamically imported module: https://…", "TypeError: …") helps nobody,
+     so it becomes the plain reason it nearly always has, or the fallback. */
+  function plainWhy(e, fallback) {
+    const m = String((e && e.message) || e || "").trim();
+    if (!m) return fallback || "something went wrong";
+    if (/https?:\/\/|failed to fetch|networkerror|load failed|dynamically imported|importing a module/i.test(m)) return "no connection, or the download was blocked";
+    if (/^[A-Za-z]*Error\b|undefined|\bnull\b|is not a |cannot read|unexpected token/i.test(m) || m.length > 140) return fallback || "something went wrong";
+    return m;
+  }
   // minutes, seconds and frames (30 a second): the read-out a frame-accurate cut needs (0.106.1)
   function fmtF(sec) {
     if (!isFinite(sec) || sec < 0) sec = 0;
@@ -2183,7 +2193,7 @@
       commit(); renderTimeline(); renderInspector(); syncNow();
       recordEdit("reverse", { secs: +len.toFixed(2) });
     } catch (e) {
-      toast("This clip could not be reversed here: " + ((e && e.message) || "unknown"), 6000);
+      toast("This clip could not be reversed here: " + plainWhy(e, "this browser could not read it"), 6000);
     } finally {
       cache.forEach((bm) => { if (bm) bm.close(); });
       if (src && src.close) { try { src.close(); } catch (e) {} }
@@ -2303,7 +2313,7 @@
       commit(); renderTimeline(); renderInspector(); syncNow();
       recordEdit("smooth-slowmo", { speed: sp, secs: +outLen.toFixed(1) });
     } catch (e) {
-      toast("This clip could not be smoothed here: " + ((e && e.message) || "unknown"), 6000);
+      toast("This clip could not be smoothed here: " + plainWhy(e, "this browser could not read it"), 6000);
     } finally {
       if (src && src.close) { try { src.close(); } catch (e) {} }
       smoothing = null;
@@ -3734,7 +3744,7 @@
       renderTimeline();
       recordEdit("lyrics", { words: m.capWords.length });
     } catch (e) {
-      toast("Couldn't hear the lyrics: " + ((e && e.message) || "an error"), 6000);
+      toast("Couldn't hear the lyrics: " + plainWhy(e), 6000);
     } finally {
       setCapBusy(false);
     }
@@ -6439,6 +6449,26 @@
     return a;
   }
 
+  /* 0.164.0 An overlay video is silent on the picture (it always was); its sound can now be taken out onto
+     the audio track, under the overlay and in step with it, the way a clip's can. There it has what every
+     sound has: volume, fades, speed, voice effects. As much of it as the overlay plays before it would loop. */
+  function extractOverlayAudio(b) {
+    const m = mediaById(b.mediaId);
+    if (!m || m.type !== "video" || !(m.duration > 0)) return null;
+    const sp = b.speed || 1, from = overlayTime(b, m, 0);
+    const to = Math.min(m.duration, from + b.dur * sp);
+    primeAudioForClick();
+    const a = addAudioClip(m, { at: b.start, in: from, out: to, speed: sp, quiet: true });
+    if (!a) { toast("This overlay's sound couldn't be taken out. It may not have any"); return null; }
+    m.soundSaved = true;
+    recordEdit("extract-audio", { mediaId: m.id, in: from, out: to, overlay: true });
+    renderTimeline();
+    renderInspector();
+    saveSession();
+    toast("The overlay's sound is on its own track now, under it");
+    return a;
+  }
+
   /* From a click only. The audio graph has to be built during a gesture or it
      is born suspended and silences the video's own sound (see primeAudio).
      Building it now means the new sound reaches an export too. */
@@ -7147,7 +7177,8 @@
         ...(mediaById(b.mediaId) && mediaById(b.mediaId).type === "video" ? [tool("speed", "Speed", ICON.speed, (box) => {
           box.appendChild(group("Speed", slider(0.25, 4, 0.05, b.speed || 1, (v) => { if (v === 1) delete b.speed; else b.speed = v; syncOverlays(); }, () => commit(), (v) => v.toFixed(2) + "×")));
           box.appendChild(mk("p", "panel-note", "The overlay keeps its length on the timeline and plays faster or slower inside it."));
-        })] : []),
+        }), act("extract", "Extract audio", ICON.extract, () => extractOverlayAudio(b))] : []),
+        tool("anim", "Animation", ICON.anim, (box) => clipAnimPanel(box, b, redrawPanel)),   // 0.164.0
         tool("filters", "Filters", ICON.filters, (box) => filterPanel(box, () => b.filter, (k) => { b.filter = k; }, () => (b.filterAmt == null ? 1 : b.filterAmt), (v) => { b.filterAmt = v; }, b)),
         tool("adjust", "Adjust", ICON.adjust, (box) => adjustPanel(box, b)),
         tool("mirror", "Mirror", ICON.rotate, (box) => {
@@ -7675,7 +7706,30 @@
         if (k.boxOn) {
           add(group("Colour", colorIn(k.boxColor, (v) => { t.boxColor = v; })));
           add(group("Opacity", slider(0, 1, 0.05, k.boxOpacity, (v) => { t.boxOpacity = v; live(); }, save, pct)));
-          add(group("Corners", slider(0, 1, 0.05, k.boxRadius, (v) => { t.boxRadius = v; live(); }, save, pct)));
+          const cor = group("Corners", slider(0, 1, 0.05, k.boxRadius, (v) => { t.boxRadius = v; live(); }, save, pct));
+          if (!/^(box|speech|speechr|arrow)$/.test(k.boxShape)) cor.classList.add("tx-off");   // a shape with no corners to round
+          add(cor);
+          // 0.164.0: the shape of the background (CapCut's Bubble), each drawn by the code that draws it on the video
+          const row = mk("div", "bub-row");
+          BOX_SHAPES.forEach(([id, label]) => {
+            const b = mk("button", "bub-tile" + (k.boxShape === id ? " selected" : ""));
+            b.type = "button";
+            b.setAttribute("aria-label", label);
+            b.setAttribute("aria-pressed", k.boxShape === id ? "true" : "false");
+            b.title = label;
+            const cv = document.createElement("canvas");
+            cv.width = 88; cv.height = 72;
+            const c2 = cv.getContext("2d");
+            c2.fillStyle = "#000";
+            boxShapePath(c2, id, id === "burst" ? 30 : id === "ribbon" ? 22 : 12, id === "burst" ? 26 : 14, id === "burst" ? 28 : id === "ribbon" ? 44 : id === "arrow" ? 50 : 64, id === "burst" ? 20 : 32, 9, id === "burst" ? 14 : id === "ribbon" ? 16 : 22);
+            c2.fill();
+            b.appendChild(cv);
+            b.addEventListener("click", () => { if (id === "box") delete t.boxShape; else t.boxShape = id; redo(); });
+            row.appendChild(b);
+          });
+          const shp = group("Shape", row);
+          shp.classList.add("tx-col");
+          add(shp);
         }
       }
       if (styleSub === "shadow") {
@@ -9095,7 +9149,7 @@
       if (ttsSample) { ttsSample.pause(); URL.revokeObjectURL(ttsSample.src); }
       ttsSample = new Audio(URL.createObjectURL(ttsWav(s)));
       ttsSample.play().catch(() => {});
-    } catch (e) { toast("That voice could not be played: " + e.message); }
+    } catch (e) { toast("That voice could not be played: " + plainWhy(e)); }
     ttsState.busy = null;
     renderInspector();
   }
@@ -9116,7 +9170,7 @@
       const a = addAudioClip(m, { at: t.start, quiet: true });
       if (a) { toast("The voice is on the audio track, starting with the text"); recordEdit("tts", { voice: ttsVoice, words: text.split(/\s+/).length }); }
     } catch (e) {
-      toast("The text could not be read aloud: " + e.message, 6000);
+      toast("The text could not be read aloud: " + plainWhy(e), 6000);
     }
     ttsState.busy = null;
     renderInspector();
@@ -9124,7 +9178,7 @@
   function ttsPanel(box, t) {
     if (!ttsState.error) ttsW();
     if (!ttsState.ready) {
-      box.appendChild(mk("p", "panel-note", ttsState.error ? "The voices could not be downloaded: " + ttsState.error
+      box.appendChild(mk("p", "panel-note", ttsState.error ? "The voices could not be downloaded: " + plainWhy(ttsState.error) + "."
         : "Natural voices, made on your device. Downloading them, once (about 90 MB): " + Math.round(ttsState.p * 100) + "%"));
       if (ttsState.error) {
         const retry = mk("button", "mask-act", "Try again");
@@ -9511,7 +9565,7 @@
       toast(lost > n * 0.4 ? "Tracked, but the thing was often lost: check it, or track again from where it slips" : "Tracked");
       recordEdit("track-item", { frames: n, lost: lost, type: it.mediaId != null ? "overlay" : it.sticker ? "sticker" : "text" });
     } catch (e) {
-      toast("Tracking did not work here: " + ((e && e.message) || "unknown"));
+      toast("Tracking did not work here: " + plainWhy(e, "this browser could not read the clip"));
     } finally {
       sources.forEach((s) => { try { s.close(); } catch (e) {} });
       itemTracking = null;
@@ -9568,7 +9622,7 @@
       commit();
       recordEdit("stabilize", { level: lvl, secs: +(to - from).toFixed(1) });
     } catch (e) {
-      toast("This clip could not be stabilized here: " + ((e && e.message) || "unknown"), 6000);
+      toast("This clip could not be stabilized here: " + plainWhy(e, "this browser could not read it"), 6000);
     } finally {
       if (src && src.close) { try { src.close(); } catch (e) {} }
       stabilizing = null;
@@ -9669,7 +9723,7 @@
       commit();
       recordEdit("reframe", { by: cc.reframe.by, secs: +(c.out - c.in).toFixed(1) });
     } catch (e) {
-      toast("This clip could not be reframed here: " + ((e && e.message) || "unknown"), 6000);
+      toast("This clip could not be reframed here: " + plainWhy(e, "this browser could not read it"), 6000);
     } finally {
       if (src && src.close) { try { src.close(); } catch (e) {} }
       reframing = null;
@@ -10683,10 +10737,72 @@
     spacing: 0, lineH: HEADING_LINE, opacity: 1,
     strokeColor: "#000000", strokeW: 0,
     shadow: true, shColor: "#000000", shOpacity: 0.8, shBlur: 0.22, shDist: 0, shAngle: 45,
-    boxOn: false, boxColor: "#000000", boxOpacity: 0.75, boxRadius: 0.25,
+    boxOn: false, boxColor: "#000000", boxOpacity: 0.75, boxRadius: 0.25, boxShape: "box",
     glowOn: false, glowColor: "#00e5ff", glowSize: 0.6,
     curve: 0, rotate: 0
   };
+  /* 0.164.0 Bubbles (CapCut's Bubble): the background behind a text can be a speech bubble, a thought bubble,
+     a comic burst, a pointer or a ribbon instead of a box. One outline per shape, drawn as a single path so a
+     see-through colour never doubles where parts meet. x, y, w, h is the box the text sits in; u is the text
+     size, so a tail is the same size on a short text as on a long one. */
+  const BOX_SHAPES = [["box", "Box"], ["speech", "Speech"], ["speechr", "Speech, tail right"], ["thought", "Thought"], ["burst", "Burst"], ["arrow", "Pointer"], ["ribbon", "Ribbon"]];
+  function boxShapePath(ctx, shape, x, y, w, h, r, u) {
+    r = Math.max(0, Math.min(r, w / 2, h / 2));
+    if (shape === "speech" || shape === "speechr") {
+      const right = shape === "speechr";
+      const tw = Math.max(0, Math.min(w * 0.26, u * 0.8, w - r * 2)), th = u * 0.62;
+      const t0 = clamp(right ? x + w - w * 0.16 - tw : x + w * 0.16, x + r, x + w - r - tw);
+      const tip = right ? t0 + tw + u * 0.14 : t0 - u * 0.14;
+      ctx.beginPath();
+      ctx.moveTo(x + r, y);
+      ctx.arcTo(x + w, y, x + w, y + h, r);
+      ctx.arcTo(x + w, y + h, x, y + h, r);
+      ctx.lineTo(t0 + tw, y + h); ctx.lineTo(tip, y + h + th); ctx.lineTo(t0, y + h);
+      ctx.arcTo(x, y + h, x, y, r);
+      ctx.arcTo(x, y, x + w, y, r);
+      ctx.closePath();
+      return;
+    }
+    if (shape === "thought") {
+      roundRectPath(ctx, x, y, w, h, Math.min(w, h) / 2);
+      const cx = x + Math.min(w * 0.24, h / 2 + u * 0.3);
+      ctx.moveTo(cx + u * 0.2, y + h + u * 0.3); ctx.arc(cx, y + h + u * 0.3, u * 0.2, 0, Math.PI * 2);
+      ctx.moveTo(cx - u * 0.3 + u * 0.11, y + h + u * 0.66); ctx.arc(cx - u * 0.3, y + h + u * 0.66, u * 0.11, 0, Math.PI * 2);
+      return;
+    }
+    if (shape === "burst") {
+      // spikes around the oval that holds the text; every other spike a little shorter, the way comics draw it
+      const cx = x + w / 2, cy = y + h / 2, rx = (w / 2) * 1.14 + u * 0.1, ry = (h / 2) * 1.28 + u * 0.1;
+      const n = clamp(Math.round((rx + ry) / (u * 0.42)), 10, 26) * 2;
+      ctx.beginPath();
+      for (let i = 0; i < n; i++) {
+        const a = (i / n) * Math.PI * 2 - Math.PI / 2, k = i % 2 ? 1 : (i / 2) % 2 ? 1.16 : 1.28;
+        const px = cx + Math.cos(a) * rx * k, py = cy + Math.sin(a) * ry * k;
+        if (i) ctx.lineTo(px, py); else ctx.moveTo(px, py);
+      }
+      ctx.closePath();
+      return;
+    }
+    if (shape === "arrow") {
+      const tip = h * 0.5;
+      ctx.beginPath();
+      ctx.moveTo(x + r, y);
+      ctx.lineTo(x + w, y); ctx.lineTo(x + w + tip, y + h / 2); ctx.lineTo(x + w, y + h);
+      ctx.arcTo(x, y + h, x, y, r);
+      ctx.arcTo(x, y, x + w, y, r);
+      ctx.closePath();
+      return;
+    }
+    if (shape === "ribbon") {
+      const e = u * 0.55, cut = h * 0.3;
+      ctx.beginPath();
+      ctx.moveTo(x - e, y); ctx.lineTo(x + w + e, y); ctx.lineTo(x + w + e - cut, y + h / 2); ctx.lineTo(x + w + e, y + h);
+      ctx.lineTo(x - e, y + h); ctx.lineTo(x - e + cut, y + h / 2);
+      ctx.closePath();
+      return;
+    }
+    roundRectPath(ctx, x, y, w, h, r);
+  }
   function textLook(t) {
     const o = Object.assign({}, TEXT_LOOK);
     Object.keys(TEXT_LOOK).forEach((k) => { if (t[k] != null) o[k] = t[k]; });
@@ -10758,7 +10874,7 @@
       const bw = blockW + pad * 2, bh = blockH + pad * 1.2 + sag;
       const bx = k.align === "left" ? -blockW / 2 - pad : k.align === "right" ? -blockW / 2 - pad : -bw / 2;
       ctx.fillStyle = rgba(k.boxColor, k.boxOpacity);
-      roundRectPath(ctx, bx, -bh / 2 - (bend > 0 ? sag / 2 : bend < 0 ? -sag / 2 : 0), bw, bh, Math.min(bh / 2, size * k.boxRadius));
+      boxShapePath(ctx, k.boxShape, bx, -bh / 2 - (bend > 0 ? sag / 2 : bend < 0 ? -sag / 2 : 0), bw, bh, Math.min(bh / 2, size * k.boxRadius), size);
       ctx.fill();
     }
 
@@ -11114,6 +11230,9 @@
   function clipAnimPanel(ins, c, redo) {
     const L = clipAnimLists(), lib = TA();
     if (!L) return;
+    // 0.164.0: an overlay has the same animations; it says where it starts and how long it is itself
+    const ov = S.broll.indexOf(c) >= 0;
+    const startOf = () => (ov ? c.start : clipStartOf(c)), durOf = () => (ov ? c.dur : dispDur(c));
     const KIND = { in: ["animIn", L.IN], out: ["animOut", L.OUT], loop: ["animLoop", L.LOOP] };
     const sub = mk("div", "ins-seg anim-kinds");
     [["in", "In"], ["out", "Out"], ["loop", "Loop"]].forEach(([key, label]) => {
@@ -11140,7 +11259,7 @@
           if (clipAnimKind !== "loop" && !c[lenKey + "Set"]) c[lenKey] = 0.6;
         }
         redo();
-        const st = clipStartOf(c), d = dispDur(c);
+        const st = startOf(), d = durOf();
         if (id !== "none") previewSpan(clipAnimKind === "out" ? st + d - (c.animOutLen || 0.6) - 0.3 : st, clipAnimKind === "loop" ? 2 : (c.animInLen || 0.6) + 0.4);
       });
       grid.appendChild(b);
@@ -11148,7 +11267,7 @@
     ins.appendChild(grid);
     if (clipAnimKind !== "loop") {
       const lenKey = clipAnimKind === "in" ? "animInLen" : "animOutLen";
-      const d = dispDur(c), max = Math.max(0.2, Math.min(5, c.animIn && c.animOut ? d / 2 : d));
+      const d = durOf(), max = Math.max(0.2, Math.min(5, c.animIn && c.animOut ? d / 2 : d));
       ins.appendChild(group(clipAnimKind === "in" ? "In length" : "Out length", slider(0.1, max, 0.05, clamp(c[lenKey] || 0.6, 0.1, max),
         (v) => { c[lenKey] = v; c[lenKey + "Set"] = true; syncOverlays(); }, () => commit(), (v) => v.toFixed(2) + "s")));
     } else {
@@ -12086,7 +12205,7 @@
   /* ─── One-tap looks (CapCut's text Styles) ───
      Each sets colour, outline, background, shadow and glow together, and
      leaves the words, font, size and place alone. */
-  const PRESET_BASE = { color: "#ffffff", opacity: 1, strokeW: 0, strokeColor: "#000000", boxOn: false, boxColor: "#000000", boxOpacity: 0.75, boxRadius: 0.25,
+  const PRESET_BASE = { color: "#ffffff", opacity: 1, strokeW: 0, strokeColor: "#000000", boxOn: false, boxColor: "#000000", boxOpacity: 0.75, boxRadius: 0.25, boxShape: "box",
     shadow: false, shColor: "#000000", shOpacity: 0.8, shBlur: 0.22, shDist: 0, shAngle: 45, glowOn: false, glowColor: "#00e5ff", glowSize: 0.6 };
   /* ── Copy and paste style (ccl2, 0.35.0) ──
      Everything about how a text LOOKS and MOVES: font, colours, outline,
@@ -12130,7 +12249,12 @@
     { name: "Gold", color: "#e8c468", strokeW: 0.05, strokeColor: "#3b2a06", shadow: true, shOpacity: 0.6, shBlur: 0.25 },
     { name: "Ink on paper", color: "#111111", boxOn: true, boxColor: "#f2efe6", boxOpacity: 1, boxRadius: 0.05 },
     { name: "Neon pink", glowOn: true, glowColor: "#ff2e88", glowSize: 0.7 },
-    { name: "Neon cyan", glowOn: true, glowColor: "#00e5ff", glowSize: 0.7 }
+    { name: "Neon cyan", glowOn: true, glowColor: "#00e5ff", glowSize: 0.7 },
+    // 0.164.0 bubbles
+    { name: "Speech bubble", color: "#111111", shadow: false, boxOn: true, boxColor: "#ffffff", boxOpacity: 1, boxRadius: 0.6, boxShape: "speech" },
+    { name: "Thought bubble", color: "#111111", shadow: false, boxOn: true, boxColor: "#ffffff", boxOpacity: 1, boxShape: "thought" },
+    { name: "Comic burst", color: "#111111", shadow: false, boxOn: true, boxColor: "#ffe600", boxOpacity: 1, boxShape: "burst" },
+    { name: "Ribbon", shadow: false, boxOn: true, boxColor: "#dc143c", boxOpacity: 1, boxShape: "ribbon" }
   ];
   function applyTextPreset(t, p) {
     Object.keys(PRESET_BASE).forEach((key) => { t[key] = p[key] != null ? p[key] : PRESET_BASE[key]; });
@@ -12382,6 +12506,15 @@
     if (!A) return null;
     return A.at({ start: 0, dur: dispDur(clip), animIn: clip.animIn, animOut: clip.animOut, animLoop: clip.animLoop,
       animInLen: clip.animInLen, animOutLen: clip.animOutLen, animLoopSpeed: clip.animLoopSpeed }, local);
+  }
+
+  // 0.164.0: the same for an overlay, over its own length
+  function overlayAnimAt(b, local) {
+    if (!b.animIn && !b.animOut && !b.animLoop) return null;
+    const A = TA();
+    if (!A) return null;
+    return A.at({ start: 0, dur: b.dur, animIn: b.animIn, animOut: b.animOut, animLoop: b.animLoop,
+      animInLen: b.animInLen, animOutLen: b.animOutLen, animLoopSpeed: b.animLoopSpeed }, local);
   }
 
   // part of a picture (s = {x, y, w, h} of the source) into a rect, turned and flipped as the clip says
@@ -12637,6 +12770,25 @@
     ctx.translate(g.cx, g.cy);
     if (g.rot) ctx.rotate((g.rot * Math.PI) / 180);
     if (b.collage && b.cell) collageClip(ctx, b, g, W);
+    /* 0.164.0 its In, Out and Loop animation, about its own middle and in steps of its own size (a collage
+       cell keeps its place: the picture animates inside it) */
+    const anim = overlayAnimAt(b, local);
+    if (anim) {
+      ctx.translate(anim.dx * g.w * 0.5, anim.dy * g.h * 0.5);
+      if (anim.r) ctx.rotate((anim.r * Math.PI) / 180);
+      ctx.scale(anim.s * anim.sx, anim.s * anim.sy);
+      if (anim.kx) ctx.transform(1, 0, anim.kx, 1, 0, 0);
+      ctx.globalAlpha *= clamp(anim.a, 0, 1);
+      if (anim.wipe && anim.wipe.f < 1) {
+        const f = clamp(anim.wipe.f, 0, 1);
+        ctx.beginPath();
+        if (anim.wipe.dir === "y") ctx.rect(-g.w / 2, -g.h / 2 + g.h * (1 - f), g.w, g.h * f);
+        else if (anim.wipe.dir === "c") ctx.rect((-g.w * f) / 2, -g.h / 2, g.w * f, g.h);
+        else ctx.rect(-g.w / 2, -g.h / 2, g.w * f, g.h);
+        ctx.clip();
+      }
+      if (anim.blur > 0.005 && "filter" in ctx) ctx.filter = "blur(" + (anim.blur * g.h * 0.06).toFixed(1) + "px)";
+    }
     ctx.beginPath();
     if (g.shape === "round") ctx.ellipse(0, 0, g.w / 2, g.h / 2, 0, 0, Math.PI * 2);
     else ctx.rect(-g.w / 2, -g.h / 2, g.w, g.h);
@@ -16234,10 +16386,10 @@
         // hand over to the real-time export rather than leave nothing
         endFast(sources);
         if (picked) {
-          toast("The fast export stopped (" + ((e && e.message) || "an error") + "). Exporting the standard way instead", 6000);
+          toast("The fast export stopped (" + plainWhy(e, "this device could not finish it") + "). Exporting the standard way instead", 6000);
           startExport(picked);
         } else {
-          toast("Couldn't export: " + ((e && e.message) || "an error"), 6000);
+          toast("Couldn't export: " + plainWhy(e, "this device could not finish it"), 6000);
         }
         return;
       }

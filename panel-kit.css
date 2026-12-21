@@ -522,3 +522,15 @@ body.dark .k-glass { background: rgba(255, 255, 255, 0.1); box-shadow: inset 0 0
 #exportSheet .ex-range-say { display: flex; justify-content: space-between; align-items: baseline; margin-top: 2px; font-size: 12.5px; font-variant-numeric: tabular-nums; color: var(--k-dim); }
 #exportSheet .ex-range-say > span:nth-child(2) { color: var(--k-ink); font-weight: 600; }
 @media (prefers-reduced-motion: reduce) { #exportSheet .ex-range-h, #exportSheet .ex-part-all { transition: none; } }
+
+/* 0.164.0 Text, Background: the shape of the background (bubbles). Seven tiles across the card, each a small
+   drawing of the shape; a control that does nothing for the chosen shape is dimmed, never removed. */
+#inspector .tx-part > .ins-group.tx-col { flex-direction: column; align-items: stretch; gap: 10px; padding: 12px 0 14px; }
+#inspector .bub-row { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 6px; }
+#inspector .bub-tile { aspect-ratio: 1; padding: 0; border: 0; border-radius: 12px; background: var(--k-fill); display: grid; place-items: center; transition: scale 300ms var(--k-spring), background-color 200ms ease, box-shadow 200ms ease; }
+#inspector .bub-tile canvas { width: 88%; height: auto; opacity: 0.55; transition: opacity 200ms ease; }
+#inspector .bub-tile:active { scale: 0.92; }
+#inspector .bub-tile.selected { background: var(--k-fill-2); box-shadow: 0 0 0 2px var(--k-ink) inset; }
+#inspector .bub-tile.selected canvas { opacity: 1; }
+#inspector .tx-part > .ins-group.tx-off { opacity: 0.35; pointer-events: none; }
+body.dark #inspector .bub-tile canvas { filter: invert(1); }
