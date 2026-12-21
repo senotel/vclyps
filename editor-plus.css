@@ -129,3 +129,14 @@ body[data-screen="editor"] .proj-title { display: block; }
 .proj-title:hover { background: var(--bg1, rgba(0, 0, 0, 0.06)); }
 .proj-title:focus { outline: 2px solid var(--text, #111210); background: var(--bg0, #fff); }
 @media (max-width: 720px) { .proj-title { font-size: 16px; flex-basis: 130px; padding: 0 4px; } }
+
+/* ── 0.175.1: reordering by touch, CapCut's way. A held clip turns every clip into a small tile and the row
+   gathers under the finger (app.js startClipDrag); the other lanes step back, since they no longer line up. ── */
+.track.compact .clip { border-radius: 10px; overflow: hidden; transition: left 260ms cubic-bezier(0.2, 0.8, 0.2, 1), width 260ms cubic-bezier(0.2, 0.8, 0.2, 1), transform 180ms cubic-bezier(0.2, 0.8, 0.2, 1); }
+.track.compact .clip.dragging { transition: left 260ms cubic-bezier(0.2, 0.8, 0.2, 1), width 260ms cubic-bezier(0.2, 0.8, 0.2, 1), scale 160ms cubic-bezier(0.2, 0, 0, 1), box-shadow 160ms ease; scale: 1.1; }
+.track.compact .clip .handle, .track.compact .clip .cdur, .track.compact .clip .cname, .track.compact .clip .cbadge { display: none; }
+.track.compact .cut-btn, .track.compact .clip-add { opacity: 0; pointer-events: none; }
+.track.compact .ctile-time { position: absolute; left: 4px; bottom: 4px; padding: 1px 5px; border-radius: 6px; background: rgba(0, 0, 0, 0.55); color: #fff; font-size: 10px; font-weight: 600; line-height: 14px; font-variant-numeric: tabular-nums; pointer-events: none; }
+body.tl-compact #tlInner .track:not(.compact), body.tl-compact #ruler { opacity: 0.2; transition: opacity 200ms ease; }
+body.tl-compact #playhead { opacity: 0; }
+@media (prefers-reduced-motion: reduce) { .track.compact .clip, .track.compact .clip.dragging { transition: none; } }

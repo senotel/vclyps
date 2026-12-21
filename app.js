@@ -4717,6 +4717,7 @@
      it stopped dead on release and could scroll the whole editor up and
      down, which CapCut never does.) */
   const HOLD_MS = 450;
+  const REORDER_TILE = 60;   // 0.175.1: a clip's size while clips are being reordered by touch (startClipDrag)
   // one tap of the phone's vibration motor, wherever Ethlenos runs (platform.js haptic)
   function buzz(kind) { try { if (window.SenotelPlatform && SenotelPlatform.haptic) SenotelPlatform.haptic(kind); } catch (e) {} }
   function holdToDrag(e, start) {
@@ -4785,21 +4786,45 @@
     let lastX = startX;
     const travel = () => lastX - startX + (sc.scrollLeft - s0);
     const widths = S.clips.map((c) => Math.max(dispDur(c) * S.pps, 26));
-    const myW = widths[origIdx];
+    let myW = widths[origIdx];
     const track = cel.parentNode;
     const others = track ? Array.prototype.slice.call(track.querySelectorAll(".clip")) : [];
+    /* 0.175.1, the way CapCut reorders by touch: a held clip shrinks every clip to a small tile, the row
+       gathering under the finger. Carried at its real length, a clip had to travel more than half of ITSELF to
+       change places: 240 px for a 12 second clip on a 390 px phone. As tiles, a place is one tile away.
+       base is where the row starts (the track's own px); grab is how far the held tile sits from the finger
+       when the row could not start far enough left to put it there (the first tile stays on screen). */
+    let base = 0, grab = 0;
+    const compact = !!(track && e.pointerType === "touch" && touchLockOn && S.clips.length > 1);
+    if (compact) {
+      const tr = track.getBoundingClientRect(), fx = startX - tr.left;
+      base = Math.max(fx - origIdx * REORDER_TILE - REORDER_TILE / 2, 8 - tr.left);
+      grab = fx - (base + origIdx * REORDER_TILE + REORDER_TILE / 2);
+      track.classList.add("compact");
+      document.body.classList.add("tl-compact");
+      others.forEach((o, i) => {
+        o.style.left = base + i * REORDER_TILE + "px";
+        o.style.width = REORDER_TILE - 4 + "px";
+        const c = S.clips[i];
+        if (c) o.appendChild(mk("span", "ctile-time", dispDur(c).toFixed(1) + "s"));
+      });
+      for (let i = 0; i < widths.length; i++) widths[i] = REORDER_TILE;
+      myW = REORDER_TILE;
+      if (grab) cel.style.translate = grab + "px 0";
+    }
     // which slot the dragged clip's middle is over
     const slotAt = () => {
-      const center = parseFloat(cel.style.left) + myW / 2 + travel();
+      const center = parseFloat(cel.style.left) - base + myW / 2 + grab + travel();
       let acc = 0;
       for (let i = 0; i < widths.length; i++) { if (center < acc + widths[i]) return i; acc += widths[i]; }
       return widths.length - 1;
     };
     /* 0.106.1: the clips it passes step aside while it is carried, so the gap shows where it will land
        (it used to slide over still neighbours and the new order only appeared on release). */
-    const place = () => {
-      if (!moved) return;
-      cel.style.transform = "translateX(" + travel() + "px)";
+    const shift = () => {
+      // translate, not transform: the held clip is also scaled (CSS scale), and a transform inside a scale is
+      // multiplied by it, so the clip drifted off the finger by 5 to 10% of the way it was carried
+      cel.style.translate = (grab + travel()) + "px 0";
       const to = slotAt();
       others.forEach((o, i) => {
         if (o === cel) return;
@@ -4807,7 +4832,16 @@
         o.style.transform = dx ? "translateX(" + dx + "px)" : "";
       });
     };
-    const edge = edgeScroller(place);
+    const place = () => { if (moved) shift(); };
+    // a held tile that could not sit in its own place in the row: the tiles under it make room at once
+    if (compact && grab) shift();
+    /* As tiles, the timeline is only scrolled from an edge while tiles lie beyond that edge. With the whole row
+       in view there is nothing to reach, and scrolling carried the row away from under the finger. */
+    const tilesBeyond = (x) => {
+      const r = sc.getBoundingClientRect(), rowL = track.getBoundingClientRect().left + base, rowR = rowL + widths.length * REORDER_TILE;
+      return (x < r.left + 48 && rowL < r.left + 4) || (x > r.right - 48 && rowR > r.right - 4);
+    };
+    const edge = edgeScroller(() => { place(); if (compact && !tilesBeyond(lastX)) edge.stop(); });
     const lift = () => { if (moved) return; moved = true; cel.classList.add("dragging"); if (track) track.classList.add("reordering"); };
     // a held finger has already picked the clip up (holdToDrag): show it at once
     if (e.pointerType === "touch" && touchLockOn) { cel.classList.add("dragging"); }
@@ -4815,14 +4849,15 @@
     const move = (ev) => {
       lastX = ev.clientX;
       if (!moved && Math.abs(lastX - startX) > 8) lift();
-      if (moved) { place(); edge.at(ev.clientX); }
+      if (moved) { place(); if (!compact || tilesBeyond(ev.clientX)) edge.at(ev.clientX); else edge.stop(); }
     };
     const done = () => {
       window.removeEventListener("pointermove", move);
       window.removeEventListener("pointerup", up);
       window.removeEventListener("pointercancel", cancel);
       edge.stop();
-      if (track) track.classList.remove("reordering");
+      if (track) track.classList.remove("reordering", "compact");
+      document.body.classList.remove("tl-compact");
     };
     // the browser took the gesture away (a call, a system swipe): put everything back, change nothing
     const cancel = () => { done(); renderTimeline(); };
