@@ -14,6 +14,10 @@
   if (!T) return;
   const norm = T.norm, clamp = T.clamp;
   const findSaid = T._findSaid;
+  // 2026-12-21: a text cut short ends at a word, never inside one (no trailing "and a"); the AI's emoji are dropped (nobody typed them)
+  const cutW = (s, n) => { s = String(s || "").replace(/[\p{Extended_Pictographic}\u{FE0F}\u{200D}]/gu, "").replace(/\s+/g, " ").trim(); if (s.length <= n) return s; const c = s.lastIndexOf(" ", n); return (c > n * 0.4 ? s.slice(0, c) : s.slice(0, n)).replace(/(?:[\s,;:&-]+|\s(?:and|or|a|an|the|of|with|to|in|on|for))+$/i, ""); };
+  // the words as said from word i on, as many as the phrase has, without their punctuation
+  const saidRun = (words, i, phrase) => { const n = Math.max(1, norm(phrase).split(" ").filter(Boolean).length); return words.slice(i, i + n).map((w) => String(w.w).replace(/^[^\p{L}\p{N}$]+|[^\p{L}\p{N}%+]+$/gu, "")).filter(Boolean).join(" "); };
 
   const GOLD = "#ffc933";
   const FONT = "Anton";
@@ -119,21 +123,26 @@
       const F = Object.assign({}, FORMATS[0], (o && o.format) || {});
       if (!A || !Array.isArray(A.matches) || !A.matches.length) throw new Error("No matchups were heard. Say each one out loud, like \"burger versus pizza\", then say the winner, and try again.");
       const len = ed.length;
+      const BAG = T.saidBag(words);   // 2026-12-21: every AI-worded text on screen must be said (T.keepSaid), else the said words or nothing
       const find = (say, name, from) => {
         let i = say ? findSaid(words, say, from) : -1;
         if (i < 0 && name) i = findSaid(words, name, from);
         return i;
       };
+      // a contender's name on screen: the AI's wording when all of it was said, else the words said at i
+      const shown = (raw, side, i) => cutW(T.keepSaid(cutW(raw, 16), words, null, BAG) || T.keepSaid(saidRun(words, i, (side.say && findSaid(words, side.say, i) === i) ? side.say : raw), words, null, BAG).replace(/^\p{Ll}/u, (c) => c.toUpperCase()), 16);
       // where each matchup is said: A, then B, then the pick (the next time the winner is named, close to B; else right after B)
       let cur = 0; const M = [];
       A.matches.forEach((m) => {
         if (!m || !m.a || !m.b) return;
-        const an = String(m.a.name || m.a.say || "").trim().slice(0, 18), bn = String(m.b.name || m.b.say || "").trim().slice(0, 18);
+        const ra = String(m.a.name || m.a.say || "").trim(), rb = String(m.b.name || m.b.say || "").trim();
+        if (!ra || !rb) return;
+        const ia = find(m.a.say, ra, cur); if (ia < 0) return;
+        const ib = find(m.b.say, rb, ia + 1); if (ib < 0) return;
+        const an = shown(ra, m.a, ia), bn = shown(rb, m.b, ib);
         if (!an || !bn) return;
-        const ia = find(m.a.say, an, cur); if (ia < 0) return;
-        const ib = find(m.b.say, bn, ia + 1); if (ib < 0) return;
         const bEnd = words[ib].e || words[ib].s + 0.3;
-        const side = String(m.winner || "").toLowerCase() === "b" || norm(m.winner) === norm(bn) ? "b" : "a";
+        const side = String(m.winner || "").toLowerCase() === "b" || (norm(m.winner) === norm(rb) || norm(m.winner) === norm(bn)) ? "b" : "a";
         const win = side === "b" ? m.b : m.a, wn = side === "b" ? bn : an;
         let iw = find(m.pick || win.say, wn, ib + 1);
         if (iw >= 0 && words[iw].s - bEnd > 2) iw = -1;
@@ -159,7 +168,7 @@
       const sans = (o) => Object.assign({ font: SANS, weight: 700, color: "#ffffff", strokeColor: "#000000", strokeW: 0.04, shadow: true, shOpacity: 0.6, shBlur: 0.2, x: 0.5, animIn: "fade", animInLen: 0.2 }, o);
       // a name's size so it fits in `w` pixels (roughly 0.6 of the size per letter)
       const fitPx = (s, px, w) => Math.max(28, Math.min(px, w / (0.6 * Math.max(1, String(s).length))));
-      const hook = (Array.isArray(A.hook) ? A.hook : A.hook ? [A.hook] : []).map((s) => String(s || "").trim().slice(0, 16)).filter(Boolean).slice(0, 2);
+      const hook = (Array.isArray(A.hook) ? A.hook : A.hook ? [A.hook] : []).map((s) => T.keepSaid(cutW(s, 16), words, null, BAG)).filter(Boolean).slice(0, 2);   // only said lines (2026-12-21)
       const hookEnd = Math.min(M[0].tA, tC);
       const hookLen = Math.max(1.2, hookEnd);
 

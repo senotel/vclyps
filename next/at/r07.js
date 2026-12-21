@@ -40,7 +40,29 @@
     try { await Promise.race([document.fonts.load('400 56px "Anton"'), new Promise((r) => setTimeout(r, 1500))]); } catch (e) {}
   }
 
-  const clean = (s, n) => String(s || "").replace(/\s+/g, " ").trim().toUpperCase().slice(0, n);
+  // 2026-12-21: cut at a word, never inside one (no trailing "and a"); the AI's emoji are dropped (nobody typed them)
+  const cutW = (s, n) => { s = String(s || "").replace(/[\p{Extended_Pictographic}\u{FE0F}\u{200D}]/gu, "").replace(/\s+/g, " ").trim(); if (s.length <= n) return s; const c = s.lastIndexOf(" ", n); return (c > n * 0.4 ? s.slice(0, c) : s.slice(0, n)).replace(/(?:[\s,;:&-]+|\s(?:and|or|a|an|the|of|with|to|in|on|for))+$/i, ""); };
+  const clean = (s, n) => cutW(s, n).toUpperCase();
+  // the words as said from word i on (n of them), without their punctuation
+  const saidRun = (words, i, n) => words.slice(i, i + Math.max(1, n)).map((w) => String(w.w).replace(/^[^\p{L}\p{N}$]+|[^\p{L}\p{N}%+]+$/gu, "")).filter(Boolean).join(" ");
+  // a number said in words, from the first word on: "one hundred and forty" = 140, "two thousand five hundred" = 2500; NaN if none
+  const ONES = { zero: 0, one: 1, a: 1, two: 2, three: 3, four: 4, five: 5, six: 6, seven: 7, eight: 8, nine: 9, ten: 10, eleven: 11, twelve: 12, thirteen: 13, fourteen: 14, fifteen: 15,
+    sixteen: 16, seventeen: 17, eighteen: 18, nineteen: 19, twenty: 20, thirty: 30, forty: 40, fifty: 50, sixty: 60, seventy: 70, eighty: 80, ninety: 90 };
+  function wordsNum(ts) {
+    let total = 0, cur = 0, any = false;
+    for (const t of ts) {
+      if (ONES[t] != null && !(t === "a" && any)) { cur += ONES[t]; any = true; }
+      else if (t === "hundred" && any) cur = (cur || 1) * 100;
+      else if (t === "thousand" && any) { total += (cur || 1) * 1000; cur = 0; }
+      else if (t === "and" && any) continue;
+      else break;
+    }
+    return any ? total + cur : NaN;
+  }
+  // a short unit tag stands for the unit said in full ("CAL" for "calories")
+  const UNIT_FULL = { cal: ["calorie"], kcal: ["calorie", "kilocalorie"], g: ["gram"], mg: ["milligram"], kg: ["kilo", "kilogram"], mcg: ["microgram"], min: ["minute"], mins: ["minute"],
+    sec: ["second"], s: ["second"], hr: ["hour"], hrs: ["hour"], h: ["hour"], km: ["kilometer", "kilometre"], m: ["meter", "metre"], mi: ["mile"], oz: ["ounce"], lb: ["pound"], lbs: ["pound"],
+    ml: ["milliliter", "millilitre"], l: ["liter", "litre"], mph: ["miles per hour"], kmh: ["kilometers per hour"], pct: ["percent"], "%": ["percent"] };
   const fmt = (v, dec) => (dec ? v.toFixed(1) : Math.round(v).toLocaleString("en-US"));
 
   // a soft dark shade over the lowest third, so the chip and captions read on any footage (one picture)
@@ -125,22 +147,32 @@
       const F = Object.assign({}, FORMATS[0], (o && o.format) || {});
       if (!A || !Array.isArray(A.picks) || !A.picks.length) throw new Error("No numbers were heard. Name each thing and say its number and unit out loud (“a cola, 140 calories”), then try again.");
       const len = ed.length;
+      const BAG = ET.saidBag(words);   // 2026-12-21: every AI-worded text on screen must be said (ET.keepSaid), else the said words or nothing
+      const said = (t) => ET.keepSaid(t, words, null, BAG);
       // where each thing is named and where its number is said, in order; one that can't be matched is left out
       let from = 0;
       const picks = [];
       A.picks.slice(0, MAX_PICKS).forEach((p) => {
-        const name = clean(p && p.name, 9);
-        const si = name ? findSaid(words, p.say, from) : -1;
+        const raw = clean(p && p.name, 9);
+        const si = raw ? findSaid(words, p.say, from) : -1;
         if (si < 0) return;
+        // the AI's short name only when it was said; else the word(s) said where it is named (one long word stays whole)
+        const sw = clean(saidRun(words, si, norm(p.say).split(" ").filter(Boolean).length), 12) || String(saidRun(words, si, 1)).toUpperCase();
+        const name = said(raw) || said(sw);
+        if (!name) return;
         let ni = findSaid(words, p.num, si);
         if (ni < 0 || words[ni].s - words[si].s > 12) return;
         // the number as the words spell it: digits in the transcript win over the AI's reading of them
         const spoken = String(words[ni].w).replace(/,/g, "").match(/\d+(\.\d+)?/);
-        const value = spoken ? parseFloat(spoken[0]) : Number(p.value);
+        // 2026-12-21: a number said in words ("one hundred and forty") is read from those words; the AI's digits only when they agree
+        const heard = spoken ? parseFloat(spoken[0]) : wordsNum(words.slice(ni, ni + 8).map((w) => norm(w.w)));
+        const value = heard;
+        if (!spoken && heard !== Number(p.value)) return;
         if (!isFinite(value) || value <= 0 || value > 1e7) return;
         let ui = p.unitSay ? findSaid(words, p.unitSay, ni + 1) : -1;
-        if (ui < 0 || ui > ni + 4) ui = -1;
+        if (ui < 0 || ui > ni + Math.max(1, norm(p.num).split(" ").filter(Boolean).length) + 1) ui = -1;   // the unit right after the number, never past the next thing's name
         const t0 = clamp(words[si].s, 0, len - 0.5);
+        if (picks.length && t0 < picks[picks.length - 1].g0) return;   // named before the last number even landed: the words are out of order
         const g0 = clamp(words[ni].s - 0.05, t0, len - 0.4);
         let g1 = ui >= 0 ? words[ui].s + 0.1 : g0 + 1.2;
         g1 = clamp(Math.max(g1, g0 + 0.7), g0 + 0.7, len - 0.1);
@@ -150,7 +182,8 @@
       if (picks.length < 2) throw new Error("Only " + (picks.length ? "one thing" : "nothing") + " could be matched to your words. Name at least two things, each with its number said out loud (“a cola, 140 calories”), then try again.");
       await fontReady();
 
-      const unit = clean(A.unit, 6);
+      const u0 = clean(A.unit, 6), uk = norm(u0).replace(/\s+/g, "");
+      const unit = u0 && (said(u0) || (UNIT_FULL[uk] || []).some((f) => said(f) || said(f + "s"))) ? u0 : "";   // only a unit that was said (or its short tag)
       const dec = picks.some((p) => p.value % 1 !== 0);
       // place by size: 1 is the biggest number, whatever order they were said in
       const byValue = picks.slice().sort((a, b) => b.value - a.value);
@@ -164,7 +197,24 @@
       const numS = (p) => fmt(p.value, dec) + (unit ? " " + unit : "");
       const title = (s) => s.charAt(0) + s.slice(1).toLowerCase();
       // 1) the question, from where it starts until the first thing is named
-      const hl = A.hook && Array.isArray(A.hook.lines) ? A.hook.lines.map((l) => clean(l, 22)).filter(Boolean).slice(0, 2) : [];
+      let hl = A.hook && Array.isArray(A.hook.lines) ? A.hook.lines.map((l) => clean(l, 22)).filter(Boolean).slice(0, 2) : [];
+      // 2026-12-21: the question as the AI wrote it only when every word of it was said; else the question as said, or none
+      if (hl.length && !hl.every((l) => said(l))) {
+        hl = [];
+        const qi = A.hook && A.hook.say ? findSaid(words, A.hook.say, 0) : -1;
+        if (qi >= 0) {
+          const q = [];
+          for (let k = qi; k < Math.min(words.length, qi + 10); k++) { if (picks[0] && words[k].s >= picks[0].t0) break; q.push(words[k]); if (/\?$/.test(String(words[k].w))) break; }
+          const line = saidRun(q, 0, q.length).toUpperCase() + (q.length && /\?$/.test(String(q[q.length - 1].w)) ? "?" : "");
+          if (line.length <= 22) hl = [line];
+          else if (line.length <= 44) {
+            const mid = line.length / 2; let c = -1;
+            for (let k = 0; k < line.length; k++) if (line[k] === " " && (c < 0 || Math.abs(k - mid) < Math.abs(c - mid))) c = k;
+            if (c > 0 && c <= 22 && line.length - c - 1 <= 22) hl = [line.slice(0, c), line.slice(c + 1)];
+          }
+          hl = hl.filter((l) => said(l));
+        }
+      }
       if (hl.length && F.hook !== "none") {
         const hi = A.hook.say ? findSaid(words, A.hook.say, 0) : -1;
         const hs = Math.max(0, (hi >= 0 && words[hi].s < picks[0].t0 ? words[hi].s : words[0].s) - 0.05);

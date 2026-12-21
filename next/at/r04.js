@@ -14,6 +14,10 @@
   if (!T) return;
   const { norm, clamp } = T;
   const findSaid = T._findSaid;
+  // 2026-12-21: a text cut short ends at a word, never inside one (and the AI's emoji are dropped: nobody typed them)
+  const cutW = (s, n) => { s = String(s || "").replace(/[\p{Extended_Pictographic}\u{FE0F}\u{200D}]/gu, "").replace(/\s+/g, " ").trim(); if (s.length <= n) return s; const c = s.lastIndexOf(" ", n); return (c > n * 0.4 ? s.slice(0, c) : s.slice(0, n)).replace(/(?:[\s,;:&-]+|\s(?:and|or|a|an|the|of|with|to|in|on|for))+$/i, ""); };
+  // the words as said from word i on, as many as the phrase has, without their punctuation
+  const saidRun = (words, i, phrase) => { const n = Math.max(1, norm(phrase).split(" ").filter(Boolean).length); return words.slice(i, i + n).map((w) => String(w.w).replace(/^[^\p{L}\p{N}$]+|[^\p{L}\p{N}%+]+$/gu, "")).filter(Boolean).join(" "); };
 
   // the frame is 1080 x 1920; a text's size is its pixel height / 4.571 (the editor measures it against a 420 high frame)
   const PX = 1920 / 420;
@@ -141,15 +145,19 @@
       const F = Object.assign({}, FORMATS[0], (o && o.format) || {});
       if (!A || !Array.isArray(A.items) || !A.items.length) throw new Error("No picks were heard. Say what you are ranking, name each pick, then say \"number one\", \"number two\"… and try again.");
       const len = ed.length;
+      const BAG = T.saidBag(words);   // 2026-12-21: every AI-worded text on screen must be said (T.keepSaid), else the said words or nothing
       // 1) where each pick is named and where its number is said
       const items = [];
       let from = 0, prevLand = 0;
       A.items.slice(0, 5).forEach((it) => {
-        const name = String((it && (it.name || it.say)) || "").replace(/\s+/g, " ").trim().slice(0, 22);
+        const raw = String((it && (it.name || it.say)) || "").replace(/\s+/g, " ").trim();
         const slot = Math.round(+(it && it.slot)) - 1;
-        if (!name || !(slot >= 0 && slot <= 4)) return;
-        const si = findSaid(words, it.say || name, from);
+        if (!raw || !(slot >= 0 && slot <= 4)) return;
+        const si = findSaid(words, it.say || raw, from);
         if (si < 0) return;                                  // a pick that is never said is left out
+        // the name as the AI wrote it only when every word of it was said; else the words said where it is named
+        const name = cutW(T.keepSaid(cutW(raw, 18), words, null, BAG) || T.keepSaid(saidRun(words, si, it.say || raw), words, null, BAG).replace(/^\p{Ll}/u, (c) => c.toUpperCase()), 18);
+        if (!name) return;
         const rev = Math.max(0, words[si].s - 0.05);
         if (rev < prevLand - 0.3) return;
         let m = -1;
@@ -203,11 +211,12 @@
       }
       // 3) the hook, from the first opening word to just before the first pick (never longer than 5 s)
       const h = A.hook || {};
-      const top = String(h.top || "Rank these").slice(0, 16);
+      const hi = h.say ? findSaid(words, h.say, 0) : -1;
+      // only a said hook line (2026-12-21); else the words said where the hook starts ("Rank these")
+      const top = T.keepSaid(cutW(h.top || "Rank these", 14), words, null, BAG) || (hi >= 0 ? T.keepSaid(cutW(saidRun(words, hi, h.say), 14), words, null, BAG) : "");
       // 0.136.0: "(blindly)" only when the creator says blind / blindly (it could be added when nobody said it)
       const saidBlind = words.some((w) => /^blind/.test(norm(w.w)));
-      const bottom = (saidBlind ? String(h.bottom || "") : String(h.bottom || "").replace(/\s*\(?\bblind(ly)?\b\)?/gi, "").trim()).slice(0, 30);
-      const hi = h.say ? findSaid(words, h.say, 0) : -1;
+      const bottom = T.keepSaid(cutW(saidBlind ? String(h.bottom || "") : String(h.bottom || "").replace(/\s*\(?\bblind(ly)?\b\)?/gi, "").trim(), 30), words, null, BAG);
       const hs = Math.max(0, (hi >= 0 && words[hi].s < items[0].rev ? words[hi].s : words[0].s) - 0.05);
       const hd = Math.min(5, items[0].rev - 0.1 - hs);
       const both = (top + " " + bottom).trim();
@@ -217,22 +226,23 @@
           const rows = F.hook === "row" ? [[top, 112, 840 / 1920, GOLD], [bottom, 78, 968 / 1920, "#ffffff"]] : [[top, 150, 735 / 1920, GOLD], [bottom, 84, 875 / 1920, "#ffffff"]];
           rows.forEach((r) => {
             if (!r[0]) return;
-            texts.push({ text: r[0], start: hs, dur: hd, size: r[1] / PX, color: r[3], x: 0.54, y: r[2], font: FONT, weight: 400, upper: true,
+            // 2026-12-21: one line always (a long "coffee drinks (blindly)" wrapped onto the 1 2 3 4 5 row)
+            texts.push({ text: r[0], start: hs, dur: hd, size: Math.min(r[1], 820 / (0.55 * Math.max(1, r[0].length))) / PX, color: r[3], x: 0.54, y: r[2], font: FONT, weight: 400, upper: true,
               strokeColor: "#000000", strokeW: r[1] > 100 ? 0.067 : 0.12, shadow: false, animIn: "pop", animInLen: 0.18, animOut: "fade", animOutLen: 0.2 });
           });
           // the five open places, side by side under the hook
           if (F.hook === "row") for (let s = 0; s < 5; s++) texts.push({ text: String(s + 1), start: hs, dur: hd, size: 92 / PX, color: "#ffffff", x: 0.3 + s * 0.1, y: 1112 / 1920,
             font: FONT, weight: 400, strokeColor: "#000000", strokeW: 0.07, shadow: false, animIn: "fade", animInLen: 0.18, animOut: "fade", animOutLen: 0.2 });
         }
-      } else if (F.hook === "top") {
+      } else if (F.hook === "top" && both) {
         texts.push(sans({ text: both, start: 0, dur: len, size: 46 / PX, y: 175 / 1920, weight: 600 }));
       } else if (F.hook === "chin" && hd >= 0.8) {
-        texts.push({ text: top, start: hs, dur: hd, size: 44 / PX, color: "#ffffff", x: 0.46, y: 1060 / 1920, font: SANS, weight: 800, strokeColor: "#e0245e", strokeW: 0.14, shadow: false, rotate: -6, animIn: "pop", animInLen: 0.2, animOut: "fade", animOutLen: 0.2 });
+        if (top) texts.push({ text: top, start: hs, dur: hd, size: 44 / PX, color: "#ffffff", x: 0.46, y: 1060 / 1920, font: SANS, weight: 800, strokeColor: "#e0245e", strokeW: 0.14, shadow: false, rotate: -6, animIn: "pop", animInLen: 0.2, animOut: "fade", animOutLen: 0.2 });
         if (bottom) texts.push({ text: bottom.toUpperCase(), start: hs, dur: hd, size: Math.min(96, 1500 / Math.max(8, bottom.length)) / PX, color: "#ffffff", x: 0.5, y: 1150 / 1920, font: SANS, weight: 900,
           strokeColor: "#e0245e", strokeW: 0.12, shadow: false, rotate: -6, animIn: "pop", animInLen: 0.2, animOut: "fade", animOutLen: 0.2 });
-      } else if (F.hook === "low") {
+      } else if (F.hook === "low" && both) {
         texts.push(sans({ text: both, start: hs, dur: Math.min(3, Math.max(1, items[0].rev - hs)), size: 52 / PX, y: 1300 / 1920, animIn: "fade", animInLen: 0.2, animOut: "fade", animOutLen: 0.2 }));
-      } else if (F.hook === "corner") {
+      } else if (F.hook === "corner" && both) {
         texts.push(sans({ text: both, start: 0, dur: len, size: 38 / PX, x: Math.min(0.5, (70 + both.length * 10.5) / 1080), y: 150 / 1920, weight: 600,
           strokeW: 0, shadow: false, boxOn: true, boxColor: "#000000", boxOpacity: 0.55, boxRadius: 0.3 }));
       }
@@ -260,12 +270,30 @@
       const bigY = (TL.y || 1110) / 1920, bigX = TL.x || 0.5;
       if (TL.style !== "none") items.forEach((it) => {
         const t = tile(it), a = it.fly0 - it.rev, b = it.land - it.rev;
-        texts.push(Object.assign({}, t.base, { start: it.rev, dur: Math.max(0.5, len - it.rev), size: t.sz.big, x: bigX, y: bigY, animIn: "pop", animInLen: 0.22,
-          kf: { x: [[0, bigX, "linear"], [a, bigX, "smooth"], [b, t.x2, "linear"]], y: [[0, bigY, "linear"], [a, bigY, "smooth"], [b, t.y2, "linear"]],
-            size: [[0, t.sz.big, "linear"], [a, t.sz.big, "smooth"], [b, t.sz.small, "linear"]] } }));
+        /* 2026-12-21: a card shown above the head sits at the height of the list, so a name already placed in that row ran
+           into it ("Chocolate cake Ice cream cone" read as one line). The card now starts right of any placed name it
+           would touch, smaller if it must, so it stays inside the frame. */
+        let cx = bigX, big = t.sz.big;
+        if (TL.one && TL.x) {
+          const L = String(it.name).length, bpx = big * PX, halfW = (L * 0.6 * bpx + 0.64 * bpx) / 2, halfH = bpx * 0.75;
+          let left = 0;
+          items.forEach((o) => {
+            if (o === it || o.land >= it.land) return;
+            const ot = tile(o), spx = ot.sz.small * PX;
+            if (Math.abs(ot.y2 * 1920 - bigY * 1920) < halfH + spx * 0.75) left = Math.max(left, ot.x2 * 1080 + ot.sz.smallW * 1080 / 2 + 28);
+          });
+          if (left && bigX * 1080 - halfW < left) {
+            const f = Math.min(1, (1040 - left) / (2 * halfW));
+            if (f >= 0.6) { big = t.sz.big * f; cx = (left + halfW * f) / 1080; }
+          }
+        }
+        texts.push(Object.assign({}, t.base, { start: it.rev, dur: Math.max(0.5, len - it.rev), size: big, x: cx, y: bigY, animIn: "pop", animInLen: 0.22,
+          kf: { x: [[0, cx, "linear"], [a, cx, "smooth"], [b, t.x2, "linear"]], y: [[0, bigY, "linear"], [a, bigY, "smooth"], [b, t.y2, "linear"]],
+            size: [[0, big, "linear"], [a, big, "smooth"], [b, t.sz.small, "linear"]] } }));
       });
       if (F.place === "label") items.forEach((it, n) => {
-        const nx = items[n + 1], end = Math.min(len, it.land + 2.2, nx ? nx.rev : len);
+        // 2026-12-21: the last label ends where the finished list starts (it sat under the list, a second "#4 Name")
+        const nx = items[n + 1], end = Math.min(len, it.land + 2.2, nx ? nx.rev : len, F.end === "list" ? Math.max.apply(null, items.map((x) => x.land)) + 0.4 : len);
         if (end - it.land < 0.5) return;
         texts.push(sans({ text: "#" + (it.slot + 1) + " " + it.name, start: it.land, dur: end - it.land, size: 46 / PX, x: 0.68, y: 1380 / 1920, animIn: "fade", animInLen: 0.15, animOut: "fade", animOutLen: 0.15 }));
       });

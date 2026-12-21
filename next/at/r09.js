@@ -29,6 +29,8 @@
   const EM = 0.56;
 
   // how alike two words are: equal, or one letter off (a mishearing like "ice" for "iced", "smoothy" for "smoothie")
+  // 2026-12-21: a text cut short ends at a word, never inside one (no trailing "and a"); the AI's emoji are dropped (nobody typed them)
+  const cutW = (s, n) => { s = String(s || "").replace(/[\p{Extended_Pictographic}\u{FE0F}\u{200D}]/gu, "").replace(/\s+/g, " ").trim(); if (s.length <= n) return s; const c = s.lastIndexOf(" ", n); return (c > n * 0.4 ? s.slice(0, c) : s.slice(0, n)).replace(/(?:[\s,;:&-]+|\s(?:and|or|a|an|the|of|with|to|in|on|for))+$/i, ""); };
   function near(a, b) {
     if (a === b) return true;
     if (a.length < 3 || b.length < 3) return false;
@@ -127,8 +129,20 @@
       if (!A || !Array.isArray(A.things) || !Array.isArray(A.people)) throw new Error("No ranking was heard. Name the 3 things, let each person say their order, then read the result, and try again.");
       const len = ed.length;
       const things = [];
-      A.things.forEach((x) => { const s = String(x || "").replace(/\s+/g, " ").trim().slice(0, 16); if (s && !things.some((y) => norm(y) === norm(s))) things.push(s); });
+      A.things.forEach((x) => { const s = cutW(x, 16); if (s && !things.some((y) => norm(y) === norm(s))) things.push(s); });
       if (things.length !== 3) throw new Error("This template ranks exactly 3 things, and " + (things.length ? things.length + " were heard" : "none were heard") + ". Name the 3 things at the start (\"Lemonade, iced tea or smoothie?\") and try again.");
+      // 2026-12-21: a thing shows as the AI wrote it only when every word was said; else the words said where it is first named
+      const BAG = T.saidBag(words);
+      const shown = things.map((t) => {
+        const ok = T.keepSaid(t, words, null, BAG); if (ok) return ok;
+        const wi = saidName(words, t, 0); if (wi < 0) return "";
+        const want = norm(t).split(" ").filter(Boolean); let m = 0;
+        while (m < want.length && words[wi + m] && near(norm(words[wi + m].w), want[m])) m++;   // only the words that match ("Pepperoni", not "Pepperoni, mushroom")
+        const run = words.slice(wi, wi + Math.max(1, m)).map((w) => String(w.w).replace(/^[^\p{L}\p{N}$]+|[^\p{L}\p{N}%+]+$/gu, "")).filter(Boolean).join(" ");
+        const r = T.keepSaid(cutW(run, 16), words, null, BAG);
+        return r ? r.charAt(0).toUpperCase() + r.slice(1) : "";
+      });
+      if (shown.some((x) => !x)) throw new Error("One of the 3 things couldn't be matched to what was said. Name the 3 things at the start (\"Lemonade, iced tea or smoothie?\") and try again.");
       const thingIdx = (nm) => { const k = norm(nm); let i = things.findIndex((t) => norm(t) === k); if (i < 0) i = things.findIndex((t) => norm(t).indexOf(k) >= 0 || k.indexOf(norm(t)) >= 0); return i; };
 
       // 1) each person's picks, in the order they are said: a pick is only real when its word is found after the previous one
@@ -180,13 +194,13 @@
       // 4) the texts
       const texts = [];
       const look = (bx) => bx ? { color: bx.ink, boxOn: true, boxColor: bx.color, boxOpacity: 1, boxRadius: bx.r == null ? 0.34 : bx.r, strokeW: 0 } : { color: "#ffffff", strokeColor: "#000000", strokeW: 0.07 };
-      const topic = String(A.topic || "").replace(/\s+/g, " ").trim().slice(0, 22);
+      const topic = T.keepSaid(cutW(A.topic, 22), words, null, BAG);   // 2026-12-21: only a said topic (else the plain fixed wording)
       const LB = F.label;
       if (LB) {
         // the premise label: one fixed place, from the first frame to the result (or the whole video)
         const lines = LB.text === "topic" ? [topic ? topic.charAt(0).toUpperCase() + topic.slice(1) : "Street ranking"]
-          : LB.text === "things" ? [things.join(" or ")]
-          : LB.text === "stack" ? [things[0], "or " + things[1], "or " + things[2]]
+          : LB.text === "things" ? [shown.join(" or ")]
+          : LB.text === "stack" ? [shown[0], "or " + shown[1], "or " + shown[2]]
           : [people.length + " people rank 3" + (topic ? " " + topic : " things")];   // 2026-12-14: "people", not "strangers" (they may not be)
         const labelEnd = LB.secs ? Math.min(LB.secs, len) : LB.all ? len : Math.max(1, rs - 0.2);
         const lpx = Math.min.apply(null, lines.map((l) => Math.min(LB.px, 900 / (EM * l.length))));
@@ -205,7 +219,7 @@
           const stop = Math.min(nxt, x.t + 1.3, end - 0.05, len);
           if (stop - x.t < 0.4) return;
           if (CH) {
-            const label = CH.fmt === "hash" ? "#" + x.slot + " " + things[x.thing] : CH.fmt === "ord" ? ORD[x.slot] + "  " + things[x.thing] : x.slot + " · " + things[x.thing];
+            const label = CH.fmt === "hash" ? "#" + x.slot + " " + shown[x.thing] : CH.fmt === "ord" ? ORD[x.slot] + "  " + shown[x.thing] : x.slot + " · " + shown[x.thing];
             texts.push(Object.assign({ text: CH.upper ? label.toUpperCase() : label, start: x.t, dur: stop - x.t, size: CH.px / PX, x: 0.5, y: CH.y / 1920, font: FONT, weight: CH.w || 800,
               shadow: false, animIn: "fade", animInLen: 0.18, animOut: "fade", animOutLen: 0.15 }, CH.box ? { color: CH.box.ink, boxOn: true, boxColor: CH.box.color, boxOpacity: 1, boxRadius: 0.32 } : look(null)));
           }
@@ -215,7 +229,7 @@
 
       // the result: numbers first (dim), each line filled as the host says it, the crowd's number one in its colour
       const LS = F.list;
-      const longest = Math.max.apply(null, things.map((t) => t.length));
+      const longest = Math.max.apply(null, shown.map((t) => t.length));
       const lpx0 = LS.px || LIST_PX;
       const px = clamp(Math.min(lpx0, (LS.center ? 760 : 560) / (EM * (longest + (LS.center ? 7 : 0)))), Math.min(56, lpx0), lpx0);
       const stroke = 7 / LIST_PX;
@@ -226,7 +240,7 @@
       order.forEach((k, r) => {
         const cy = rowY(r), ft = fill[r], after = Math.max(0.5, len - ft);
         const base = { font: FONT, weight: 800, strokeColor: "#000000", strokeW: stroke, shadow: false };
-        const nm = things[k] + (LS.pts && LS.center ? "  " + pts[k] : "");
+        const nm = shown[k] + (LS.pts && LS.center ? "  " + pts[k] : "");
         if (LS.center) {
           // one centred line per place: "1. Lemonade  10", the number dim until the host says it
           if (LS.nums !== false) texts.push(Object.assign({}, base, { text: (r + 1) + ".", start: numFrom, dur: Math.max(0.3, ft - numFrom), size: px / PX, color: "#ffffff", opacity: 0.6, x: 0.5, y: cy, animIn: "fade", animInLen: 0.2 }));
@@ -235,8 +249,8 @@
           const NX = LS.numX == null ? NUM_X : LS.numX, NL = LS.nameLeft == null ? NAME_LEFT : LS.nameLeft;
           texts.push(Object.assign({}, base, { text: (r + 1) + ".", start: numFrom, dur: Math.max(0.3, ft - numFrom), size: px / PX, color: LS.numColor || "#ffffff", opacity: LS.numColor ? 1 : 0.6, x: NX, y: cy, animIn: "fade", animInLen: 0.2 }));
           texts.push(Object.assign({}, base, { text: (r + 1) + ".", start: ft, dur: after, size: px / PX, color: LS.numColor || "#ffffff", x: NX, y: cy }));
-          const nw = EM * px * things[k].length, pw = EM * px * String(pts[k]).length;
-          texts.push(Object.assign({}, base, { text: things[k], start: ft, dur: after, size: px / PX, color: r === 0 && LS.gold ? LS.gold : "#ffffff", x: (NL + nw / 2) / 1080, y: cy, animIn: "fade", animInLen: 0.18 }));
+          const nw = EM * px * shown[k].length, pw = EM * px * String(pts[k]).length;
+          texts.push(Object.assign({}, base, { text: shown[k], start: ft, dur: after, size: px / PX, color: r === 0 && LS.gold ? LS.gold : "#ffffff", x: (NL + nw / 2) / 1080, y: cy, animIn: "fade", animInLen: 0.18 }));
           if (LS.pts) texts.push(Object.assign({}, base, { text: String(pts[k]), start: ft, dur: after, size: px / PX, color: "#ffffff", x: (PTS_RIGHT - pw / 2) / 1080, y: cy, animIn: "fade", animInLen: 0.18 }));
         }
         add(r === 0 ? "ding" : "pop", ft, r === 0 ? 0.5 : 0.4, "crowd #" + (r + 1) + " " + things[k]);
@@ -247,7 +261,7 @@
         texts: texts,
         sfx: sfx,
         captions: { style: (o && o.capStyle) || F.cap, y: F.capY },
-        summary: people.length + " people ranked " + things.join(", ") + ". The crowd's order: " + order.map((k) => things[k] + " (" + pts[k] + ")").join(", ")
+        summary: people.length + " people ranked " + shown.join(", ") + ". The crowd's order: " + order.map((k) => shown[k] + " (" + pts[k] + ")").join(", ")
       };
     }
   };

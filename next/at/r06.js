@@ -9,6 +9,10 @@
   const T = window.EthAutoTemplates;
   if (!T) return;
   const norm = T.norm, clamp = T.clamp;
+  // 2026-12-21: a text cut short ends at a word, never inside one (no trailing "and a"); the AI's emoji are dropped (nobody typed them)
+  const cutW = (s, n) => { s = String(s || "").replace(/[\p{Extended_Pictographic}\u{FE0F}\u{200D}]/gu, "").replace(/\s+/g, " ").trim(); if (s.length <= n) return s; const c = s.lastIndexOf(" ", n); return (c > n * 0.4 ? s.slice(0, c) : s.slice(0, n)).replace(/(?:[\s,;:&-]+|\s(?:and|or|a|an|the|of|with|to|in|on|for))+$/i, ""); };
+  // the words as said from word i on, as many as the phrase has, without their punctuation
+  const saidRun = (words, i, phrase) => { const n = Math.max(1, norm(phrase).split(" ").filter(Boolean).length); return words.slice(i, i + n).map((w) => String(w.w).replace(/^[^\p{L}\p{N}$]+|[^\p{L}\p{N}%+]+$/gu, "")).filter(Boolean).join(" "); };
 
   // the frame is 1080 x 1920 in the design; a text's size is (px / 1920) * 420 in the editor's units
   const FW = 1080, FH = 1920;
@@ -113,6 +117,7 @@
       const F = Object.assign({}, FORMATS[0], (o && o.format) || {});
       if (!A || !Array.isArray(A.items) || !A.items.length) throw new Error("No ratings were heard. Name each thing and say its score out of ten, then try again.");
       const len = ed.length;
+      const BAG = T.saidBag(words);   // 2026-12-21: every AI-worded text on screen must be said (T.keepSaid), else the said words or nothing
 
       // each thing, timed to the words: its name, then the score said after it
       const items = [];
@@ -132,8 +137,9 @@
         if (j < 0 && want >= 0 && want <= 10) for (let k = si; k < Math.min(words.length, si + 40, stop); k++) if (scoreOf(words[k].w) === want) { j = k; break; }
         if (j < 0) return;                                    // a score that is never said: left out
         // 2026-12-14: a long name is cut at a word, never mid-word ("Strawberry ice cre")
-        let nm0 = String(it.name || it.say).replace(/\s+/g, " ").trim();
-        if (nm0.length > 24) { const cut = nm0.slice(0, 25).lastIndexOf(" "); nm0 = cut > 3 ? nm0.slice(0, cut) : nm0.slice(0, 24); }
+        // 2026-12-21: the AI's name only when every word of it was said; else the words said where it is named
+        const nm0 = cutW(T.keepSaid(cutW(it.name || it.say, 24), words, null, BAG) || T.keepSaid(saidRun(words, si, it.say || it.name), words, null, BAG).replace(/^\p{Ll}/u, (c) => c.toUpperCase()), 24);
+        if (!nm0) return;
         items.push({ name: nm0, score: scoreOf(words[j].w), name_i: si, score_i: j,
           at: Math.max(0, words[si].s - 0.02), stamp: words[j].s });
         from = j + 1;
@@ -159,15 +165,16 @@
       // a score's text stays until the next thing is named (else to the best line, or the end)
       const untilNext = (k) => Math.min(k + 1 < items.length ? items[k + 1].at : fin, len);
       const first = endOf(items[0]);
-      const what = String(A.what || "things").replace(/[^\p{L}\p{N} -]/gu, "").trim().slice(0, 14) || "things";
-      const title = "RATING " + items.length + " " + what.toUpperCase();
-      const plainTitle = "Rating " + items.length + " " + what.toLowerCase();
+      // 2026-12-21: the kind of things only when it was said ("snacks"); else no title line (the count is the real count)
+      const what = T.keepSaid(cutW(String(A.what || "").replace(/[^\p{L}\p{N} -]/gu, " "), 14), words, null, BAG);
+      const title = what ? "RATING " + items.length + " " + what.toUpperCase() : "";
+      const plainTitle = what ? "Rating " + items.length + " " + what.toLowerCase() : "";
       const sans = (o) => Object.assign({ font: SANS, weight: 700, color: "#ffffff", upper: false, strokeColor: "#000000", strokeW: 0.04, shadow: true, shOpacity: 0.6, shBlur: 0.2,
         x: 0.5, animIn: "fade", animInLen: 0.2, animOut: "fade", animOutLen: 0.2 }, o);
       const pill = (o) => sans(Object.assign({ color: "#111111", strokeW: 0, shadow: false, boxOn: true, boxColor: "#ffffff", boxOpacity: 1, boxRadius: 0.35 }, o));
       const dark = (o) => sans(Object.assign({ strokeW: 0, shadow: false, boxOn: true, boxColor: "#000000", boxOpacity: 0.6, boxRadius: 0.3, weight: 600 }, o));
       const t3 = Math.min(3, Math.max(1, items[0].at > 1.2 ? Math.max(items[0].at, 2) : 3), len);
-      if (F.title === "big") texts.push(text({ text: title, start: 0, dur: Math.max(0.5, first), size: fit(title, U(76), FW - 140, U(40)), y: TITLE_Y / FH, animIn: "fade", animInLen: 0.2, animOutLen: 0.3 }));
+      if (!title) { /* nothing said to title it with */ } else if (F.title === "big") texts.push(text({ text: title, start: 0, dur: Math.max(0.5, first), size: fit(title, U(76), FW - 140, U(40)), y: TITLE_Y / FH, animIn: "fade", animInLen: 0.2, animOutLen: 0.3 }));
       else if (F.title === "top") texts.push(sans({ text: plainTitle, start: 0, dur: t3, size: U(52), y: 330 / FH }));
       else if (F.title === "low") texts.push(sans({ text: plainTitle, start: 0, dur: t3, size: U(50), y: 850 / FH }));
       else if (F.title === "pill") texts.push(pill({ text: plainTitle, start: 0, dur: t3, size: U(50), y: 420 / FH }));

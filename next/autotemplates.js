@@ -87,13 +87,32 @@
     }));
     return bag;
   }
+  /* 0.162.0: the AI writes a misheard word as it was meant ("Burger" where the transcript has "berger", "Brownies" for
+     "browies"). A word of 4+ letters that starts like a said word and is one or two letters off it (one for short words)
+     is that said word, spelled right. A made-up word is far from every said word and still fails. */
+  function nearSaid(x, B) {
+    if (x.length < 4 || /\d/.test(x)) return false;
+    const max = x.length >= 8 ? 2 : 1;
+    for (const y of B) {
+      if (y.length < 3 || y[0] !== x[0] || Math.abs(y.length - x.length) > max || /\d/.test(y)) continue;
+      let prev = Array.from({ length: y.length + 1 }, (_, j) => j), ok = false;
+      for (let i = 1; i <= x.length; i++) {
+        const cur = [i]; let lo = i;
+        for (let j = 1; j <= y.length; j++) { cur[j] = Math.min(prev[j] + 1, cur[j - 1] + 1, prev[j - 1] + (x[i - 1] === y[j - 1] ? 0 : 1)); lo = Math.min(lo, cur[j]); }
+        if (lo > max) break;
+        prev = cur; if (i === x.length) ok = prev[y.length] <= max;
+      }
+      if (ok) return true;
+    }
+    return false;
+  }
   function keepSaid(text, words, extra, bag) {
     const t = String(text == null ? "" : text).trim();
     if (!t) return "";
     const B = bag || saidBag(words, extra);
     const toks = norm(t.replace(/\$\s*(\d[\d,]*(?:\.\d+)?)/g, " $1 dollar ").replace(/&/g, " and ").replace(/(\d),(\d{3})/g, "$1$2")).split(" ").filter(Boolean);
     if (!toks.length) return t;   // only marks ("?", "!"): nothing to check
-    return toks.every((x) => GLUE.has(x) || B.has(x) || B.has(stem(x)) || (/^\d+(\.\d+)?$/.test(x) && B.has(String(+x)))) ? t : "";
+    return toks.every((x) => GLUE.has(x) || B.has(x) || B.has(stem(x)) || (/^\d+(\.\d+)?$/.test(x) && B.has(String(+x))) || nearSaid(x, B)) ? t : "";
   }
 
   // ── Ranking board, split screen (from rank-board-split.at.json) ──
