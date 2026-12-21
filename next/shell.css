@@ -809,5 +809,26 @@ html.sh-bar-on #screen-home .lp-nav .lp-theme { margin-left: auto; }
 #pubNew .em-hero { margin-top: 4px; }
 #pubNew .em-grid { margin-top: 10px; }
 :is(#screen-home, #pubNew) .em-ic { display: grid; place-items: center; flex: none; }
-:is(#screen-home, #pubNew) .em-hero .em-tx span { max-width: 34ch; }
 :is(#screen-home, #pubNew) .em-card .em-tx { flex: none; align-content: start; }
+/* 0.159.0 (admin: no text explaining the modes): names only. Auto template shows three finished videos in a fan on the
+   right instead of a sentence; the other four are shorter cards, icon at the top, name at the bottom */
+:is(#screen-home, #pubNew) .em-hero {
+  grid-template-columns: 1fr auto; grid-template-rows: auto 1fr; align-items: start; column-gap: 12px; row-gap: 0;
+  min-height: 136px; padding: 18px 18px 18px 20px; overflow: hidden;
+}
+:is(#screen-home, #pubNew) .em-hero .em-ic { grid-column: 1; grid-row: 1; }
+:is(#screen-home, #pubNew) .em-hero .em-tx { grid-column: 1; grid-row: 2; align-self: end; }
+:is(#screen-home, #pubNew) .em-fan { grid-column: 2; grid-row: 1 / span 2; align-self: center; position: relative; width: 132px; height: 100px; margin-right: 8px; }
+:is(#screen-home, #pubNew) .em-fan img {
+  position: absolute; top: 4px; left: 40px; width: 52px; height: 92px; object-fit: cover; border-radius: 10px;
+  background: color-mix(in srgb, var(--em-hero-ink) 14%, transparent); box-shadow: 0 0 0 2px var(--em-hero);
+  transition: translate 240ms cubic-bezier(0.2, 0, 0, 1);
+}
+:is(#screen-home, #pubNew) .em-fan img:nth-child(1) { left: 2px; rotate: -8deg; translate: 0 4px; }
+:is(#screen-home, #pubNew) .em-fan img:nth-child(3) { left: 78px; rotate: 8deg; translate: 0 4px; }
+:is(#screen-home, #pubNew) .em-fan img:nth-child(2) { z-index: 1; }
+:is(#screen-home, #pubNew) .em-hero:hover .em-fan img:nth-child(1) { translate: -3px 4px; }
+:is(#screen-home, #pubNew) .em-hero:hover .em-fan img:nth-child(3) { translate: 3px 4px; }
+:is(#screen-home, #pubNew) .em-card { min-height: 108px; justify-content: space-between; }
+@media (max-width: 380px) { :is(#screen-home, #pubNew) .em-card { min-height: 104px; } :is(#screen-home, #pubNew) .em-fan { width: 116px; } :is(#screen-home, #pubNew) .em-fan img:nth-child(2) { left: 32px; } :is(#screen-home, #pubNew) .em-fan img:nth-child(3) { left: 62px; } }
+@media (prefers-reduced-motion: reduce) { :is(#screen-home, #pubNew) .em-fan img { transition: none; } }

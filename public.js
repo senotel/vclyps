@@ -16,14 +16,9 @@
   };
   var MARK = document.querySelector(".lp-brand .brand-mark");
   var PUB = !!window.ETH_PUBLIC;
-  // 0.151.0 one line per way to start, what it does (the same words on Home, index.html)
-  var EM = {
-    autotpl: "Add a video. Ethlenos picks the template that fits and edits it.",
-    auto: "No template. Ethlenos finds the story and cuts it.",
-    templates: "Choose a template, then add your clips.",
-    manual: "Edit it yourself on the timeline.",
-    captions: "Add captions to a video you already have."
-  };   // 0.100.0: this file serves both sites; the developer site has every mode live
+  /* 0.159.0 (admin: "no text explain what the templates do"): the mode cards carry only a name; Auto template shows three
+     finished videos instead of a sentence */
+  var FAN = '<span class="em-fan" aria-hidden="true"><img src="site/wall/latte.webp" alt=""><img src="site/wall/dance.webp" alt=""><img src="site/wall/surf.webp" alt=""></span>';   // 0.100.0: this file serves both sites; the developer site has every mode live
 
   var el = document.createElement("section");
   el.className = "pub-new"; el.id = "pubNew"; el.hidden = true;
@@ -40,12 +35,12 @@
         /* 0.151.0 (admin: "make auto template the new big thing"; "don't make the other modes look out of place, like
            they are inferior"): Auto template is the one big card; every other way to start is a card of the same
            family (same shape, icon, name and one line saying what it does), four in a grid. em-* in next/shell.css */
-        : '<button class="pub-opt pub-opt-auto pub-live em-hero" type="button" data-live="autotpl"><span class="pub-opt-ic em-ic">' + I.autotpl + '</span><span class="pub-opt-tx em-tx"><b>Auto template</b><span>' + EM.autotpl + '</span></span><span class="em-go">' + I.chev + '</span></button>' +
+        : '<button class="pub-opt pub-opt-auto pub-live em-hero" type="button" data-live="autotpl"><span class="pub-opt-ic em-ic">' + I.autotpl + '</span><span class="pub-opt-tx em-tx"><b>Auto template</b></span>' + FAN + '</button>' +
           '<div class="pub-group em-grid">' +
-          '<button class="pub-opt pub-opt-tpl pub-live em-card" type="button" data-live="auto"><span class="pub-opt-ic em-ic">' + I.auto + '</span><span class="pub-opt-tx em-tx"><b>Auto clip</b><span>' + EM.auto + '</span></span></button>' +
-          '<button class="pub-opt pub-opt-tpl pub-live em-card" type="button" data-live="templates"><span class="pub-opt-ic em-ic">' + I.tpl + '</span><span class="pub-opt-tx em-tx"><b>Templates</b><span>' + EM.templates + '</span></span></button>') +
+          '<button class="pub-opt pub-opt-tpl pub-live em-card" type="button" data-live="auto"><span class="pub-opt-ic em-ic">' + I.auto + '</span><span class="pub-opt-tx em-tx"><b>Auto clip</b></span></button>' +
+          '<button class="pub-opt pub-opt-tpl pub-live em-card" type="button" data-live="templates"><span class="pub-opt-ic em-ic">' + I.tpl + '</span><span class="pub-opt-tx em-tx"><b>Templates</b></span></button>') +
       '<button class="pub-opt pub-opt-main' + (PUB ? '' : ' em-card') + '" type="button" data-manual>' +
-        '<span class="pub-opt-ic em-ic">' + I.manual + '</span><span class="pub-opt-tx em-tx"><b>Manual edit</b>' + (PUB ? '' : '<span>' + EM.manual + '</span>') + '</span>' +
+        '<span class="pub-opt-ic em-ic">' + I.manual + '</span><span class="pub-opt-tx em-tx"><b>Manual edit</b></span>' +
         '<span class="pub-tag pub-tag-free">Free</span>' + (PUB ? I.chev : '') + "</button>" +
       // 0.99.1 (admin + design-skills01): More reveals more tool cards right here (progressive disclosure), no other page
       '<div class="pub-extra" id="pubExtra" hidden></div>' + (PUB ? '' : '</div>') +
@@ -277,7 +272,7 @@
   var extra = el.querySelector("#pubExtra"), moreBtn = el.querySelector("[data-more-new]");
   function renderExtra() {
     extra.innerHTML =
-      '<button class="pub-opt pub-opt-main' + (PUB ? '' : ' em-card') + '" type="button" data-focus="captions"><span class="pub-opt-ic em-ic">' + CAP + '</span><span class="pub-opt-tx em-tx"><b>Captions</b>' + (PUB ? '' : '<span>' + EM.captions + '</span>') + '</span><span class="pub-tag pub-tag-free">Free</span>' + (PUB ? I.chev : '') + '</button>';   // 0.109.0: the old Template designer and Your templates are gone; Auto templates replace them
+      '<button class="pub-opt pub-opt-main' + (PUB ? '' : ' em-card') + '" type="button" data-focus="captions"><span class="pub-opt-ic em-ic">' + CAP + '</span><span class="pub-opt-tx em-tx"><b>Captions</b></span><span class="pub-tag pub-tag-free">Free</span>' + (PUB ? I.chev : '') + '</button>';   // 0.109.0: the old Template designer and Your templates are gone; Auto templates replace them
     extra.querySelectorAll("[data-focus]").forEach(function (b) {
       b.addEventListener("click", function () {
         var k = b.dataset.focus, open = function (files) { closeNew(true); intoEditor(); if (window.vcFlow && vcFlow.openFocus) vcFlow.openFocus(k, files); window.ethBackTo = function () { openNew(null, true); }; };
