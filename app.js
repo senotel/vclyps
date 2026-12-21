@@ -224,6 +224,13 @@
   const TRACK_OF = { clip: "video", broll: "overlay", text: "text", effect: "effect", sfx: "sfx", uaudio: "uaudio", music: "music" };
   const isTrackLocked = (selType) => !!trk(TRACK_OF[selType] || selType).lock;
   const clipSilent = (c) => !!(c.muted || c.off || trk("video").mute);
+  /* 0.169.0 volume keyframes: a clip's volume `off` seconds into it. Its own `volume` is only what the
+     keyframes say at the playhead while it is selected, so everything that plays or exports asks here. */
+  function clipVolAt(c, off) {
+    const K = window.SenotelKeys;
+    const v = K && c.kf && c.kf.volume && c.kf.volume.length ? K.valueAt(c.kf.volume, off) : c.volume;
+    return v == null ? 1 : v;
+  }
 
   function clipAt(t) {
     let acc = 0;
@@ -265,6 +272,12 @@
       };
       tr.pts = [at(dt), ...pts.filter((p) => p[0] > dt && p[0] < dt + len).map((p) => [p[0] - dt, p[1], p[2]]), at(dt + len)];
     });
+    /* 0.169.0: the selected item's own values go to what its moved keyframes say at the playhead. Without
+       this the next commit read the difference as an edit and dropped a keyframe there (a speed change did). */
+    if (K && K.has && K.has(item)) {
+      const tg = kfTarget();
+      if (tg && tg.item === item) K.settle(item, tg.t);
+    }
   }
   function retimeItem(item, before) {
     shiftItemTime(item, 0, dispDur(item), (t) => dispOff(item, srcOff(before, t)));
@@ -1953,6 +1966,8 @@
         const right = copyClip(a, { id: nextId++, start: S.time, in: cut, fadeIn: 0 });
         a.out = cut;
         a.fadeOut = 0;
+        shiftItemTime(right, S.time - a.start, audioDur(right));   // 0.169.0: each half keeps its volume keyframes
+        shiftItemTime(a, 0, audioDur(a));
         S.audio.push(right);
         S.sel = { type: "uaudio", id: right.id };
         commit(); renderTimeline(); renderInspector();
@@ -6315,6 +6330,18 @@
 
   const audioById = (id) => S.audio.find((a) => a.id === id) || null;
   const audioDur = (a) => (a.out - a.in) / (a.speed || 1);
+  /* 0.169.0 Pitch (CapCut's switch under Speed). Off, a faster or slower sound keeps its own pitch; on, it
+     plays like a record turned faster or slower: higher when fast, deeper when slow. The player's own
+     switch does it in the preview (Safari spells it with a prefix); the export does the same in place(). */
+  function setPitchKeep(el, keep) {
+    if (el.preservesPitch !== keep) el.preservesPitch = keep;
+    if ("webkitPreservesPitch" in el && el.webkitPreservesPitch !== keep) el.webkitPreservesPitch = keep;
+  }
+  function pitchRow(box, item, live) {
+    const g = group("Pitch follows the speed", switchIn(!!item.pitch, (v) => { if (v) item.pitch = true; else delete item.pitch; if (live) live(); }));
+    g.classList.add("pitch-row");
+    box.appendChild(g);
+  }
 
   /* Sounds that play at the same time sit on separate rows, as CapCut's audio
      tracks do; the lane grows a row for each layer and shrinks back. Each clip
@@ -6408,6 +6435,7 @@
       window.removeEventListener("pointermove", move);
       window.removeEventListener("pointerup", up);
       hideSnap();
+      if (a.kf) shiftItemTime(a, a.start - start0, audioDur(a));   // 0.169.0: volume keyframes stay on their moments
       commit();
       renderTimeline();
       renderInspector();
@@ -6638,7 +6666,8 @@
   function audioLevel(a, t) {
     if (trk("uaudio").mute) return 0;
     const d = audioDur(a), pos = t - a.start;
-    let k = typeof a.gain === "number" ? a.gain : 1;
+    const K = window.SenotelKeys;
+    let k = K && a.kf && a.kf.gain && a.kf.gain.length ? K.valueAt(a.kf.gain, pos) : typeof a.gain === "number" ? a.gain : 1;
     if (a.fadeIn > 0 && pos < a.fadeIn) k *= clamp(pos / a.fadeIn, 0, 1);
     if (a.fadeOut > 0 && pos > d - a.fadeOut) k *= clamp((d - pos) / a.fadeOut, 0, 1);
     return k;
@@ -6680,6 +6709,7 @@
         }
       }
       if (v.el.playbackRate !== sp) v.el.playbackRate = sp;
+      setPitchKeep(v.el, !a.pitch);   // 0.169.0: Pitch on = the voice rises and falls with the speed
       const want = a.in + (S.time - a.start) * sp - (v.cleanFrom || 0);
       if (S.playing && inside) {
         if (!v.el.seeking && Math.abs(v.el.currentTime - want) > 0.25) { try { v.el.currentTime = want; } catch (e) {} }
@@ -7134,7 +7164,8 @@
       if (isVid) {
         list.push(tool("speed", "Speed", ICON.speed, (box) => speedPanel(box, c)));
         list.push(tool("volume", "Volume", ICON.volume, (box) => {
-          box.appendChild(group("Volume", slider(0, 2, 0.05, c.volume == null ? 1 : c.volume, (v) => { c.volume = v; }, () => commit(), pct)));
+          box.appendChild(group("Volume", slider(0, 2, 0.05, c.volume == null ? 1 : c.volume, (v) => { c.volume = v; kfLive(c, "volume"); }, () => { commit(); if (c.kf) renderInspector(); }, pct)));
+          kfChip(box, c);
           if (c.volume > 1) box.appendChild(mk("p", "panel-note", "Above 100% makes quiet sound louder. Loud sound can distort, so listen before you export."));
           box.appendChild(group("Sound", chipsRow([[false, "On"], [true, "Muted"]], !!c.muted, (v) => { c.muted = v; })));
         }));
@@ -7321,7 +7352,10 @@
       const m = mediaById(a.mediaId);
       const list = [
         act("split", "Split", ICON.split, splitAtPlayhead),
-        tool("volume", "Volume", ICON.volume, (box) => box.appendChild(group("Volume", slider(0, 2, 0.05, typeof a.gain === "number" ? a.gain : 1, (v) => { a.gain = v; syncAudioClips(); }, () => commit(), pct)))),
+        tool("volume", "Volume", ICON.volume, (box) => {
+          box.appendChild(group("Volume", slider(0, 2, 0.05, typeof a.gain === "number" ? a.gain : 1, (v) => { a.gain = v; kfLive(a, "gain"); syncAudioClips(); }, () => { commit(); if (a.kf) renderInspector(); }, pct)));
+          kfChip(box, a);
+        }),
         tool("denoise", "Reduce noise", ICON.denoise, (box) => denoisePanel(box, a, false)),
         tool("enhance", "Enhance voice", ICON.enhance, (box) => enhancePanel(box, a)),
         act("lyrics", a.lyrics ? "Lyrics on" : "Auto lyrics", ICON.lyrics, () => autoLyrics(a)),
@@ -7331,7 +7365,18 @@
           box.appendChild(group("Fade out", slider(0, 3, 0.05, a.fadeOut || 0, (v) => { a.fadeOut = v; }, () => commit(), (v) => v.toFixed(2) + "s")));
         })
       ];
-      if (m && m.type === "video") list.push(tool("speed", "Speed", ICON.speed, (box) => box.appendChild(group("Speed", slider(0.25, 3, 0.05, a.speed || 1, (v) => { a.speed = v; renderTimeline(); syncAudioClips(); }, () => commit(), (v) => v.toFixed(2) + "×")))));
+      // 0.169.0: any sound takes a speed (it was only the sound of a video), with CapCut's Pitch switch under it
+      if (m) list.push(tool("speed", "Speed", ICON.speed, (box) => {
+        const set = (v) => {
+          const k = (a.speed || 1) / v;   // its volume keyframes stay on the same moments of the sound
+          a.speed = v;
+          if (a.kf && Math.abs(k - 1) > 1e-6) shiftItemTime(a, 0, audioDur(a), (t) => t * k);
+          renderTimeline(); syncAudioClips();
+        };
+        box.appendChild(group("Speed", slider(0.25, 3, 0.05, a.speed || 1, set, () => commit(), (v) => v.toFixed(2) + "×")));
+        box.appendChild(chipsRow([[0.5, "0.5×"], [1, "1×"], [1.5, "1.5×"], [2, "2×"], [3, "3×"]], a.speed || 1, set));
+        pitchRow(box, a, syncAudioClips);
+      }));
       return list.concat(common());
     }
     if (s.type === "draw") return drawEdit ? [tool("draw", "Draw", ICON.draw, drawPanel, { onDone: () => endDraw(true) })] : [];
@@ -9995,6 +10040,7 @@
       box.appendChild(group("Speed", slider(0.1, 10, 0.05, sp || 1, (v) => { delete c.curve; c.speed = v; after(); }, () => commit(), (v) => v.toFixed(2) + "×")));
       box.appendChild(chipsRow([[0.5, "0.5×"], [1, "1×"], [1.5, "1.5×"], [2, "2×"], [3, "3×"]], sp, (v) => { delete c.curve; c.speed = v; after(); }));
       if (hasCurve(c)) box.appendChild(mk("p", "panel-note", "This clip has a speed curve. A speed here replaces it."));
+      if (mediaById(c.mediaId) && mediaById(c.mediaId).type === "video") pitchRow(box, c, syncNow);
       // ccl26: slowed down, the frames can be blended into a smooth glide
       if (c.smooth || (!hasCurve(c) && c.speed < 0.95)) {
         const busy = smoothing && smoothing.clipId === c.id;
@@ -10384,11 +10430,12 @@
   function kfTarget() {
     if (!S.sel) return null;
     const ty = S.sel.type;
-    const it = ty === "clip" ? clipById(S.sel.id) : ty === "broll" ? brollById(S.sel.id) : ty === "text" ? textById(S.sel.id) : null;
+    const it = ty === "clip" ? clipById(S.sel.id) : ty === "broll" ? brollById(S.sel.id) : ty === "text" ? textById(S.sel.id) : ty === "uaudio" ? audioById(S.sel.id) : null;
     if (!it) return null;
     const mask = it.mask && it.mask.shape && it.mask.shape !== "none" ? MASK_KEYS.filter((p) => p !== "mask.round" || it.mask.shape === "rect") : [];
     let start, len, paths;
-    if (ty === "clip") { start = clipStartOf(it); len = dispDur(it); paths = ["tx", "ty", "zoom", "turn"].concat(mask); }
+    if (ty === "clip") { start = clipStartOf(it); len = dispDur(it); paths = ["tx", "ty", "zoom", "turn", "volume"].concat(mask); }
+    else if (ty === "uaudio") { start = it.start; len = audioDur(it); paths = ["gain"]; }   // 0.169.0: an audio clip's volume
     else if (ty === "broll") { start = it.start; len = it.dur; paths = ["x", "y", "scale", "rot", "opacity"].concat(mask); }
     else { start = it.start; len = it.dur; paths = ["x", "y", "size", "rotate", "opacity"]; }
     if (!paths.length) return null;
@@ -10403,6 +10450,13 @@
       if (it.ty == null) it.ty = 0;
       if (it.zoom == null) it.zoom = 1;
       if (it.turn == null) it.turn = 0;
+      if (it.volume == null) it.volume = 1;
+      /* 0.169.0: a clip keyframed before volume could be: give its keyframes the volume it has, so the
+         next edit does not read "volume has no keyframe" as a change and drop one at the playhead */
+      const K = KF();
+      if (K && K.has(it) && !(it.kf.volume && it.kf.volume.length)) it.kf.volume = K.times(it).map((t) => [t, it.volume, K.easeAt(it, t)]);
+    } else if (tg.type === "uaudio") {
+      if (typeof it.gain !== "number") it.gain = 1;
     } else if (tg.type === "broll") {
       if (it.x == null) it.x = 0.5;
       if (it.y == null) it.y = BROLL_CY;
@@ -10447,6 +10501,27 @@
     if (K.capture(tg.item, tg.t, tg.paths)) requestAnimationFrame(renderTimeline);
   }
   function kfCommit() { kfSkip = true; try { commit(); } finally { kfSkip = false; } }
+  /* 0.169.0 Volume keyframes. On a phone the diamond lives under More, so the Volume panel carries its own:
+     one button that adds a keyframe at the playhead, or removes the one the playhead is on. */
+  function kfChip(box, item) {
+    const K = KF(), tg = kfTarget();
+    const ok = !!(K && tg && tg.item === item && tg.inside);
+    const on = ok && K.keyAt(item, tg.t) != null;
+    const b = mk("button", "fchip kf-chip" + (on ? " active" : ""),
+      '<svg viewBox="0 0 24 24" width="16" height="16" fill="' + (on ? "currentColor" : "none") + '" stroke="currentColor" stroke-width="1.9" stroke-linejoin="round" aria-hidden="true"><path d="M12 3.5l7 8.5-7 8.5-7-8.5z"/></svg><span>'
+      + (on ? "Remove this keyframe" : "Add at the playhead") + "</span>");
+    b.type = "button";
+    b.disabled = !ok;
+    b.addEventListener("click", () => { kfToggle(); renderInspector(); });
+    const g = group("Keyframe", b);
+    g.classList.add("kf-row");
+    box.appendChild(g);
+  }
+  // while a slider moves a keyframed value, the keyframe at the playhead moves with it, so it is heard as it is set
+  function kfLive(item, path) {
+    const K = KF(), tg = kfTarget();
+    if (K && tg && tg.item === item && tg.inside && item.kf && item.kf[path] && item.kf[path].length) K.mark(item, tg.t, [path]);
+  }
   // the diamond and the curve button follow the selection and the playhead (every frame)
   function kfButtons() {
     const b = $("kfBtn"), e = $("kfEaseBtn");
@@ -10756,7 +10831,8 @@
       // ccl12: along a speed curve the player's rate follows the curve, frame by frame
       const rate = clamp(rateAt(clip, offset), 0.0625, 16);
       if (Math.abs(pv.playbackRate - rate) > 0.01) pv.playbackRate = rate;
-      pv.volume = clamp(clip.volume == null ? 1 : clip.volume, 0, 1);   // above 100% is added by the gain in mixBlend
+      setPitchKeep(pv, !(clip.pitch && !hasCurve(clip)));
+      pv.volume = clamp(clipVolAt(clip, offset), 0, 1);   // above 100% is added by the gain in mixBlend
       pv.muted = clipSilent(clip) || (EXP.active ? false : S.userMuted);
       // 0.106.4: a player that has reached the end of its file stays on its last frame until the cut (the clock is
       // the music's now, so the file can run out a moment early); play() there would start the file over from 0
@@ -15341,13 +15417,14 @@
       const mainIsA = !!(at && at.clip === tr.a);
       const o = mainIsA ? tr.b : tr.a;
       main = mainIsA ? blendOut(tr.p) : blendIn(tr.p);
-      const vol = clipSilent(o) ? 0 : (o.volume == null ? 1 : o.volume);
+      const vol = clipSilent(o) ? 0 : clipVolAt(o, S.time - (mainIsA ? tr.bStart : tr.aStart));
       other = (mainIsA ? blendIn(tr.p) : blendOut(tr.p)) * vol * (S.userMuted && !EXP.active ? 0 : 1);
     }
     {
       // 0.106.0: a clip turned up past 100% (the player itself stops at 100%, the rest is added here)
       const at = clipAt(Math.min(S.time, Math.max(total() - 0.001, 0)));
-      if (at && at.clip.volume > 1) main *= at.clip.volume;
+      const v = at ? clipVolAt(at.clip, at.offset) : 1;
+      if (v > 1) main *= v;
     }
     const now = audioCtx.currentTime;
     // ccl14: a clip with Reduce noise is heard through its cleaned sound, in step with the picture
@@ -15383,6 +15460,7 @@
     if (dnEl.readyState < 1) return false;
     const want = pv.currentTime - e.from;
     if (Math.abs(dnEl.playbackRate - pv.playbackRate) > 0.001) dnEl.playbackRate = pv.playbackRate;
+    setPitchKeep(dnEl, pv.preservesPitch !== false);
     dnEl.volume = pv.volume;
     dnEl.muted = pv.muted;
     if (!pv.paused) {
@@ -16578,15 +16656,19 @@
       const chans = [];
       for (let c = 0; c < buf.numberOfChannels; c++) chans.push(buf.getChannelData(c).subarray(s0, s1));
       // a speed curve (ccl12) is {len, map(timeline s) → footage s}: the stretch follows it, the voice keeps its pitch
+      /* 0.169.0 Pitch on: no stretch. The sound itself is played faster or slower, so its pitch goes with it,
+         exactly what the preview's player does. */
+      const turned = !!(voice && voice.pitch) && typeof speed === "number" && Math.abs(speed - 1) > 0.001;
       const outCh = speed && typeof speed === "object"
         ? F.stretchMap(chans, Math.max(2, Math.round(speed.len * r)), (o) => speed.map(o / r) * r)
-        : F.stretch(chans, speed || 1);
+        : turned ? chans : F.stretch(chans, speed || 1);
       const seg = ctx.createBuffer(outCh.length, outCh[0].length, r);
       outCh.forEach((d, c) => seg.getChannelData(c).set(d));
       const src = ctx.createBufferSource();
       src.buffer = seg;
       const g = ctx.createGain();
-      const d = seg.duration;
+      if (turned) src.playbackRate.value = speed;
+      const d = turned ? seg.duration / speed : seg.duration;
       level(g.gain, at, d, edge);
       src.connect(g);
       const fx = voice && ((voice.voice && voice.voice !== "none") || voice.enhance > 0 || (voice.eqFix && voice.eqFix.length)) && window.SenotelVoice
@@ -16623,7 +16705,7 @@
       const curve = new Float32Array(n + 1);
       for (let k = 0; k <= n; k++) {
         const t = at0 + (k / n) * d;
-        let g = v * clamp((t - at0) / e, 0, 1) * clamp((at0 + d - t) / e, 0, 1);
+        let g = (typeof v === "function" ? v(t - cutIn) : v) * clamp((t - at0) / e, 0, 1) * clamp((at0 + d - t) / e, 0, 1);
         if (hIn > 0) g *= blendIn((t - (cutIn - hIn)) / (2 * hIn));
         if (hOut > 0) g *= blendOut((t - (cutOut - hOut)) / (2 * hOut));
         curve[k] = g;
@@ -16640,7 +16722,8 @@
       const c = S.clips[i];
       const m = mediaById(c.mediaId);
       const d = dispDur(c);
-      if (m && m.type === "video" && !clipSilent(c) && (c.volume == null || c.volume > 0)) {
+      const keyedVol = !!(c.kf && c.kf.volume && c.kf.volume.length);   // 0.169.0
+      if (m && m.type === "video" && !clipSilent(c) && (keyedVol || c.volume == null || c.volume > 0)) {
         const sp = c.speed || 1;
         const curved = hasCurve(c);
         /* Across a transition the picture runs on into the footage past the
@@ -16650,8 +16733,8 @@
         const hIn = transHalf(i), hOut = transHalf(i + 1);
         const lead = curved ? 0 : Math.min(hIn, c.in / sp);
         const tail = curved ? 0 : Math.min(hOut, Math.max(0, ((m.duration || c.out) - c.out) / sp));
-        const v = c.volume == null ? 1 : c.volume;
-        const level = hIn > 0 || hOut > 0 ? blendLevel(v, hIn, lead, hOut, tail) : flat(v);
+        const v = keyedVol ? (x) => clipVolAt(c, x) : c.volume == null ? 1 : c.volume;
+        const level = hIn > 0 || hOut > 0 || keyedVol ? blendLevel(v, hIn, lead, hOut, tail) : flat(v);
         if (curved) await place(p1, speech, m, c.in, c.out, at, { len: d, map: (x) => srcOff(c, x) }, level, c);
         else await place(p1, speech, m, c.in - lead * sp, c.out + tail * sp, at - lead, sp, level, c);
       }
@@ -17644,7 +17727,9 @@
       if (a && inside(a.start, audioDur(a))) {
         if (isTrackLocked("uaudio")) { toast("That track is locked"); return; }
         const cut = a.in + (t - a.start) * (a.speed || 1);
+        const gone = t - a.start;
         if (left) { a.in = cut; a.start = t; a.fadeIn = 0; } else { a.out = cut; a.fadeOut = 0; }
+        shiftItemTime(a, left ? gone : 0, audioDur(a));
         done("uaudio");
         return;
       }

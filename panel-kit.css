@@ -551,3 +551,11 @@ body.dark #inspector .bub-tile canvas { filter: invert(1); }
 .rt-words small { font-size: 11.5px; color: var(--k-dim); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 @media (max-height: 440px) { .kf-menu.rt-menu { grid-template-columns: repeat(4, minmax(0, 1fr)); width: min(600px, calc(100vw - 16px)); } }
 @media (prefers-reduced-motion: reduce) { .rt-tile { transition: none; } }
+
+/* 0.169.0 Volume: the keyframe button in the panel (a diamond and what a tap does), and Pitch under Speed */
+#inspector .kf-chip { display: inline-flex; align-items: center; gap: 8px; }
+#inspector .kf-chip svg { flex: 0 0 auto; }
+#inspector .kf-chip:disabled { opacity: 0.4; }
+#inspector .panel-body .ins-group.kf-row { flex-direction: row; align-items: center; justify-content: space-between; gap: 12px; min-height: 52px; padding: 6px 8px 6px 16px; border-radius: 14px; background: var(--k-fill); }
+#inspector .panel-body .ins-group.kf-row > label { margin: 0; font-size: 15px; font-weight: 500; color: var(--k-ink); }
+#inspector .panel-body .ins-group.kf-row > .kf-chip { flex: 0 0 auto; width: auto; min-height: 40px; padding: 0 14px; }
