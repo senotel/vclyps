@@ -19,6 +19,78 @@
   const T = window.EthAutoTemplates;
   if (!T) return;
   const norm = T.norm;
+  /* 2026-12-19 ── the numbers heard in the words (as r08.js / r21.js): a number inside a line the AI words (a title, a
+     fix, a claim) shows only when the creator said it where the AI points. Digits ("$1,000", "10k", "2.5") and words
+     ("twenty five", "a hundred"). ── */
+  const ONES_W = { zero: 0, one: 1, two: 2, three: 3, four: 4, five: 5, six: 6, seven: 7, eight: 8, nine: 9, ten: 10, eleven: 11, twelve: 12, thirteen: 13,
+    fourteen: 14, fifteen: 15, sixteen: 16, seventeen: 17, eighteen: 18, nineteen: 19 };
+  const TENS_W = { twenty: 20, thirty: 30, forty: 40, fifty: 50, sixty: 60, seventy: 70, eighty: 80, ninety: 90 };
+  const MULT_W = { hundred: 100, thousand: 1000, grand: 1000, k: 1000, million: 1e6, mil: 1e6, billion: 1e9 };
+  const numTok = (w) => String(w || "").toLowerCase().replace(/[“”"!?;:()]/g, "").replace(/\.$/, "").trim();
+  function digitVal(t) {
+    const m = /^[$£€]?(\d{1,3}(?:,\d{3})+|\d+(?:\.\d+)?)(k|m|bn|million|thousand|grand)?[$£€%]?$/.exec(t.replace(/,$/, ""));
+    if (!m) { const u = /^[$£€#]?(\d+(?:\.\d+)?)(am|pm|st|nd|rd|th|s|x|kg|g|lb|lbs|ml|oz|psi|ppm|min|mins|hr|hrs)$/.exec(t.replace(/,$/, "")); return u ? parseFloat(u[1]) : null; }
+    let v = parseFloat(m[1].replace(/,/g, ""));
+    if (m[2]) v *= m[2] === "k" || m[2] === "thousand" || m[2] === "grand" ? 1000 : m[2] === "bn" ? 1e9 : 1e6;
+    return v;
+  }
+  // every value the words from i on can mean ("five" / "five hundred"; "$1" ",000")
+  function valuesAt(words, i) {
+    const out = [], parts = [];
+    for (let k = i; k < Math.min(words.length, i + 8); k++) numTok(words[k].w).split(/[-/]/).forEach((p) => p && parts.push(p));
+    if (!parts.length) return out;
+    while (parts.length > 1 && /^[$£€]?\d/.test(parts[0]) && /^[,.]\d/.test(parts[1])) parts.splice(0, 2, parts[0] + parts[1]);
+    const d = digitVal(parts[0]);
+    if (d != null) {
+      out.push(d);
+      let v = d;
+      for (let k = 1; k < parts.length && MULT_W[parts[k].replace(/[^a-z]/g, "")]; k++) { v *= MULT_W[parts[k].replace(/[^a-z]/g, "")]; out.push(v); }
+      return out;
+    }
+    let total = 0, cur = 0, any = false;
+    for (let k = 0; k < parts.length; k++) {
+      const p = parts[k].replace(/[^a-z]/g, "");
+      if (p === "a" && k === 0 && parts[1] && MULT_W[parts[1].replace(/[^a-z]/g, "")]) { cur = 1; continue; }
+      if (p === "and" && any && parts[k + 1] === "a" && parts[k + 2] && parts[k + 2].replace(/[^a-z]/g, "") === "half") { cur += 0.5; k += 2; out.push(total + cur); continue; }
+      if (p === "and" && any) continue;
+      if (ONES_W[p] != null) cur += ONES_W[p];
+      else if (TENS_W[p] != null) cur += TENS_W[p];
+      else if (MULT_W[p] && (any || cur)) { if (MULT_W[p] === 100) cur = (cur || 1) * 100; else { total += (cur || 1) * MULT_W[p]; cur = 0; } }
+      else break;
+      any = true;
+      out.push(total + cur);
+    }
+    return out;
+  }
+  // the numbers written in a shown line: digits, and number words from two up ("nine mistakes"; "no one" is not a count)
+  const NUM_RE = /\d[\d,]*(?:\.\d+)?(k\b)?|\b(?:two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|thirteen|fourteen|fifteen|sixteen|seventeen|eighteen|nineteen|twenty|thirty|forty|fifty|sixty|seventy|eighty|ninety)\b/gi;
+  const valOf = (m) => /^\d/.test(m) ? parseFloat(m.replace(/,/g, "")) * (/k$/i.test(m) ? 1000 : 1) : (ONES_W[m.toLowerCase()] != null ? ONES_W[m.toLowerCase()] : TENS_W[m.toLowerCase()]);
+  const numsIn = (s) => (String(s == null ? "" : s).match(NUM_RE) || []).map(valOf).filter((v) => isFinite(v));
+  // every value said between word a and word b
+  function heardIn(words, a, b) {
+    const heard = [];
+    for (let i = Math.max(0, a); i < Math.min(b, words.length); i++) valuesAt(words, i).forEach((v) => heard.push(v));
+    return heard;
+  }
+  // "3.50" said as "three fifty": the whole part and the cents each said
+  const gotNum = (heard, v) => heard.some((h) => Math.abs(h - v) < 1e-6) ||
+    (v % 1 > 0 && heard.some((h) => h === Math.floor(v)) && heard.some((h) => Math.abs(h - Math.round((v % 1) * 100)) < 1e-6));
+  // true when every number in `shown` is said between word a and word b
+  const numsHeard = (words, shown, a, b) => { const heard = heardIn(words, a, b); return numsIn(shown).every((v) => gotNum(heard, v)); };
+  // the creator's own words from a to b (to the end of the sentence), punctuation and fillers cleaned, cut at a word
+  const FILL = new Set(["um", "uh", "erm", "er", "uhm", "hmm", "mm"]);
+  function saidRun(words, a, b, max) {
+    const out = [];
+    for (let i = Math.max(0, a); i < Math.min(b, words.length); i++) {
+      const raw = String(words[i].w), w = raw.replace(/^[^\p{L}\p{N}$£€#]+|[^\p{L}\p{N}%]+$/gu, "");
+      if (/^%$/.test(raw.trim()) && out.length) out[out.length - 1] += "%";   // "20 %" heard as two words
+      else if (w && !FILL.has(w.toLowerCase())) out.push(w);
+      if (out.length >= 2 && /[.!?]["”]?$/.test(raw.trim())) break;
+    }
+    let s = out.join(" ");
+    if (s.length > max) { const c = s.slice(0, max + 1), sp = c.lastIndexOf(" "); s = sp > 0 ? c.slice(0, sp) : ""; }
+    return s.replace(/\s+(and|or|the|of|for|to|a|an|with|in|on|at|so|but|is|are|your|my|than|from|about|into|that|because|like)$/i, "").replace(/\s+(and|or|the|of|for|to|a|an|with|in|on|at|so|but|is|are|your|my|than|from|about|into|that|because|like)$/i, "").trim();
+  }
   /* Where a phrase is said, at or after word `from` (-1 if not). Like the shared findSaid, but a word the app's norm
      splits in two ("That's" -> "that s", "can't" -> "can t") still matches the same phrase copied by the AI. */
   function findSaid(words, phrase, from) {
@@ -75,7 +147,7 @@
     s = String(s == null ? "" : s).replace(/\s+/g, " ").trim();
     if (s.length <= max) return s;
     const cut = s.slice(0, max + 1).lastIndexOf(" ");
-    return (cut > max * 0.5 ? s.slice(0, cut) : s.slice(0, max)).replace(/[,;:.\-]+$/, "").replace(/\s+(and|or|the|of|for|to|a|an|with|in|on|at|every|your|my)$/i, "");
+    return (cut > max * 0.5 ? s.slice(0, cut) : s.slice(0, max)).replace(/[,;:.\-]+$/, "").replace(/\s+(and|or|the|of|for|to|a|an|with|in|on|at|every|your|my|than|from|about|into|but|so|that|because|like)$/i, "").replace(/\s+(and|or|the|of|for|to|a|an|with|in|on|at|every|your|my|than|from|about|into|but|so|that|because|like)$/i, "");
   }
   function verdictOf(v) {
     v = String(v || "").trim().toUpperCase();
@@ -179,6 +251,10 @@
       const F = Object.assign({}, QUIET, (o && o.format) || FORMATS[0]);
       const len = ed.length;
       if (!talked(words, len)) throw new Error(TALK);
+      /* 2026-12-19 (0.153.0 rule): every word the AI words for the screen must be said; numbers are checked where they are
+         said (numsHeard), the other words anywhere in the talk (the shared keepSaid) */
+      const BAG = T.saidBag ? T.saidBag(words) : null;
+      const said = (t, a, b) => { const x = String(t == null ? "" : t).replace(NUM_RE, " ").replace(/\bone\b/gi, "1").trim(); return !x || !T.keepSaid || !!(a == null ? T.keepSaid(x, words, null, BAG) : T.keepSaid(x, words.slice(Math.max(0, a), b), null)); };   // a, b: said between these words
       if (!A || !Array.isArray(A.items) || !A.items.length) throw new Error(NONE);
 
       // 1) each claim where it is said, in order; then its verdict and reason between it and the next claim
@@ -186,25 +262,31 @@
       let from = 0;
       A.items.forEach((p) => {
         if (!p || P.length >= MAX_ITEMS) return;
-        const claim = short(p.claim, 44);
+        const claim = short(typeof p.claim === "string" ? p.claim : "", 44);
         const say = String(p.say || "").trim();
         if (!claim || !say) return;
         const i = findSaid(words, say, from);
-        if (i < 0) return;
+        if (i < 0 || words[i].s > len - 0.6) return;   // 2026-12-19: never a claim said after the video ends
         let j = i;
         if (/^(myth|fact|true)$/.test(norm(words[i].w))) { while (j < Math.min(words.length - 1, i + 4) && LEAD.has(norm(words[j].w))) j++; }
-        P.push({ t: words[i].s, show: words[j].s, i: i, claim: claim, verdict: verdictOf(p.verdict), verdictSay: String(p.verdictSay || "").trim(),
-          why: short(p.why, 40), whySay: String(p.whySay || "").trim() });
+        P.push({ t: words[i].s, show: words[j].s, i: i, j: j, claim: claim, verdict: verdictOf(p.verdict), verdictSay: String(p.verdictSay || "").trim(),
+          why: short(typeof p.why === "string" ? p.why : "", 40), whySay: String(p.whySay || "").trim() });
         from = i + 1;
       });
       P.forEach((p, k) => {
         p.end = k + 1 < P.length ? P[k + 1].t - 0.05 : len;
+        const stop = k + 1 < P.length ? P[k + 1].i : words.length;
         const before = (j) => j >= 0 && words[j].s < p.end - 0.4 ? j : -1;
         p.vAt = -1; p.whyAt = -1;
-        if (p.verdict && p.verdictSay) {
-          const j = before(findSaid(words, p.verdictSay, p.i + 1));
-          if (j >= 0) p.vAt = Math.max(words[j].s, p.show + 0.5);
+        const vi = p.verdict && p.verdictSay ? before(findSaid(words, p.verdictSay, p.i + 1)) : -1;
+        /* 2026-12-19: a number in the AI's words for the claim or the reason shows only when it is said in that myth
+           ("you need 20% down"). If not, the claim falls back to the said words and the reason is left out. */
+        if (!numsHeard(words, p.claim, p.i, stop) || !said(p.claim, p.i, stop)) p.claim = saidRun(words, p.j, vi > p.j ? vi : stop, 44);
+        if (p.why && (!numsHeard(words, p.why, p.i, stop) || !said(p.why, p.i, stop))) {
+          const wj = p.whySay ? findSaid(words, p.whySay, p.i + 1) : -1;
+          p.why = wj > p.i && wj < stop ? saidRun(words, wj, stop, 40) : "";
         }
+        if (vi >= 0) p.vAt = Math.max(words[vi].s, p.show + 0.5);
         if (p.vAt >= 0 && p.why) {
           const j = p.whySay ? before(findSaid(words, p.whySay, p.i + 1)) : -1;
           const at = Math.max(j >= 0 ? words[j].s : p.vAt + 0.6, p.vAt + 0.4);
@@ -223,7 +305,9 @@
       const fitPx = (lines, px, min) => { while (px > min && Math.max.apply(null, lines.map((l) => widthOf(l, px))) > MAXW) px -= 2; return px; };
 
       // 2) the series name: a quiet label all the way through (or for its first seconds), a box, or big words
-      let series = short(A.series || "Myth or fact", 24) || "Myth or fact";
+      let series = short(typeof A.series === "string" ? A.series : "", 24) || "Myth or fact";
+      // 2026-12-19: a number in the series name ("5 fitness myths") shows only when it is said before the first claim
+      if (!numsHeard(words, series, 0, P[0].i + 1) || !said(series)) series = "Myth or fact";
       series = cap1(series);
       const sEnd = F.sMax ? Math.min(len, F.sMax) : len;
       if (F.series === "label") {
@@ -254,7 +338,7 @@
       P.forEach((p, k) => {
         const end = F.cMax ? Math.min(p.end, p.show + F.cMax, p.vAt > p.show + 1 ? p.vAt : len) : p.end;
         let ch = 0, cw = 0, cpx = F.cPx;
-        if (F.claim !== "none" && end - p.show >= 0.5) {
+        if (F.claim !== "none" && p.claim && end - p.show >= 0.5) {
           const boxed = F.claim === "box";
           const body = F.cNum ? "#" + (k + 1) + '. "' + cap1(p.claim) + '"' : (F.claim === "plain" || F.cAsk || F.verdict === "under" || F.verdict === "swap" ? cap1(p.claim) : p.claim);
           const c = fitLines(body, F.cPx, MAXW, Math.min(40, F.cPx - 8));
@@ -302,6 +386,7 @@
       if (F.list) {
         const lpx = 38, step = Math.round(lpx * LINE * 1.25), top0 = F.sY + 64;
         P.forEach((p, k) => {
+          if (!p.claim) return;
           const y = (top0 + k * step + lpx * LINE / 2) / FH;
           const t1 = cap1(p.claim), cut = p.vAt >= 0 ? p.vAt : len;
           const z = (t) => Math.min(lpx, fitPx([t], lpx, 26));

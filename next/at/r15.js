@@ -23,6 +23,78 @@
   if (!T) return;
   const norm = T.norm, clamp = T.clamp;
   const findSaid = T._findSaid;
+  /* 2026-12-19 ── the numbers heard in the words (as r08.js / r21.js): a number inside a line the AI words (a title, a
+     fix, a claim) shows only when the creator said it where the AI points. Digits ("$1,000", "10k", "2.5") and words
+     ("twenty five", "a hundred"). ── */
+  const ONES_W = { zero: 0, one: 1, two: 2, three: 3, four: 4, five: 5, six: 6, seven: 7, eight: 8, nine: 9, ten: 10, eleven: 11, twelve: 12, thirteen: 13,
+    fourteen: 14, fifteen: 15, sixteen: 16, seventeen: 17, eighteen: 18, nineteen: 19 };
+  const TENS_W = { twenty: 20, thirty: 30, forty: 40, fifty: 50, sixty: 60, seventy: 70, eighty: 80, ninety: 90 };
+  const MULT_W = { hundred: 100, thousand: 1000, grand: 1000, k: 1000, million: 1e6, mil: 1e6, billion: 1e9 };
+  const numTok = (w) => String(w || "").toLowerCase().replace(/[“”"!?;:()]/g, "").replace(/\.$/, "").trim();
+  function digitVal(t) {
+    const m = /^[$£€]?(\d{1,3}(?:,\d{3})+|\d+(?:\.\d+)?)(k|m|bn|million|thousand|grand)?[$£€%]?$/.exec(t.replace(/,$/, ""));
+    if (!m) { const u = /^[$£€#]?(\d+(?:\.\d+)?)(am|pm|st|nd|rd|th|s|x|kg|g|lb|lbs|ml|oz|psi|ppm|min|mins|hr|hrs)$/.exec(t.replace(/,$/, "")); return u ? parseFloat(u[1]) : null; }
+    let v = parseFloat(m[1].replace(/,/g, ""));
+    if (m[2]) v *= m[2] === "k" || m[2] === "thousand" || m[2] === "grand" ? 1000 : m[2] === "bn" ? 1e9 : 1e6;
+    return v;
+  }
+  // every value the words from i on can mean ("five" / "five hundred"; "$1" ",000")
+  function valuesAt(words, i) {
+    const out = [], parts = [];
+    for (let k = i; k < Math.min(words.length, i + 8); k++) numTok(words[k].w).split(/[-/]/).forEach((p) => p && parts.push(p));
+    if (!parts.length) return out;
+    while (parts.length > 1 && /^[$£€]?\d/.test(parts[0]) && /^[,.]\d/.test(parts[1])) parts.splice(0, 2, parts[0] + parts[1]);
+    const d = digitVal(parts[0]);
+    if (d != null) {
+      out.push(d);
+      let v = d;
+      for (let k = 1; k < parts.length && MULT_W[parts[k].replace(/[^a-z]/g, "")]; k++) { v *= MULT_W[parts[k].replace(/[^a-z]/g, "")]; out.push(v); }
+      return out;
+    }
+    let total = 0, cur = 0, any = false;
+    for (let k = 0; k < parts.length; k++) {
+      const p = parts[k].replace(/[^a-z]/g, "");
+      if (p === "a" && k === 0 && parts[1] && MULT_W[parts[1].replace(/[^a-z]/g, "")]) { cur = 1; continue; }
+      if (p === "and" && any && parts[k + 1] === "a" && parts[k + 2] && parts[k + 2].replace(/[^a-z]/g, "") === "half") { cur += 0.5; k += 2; out.push(total + cur); continue; }
+      if (p === "and" && any) continue;
+      if (ONES_W[p] != null) cur += ONES_W[p];
+      else if (TENS_W[p] != null) cur += TENS_W[p];
+      else if (MULT_W[p] && (any || cur)) { if (MULT_W[p] === 100) cur = (cur || 1) * 100; else { total += (cur || 1) * MULT_W[p]; cur = 0; } }
+      else break;
+      any = true;
+      out.push(total + cur);
+    }
+    return out;
+  }
+  // the numbers written in a shown line: digits, and number words from two up ("nine mistakes"; "no one" is not a count)
+  const NUM_RE = /\d[\d,]*(?:\.\d+)?(k\b)?|\b(?:two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|thirteen|fourteen|fifteen|sixteen|seventeen|eighteen|nineteen|twenty|thirty|forty|fifty|sixty|seventy|eighty|ninety)\b/gi;
+  const valOf = (m) => /^\d/.test(m) ? parseFloat(m.replace(/,/g, "")) * (/k$/i.test(m) ? 1000 : 1) : (ONES_W[m.toLowerCase()] != null ? ONES_W[m.toLowerCase()] : TENS_W[m.toLowerCase()]);
+  const numsIn = (s) => (String(s == null ? "" : s).match(NUM_RE) || []).map(valOf).filter((v) => isFinite(v));
+  // every value said between word a and word b
+  function heardIn(words, a, b) {
+    const heard = [];
+    for (let i = Math.max(0, a); i < Math.min(b, words.length); i++) valuesAt(words, i).forEach((v) => heard.push(v));
+    return heard;
+  }
+  // "3.50" said as "three fifty": the whole part and the cents each said
+  const gotNum = (heard, v) => heard.some((h) => Math.abs(h - v) < 1e-6) ||
+    (v % 1 > 0 && heard.some((h) => h === Math.floor(v)) && heard.some((h) => Math.abs(h - Math.round((v % 1) * 100)) < 1e-6));
+  // true when every number in `shown` is said between word a and word b
+  const numsHeard = (words, shown, a, b) => { const heard = heardIn(words, a, b); return numsIn(shown).every((v) => gotNum(heard, v)); };
+  // the creator's own words from a to b (to the end of the sentence), punctuation and fillers cleaned, cut at a word
+  const FILL = new Set(["um", "uh", "erm", "er", "uhm", "hmm", "mm"]);
+  function saidRun(words, a, b, max) {
+    const out = [];
+    for (let i = Math.max(0, a); i < Math.min(b, words.length); i++) {
+      const raw = String(words[i].w), w = raw.replace(/^[^\p{L}\p{N}$£€#]+|[^\p{L}\p{N}%]+$/gu, "");
+      if (/^%$/.test(raw.trim()) && out.length) out[out.length - 1] += "%";   // "20 %" heard as two words
+      else if (w && !FILL.has(w.toLowerCase())) out.push(w);
+      if (out.length >= 2 && /[.!?]["”]?$/.test(raw.trim())) break;
+    }
+    let s = out.join(" ");
+    if (s.length > max) { const c = s.slice(0, max + 1), sp = c.lastIndexOf(" "); s = sp > 0 ? c.slice(0, sp) : ""; }
+    return s.replace(/\s+(and|or|the|of|for|to|a|an|with|in|on|at|so|but|is|are|your|my|than|from|about|into|that|because|like)$/i, "").replace(/\s+(and|or|the|of|for|to|a|an|with|in|on|at|so|but|is|are|your|my|than|from|about|into|that|because|like)$/i, "").trim();
+  }
 
   // the frame is 1080 x 1920; a text's size is its pixel height / 4.571 (the editor measures it against a 420 high frame)
   const PX = 1920 / 420;
@@ -246,12 +318,20 @@
         rem.forEach((r, k) => { const t = tScore + 0.9 + k * 1.0; if (t <= revealEnd - 0.8) remarks.push({ text: r, t: t }); });
       } else {
         // 1) the score and the moment it is said: what was said, never invented
+        /* 2026-12-19 (0.153.0 rule): every word the AI words for the screen must be said; numbers are checked where they
+           are said (numsHeard), the other words anywhere in the talk (the shared keepSaid) */
+        const BAG = T.saidBag ? T.saidBag(words) : null;
+        const said = (t, a, b) => { const x = String(t == null ? "" : t).replace(NUM_RE, " ").replace(/\bone\b/gi, "1").trim(); return !x || !T.keepSaid || !!(a == null ? T.keepSaid(x, words, null, BAG) : T.keepSaid(x, words.slice(Math.max(0, a), b), null)); };   // a, b: said between these words
         const spoken = spokenScores(words);
         score = parseFloat(A.score);
         if (spoken.length) {
           const hit = spoken.filter((s) => Math.abs(s.score - score) < 0.01).pop() || spoken[spoken.length - 1];
           score = hit.score; at = hit.i;
-        } else if (A.scoreSay) at = findSaid(words, A.scoreSay, 0);
+        } else if (A.scoreSay) {
+          // 2026-12-19: no "N out of ten" heard: the AI's score stands only when that very number is said where it points
+          at = findSaid(words, A.scoreSay, 0);
+          if (at >= 0 && !(score >= 0 && gotNum(heardIn(words, at, at + norm(A.scoreSay).split(" ").length + 1), Math.round(score * 10) / 10))) at = -1;
+        }
         if (!(score >= 0 && score <= 10) || at < 0) throw new Error("No score was heard. Say the judge's score out loud, like \"eight out of ten\" or \"8.5 out of 10\", then try again.");
         tScore = Math.max(0.3, words[at].s - 0.05);
         if (len - tScore < 1.5) throw new Error("The score comes too close to the end of the video. Leave a few seconds after it, then try again.");
@@ -259,18 +339,22 @@
 
         // 2) the question: shown from where it is asked, until the score (at most 2.4 s); skipped when there is no room for it
         // 0.136.0: the note shows only when the question is asked out loud (it defaulted to "rate it out of 10", unsaid)
-        askText = cleanLine(A.ask && A.ask.text, 44);
+        askText = wordCut(A.ask && typeof A.ask.text === "string" ? A.ask.text : "", 44);
         const ai = A.ask && A.ask.say ? findSaid(words, A.ask.say, 0) : -1;
+        // 2026-12-19: a number in the question ("out of 10") must be said where it is asked; else the said words
+        if (askText && ai >= 0 && (!numsHeard(words, askText, ai, Math.min(words.length, ai + 14)) || !said(askText))) askText = saidRun(words, ai, Math.min(at, ai + 14), 44);
         if (askText && ai >= 0 && words[ai].s < tScore - 1.0) ask = { t0: Math.max(0, words[ai].s - 0.05), t1: Math.min(words[ai].s + 2.4, tScore - 0.2) };
 
         // 3) the remarks: written on as they are said, after the score; one not said (or said before the score) comes a beat after the last
         let from = at + 1, prev = tScore + 0.55;
         (F.remarks && Array.isArray(A.remarks) ? A.remarks : []).slice(0, MAX_COMMENTS + 2).forEach((r) => {
           // a remark is never cut inside a word: up to 32 letters, cut at a space, and a long one is written a little smaller
-          const text = wordCut(r && r.text, 32);
+          let text = wordCut(r && typeof r.text === "string" ? r.text : "", 32);
           if (!text || remarks.length >= MAX_COMMENTS) return;
           const ri = r.say ? findSaid(words, r.say, from) : -1;
           if (r.say && ri < 0) return;   // a remark that cannot be found in the words is not written on the note
+          // 2026-12-19: its numbers said there and its words said; else the said words where it is said
+          if (!numsHeard(words, text, ri >= 0 ? ri : at + 1, ri >= 0 ? ri + 12 : words.length) || !said(text, ri >= 0 ? ri : at + 1, ri >= 0 ? ri + 12 : words.length)) { text = ri >= 0 ? saidRun(words, ri, ri + 12, 32) : ""; if (!text) return; }
           let t = ri >= 0 ? words[ri].s : prev + 0.45 + (remarks.length ? 0 : 0.5);
           if (ri >= 0) from = ri + 1;
           t = Math.max(t, prev + 0.45, tScore + 0.9);
@@ -280,7 +364,18 @@
 
         // 4) the day and the goal, the same on every shot until the score
         day = parseInt(A.day, 10) > 0 && parseInt(A.day, 10) < 10000 ? parseInt(A.day, 10) : null;
-        goal = cleanLine(A.goal, 64);
+        /* 2026-12-19: "Day 5" only when "day" and that number are said; the goal (worded by the AI) only when every number
+           in it ("until he rates one a 10/10") is said before the score, and cut at a word, never inside "10/10" */
+        if (day != null && !words.some((w, i) => norm(w.w) === "day" && gotNum(valuesAt(words, i + 1), day))) day = null;
+        goal = wordCut(typeof A.goal === "string" ? A.goal : "", 64);
+        if (goal && (!numsHeard(words, goal, 0, at) || !said(goal))) {
+          // the goal as said: the sentence that holds "until", without its "day 7 of"
+          const u = words.findIndex((w, i) => i < at && norm(w.w) === "until");
+          let s0 = u;
+          while (s0 > 0 && !/[.!?]$/.test(String(words[s0 - 1].w).trim())) s0--;
+          if (u >= 0 && norm(words[s0].w) === "day" && s0 + 2 < u && norm(words[s0 + 2].w) === "of") s0 += 3;
+          goal = u >= 0 ? saidRun(words, s0, at, 64) : "";
+        }
       }
       score = Math.round(score * 10) / 10;
       const win = score >= 10;
@@ -373,7 +468,7 @@
         if (heard.includes(win ? " finally " : " not yet ")) texts.push(text(Object.assign({ text: closing, start: tFinal, dur: rEnd - tFinal, px: FINAL_PX, cx: 540, cy: closeY, color: win ? GOLD : "#ffffff" }, plain)));
       }
       sfx.push({ name: "pop", start: tScore, gain: 0.45, why: "the score lands" });
-      sfx.push({ name: win ? "tada" : "ding", start: tScore + 0.6, gain: 0.5, why: win ? "a perfect score" : "the score is in" });
+      if (tScore + 0.6 < len - 0.2) sfx.push({ name: win ? "tada" : "ding", start: tScore + 0.6, gain: 0.5, why: win ? "a perfect score" : "the score is in" });   // 2026-12-19: never after the end
 
       const have = (n) => ed.hasSound(n);
       return {

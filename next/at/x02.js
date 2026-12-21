@@ -19,6 +19,78 @@
   if (!T) return;
   const clamp = T.clamp, norm = T.norm;
   const findSaid = T._findSaid;
+  /* 2026-12-19 ── the numbers heard in the words (as r08.js / r21.js): a number inside a line the AI words (a title, a
+     fix, a claim) shows only when the creator said it where the AI points. Digits ("$1,000", "10k", "2.5") and words
+     ("twenty five", "a hundred"). ── */
+  const ONES_W = { zero: 0, one: 1, two: 2, three: 3, four: 4, five: 5, six: 6, seven: 7, eight: 8, nine: 9, ten: 10, eleven: 11, twelve: 12, thirteen: 13,
+    fourteen: 14, fifteen: 15, sixteen: 16, seventeen: 17, eighteen: 18, nineteen: 19 };
+  const TENS_W = { twenty: 20, thirty: 30, forty: 40, fifty: 50, sixty: 60, seventy: 70, eighty: 80, ninety: 90 };
+  const MULT_W = { hundred: 100, thousand: 1000, grand: 1000, k: 1000, million: 1e6, mil: 1e6, billion: 1e9 };
+  const numTok = (w) => String(w || "").toLowerCase().replace(/[“”"!?;:()]/g, "").replace(/\.$/, "").trim();
+  function digitVal(t) {
+    const m = /^[$£€]?(\d{1,3}(?:,\d{3})+|\d+(?:\.\d+)?)(k|m|bn|million|thousand|grand)?[$£€%]?$/.exec(t.replace(/,$/, ""));
+    if (!m) { const u = /^[$£€#]?(\d+(?:\.\d+)?)(am|pm|st|nd|rd|th|s|x|kg|g|lb|lbs|ml|oz|psi|ppm|min|mins|hr|hrs)$/.exec(t.replace(/,$/, "")); return u ? parseFloat(u[1]) : null; }
+    let v = parseFloat(m[1].replace(/,/g, ""));
+    if (m[2]) v *= m[2] === "k" || m[2] === "thousand" || m[2] === "grand" ? 1000 : m[2] === "bn" ? 1e9 : 1e6;
+    return v;
+  }
+  // every value the words from i on can mean ("five" / "five hundred"; "$1" ",000")
+  function valuesAt(words, i) {
+    const out = [], parts = [];
+    for (let k = i; k < Math.min(words.length, i + 8); k++) numTok(words[k].w).split(/[-/]/).forEach((p) => p && parts.push(p));
+    if (!parts.length) return out;
+    while (parts.length > 1 && /^[$£€]?\d/.test(parts[0]) && /^[,.]\d/.test(parts[1])) parts.splice(0, 2, parts[0] + parts[1]);
+    const d = digitVal(parts[0]);
+    if (d != null) {
+      out.push(d);
+      let v = d;
+      for (let k = 1; k < parts.length && MULT_W[parts[k].replace(/[^a-z]/g, "")]; k++) { v *= MULT_W[parts[k].replace(/[^a-z]/g, "")]; out.push(v); }
+      return out;
+    }
+    let total = 0, cur = 0, any = false;
+    for (let k = 0; k < parts.length; k++) {
+      const p = parts[k].replace(/[^a-z]/g, "");
+      if (p === "a" && k === 0 && parts[1] && MULT_W[parts[1].replace(/[^a-z]/g, "")]) { cur = 1; continue; }
+      if (p === "and" && any && parts[k + 1] === "a" && parts[k + 2] && parts[k + 2].replace(/[^a-z]/g, "") === "half") { cur += 0.5; k += 2; out.push(total + cur); continue; }
+      if (p === "and" && any) continue;
+      if (ONES_W[p] != null) cur += ONES_W[p];
+      else if (TENS_W[p] != null) cur += TENS_W[p];
+      else if (MULT_W[p] && (any || cur)) { if (MULT_W[p] === 100) cur = (cur || 1) * 100; else { total += (cur || 1) * MULT_W[p]; cur = 0; } }
+      else break;
+      any = true;
+      out.push(total + cur);
+    }
+    return out;
+  }
+  // the numbers written in a shown line: digits, and number words from two up ("nine mistakes"; "no one" is not a count)
+  const NUM_RE = /\d[\d,]*(?:\.\d+)?(k\b)?|\b(?:two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|thirteen|fourteen|fifteen|sixteen|seventeen|eighteen|nineteen|twenty|thirty|forty|fifty|sixty|seventy|eighty|ninety)\b/gi;
+  const valOf = (m) => /^\d/.test(m) ? parseFloat(m.replace(/,/g, "")) * (/k$/i.test(m) ? 1000 : 1) : (ONES_W[m.toLowerCase()] != null ? ONES_W[m.toLowerCase()] : TENS_W[m.toLowerCase()]);
+  const numsIn = (s) => (String(s == null ? "" : s).match(NUM_RE) || []).map(valOf).filter((v) => isFinite(v));
+  // every value said between word a and word b
+  function heardIn(words, a, b) {
+    const heard = [];
+    for (let i = Math.max(0, a); i < Math.min(b, words.length); i++) valuesAt(words, i).forEach((v) => heard.push(v));
+    return heard;
+  }
+  // "3.50" said as "three fifty": the whole part and the cents each said
+  const gotNum = (heard, v) => heard.some((h) => Math.abs(h - v) < 1e-6) ||
+    (v % 1 > 0 && heard.some((h) => h === Math.floor(v)) && heard.some((h) => Math.abs(h - Math.round((v % 1) * 100)) < 1e-6));
+  // true when every number in `shown` is said between word a and word b
+  const numsHeard = (words, shown, a, b) => { const heard = heardIn(words, a, b); return numsIn(shown).every((v) => gotNum(heard, v)); };
+  // the creator's own words from a to b (to the end of the sentence), punctuation and fillers cleaned, cut at a word
+  const FILL = new Set(["um", "uh", "erm", "er", "uhm", "hmm", "mm"]);
+  function saidRun(words, a, b, max) {
+    const out = [];
+    for (let i = Math.max(0, a); i < Math.min(b, words.length); i++) {
+      const raw = String(words[i].w), w = raw.replace(/^[^\p{L}\p{N}$£€#]+|[^\p{L}\p{N}%]+$/gu, "");
+      if (/^%$/.test(raw.trim()) && out.length) out[out.length - 1] += "%";   // "20 %" heard as two words
+      else if (w && !FILL.has(w.toLowerCase())) out.push(w);
+      if (out.length >= 2 && /[.!?]["”]?$/.test(raw.trim())) break;
+    }
+    let s = out.join(" ");
+    if (s.length > max) { const c = s.slice(0, max + 1), sp = c.lastIndexOf(" "); s = sp > 0 ? c.slice(0, sp) : ""; }
+    return s.replace(/\s+(and|or|the|of|for|to|a|an|with|in|on|at|so|but|is|are|your|my|than|from|about|into|that|because|like)$/i, "").replace(/\s+(and|or|the|of|for|to|a|an|with|in|on|at|so|but|is|are|your|my|than|from|about|into|that|because|like)$/i, "").trim();
+  }
 
   // the frame is 1080 x 1920; a text's size is its pixel height / 4.571 (the editor measures it against a 420 high frame)
   const FW = 1080, FH = 1920;
@@ -72,7 +144,7 @@
     if (same / Math.max(1, toks.length - 1) > 0.2 || rep > 0.3) return "music";
     return "";
   }
-  const SAY_IT = "This template follows what you say. Say each step out loud, then try again.";
+  const SAY_IT = "This template follows what you say. Talk with your client on camera (what they want, then the reveal), then try again.";
 
   // the index just past a phrase said at word i (the phrase may be one word of the transcript holding two)
   function endOf(words, i, phrase) {
@@ -235,11 +307,22 @@
 
       // 6) the closing question on a white card, only if it is said after the reveal
       let q = "";
-      const qs = A.question && String(A.question.say || "").trim(), qt = A.question && String(A.question.text || "").replace(/\s+/g, " ").trim().slice(0, 26);
+      const qs = A.question && String(A.question.say || "").trim();
+      let qt = A.question && typeof A.question.text === "string" ? A.question.text.replace(/\s+/g, " ").trim() : "";
       if (qs && qt && F.question !== "none") {
         let from = 0; while (from < words.length && words[from].s < tr - 0.5) from++;
         const qi = findSaid(words, qs, from);
-        if (qi >= 0 && words[qi].s < len - 0.6) {
+        /* 2026-12-19: the card holds the question as said. The AI's text stands only when every word and number of it is
+           said where it is asked ("Rate it 1 to 10?" for "rate it one to ten"); else the said words, cut at a word */
+        if (qi >= 0) {
+          const stop = Math.min(words.length, qi + 14), heard = new Set(words.slice(qi, stop).map((w) => norm(w.w)).join(" ").split(" "));
+          const ok = numsHeard(words, qt, qi, stop) && norm(qt.replace(NUM_RE, " ")).split(" ").filter(Boolean).every((x) => heard.has(x));
+          // up to 32 letters (the prompt asks for 26; a question cut short reads worse than a slightly long one)
+          if (!ok) qt = saidRun(words, qi, stop, 32);
+          else if (qt.length > 32) { const c = qt.slice(0, 33), sp = c.lastIndexOf(" "); qt = sp > 0 ? c.slice(0, sp).replace(/[\s,;:-]+$/, "").replace(/\s+(out|of|to|a|an|the|and|or|it)$/i, "").replace(/\s+(out|of|to|a|an|the|and|or|it)$/i, "") : ""; }
+          if (qt && !ok && /\b(what|how|who|would|do|does|is|are|can|rate|which)\b/i.test(qt) && !/[?!.]$/.test(qt)) qt += "?";
+        }
+        if (qt && qi >= 0 && words[qi].s < len - 0.6) {
           q = qt;
           if (F.question === "plain") texts.push(text({ text: qt, start: words[qi].s, dur: len - words[qi].s, size: U(46), weight: 700, strokeW: 0.08,
             x: 0.5, y: (QUOTE_Y + 40) / FH, animIn: "fade", animInLen: 0.25 }));

@@ -18,6 +18,78 @@
   const T = window.EthAutoTemplates;
   if (!T) return;
   const findSaid = T._findSaid, norm = T.norm;
+  /* 2026-12-19 ── the numbers heard in the words (as r08.js / r21.js): a number inside a line the AI words (a title, a
+     fix, a claim) shows only when the creator said it where the AI points. Digits ("$1,000", "10k", "2.5") and words
+     ("twenty five", "a hundred"). ── */
+  const ONES_W = { zero: 0, one: 1, two: 2, three: 3, four: 4, five: 5, six: 6, seven: 7, eight: 8, nine: 9, ten: 10, eleven: 11, twelve: 12, thirteen: 13,
+    fourteen: 14, fifteen: 15, sixteen: 16, seventeen: 17, eighteen: 18, nineteen: 19 };
+  const TENS_W = { twenty: 20, thirty: 30, forty: 40, fifty: 50, sixty: 60, seventy: 70, eighty: 80, ninety: 90 };
+  const MULT_W = { hundred: 100, thousand: 1000, grand: 1000, k: 1000, million: 1e6, mil: 1e6, billion: 1e9 };
+  const numTok = (w) => String(w || "").toLowerCase().replace(/[“”"!?;:()]/g, "").replace(/\.$/, "").trim();
+  function digitVal(t) {
+    const m = /^[$£€]?(\d{1,3}(?:,\d{3})+|\d+(?:\.\d+)?)(k|m|bn|million|thousand|grand)?[$£€%]?$/.exec(t.replace(/,$/, ""));
+    if (!m) { const u = /^[$£€#]?(\d+(?:\.\d+)?)(am|pm|st|nd|rd|th|s|x|kg|g|lb|lbs|ml|oz|psi|ppm|min|mins|hr|hrs)$/.exec(t.replace(/,$/, "")); return u ? parseFloat(u[1]) : null; }
+    let v = parseFloat(m[1].replace(/,/g, ""));
+    if (m[2]) v *= m[2] === "k" || m[2] === "thousand" || m[2] === "grand" ? 1000 : m[2] === "bn" ? 1e9 : 1e6;
+    return v;
+  }
+  // every value the words from i on can mean ("five" / "five hundred"; "$1" ",000")
+  function valuesAt(words, i) {
+    const out = [], parts = [];
+    for (let k = i; k < Math.min(words.length, i + 8); k++) numTok(words[k].w).split(/[-/]/).forEach((p) => p && parts.push(p));
+    if (!parts.length) return out;
+    while (parts.length > 1 && /^[$£€]?\d/.test(parts[0]) && /^[,.]\d/.test(parts[1])) parts.splice(0, 2, parts[0] + parts[1]);
+    const d = digitVal(parts[0]);
+    if (d != null) {
+      out.push(d);
+      let v = d;
+      for (let k = 1; k < parts.length && MULT_W[parts[k].replace(/[^a-z]/g, "")]; k++) { v *= MULT_W[parts[k].replace(/[^a-z]/g, "")]; out.push(v); }
+      return out;
+    }
+    let total = 0, cur = 0, any = false;
+    for (let k = 0; k < parts.length; k++) {
+      const p = parts[k].replace(/[^a-z]/g, "");
+      if (p === "a" && k === 0 && parts[1] && MULT_W[parts[1].replace(/[^a-z]/g, "")]) { cur = 1; continue; }
+      if (p === "and" && any && parts[k + 1] === "a" && parts[k + 2] && parts[k + 2].replace(/[^a-z]/g, "") === "half") { cur += 0.5; k += 2; out.push(total + cur); continue; }
+      if (p === "and" && any) continue;
+      if (ONES_W[p] != null) cur += ONES_W[p];
+      else if (TENS_W[p] != null) cur += TENS_W[p];
+      else if (MULT_W[p] && (any || cur)) { if (MULT_W[p] === 100) cur = (cur || 1) * 100; else { total += (cur || 1) * MULT_W[p]; cur = 0; } }
+      else break;
+      any = true;
+      out.push(total + cur);
+    }
+    return out;
+  }
+  // the numbers written in a shown line: digits, and number words from two up ("nine mistakes"; "no one" is not a count)
+  const NUM_RE = /\d[\d,]*(?:\.\d+)?(k\b)?|\b(?:two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|thirteen|fourteen|fifteen|sixteen|seventeen|eighteen|nineteen|twenty|thirty|forty|fifty|sixty|seventy|eighty|ninety)\b/gi;
+  const valOf = (m) => /^\d/.test(m) ? parseFloat(m.replace(/,/g, "")) * (/k$/i.test(m) ? 1000 : 1) : (ONES_W[m.toLowerCase()] != null ? ONES_W[m.toLowerCase()] : TENS_W[m.toLowerCase()]);
+  const numsIn = (s) => (String(s == null ? "" : s).match(NUM_RE) || []).map(valOf).filter((v) => isFinite(v));
+  // every value said between word a and word b
+  function heardIn(words, a, b) {
+    const heard = [];
+    for (let i = Math.max(0, a); i < Math.min(b, words.length); i++) valuesAt(words, i).forEach((v) => heard.push(v));
+    return heard;
+  }
+  // "3.50" said as "three fifty": the whole part and the cents each said
+  const gotNum = (heard, v) => heard.some((h) => Math.abs(h - v) < 1e-6) ||
+    (v % 1 > 0 && heard.some((h) => h === Math.floor(v)) && heard.some((h) => Math.abs(h - Math.round((v % 1) * 100)) < 1e-6));
+  // true when every number in `shown` is said between word a and word b
+  const numsHeard = (words, shown, a, b) => { const heard = heardIn(words, a, b); return numsIn(shown).every((v) => gotNum(heard, v)); };
+  // the creator's own words from a to b (to the end of the sentence), punctuation and fillers cleaned, cut at a word
+  const FILL = new Set(["um", "uh", "erm", "er", "uhm", "hmm", "mm"]);
+  function saidRun(words, a, b, max) {
+    const out = [];
+    for (let i = Math.max(0, a); i < Math.min(b, words.length); i++) {
+      const raw = String(words[i].w), w = raw.replace(/^[^\p{L}\p{N}$£€#]+|[^\p{L}\p{N}%]+$/gu, "");
+      if (/^%$/.test(raw.trim()) && out.length) out[out.length - 1] += "%";   // "20 %" heard as two words
+      else if (w && !FILL.has(w.toLowerCase())) out.push(w);
+      if (out.length >= 2 && /[.!?]["”]?$/.test(raw.trim())) break;
+    }
+    let s = out.join(" ");
+    if (s.length > max) { const c = s.slice(0, max + 1), sp = c.lastIndexOf(" "); s = sp > 0 ? c.slice(0, sp) : ""; }
+    return s.replace(/\s+(and|or|the|of|for|to|a|an|with|in|on|at|so|but|is|are|your|my|than|from|about|into|that|because|like)$/i, "").replace(/\s+(and|or|the|of|for|to|a|an|with|in|on|at|so|but|is|are|your|my|than|from|about|into|that|because|like)$/i, "").trim();
+  }
 
   // the frame is 1080 x 1920; a text's size is its pixel height / 4.571 (the editor measures it against a 420 high frame)
   const FW = 1080, FH = 1920;
@@ -55,7 +127,7 @@
     s = String(s == null ? "" : s).replace(/\s+/g, " ").trim();
     if (s.length <= max) return s;
     const cut = s.slice(0, max + 1).lastIndexOf(" ");
-    return (cut > max * 0.5 ? s.slice(0, cut) : s.slice(0, max)).replace(/[,;:.\-]+$/, "").replace(/\s+(and|or|the|of|for|to|a|an|with|in|on|at|every|your|my)$/i, "");
+    return (cut > max * 0.5 ? s.slice(0, cut) : s.slice(0, max)).replace(/[,;:.\-]+$/, "").replace(/\s+(and|or|the|of|for|to|a|an|with|in|on|at|every|your|my|than|from|about|into|but|so|that|because|like)$/i, "").replace(/\s+(and|or|the|of|for|to|a|an|with|in|on|at|every|your|my|than|from|about|into|but|so|that|because|like)$/i, "");
   }
 
   /* The speech check (as nw_tips.py): fewer than ~1.2 words a second (music, ASMR, silence, where the speech model
@@ -84,6 +156,7 @@
   }
 
   const NUMW = { 1: "one", 2: "two", 3: "three", 4: "four", 5: "five" };
+  const SAIDN = { one: 1, two: 2, three: 3, four: 4, five: 5, first: 1, second: 2, third: 3, fourth: 4, fifth: 5, 1: 1, 2: 2, 3: 3, 4: 4, 5: 5 };
   const isNumbered = (say) => norm(say).split(" ").some((x) => x === "number" || /^(one|two|three|four|five|first|second|third|fourth|fifth|lastly|finally|[1-5])$/.test(x));
 
   /* Formats: the same answer drawn the way one real "mistakes" video draws it (ethlenos-dev, NO UPLOAD/autotemplate,
@@ -156,6 +229,10 @@
       const F = Object.assign({}, QUIET, (o && o.format) || FORMATS[0]);
       const len = ed.length;
       if (!talked(words, len)) throw new Error(TALK);
+      /* 2026-12-19 (0.153.0 rule): every word the AI words for the screen must be said; numbers are checked where they are
+         said (numsHeard), the other words anywhere in the talk (the shared keepSaid) */
+      const BAG = T.saidBag ? T.saidBag(words) : null;
+      const said = (t, a, b) => { const x = String(t == null ? "" : t).replace(NUM_RE, " ").replace(/\bone\b/gi, "1").trim(); return !x || !T.keepSaid || !!(a == null ? T.keepSaid(x, words, null, BAG) : T.keepSaid(x, words.slice(Math.max(0, a), b), null)); };   // a, b: said between these words
       if (!A || !Array.isArray(A.points) || !A.points.length) throw new Error("No numbered mistakes were heard. Say \"number one\", the mistake, then the fix, for each one, and try again.");
 
       // 1) each point where it is said, in order; a "say" copied a little wrong is tried as "number N"
@@ -164,25 +241,36 @@
       A.points.forEach((p, k) => {
         if (!p || P.length >= MAX_POINTS) return;
         let say = String(p.say || "").trim(), i = say ? findSaid(words, say, from) : -1;
-        const n = +p.n > 0 ? Math.round(+p.n) : P.length + 1;
-        if (i < 0 && NUMW[n]) { for (const alt of ["number " + NUMW[n], "number " + n]) { i = findSaid(words, alt, from); if (i >= 0) { say = alt; break; } } }
-        if (i < 0) return;
-        const mistake = short(p.mistake, 40);
+        const nAI = +p.n > 0 ? Math.round(+p.n) : P.length + 1;
+        if (i < 0 && NUMW[nAI]) { for (const alt of ["number " + NUMW[nAI], "number " + nAI]) { i = findSaid(words, alt, from); if (i >= 0) { say = alt; break; } } }
+        if (i < 0 || words[i].s > len - 0.6) return;   // 2026-12-19: never a point said after the video ends
+        // 2026-12-19: the number shown is the one said ("number three" in a countdown), else its place in the list
+        const nSaid = norm(say).split(" ").map((x) => SAIDN[x]).find((x) => x > 0);
+        const n = nSaid || P.length + 1;
+        const mistake = short(typeof p.mistake === "string" ? p.mistake : "", 40);
         if (!mistake) return;
-        const k2 = norm(say).split(" ").filter(Boolean).length;
+        // the number words at the start of "say" ("number three" of "number three, driving"): the mistake starts after them
+        let k2 = 0; const sw = norm(say).split(" ").filter(Boolean);
+        while (k2 < sw.length && /^(and|so|okay|ok|number|no|one|two|three|four|five|first|second|third|fourth|fifth|lastly|finally|[1-5])$/.test(sw[k2])) k2++;
         // "number one" comes first and the mistake follows: its box comes with the first word after the number
-        const show = isNumbered(say) && i + k2 < words.length ? words[i + k2].s : words[i].s;
-        P.push({ n: n, t: words[i].s, show: show, i: i, mistake: mistake, fix: short(p.fix, 34), fixSay: String(p.fixSay || "").trim() });
+        const si = isNumbered(say) && i + k2 < words.length ? i + k2 : i;
+        // 2026-12-19: two AI points matched to the same spoken point ("number three" and "three, skipping...") would
+        // start together and cover each other: the first one stays
+        if (P.length && words[si].s < P[P.length - 1].show + 0.8) { from = i + 1; return; }
+        P.push({ n: n, t: words[i].s, show: words[si].s, i: i, si: si, mistake: mistake, fix: short(typeof p.fix === "string" ? p.fix : "", 34), fixSay: String(p.fixSay || "").trim() });
         from = i + 1;
       });
       if (P.length < 2) throw new Error("Fewer than 2 mistakes could be matched to what you said. Say \"number one\", the mistake, then the fix, for each one, and try again.");
       P.forEach((p, k) => {
         p.end = k + 1 < P.length ? P[k + 1].t - 0.05 : len;
+        const stop = k + 1 < P.length ? P[k + 1].i : words.length;
         p.fixAt = -1;
-        if (p.fix && p.fixSay) {
-          const j = findSaid(words, p.fixSay, p.i + 1);
-          if (j >= 0 && words[j].s < p.end - 0.4) p.fixAt = Math.max(words[j].s, p.show + 0.4);
-        }
+        const j = p.fix && p.fixSay ? findSaid(words, p.fixSay, p.i + 1) : -1;
+        /* 2026-12-19: a number in the AI's words for the mistake or the fix shows only when it is said in that point
+           ("do 5 minutes of easy cardio"). If not, the mistake falls back to the said words and the fix is left out. */
+        if (!numsHeard(words, p.mistake, p.i, stop) || !said(p.mistake, p.i, stop)) p.mistake = saidRun(words, p.si, j > p.si && j < stop ? j : stop, 40);
+        if (p.fix && (!numsHeard(words, p.fix, p.i, stop) || !said(p.fix, p.i, stop))) p.fix = j >= 0 && j < stop ? saidRun(words, j, stop, 34) : "";
+        if (p.fix && j >= 0 && j < stop && words[j].s < p.end - 0.4) p.fixAt = Math.max(words[j].s, p.show + 0.4);
       });
 
       const texts = [];
@@ -197,8 +285,22 @@
 
       // 2) the title, from the start until the first number (left out when the first number comes right away),
       //    or for a few seconds, or to the end
-      const title = (Array.isArray(A.title) ? A.title : [A.title]).map((x) => short(x, 26)).filter(Boolean).slice(0, 2)
-        .map((l) => F.tCase === "upper" ? l.toUpperCase() : l);
+      let title = (Array.isArray(A.title) ? A.title : [A.title]).map((x) => short(typeof x === "string" ? x : "", 26)).filter(Boolean).slice(0, 2);
+      /* 2026-12-19: the count in the title ("3 mistakes I see") is the number said before "number one"; one the creator
+         didn't say becomes the real count of mistakes shown, and a title with more than one unsaid number is left out */
+      const opening = heardIn(words, 0, P[0].i + 1), bad = numsIn(title.join(" ")).filter((v) => !gotNum(opening, v));
+      if (bad.length > 1) title = [];
+      else if (bad.length === 1) title = title.map((l) => l.replace(NUM_RE, (m, g, at) => {
+        if (gotNum(opening, valOf(m))) return m;
+        // the count said in the opening before the same word ("three mistakes"), else the real count
+        const next = norm(l.slice(at + m.length)).split(" ")[0];
+        for (let i = 0; next && i + 1 <= P[0].i && i + 1 < words.length; i++) {
+          const v = valuesAt(words, i)[0];
+          if (v > 0 && v < 100 && v === Math.round(v) && norm(words[i + 1].w) === next) return String(v);
+        }
+        return String(P.length);
+      }));
+      title = title.filter((l) => said(l)).map((l) => F.tCase === "upper" ? l.toUpperCase() : l);
       const tStart = F.tAt && P[0].t - 0.1 - F.tAt >= 1.5 ? F.tAt : 0;
       let tEnd = F.tStay ? len : P[0].t - 0.1;
       if (F.tMax && !F.tStay) tEnd = Math.min(tEnd, tStart + F.tMax);
@@ -211,9 +313,11 @@
       }
 
       // 3) per point: its line (a box or plain words) and the fix, when it is said
-      const label = short(A.label || "Mistake", 12).replace(/^./, (c) => c.toUpperCase()) || "Mistake";
+      let label = short(typeof A.label === "string" ? A.label : "", 12).replace(/^./, (c) => c.toUpperCase()) || "Mistake";
+      if (numsIn(label).length || !said(label)) label = "Mistake";
       const cap1 = (s) => s.replace(/^./, (c) => c.toUpperCase());
-      const head = (p) => F.pLabel === "hash" ? "#" + p.n + ": " + p.mistake : F.pLabel === "dot" ? p.n + ". " + cap1(p.mistake) : F.pLabel === "bare" ? cap1(p.mistake) : label + " " + p.n + ": " + p.mistake;
+      const head = (p) => !p.mistake ? (F.pLabel === "hash" ? "#" + p.n : F.pLabel === "dot" ? p.n + "." : label + " " + p.n)
+        : F.pLabel === "hash" ? "#" + p.n + ": " + p.mistake : F.pLabel === "dot" ? p.n + ". " + cap1(p.mistake) : F.pLabel === "bare" ? cap1(p.mistake) : label + " " + p.n + ": " + p.mistake;
       if (F.point !== "none") P.forEach((p) => {
         const boxed = F.point === "box";
         let r = fitLines(head(p), F.pPx, MAXW, 40);
