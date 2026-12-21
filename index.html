@@ -46,7 +46,7 @@
   <link rel="stylesheet" href="landing.css" />
   <link rel="stylesheet" href="public.css?v=0.128.4" />
   <link rel="stylesheet" href="editor-plus.css?v=0.128.4" />
-  <link rel="stylesheet" href="panel-kit.css?v=0.162.0" />
+  <link rel="stylesheet" href="panel-kit.css?v=0.163.0" />
   <link rel="stylesheet" href="next/flow.css?v=0.148.0" />
   <link rel="stylesheet" href="next/auth.css?v=0.148.0" />
   <link rel="stylesheet" href="next/onboard.css?v=0.150.0" />
@@ -762,7 +762,29 @@
       <!-- 0.106.0: what to save: the video, or only its sound (a WAV of the finished mix) -->
       <div class="cap-field">
         <label>Export</label>
-        <div class="ins-seg cap-seg" id="exKind"><button data-v="video">Video</button><button data-v="audio">Sound only</button></div>
+        <div class="ins-seg cap-seg" id="exKind"><button data-v="video">Video</button><button data-v="gif">GIF</button><button data-v="audio">Sound only</button></div>
+      </div>
+      <!-- 0.163.0: only a part of the edit, chosen on a strip of its own pictures -->
+      <div class="cap-field ex-part">
+        <div class="ex-part-head"><label id="exPartLabel">Part</label><button class="ex-part-all" id="exPartAll" type="button">Whole video</button></div>
+        <div class="ex-range" id="exRange" role="group" aria-labelledby="exPartLabel">
+          <div class="ex-range-film" id="exRangeFilm" aria-hidden="true"></div>
+          <div class="ex-range-dim ex-range-dim-a" aria-hidden="true"></div>
+          <div class="ex-range-dim ex-range-dim-b" aria-hidden="true"></div>
+          <div class="ex-range-win" id="exRangeWin">
+            <button class="ex-range-h" data-h="a" type="button" role="slider" aria-label="Start"></button>
+            <button class="ex-range-h" data-h="b" type="button" role="slider" aria-label="End"></button>
+          </div>
+        </div>
+        <div class="ex-range-say"><span id="exFrom">0:00</span><span id="exLen"></span><span id="exTo">0:00</span></div>
+      </div>
+      <div class="cap-field ex-gif">
+        <label>Size</label>
+        <div class="ins-seg cap-seg" id="exGifRes"><button data-v="240">Small</button><button data-v="360">Medium</button><button data-v="480">Large</button></div>
+      </div>
+      <div class="cap-field ex-gif">
+        <label>Frames a second</label>
+        <div class="ins-seg cap-seg" id="exGifFps"><button data-v="10">10</button><button data-v="15">15</button><button data-v="20">20</button></div>
       </div>
       <div class="cap-field ex-video">
         <label>Resolution</label>
@@ -777,7 +799,7 @@
         <div class="ins-seg cap-seg" id="exQ"><button data-v="low">Smaller file</button><button data-v="rec">Recommended</button><button data-v="high">Higher</button></div>
       </div>
       <!-- 0.35.0: the finished mix brought to -14 LUFS, what social apps play at (loudness.js) -->
-      <div class="cap-field">
+      <div class="cap-field ex-sound">
         <label>Sound</label>
         <div class="ins-seg cap-seg" id="exLevel"><button data-v="on">Match social apps</button><button data-v="off">Keep as is</button></div>
       </div>
@@ -1231,7 +1253,8 @@
   <script defer src="notifications.js"></script>
   <script defer src="render-clock.js"></script>
   <script defer src="export-fast.js"></script>
-  <script defer src="app.js?v=0.162.0"></script>
+  <script defer src="gif.js?v=0.163.0"></script>
+  <script defer src="app.js?v=0.163.0"></script>
   <script src="next/config.js?v=0.128.4" defer></script>
   <script src="next/data.js" defer></script>
   <script src="next/supabase.js?v=0.138.0" defer></script>

@@ -13282,6 +13282,10 @@
         // 0.106.0 Loop: the end rolls straight back to the start
         S.time = 0;
         resetSfxCursor();
+      } else if (EXP.active && EXP.to != null && S.time >= EXP.to - 0.001) {
+        // 0.163.0: the end of the part being exported
+        finishExport();
+        pause(true);
       } else if (S.time >= total() - 0.001) {
         S.time = total();
         if (EXP.active) finishExport();
@@ -15667,11 +15671,11 @@
       const startedAt = Date.now();
       const tick = () => {
         syncMedia();
-        const info = clipAt(0);
+        const info = clipAt(S.time);   // 0.163.0: where the export starts, which is no longer always 0
         const m = info && mediaById(info.clip.mediaId);
         const ready = !m || m.type !== "video" ||
           (pv.readyState >= 2 && !pv.seeking &&
-           Math.abs(pv.currentTime - info.clip.in) < 0.35);
+           Math.abs(pv.currentTime - srcTimeAt(info.clip, info.start, S.time)) < 0.35);
         if (ready || Date.now() - startedAt > 4000) resolve();
         else setTimeout(tick, 33);
       };
@@ -15869,7 +15873,7 @@
      device, so the next export starts where the last one was set. The
      bitrate follows the picture: pixels × frames, then the quality step. */
   const EXPORT_OPTS = (() => {
-    const base = { res: 1080, fps: 30, q: "rec", level: "on", kind: "video" };
+    const base = { res: 1080, fps: 30, q: "rec", level: "on", kind: "video", gres: 360, gfps: 15 };
     try { return Object.assign(base, JSON.parse(localStorage.getItem("vclyps-export") || "{}")); } catch (e) { return base; }
   })();
   const QUALITY = { low: 0.6, rec: 1, high: 1.6 };
@@ -15877,8 +15881,63 @@
     const perFrame = w * h * 0.16 * Math.pow(fps / 30, 0.75) * 30;
     return Math.round(clamp(perFrame * (QUALITY[EXPORT_OPTS.q] || 1), 2e6, 40e6));
   }
+  /* 0.163.0 The part of the edit an export takes (CapCut exports the whole edit or nothing): two handles on a
+     strip of the edit's own pictures. It is kept while the edit keeps its length, and a GIF never takes more
+     than GIF_MAX seconds of it. */
+  const GIF_MAX = 30, PART_MIN = 0.5;
+  const EXP_PART = { a: 0, b: 0, of: -1 };
+  function exportPart() {
+    const len = total();
+    if (Math.abs(EXP_PART.of - len) > 0.02 || EXP_PART.b - EXP_PART.a < Math.min(PART_MIN, len) - 0.001) { EXP_PART.a = 0; EXP_PART.b = len; EXP_PART.of = len; }
+    const a = clamp(EXP_PART.a, 0, len);
+    let b = clamp(EXP_PART.b, a, len);
+    const cut = EXPORT_OPTS.kind === "gif" && b - a > GIF_MAX;
+    if (cut) b = a + GIF_MAX;
+    return { from: a, to: b, len: b - a, whole: a < 0.02 && b > len - 0.02, cut: cut };
+  }
+  function gifSize() {
+    const s = exportSize(), k = (EXPORT_OPTS.gres || 360) / Math.min(s.w, s.h);
+    return { w: Math.round((s.w * k) / 2) * 2, h: Math.round((s.h * k) / 2) * 2 };
+  }
+  /* The strip under the handles: the edit's own frames, as many as fit. Made again only when the edit or the
+     strip's width changed. */
+  function renderExportFilm() {
+    const film = $("exRangeFilm"), len = total();
+    const w = film.clientWidth || 320, n = clamp(Math.round(w / 34), 6, 16);
+    const srcs = [];
+    for (let i = 0; i < n; i++) {
+      const t = Math.min(len - 0.01, ((i + 0.5) / n) * len), info = clipAt(Math.max(0, t));
+      const m = info && mediaById(info.clip.mediaId);
+      srcs.push(!m ? "" : m.type === "video" ? frameAt(m, srcTimeAt(info.clip, info.start, t)) || "" : m.thumb || "");
+    }
+    const key = srcs.map((u) => u.length + u.slice(-24)).join("|");
+    if (film.dataset.key === key) return;
+    film.dataset.key = key;
+    film.textContent = "";
+    srcs.forEach((u) => {
+      const img = document.createElement("img");
+      img.alt = ""; img.draggable = false;
+      if (u) img.src = u;
+      film.appendChild(img);
+    });
+  }
+  function renderExportPart() {
+    const len = Math.max(0.01, total()), part = exportPart(), box = $("exRange");
+    box.style.setProperty("--a", String(part.from / len));
+    box.style.setProperty("--b", String(part.to / len));
+    $("exFrom").textContent = fmt1(part.from);
+    $("exTo").textContent = fmt1(part.to);
+    $("exLen").textContent = part.len < 60 ? part.len.toFixed(1) + " s" : fmt(part.len);
+    $("exPartAll").disabled = part.whole || (part.cut && EXP_PART.a < 0.02);
+    box.querySelectorAll(".ex-range-h").forEach((h) => {
+      const v = h.dataset.h === "a" ? part.from : part.to;
+      h.setAttribute("aria-valuemin", "0"); h.setAttribute("aria-valuemax", len.toFixed(1));
+      h.setAttribute("aria-valuenow", v.toFixed(1)); h.setAttribute("aria-valuetext", fmt1(v));
+    });
+    renderExportFilm();
+  }
   function renderExportSheet() {
-    [["exKind", "kind"], ["exRes", "res"], ["exFps", "fps"], ["exQ", "q"], ["exLevel", "level"]].forEach(([id, k]) => {
+    [["exKind", "kind"], ["exRes", "res"], ["exFps", "fps"], ["exQ", "q"], ["exLevel", "level"], ["exGifRes", "gres"], ["exGifFps", "gfps"]].forEach(([id, k]) => {
       const btns = Array.from(document.querySelectorAll("#" + id + " button"));
       btns.forEach((b) => b.classList.toggle("active", String(EXPORT_OPTS[k]) === b.dataset.v));
       /* 0.103.3: one highlight that slides to the chosen option, the way Apple's segmented controls do,
@@ -15890,25 +15949,37 @@
       seg.style.setProperty("--n", String(btns.length));
       seg.style.setProperty("--i", String(Math.max(0, btns.findIndex((b) => b.classList.contains("active")))));
     });
+    renderExportPart();
+    const part = exportPart();
+    const secs = part.len < 10 ? (Math.round(part.len * 10) / 10) + " seconds" : Math.round(part.len) + " seconds";
     const s = fastSize();
     const br = exportBitrate(s.w, s.h, EXPORT_OPTS.fps);
-    const mb = ((br + 192000) / 8 / 1048576) * total();
-    const soundOnly = EXPORT_OPTS.kind === "audio";
-    document.querySelectorAll("#exportSheet .ex-video").forEach((el) => el.classList.toggle("hidden", soundOnly));
-    $("exGo").textContent = soundOnly ? "Export the sound" : "Export";
+    const mb = ((br + 192000) / 8 / 1048576) * part.len;
+    const soundOnly = EXPORT_OPTS.kind === "audio", gif = EXPORT_OPTS.kind === "gif";
+    document.querySelectorAll("#exportSheet .ex-video").forEach((el) => el.classList.toggle("hidden", soundOnly || gif));
+    document.querySelectorAll("#exportSheet .ex-gif").forEach((el) => el.classList.toggle("hidden", !gif));
+    document.querySelectorAll("#exportSheet .ex-sound").forEach((el) => el.classList.toggle("hidden", gif));
+    $("exGo").textContent = soundOnly ? "Export the sound" : gif ? "Export the GIF" : "Export";
     if (soundOnly) {
-      const wav = (total() * 48000 * 2 * 2) / 1048576;
+      const wav = (part.len * 48000 * 2 * 2) / 1048576;
       $("exSize").textContent = "About " + (wav < 1 ? "under 1" : Math.round(wav)) + " MB";
-      $("exNote").textContent = "A WAV file of everything you hear: voices, music and sound effects, " + Math.round(total()) + " seconds.";
+      $("exNote").textContent = "A WAV file of everything you hear: voices, music and sound effects, " + secs + ".";
+      return;
+    }
+    if (gif) {
+      const g = gifSize();
+      $("exSize").textContent = "";
+      $("exNote").textContent = g.w + " × " + g.h + ", " + secs + ", no sound. It plays on a loop." +
+        (part.cut ? " A GIF takes " + GIF_MAX + " seconds at most, so this one stops there." : "");
       return;
     }
     $("exSize").textContent = "About " + (mb < 1 ? "under 1" : Math.round(mb)) + " MB";   // 0.103.2: the file size, up top
-    $("exNote").textContent = s.w + " × " + s.h + ", " + Math.round(total()) + " seconds." +
+    $("exNote").textContent = s.w + " × " + s.h + ", " + secs + "." +
       (EXPORT_OPTS.res >= 2160 ? " 4K needs a computer or a recent phone; if yours can't, it saves at the largest size it can."
         : EXPORT_OPTS.res >= 1440 ? " 2K needs a recent phone; if yours can't, it saves at the size it can." : "");
   }
   (function wireExportSheet() {
-    [["exKind", "kind", String], ["exRes", "res", Number], ["exFps", "fps", Number], ["exQ", "q", String], ["exLevel", "level", String]].forEach(([id, k, as]) => {
+    [["exKind", "kind", String], ["exRes", "res", Number], ["exFps", "fps", Number], ["exQ", "q", String], ["exLevel", "level", String], ["exGifRes", "gres", Number], ["exGifFps", "gfps", Number]].forEach(([id, k, as]) => {
       document.querySelectorAll("#" + id + " button").forEach((b) => b.addEventListener("click", () => {
         EXPORT_OPTS[k] = as(b.dataset.v);
         try { localStorage.setItem("vclyps-export", JSON.stringify(EXPORT_OPTS)); } catch (e) {}
@@ -15917,6 +15988,60 @@
     });
     $("exGo").addEventListener("click", () => { closeSheets(); if (EXPORT_OPTS.kind === "audio") exportSoundOnly(); else beginExport(); });
     $("exFrame").addEventListener("click", () => { closeSheets(); saveFrame(); });
+    /* 0.163.0 the Part handles. A handle follows the finger; the window between them can be slid whole; the
+       picture behind the sheet shows the moment being set. Arrow keys move a handle a tenth of a second. */
+    const box = $("exRange");
+    const show = (t) => { if (S.playing) pause(); S.time = clamp(t, 0, Math.max(0, total() - 0.01)); renderTimeline(); syncNow(); };
+    const setPart = (a, b, lead) => {
+      const len = total(), min = Math.min(PART_MIN, len);
+      a = clamp(a, 0, len); b = clamp(b, 0, len);
+      if (b - a < min) { if (lead === "a") a = Math.max(0, b - min); else b = Math.min(len, a + min); }
+      if (EXPORT_OPTS.kind === "gif" && b - a > GIF_MAX && lead) { if (lead === "a") b = a + GIF_MAX; else a = b - GIF_MAX; }
+      EXP_PART.a = a; EXP_PART.b = b; EXP_PART.of = len;
+      renderExportSheet();
+    };
+    let drag = null;
+    box.addEventListener("pointerdown", (e) => {
+      if (e.button) return;
+      const r = box.getBoundingClientRect(), len = total(), part = exportPart();
+      const HW = 16, track = Math.max(1, r.width - HW * 2);   // the strip sits between the two grips (--hw in the styles)
+      const at = clamp((e.clientX - r.left - HW) / track, 0, 1) * len;
+      const h = e.target.closest(".ex-range-h");
+      // a handle, the window between them, or (outside both) the nearer handle jumps to the finger
+      const what = h ? h.dataset.h : e.target.closest(".ex-range-win") ? "win" : Math.abs(at - part.from) < Math.abs(at - part.to) ? "a" : "b";
+      drag = { id: e.pointerId, what: what, x: e.clientX, a: part.from, b: part.to, w: track, moved: false };
+      box.classList.add("dragging");
+      box.dataset.drag = what;
+      try { box.setPointerCapture(e.pointerId); } catch (err) {}
+      if (!h && what !== "win") { if (what === "a") setPart(at, part.to, "a"); else setPart(part.from, at, "b"); drag.a = EXP_PART.a; drag.b = EXP_PART.b; show(what === "a" ? EXP_PART.a : EXP_PART.b); }
+      e.preventDefault();
+    });
+    box.addEventListener("pointermove", (e) => {
+      if (!drag || e.pointerId !== drag.id) return;
+      const len = total(), d = ((e.clientX - drag.x) / drag.w) * len;
+      if (Math.abs(e.clientX - drag.x) > 2) drag.moved = true;
+      if (drag.what === "a") { setPart(Math.min(drag.a + d, drag.b - Math.min(PART_MIN, len)), drag.b, "a"); show(EXP_PART.a); }
+      else if (drag.what === "b") { setPart(drag.a, Math.max(drag.b + d, drag.a + Math.min(PART_MIN, len)), "b"); show(EXP_PART.b); }
+      else { const w = drag.b - drag.a, a = clamp(drag.a + d, 0, len - w); setPart(a, a + w, null); show(d < 0 ? EXP_PART.a : EXP_PART.b); }
+    });
+    const drop = (e) => {
+      if (!drag || e.pointerId !== drag.id) return;
+      drag = null;
+      box.classList.remove("dragging");
+      delete box.dataset.drag;
+    };
+    box.addEventListener("pointerup", drop);
+    box.addEventListener("pointercancel", drop);
+    box.querySelectorAll(".ex-range-h").forEach((h) => h.addEventListener("keydown", (e) => {
+      const step = e.key === "ArrowLeft" || e.key === "ArrowDown" ? -1 : e.key === "ArrowRight" || e.key === "ArrowUp" ? 1 : 0;
+      if (!step) return;
+      e.preventDefault();
+      const part = exportPart(), by = step * (e.shiftKey ? 1 : 0.1);
+      if (h.dataset.h === "a") { setPart(Math.min(part.from + by, part.to - PART_MIN), part.to, "a"); show(EXP_PART.a); }
+      else { setPart(part.from, Math.max(part.to + by, part.from + PART_MIN), "b"); show(EXP_PART.b); }
+    }));
+    $("exPartAll").addEventListener("click", () => { EXP_PART.of = -1; renderExportSheet(); });
+    if (window.ResizeObserver) new ResizeObserver(() => { if (!$("exportSheet").classList.contains("hidden")) renderExportFilm(); }).observe(box);
   })();
 
   $("exportBtn").addEventListener("click", () => {
@@ -15930,6 +16055,11 @@
 
   function beginExport() {
     if (EXP.active || EXP.starting) return;
+    if (EXPORT_OPTS.kind === "gif") {
+      if (!window.SenotelFastExport || !window.SenotelGif) { toast("This browser can't make a GIF. Try Chrome or Edge"); return; }
+      startFastExport(null);
+      return;
+    }
     if (typeof MediaRecorder === "undefined") { toast("This browser can't record video. Try Chrome or Edge"); return; }
     const picked = pickMime();
     // the fast export first; it hands over to the real-time one if it can't run here
@@ -15960,16 +16090,18 @@
     /* The chosen size and frame rate, stepping down to the largest this
        device's encoder takes (2K, then 1080p, then 720p) rather than
        dropping to the slow export. */
-    const FAST_FPS = EXPORT_OPTS.fps || 30;
+    const gif = EXPORT_OPTS.kind === "gif";   // 0.163.0: the same frames, written as a GIF (gif.js) instead of encoded
+    const part = exportPart();                // 0.163.0: only this stretch of the edit
+    const FAST_FPS = gif ? EXPORT_OPTS.gfps || 15 : EXPORT_OPTS.fps || 30;
     const want = EXPORT_OPTS.res || 1080;
-    let size = fastSize(), sup = null;
-    for (const res of [want, 1440, 1080, 720].filter((r, i, a) => r <= want && a.indexOf(r) === i)) {
+    let size = gif ? gifSize() : fastSize(), sup = gif ? { ok: true } : null;
+    if (!gif) for (const res of [want, 1440, 1080, 720].filter((r, i, a) => r <= want && a.indexOf(r) === i)) {
       const s0 = exportSize(), k = res / Math.min(s0.w, s0.h);
       size = { w: Math.round((s0.w * k) / 2) * 2, h: Math.round((s0.h * k) / 2) * 2 };
       try { sup = await F.supported(size.w, size.h, FAST_FPS, exportBitrate(size.w, size.h, FAST_FPS)); } catch (e) { sup = { ok: false, why: (e && e.message) || "check failed" }; }
       if (sup.ok) break;
     }
-    if (sup.ok && Math.min(size.w, size.h) < want) toast("This device can't encode " + (want >= 2160 ? "4K" : want >= 1440 ? "2K" : want + "p") + ", so it exports at " + Math.min(size.w, size.h) + "p", 5000);
+    if (!gif && sup.ok && Math.min(size.w, size.h) < want) toast("This device can't encode " + (want >= 2160 ? "4K" : want >= 1440 ? "2K" : want + "p") + ", so it exports at " + Math.min(size.w, size.h) + "p", 5000);
     if (window.SenotelDiag) window.SenotelDiag.last.fastExport = sup.ok ? "yes" : "no: " + sup.why;
     if (!sup.ok) {
       if (!picked) { toast("This browser can't export video. Try Chrome or Edge"); return; }
@@ -15987,7 +16119,7 @@
     const stillHere = () => run === EXP.run && !EXP.cancelled;
     try {
       $("exportOverlay").classList.remove("hidden");
-      $("expTitle").textContent = "Exporting “" + ($("projectName").value.trim() || "Untitled") + "”…";
+      $("expTitle").textContent = (gif ? "Making a GIF of “" : "Exporting “") + ($("projectName").value.trim() || "Untitled") + "”…";
       $("expBar").style.width = "0%";
       $("expPct").textContent = "0%";
       $("expStatus").textContent = "getting ready…";
@@ -16013,16 +16145,19 @@
         if (!stillHere()) return;
       }
 
-      $("expStatus").textContent = "mixing the sound…";
-      const audio = await renderMixOffline();
-      if (!stillHere()) return;
-      levelExportSound(audio);
+      let audio = null;
+      if (!gif) {
+        $("expStatus").textContent = "mixing the sound…";
+        audio = audioPart(await renderMixOffline(), part);
+        if (!stillHere()) return;
+        levelExportSound(audio);
+      }
 
       EXP.canvas = document.createElement("canvas");
       EXP.canvas.width = size.w;
       EXP.canvas.height = size.h;
       EXP.vertical = size.h > size.w;
-      EXP.ctx = EXP.canvas.getContext("2d");
+      EXP.ctx = gif ? EXP.canvas.getContext("2d", { willReadFrequently: true }) : EXP.canvas.getContext("2d");   // a GIF reads every frame back
       EXP.active = true;
       EXP.starting = false;
 
@@ -16031,11 +16166,11 @@
         return sources.get(m.id);
       };
       const len = total();
-      const blob = await F.encode({
+      const job = {
         canvas: EXP.canvas,
         fps: FAST_FPS,
         bitrate: exportBitrate(size.w, size.h, FAST_FPS),
-        duration: len,
+        duration: part.len,
         audio: audio,
         cancelled: () => !stillHere(),
         renderFrame: async (t) => {
@@ -16078,15 +16213,19 @@
           const pct = Math.min(100, Math.round((done / all) * 100));
           $("expBar").style.width = pct + "%";
           $("expPct").textContent = pct + "%";
+          if (gif) { $("expStatus").textContent = "frame " + done + " of " + all; return; }
           const x = perSec / FAST_FPS;
           $("expStatus").textContent = "rendering at " + Math.min(size.w, size.h) + "p" +
             (x >= 1.05 ? ", " + x.toFixed(1) + "x faster than real time" : x > 0 ? ", " + Math.round(x * 100) + "% of real time" : "");
         }
-      });
+      };
+      // a part of the edit: the job counts from 0, the edit is drawn from where the part starts
+      if (part.from > 0) { const draw = job.renderFrame; job.renderFrame = (t) => draw(t + part.from); }
+      const blob = gif ? await window.SenotelGif.encode(job) : await F.encode(job);
       if (!stillHere() || !blob) return;
       $("expStatus").textContent = "saving file…";
       EXP.active = false;
-      deliverExport(blob, "mp4");
+      deliverExport(blob, gif ? "gif" : "mp4");
       if (window.SenotelDiag) window.SenotelDiag.last.fastExport = "done: " + size.w + "x" + size.h + ", " + Math.round(blob.size / 1048576) + " MB";
     } catch (e) {
       console.warn("fast export failed", e);
@@ -16351,6 +16490,20 @@
   /* The finished mix brought to -14 LUFS, the level TikTok, Reels and
      YouTube play everything at, under a -1.5 dBFS ceiling (loudness.js), in
      place, before encoding. "Keep as is" on the export sheet leaves it alone. */
+  /* 0.163.0 The sound of only a part of the edit: the same mix, cut to it, with a few milliseconds of fade
+     at each end so a cut through a sound does not click. Whole edit: the mix itself. */
+  function audioPart(audio, part) {
+    if (!audio || !part || part.whole) return audio;
+    const sr = audio.sampleRate, a = clamp(Math.round(part.from * sr), 0, Math.max(0, audio.length - 1));
+    const n = Math.max(1, Math.min(audio.length - a, Math.round(part.len * sr)));
+    const edge = Math.min(Math.round(sr * 0.006), n >> 1), chans = [];
+    for (let c = 0; c < audio.numberOfChannels; c++) {
+      const d = audio.getChannelData(c).slice(a, a + n);
+      for (let i = 0; i < edge; i++) { const k = i / edge; d[i] *= k; d[n - 1 - i] *= k; }
+      chans.push(d);
+    }
+    return { numberOfChannels: chans.length, length: n, sampleRate: sr, duration: n / sr, getChannelData: (c) => chans[c] };
+  }
   function levelExportSound(audio) {
     const L = window.SenotelLoudness;
     if (!L || !audio || EXPORT_OPTS.level === "off") return;
@@ -16394,7 +16547,7 @@
       $("expPct").textContent = "";
       $("expStatus").textContent = "mixing the sound…";
       await soundsReady();
-      const audio = await renderMixOffline();
+      const audio = audioPart(await renderMixOffline(), exportPart());
       if (run !== EXP.run || EXP.cancelled) return;
       levelExportSound(audio);
       $("expBar").style.width = "90%";
@@ -16453,7 +16606,7 @@
     offerExport(blob, fileName);
     idbPut("last-export", { blob, name: fileName, owner: sessionOwner() }).catch(() => {});   // 0.122.1: whose video it is
     if (!document.hidden) $("doneDownload").click();
-    notifyDone(ext === "wav" ? "Your sound is ready" : "Your video is ready", fileName + " is ready to save. You can also find it in Settings.", "export");
+    notifyDone(ext === "wav" ? "Your sound is ready" : ext === "gif" ? "Your GIF is ready" : "Your video is ready", fileName + " is ready to save. You can also find it in Settings.", "export");
     if (window.IntelligenceEngine) {
       IntelligenceEngine.record({
         kind: "export-approved", format: S.format, vertical: S.vertical,
@@ -16506,7 +16659,13 @@
        common way a long one dies, and this is the only thing that prevents it. */
     stayAwake("export");
     pause();
-    S.time = 0;
+    /* 0.163.0: only the chosen part. The edit plays from where the part starts and the recording stops where
+       it ends (EXP.to; null for the whole edit). */
+    const part = exportPart();
+    EXP.from = part.from;
+    EXP.to = part.whole ? null : part.to;
+    S.time = part.from;
+    resetSfxCursor();
     EXP.canvas = document.createElement("canvas");
     const size = exportSize();
     EXP.canvas.width = size.w;
@@ -16710,7 +16869,8 @@
     }
 
     if (src) return;   // the fast export reports its own progress
-    const pct = total() ? Math.min(100, Math.round((S.time / total()) * 100)) : 0;
+    const pFrom = EXP.from || 0, pTo = EXP.to != null ? EXP.to : total();
+    const pct = pTo > pFrom ? clamp(Math.round(((S.time - pFrom) / (pTo - pFrom)) * 100), 0, 100) : 0;
     $("expBar").style.width = pct + "%";
     $("expPct").textContent = pct + "%";
     if (EXP.track && typeof EXP.track.requestFrame === "function") EXP.track.requestFrame();

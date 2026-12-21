@@ -492,3 +492,33 @@ body.dark .k-glass { background: rgba(255, 255, 255, 0.1); box-shadow: inset 0 0
 #inspector .panel-head .draw-ico svg { width: 18px; height: 18px; }
 #inspector .panel-head .draw-ico:active { scale: 0.9; }
 #inspector .panel-head .draw-ico:disabled { opacity: 0.32; }
+
+/* 0.163.0 Export, Part: two handles on a strip of the edit's own pictures. --a and --b are where the part
+   starts and ends, as parts of the whole (0 to 1). */
+#exportSheet .ex-part-head { display: flex; align-items: center; justify-content: space-between; min-height: 28px; }
+#exportSheet .ex-part-head > label { font-size: 13px; font-weight: 600; color: var(--k-dim); }
+#exportSheet .ex-part-all { border: 0; border-radius: 999px; padding: 6px 12px; background: var(--k-fill); color: var(--k-ink); font: inherit; font-size: 12.5px; font-weight: 600; transition: opacity 200ms ease, scale 300ms var(--k-spring); }
+#exportSheet .ex-part-all:active { scale: 0.94; }
+#exportSheet .ex-part-all:disabled { background: none; color: var(--k-dim); padding-right: 0; }
+#exportSheet .ex-range { --a: 0; --b: 1; --hw: 16px; position: relative; height: 52px; border-radius: 12px; background: var(--k-fill); touch-action: none; -webkit-user-select: none; user-select: none; cursor: pointer; }
+#exportSheet .ex-range-film { position: absolute; inset: 3px var(--hw); display: flex; border-radius: 6px; overflow: hidden; }
+#exportSheet .ex-range-film img { flex: 1 1 0; min-width: 0; height: 100%; object-fit: cover; display: block; background: var(--k-fill-2); pointer-events: none; }
+#exportSheet .ex-range-film img:not([src]) { visibility: hidden; }
+/* what is left out is dimmed */
+#exportSheet .ex-range-dim { position: absolute; top: 3px; bottom: 3px; background: color-mix(in srgb, var(--k-sheet) 72%, transparent); pointer-events: none; }
+#exportSheet .ex-range-dim-a { left: var(--hw); width: calc((100% - var(--hw) * 2) * var(--a)); border-radius: 6px 0 0 6px; }
+#exportSheet .ex-range-dim-b { right: var(--hw); width: calc((100% - var(--hw) * 2) * (1 - var(--b))); border-radius: 0 6px 6px 0; }
+/* the part: a frame around it, a grip at each end */
+#exportSheet .ex-range-win { position: absolute; top: 0; bottom: 0; left: calc((100% - var(--hw) * 2) * var(--a)); width: calc((100% - var(--hw) * 2) * (var(--b) - var(--a)) + var(--hw) * 2); border-radius: 12px; box-shadow: inset 0 3px 0 var(--k-ink), inset 0 -3px 0 var(--k-ink); cursor: grab; }
+#exportSheet .ex-range.dragging .ex-range-win { cursor: grabbing; }
+#exportSheet .ex-range-h { position: absolute; top: 0; bottom: 0; width: var(--hw); padding: 0; border: 0; background: var(--k-ink); cursor: ew-resize; touch-action: none; transition: scale 260ms var(--k-spring); }
+#exportSheet .ex-range-h[data-h="a"] { left: 0; border-radius: 12px 0 0 12px; }
+#exportSheet .ex-range-h[data-h="b"] { right: 0; border-radius: 0 12px 12px 0; }
+#exportSheet .ex-range-h::before { content: ""; position: absolute; left: 50%; top: 50%; width: 3px; height: 16px; margin: -8px 0 0 -1.5px; border-radius: 2px; background: var(--k-ink-inv); opacity: 0.9; }
+/* a finger needs more than 16 px: the grip answers 14 px to either side of itself as well */
+#exportSheet .ex-range-h::after { content: ""; position: absolute; top: -6px; bottom: -6px; left: -14px; right: -14px; }
+#exportSheet .ex-range[data-drag="a"] .ex-range-h[data-h="a"], #exportSheet .ex-range[data-drag="b"] .ex-range-h[data-h="b"] { scale: 1.12 1.06; }
+#exportSheet .ex-range-h:focus-visible { outline: 2px solid var(--k-ink); outline-offset: 3px; }
+#exportSheet .ex-range-say { display: flex; justify-content: space-between; align-items: baseline; margin-top: 2px; font-size: 12.5px; font-variant-numeric: tabular-nums; color: var(--k-dim); }
+#exportSheet .ex-range-say > span:nth-child(2) { color: var(--k-ink); font-weight: 600; }
+@media (prefers-reduced-motion: reduce) { #exportSheet .ex-range-h, #exportSheet .ex-part-all { transition: none; } }
