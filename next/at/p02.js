@@ -69,7 +69,7 @@
       return { lines: out, px: min };
     }
     function text(o) {
-      return Object.assign({ color: WHITE, font: FONT, weight: 600, strokeColor: "#000000", strokeW: 0, shadow: true, shOpacity: 0.55, shBlur: 0.35,
+      return Object.assign({ color: WHITE, font: FONT, weight: 600, strokeColor: "#000000", strokeW: 0.04, shadow: true, shOpacity: 0.6, shBlur: 0.35,
         x: 0.5, y: 0.5, animIn: null, animOut: "fade", animOutLen: 0.3 }, o);
     }
     function tidy(s, n) {
@@ -306,8 +306,8 @@
           const wt = F.weight || (F.line === "serif" ? 500 : F.line === "tag" ? 800 : 600), font = F.line === "serif" ? SERIF : FONT;
           const fl = fitLines(lines, F.px, F.line === "note" ? maxW - 60 : maxW - (F.line === "box" || F.line === "tag" ? 80 : 0), 30, wt, font);
           const base = { text: fl.lines.join("\n"), lineH: 1.18, start: 0, dur: hookDur, size: U(fl.px), weight: wt, font: font, y: F.y / FH };
-          if (F.line === "box") Object.assign(base, { color: INK, shadow: false, boxOn: true, boxColor: WHITE, boxOpacity: 0.96, boxRadius: 0.3 });
-          else if (F.line === "tag") Object.assign(base, { shadow: false, boxOn: true, boxColor: "#000000", boxOpacity: 0.92, boxRadius: 0.15, rotate: -4 });
+          if (F.line === "box") Object.assign(base, { color: INK, shadow: false, strokeW: 0, boxOn: true, boxColor: WHITE, boxOpacity: 0.96, boxRadius: 0.3 });
+          else if (F.line === "tag") Object.assign(base, { shadow: false, strokeW: 0, boxOn: true, boxColor: "#000000", boxOpacity: 0.92, boxRadius: 0.15, rotate: -4 });
           else if (F.line === "note") {
             const w = Math.max.apply(null, fl.lines.map((l) => widthOf(l, fl.px, wt)));
             Object.assign(base, { align: "left", x: (PAD + w / 2) / FW, weight: 500, shOpacity: 0.7 });

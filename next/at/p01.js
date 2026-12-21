@@ -129,7 +129,7 @@
 
     // a text in this template's look: Inter, white, a soft shadow, no outline
     function text(o) {
-      return Object.assign({ color: "#ffffff", font: FONT, weight: 700, strokeColor: "#000000", strokeW: 0, shadow: true, shColor: "#000000",
+      return Object.assign({ color: "#ffffff", font: FONT, weight: 700, strokeColor: "#000000", strokeW: 0.04, shadow: true, shColor: "#000000",
         shOpacity: 0.55, shBlur: 0.3, shDist: 0, x: 0.5, y: 0.5, animIn: null, animOut: null }, o);
     }
     // one typed line in a style, from `start` for `dur` seconds
@@ -137,7 +137,7 @@
       if (style === "pill") {
         const px = fitPx(s, 64, FW - 2 * PAD - 60, 32, 600), w = widthOf(s, px, 600) + 72;
         return text({ text: s, start: start, dur: dur, size: U(px), weight: 600, x: (PAD - 30 + w / 2) / FW, y: 250 / FH,
-          shadow: false, boxOn: true, boxColor: "#141418", boxOpacity: 0.82, boxRadius: 0.35 });
+          shadow: false, strokeW: 0, boxOn: true, boxColor: "#141418", boxOpacity: 0.82, boxRadius: 0.35 });
       }
       if (style === "bold") {
         const px = fitPx(s, 66, FW - 2 * PAD, 40, 800);
@@ -148,8 +148,8 @@
         return text({ text: s, start: start, dur: dur, size: U(px), weight: 500, y: 240 / FH, shOpacity: 0.7, shBlur: 0.35 });
       }
       if (style === "room") {
-        const px = fitPx(s, 40, FW / 2, 28, 600), w = widthOf(s, px, 600);
-        return text({ text: s, start: start, dur: dur, size: U(px), weight: 600, x: (PAD + w / 2) / FW, y: 1500 / FH, shOpacity: 0.65, shBlur: 0.3 });
+        const px = fitPx(s, 44, FW / 2, 28, 600), w = widthOf(s, px, 600);
+        return text({ text: s, start: start, dur: dur, size: U(px), weight: 600, x: (PAD + w / 2) / FW, y: 1500 / FH, shOpacity: 0.8, shBlur: 0.4 });
       }
       const px = fitPx(s, 48, FW - 2 * PAD, 32, 600);   // small
       return text({ text: s, start: start, dur: dur, size: U(px), weight: 600, y: 1300 / FH });

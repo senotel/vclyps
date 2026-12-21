@@ -230,7 +230,7 @@
             if (line2) { const b = Math.max(a + 1, len - 3.2); block(line2, F.y, b, len - b, { animIn: "fade", animInLen: 0.4 }); }
           } else if (mode === "swap") {
             if (line2) {
-              const a = flash ? t0 : Math.min(2.2, len * 0.4);
+              const a = Math.max(t0, Math.min(2.2, len * 0.4));   // long enough to read, even when the old photo only flashes
               block(line1, F.y, 0, a, null);
               block(line2, F.y, a, len - a, null);
             } else block(line1, F.y, 0, len);

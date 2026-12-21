@@ -67,7 +67,7 @@
     }
     // a text in this template's look: Inter, white, a soft shadow, no outline
     function text(o) {
-      return Object.assign({ color: "#ffffff", font: FONT, weight: 700, strokeColor: "#000000", strokeW: 0, shadow: true, shColor: "#000000",
+      return Object.assign({ color: "#ffffff", font: FONT, weight: 700, strokeColor: "#000000", strokeW: 0.04, shadow: true, shColor: "#000000",
         shOpacity: 0.55, shBlur: 0.3, shDist: 0, x: 0.5, y: 0.5, animIn: "fade", animInLen: 0.15 }, o);
     }
 
@@ -331,7 +331,7 @@
           if (F.line === "bar") {
             const W2 = wrap2(line, 52, FW - 2 * PAD, 36, 800);
             const lh = W2.px * 1.22, h = lh * W2.lines.length + 56;
-            texts.push(text({ text: W2.lines.join("\n"), start: st, dur: dur, size: U(W2.px), weight: 800, shadow: false, boxOn: true, boxColor: "#000000", boxOpacity: 0.82, boxRadius: 0.12,
+            texts.push(text({ text: W2.lines.join("\n"), start: st, dur: dur, size: U(W2.px), weight: 800, shadow: false, strokeW: 0, boxOn: true, boxColor: "#000000", boxOpacity: 0.82, boxRadius: 0.12,
               y: (F.lineY) / FH, animIn: null }));
             lineBottom = F.lineY + h / 2;
           } else if (F.line === "serif") {
@@ -339,12 +339,12 @@
             texts.push(text({ text: W2.lines.join("\n"), start: st, dur: dur, size: U(W2.px), font: SERIF, weight: 400, shOpacity: 0.6, y: F.lineY / FH, animIn: "fade", animInLen: 0.3, animOut: "fade", animOutLen: 0.3 }));
           } else if (F.line === "chip") {
             const W2 = wrap2(line, 50, FW - 2 * PAD - 80, 34, 700);
-            texts.push(text({ text: W2.lines.join("\n"), start: st, dur: dur, size: U(W2.px), color: INK, shadow: false, boxOn: true, boxColor: "#ffffff", boxOpacity: 0.96, boxRadius: 0.3,
+            texts.push(text({ text: W2.lines.join("\n"), start: st, dur: dur, size: U(W2.px), color: INK, shadow: false, strokeW: 0, boxOn: true, boxColor: "#ffffff", boxOpacity: 0.96, boxRadius: 0.3,
               y: F.lineY / FH, animIn: "fade", animInLen: 0.2, animOut: "fade", animOutLen: 0.25 }));
           } else {
-            const st2 = { low: { px: 46, min: 32, w: 600 }, top: { px: 44, min: 30, w: 600 }, mid: { px: 48, min: 32, w: 600 }, centre: { px: 60, min: 38, w: 700 } }[F.line] || { px: 46, min: 32, w: 600 };
+            const st2 = { low: { px: 46, min: 32, w: 600 }, top: { px: 44, min: 30, w: 600, sh: 0.8 }, mid: { px: 48, min: 32, w: 600 }, centre: { px: 60, min: 38, w: 700 } }[F.line] || { px: 46, min: 32, w: 600 };
             const W2 = wrap2(line, st2.px, FW - 2 * PAD, st2.min, st2.w);
-            texts.push(text({ text: W2.lines.join("\n"), start: st, dur: dur, size: U(W2.px), weight: st2.w, y: F.lineY / FH,
+            texts.push(text({ text: W2.lines.join("\n"), start: st, dur: dur, size: U(W2.px), weight: st2.w, y: F.lineY / FH, shOpacity: st2.sh || 0.55, shBlur: st2.sh ? 0.4 : 0.3,
               animIn: all ? null : "fade", animOut: all ? null : "fade", animOutLen: 0.3 }));
             lineBottom = F.lineY + (W2.px * 1.2 * W2.lines.length) / 2;
           }
@@ -353,7 +353,7 @@
         // the prices, only as typed
         const small = (s, start, dur, y, extra) => {
           const W2 = wrap2(s, 42, FW - 2 * PAD, 30, 600);
-          return text(Object.assign({ text: W2.lines.join("\n"), start: start, dur: Math.max(0.5, dur), size: U(W2.px), weight: 600, y: y / FH }, extra || {}));
+          return text(Object.assign({ text: W2.lines.join("\n"), start: start, dur: Math.max(0.5, dur), size: U(W2.px), weight: 600, y: y / FH, shOpacity: 0.8, shBlur: 0.4 }, extra || {}));
         };
         let priceShown = "";
         if (F.price !== "none" && (L.bought || L.sold)) {
@@ -372,8 +372,8 @@
             priceShown = "arrow";
           } else {
             // the buy over the old object, the sale on the finished piece
-            if (L.bought) texts.push(small(L.bought, beforeAt, Math.max(1.6, (F.order === "result" ? beat : beat) + 0.6), 1500, { shadow: false, boxOn: true, boxColor: "#000000", boxOpacity: 0.6, boxRadius: 0.3 }));
-            if (L.sold) texts.push(small(L.sold, holdAt + 0.3, len - holdAt - 0.3, 1500, { color: INK, shadow: false, boxOn: true, boxColor: "#ffffff", boxOpacity: 0.95, boxRadius: 0.3, animIn: "pop", animInLen: 0.25 }));
+            if (L.bought) texts.push(small(L.bought, beforeAt, Math.max(1.6, (F.order === "result" ? beat : beat) + 0.6), 1500, { shadow: false, strokeW: 0, boxOn: true, boxColor: "#000000", boxOpacity: 0.6, boxRadius: 0.3 }));
+            if (L.sold) texts.push(small(L.sold, holdAt + 0.3, len - holdAt - 0.3, 1500, { color: INK, shadow: false, strokeW: 0, boxOn: true, boxColor: "#ffffff", boxOpacity: 0.95, boxRadius: 0.3, animIn: "pop", animInLen: 0.25 }));
             priceShown = "split";
           }
         }
@@ -383,18 +383,28 @@
           if (F.part === "warm") texts.push(text({ text: L.part, start: 0, dur: len, size: U(46), weight: 800, color: WARM, strokeColor: "#000000", strokeW: 0.06, shadow: false,
             x: (PAD - 30 + widthOf(L.part, 46, 800) / 2) / FW, y: Math.max(330, lineBottom + 60) / FH, animIn: null }));
           else if (F.part === "top") texts.push(text({ text: L.part, start: 0, dur: len, size: U(px), weight: 600, y: 160 / FH, animIn: null }));
-          else texts.push(text({ text: L.part, start: 0, dur: len, size: U(px), weight: 700, color: INK, shadow: false, boxOn: true, boxColor: "#ffffff", boxOpacity: 0.94, boxRadius: 0.35,
+          else texts.push(text({ text: L.part, start: 0, dur: len, size: U(px), weight: 700, color: INK, shadow: false, strokeW: 0, boxOn: true, boxColor: "#ffffff", boxOpacity: 0.94, boxRadius: 0.35,
             x: (PAD - 30 + (w + px * 1.2) / 2) / FW, y: (F.line === "bar" || F.line === "top" ? Math.max(330, lineBottom + 60) : 170) / FH, animIn: null }));
         }
         // the end line (the creator's own: "Available, DM me"), on the held finished piece
         if (L.end && F.line !== "none") {
           const y = priceShown === "split" && L.sold ? 1400 : 1500;
-          texts.push(small(L.end, holdAt + 0.4, len - holdAt - 0.4, y, { weight: 600 }));
+          const endT = small(L.end, holdAt + 0.4, len - holdAt - 0.4, y, { weight: 600 });
+          // a low object line still up there gives way to it (one line at a time in the same place)
+          const ob = line && F.line === "low" ? texts[0] : null;
+          if (ob && ob.start + ob.dur > endT.start) {
+            const half = (tx) => (tx.size * FH / 420) * 0.6 * (String(tx.text).split("\n").length);
+            if (Math.abs(ob.y * FH - y) < half(ob) + half(endT) + 12) { ob.dur = Math.max(0.5, endT.start - ob.start - 0.05); ob.animOut = "fade"; ob.animOutLen = 0.25; }
+          }
+          texts.push(endT);
         }
+
+        // nothing starts at the very end or runs past it (a very short last clip leaves little hold)
+        const shown = texts.filter((x) => x.start < len - 0.3).map((x) => Object.assign(x, { dur: Math.min(x.dur, len - x.start) }));
 
         return {
           clips: clips,
-          texts: texts,
+          texts: shown,
           broll: broll,
           overlays: [],
           sfx: [],

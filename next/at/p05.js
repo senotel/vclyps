@@ -56,7 +56,7 @@
       return { lines: [t], px: min };
     }
     function text(o) {
-      return Object.assign({ color: "#ffffff", font: FONT, weight: 800, strokeColor: "#000000", strokeW: 0, shadow: true, shColor: "#000000",
+      return Object.assign({ color: "#ffffff", font: FONT, weight: 800, strokeColor: "#000000", strokeW: 0.03, shadow: true, shColor: "#000000",
         shOpacity: 0.55, shBlur: 0.3, shDist: 0, x: 0.5, y: 0.5, animIn: "fade", animInLen: 0.12 }, o);
     }
     function tidy(s, n) {
@@ -178,6 +178,7 @@
           const L = seq[seq.length - 1], Z = 2.6;
           split = { s: t, e: t + Z };
           put(L, Z);
+          split.e = t;   // a short last video holds less than Z
           split.first = seq[0]; split.last = L;
         }
         // a slow push-in on the held last clip
@@ -199,7 +200,7 @@
             texts.push(text({ text: W2.lines.join("\n"), start: s, dur: dur, size: U(W2.px), weight: 700, strokeW: 0.03, y: (F.y + (W2.lines.length - 1) * W2.px * 0.55) / FH }));
           } else if (look === "bar") {
             const px = wrap2(label, F.px, maxW - 80, 28, 600).px;
-            texts.push(text({ text: label, start: s, dur: dur, size: U(px), weight: 600, shadow: false, boxOn: true, boxColor: "#000000", boxOpacity: 0.55, boxRadius: 0.12, y: F.y / FH, animIn: null }));
+            texts.push(text({ text: label, start: s, dur: dur, size: U(px), weight: 600, shadow: false, strokeW: 0, boxOn: true, boxColor: "#000000", boxOpacity: 0.55, boxRadius: 0.12, y: F.y / FH, animIn: null }));
           } else if (look === "serif") {
             const W2 = wrap2(label, F.px, maxW, 34, 500, SERIF);
             texts.push(text({ text: W2.lines.join("\n"), start: s, dur: dur, size: U(W2.px), font: SERIF, weight: 500, shOpacity: 0.5, y: F.y / FH, animIn: null }));
@@ -233,8 +234,9 @@
           broll.push(Object.assign({ mediaId: f.id, start: split.s, dur: Z, x: 0.25, y: 0.5, scale: 0.5, cell: { w: 0.5, h: 1 }, shape: "square", name: "the first one" },
             f.type === "video" ? { in: Math.max(0, (f.duration - Math.min(f.duration, Z)) * 0.3) } : {}));
           [[split.first.label, 0.25], [split.last.label, 0.75]].forEach((x) => {
-            const px = wrap2(x[0], 52, 470, 30, 700).px;
-            texts.push(text({ text: x[0], start: split.s, dur: Z, size: U(px), weight: 700, x: x[1], y: 330 / FH }));
+            // each label stays inside its own half: two balanced lines and a smaller size when it is long
+            const W2 = wrap2(x[0], 52, 440, 30, 700);
+            texts.push(text({ text: W2.lines.join("\n"), start: split.s, dur: Z, size: U(W2.px), weight: 700, x: x[1], y: (330 + (W2.lines.length - 1) * W2.px * 0.55) / FH }));
           });
         }
 
