@@ -436,3 +436,59 @@ body.dark .k-glass { background: rgba(255, 255, 255, 0.1); box-shadow: inset 0 0
 .sheet .snd-add.com-go { min-height: 46px; border-radius: 23px; font-size: 16px; }
 .sheet .snd-add.com-go:disabled { opacity: 0.55; }
 .sheet .com-note { margin: 0; }
+
+/* 0.162.0 sliders inside a sheet (Collage): the same slider as a panel's, name and number above the track */
+.sheet .k-panel { display: flex; flex-direction: column; gap: 14px; padding: 6px 0 4px; }
+.sheet .k-panel .ins-group:has(> .ins-slide) { display: grid; grid-template-columns: 1fr auto; grid-template-areas: "l o" "r r"; align-items: baseline; column-gap: 12px; row-gap: 2px; padding: 0; border: 0; background: none; }
+.sheet .k-panel .ins-group > .ins-slide { display: contents; }
+.sheet .k-panel .ins-group:has(> .ins-slide) > label { grid-area: l; font-size: 15px; font-weight: 500; color: var(--k-ink); }
+.sheet .k-panel .ins-slide > output { grid-area: o; min-width: 0; font-size: 15px; font-weight: 500; color: var(--k-dim); font-variant-numeric: tabular-nums; text-align: right; }
+.sheet .k-panel .ins-slide > input[type="range"] {
+  grid-area: r; -webkit-appearance: none; appearance: none; width: 100% !important; height: 32px; margin: 0; padding: 0;
+  background: none; border: 0; cursor: pointer; touch-action: pan-y; accent-color: var(--k-ink);
+}
+.sheet .k-panel .ins-slide > input[type="range"]::-webkit-slider-runnable-track {
+  height: 6px; border-radius: 3px;
+  background: linear-gradient(to right, var(--k-fill-2) 0 var(--a, 0%), var(--k-ink) var(--a, 0%) var(--p, 0%), var(--k-fill-2) var(--p, 0%) 100%);
+}
+.sheet .k-panel .ins-slide > input[type="range"]::-webkit-slider-thumb {
+  -webkit-appearance: none; appearance: none; width: 26px; height: 26px; margin-top: -10px; border: 0; border-radius: 50%;
+  background: #fff; box-shadow: 0 0 0 0.5px rgba(0, 0, 0, 0.08), 0 1px 2px rgba(0, 0, 0, 0.16), 0 4px 10px rgba(0, 0, 0, 0.16);
+  transition: scale 320ms var(--k-spring);
+}
+.sheet .k-panel .ins-slide > input[type="range"]:active::-webkit-slider-thumb { scale: 1.14; }
+.sheet .k-panel .ins-slide > input[type="range"]::-moz-range-track { height: 6px; border-radius: 3px; background: var(--k-fill-2); }
+.sheet .k-panel .ins-slide > input[type="range"]::-moz-range-progress { height: 6px; border-radius: 3px; background: var(--k-ink); }
+.sheet .k-panel .ins-slide > input[type="range"]::-moz-range-thumb { width: 26px; height: 26px; border: 0; border-radius: 50%; background: #fff; box-shadow: 0 0 0 0.5px rgba(0, 0, 0, 0.08), 0 1px 2px rgba(0, 0, 0, 0.16), 0 4px 10px rgba(0, 0, 0, 0.16); }
+.sheet .k-panel .ins-slide > input[type="range"]:focus-visible { outline: none; }
+.sheet .k-panel .ins-slide > input[type="range"]:focus-visible::-webkit-slider-thumb { box-shadow: 0 0 0 3px var(--k-sheet), 0 0 0 5px var(--k-ink); }
+
+
+/* 0.162.0 Collage: layouts as small drawings, cells numbered in the order they were picked */
+.sheet .cg-lays { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 8px; margin: 2px 0 14px; }
+.sheet .cg-lay { display: flex; flex-direction: column; align-items: center; gap: 7px; padding: 10px 2px 8px; border: 0; border-radius: 14px; background: var(--k-fill); color: var(--k-dim); font-size: 11.5px; font-weight: 600; line-height: 1.15; text-align: center; transition: background-color 200ms ease, color 200ms ease, scale 380ms var(--k-spring); }
+.sheet .cg-lay svg { width: 30px; height: 40px; }
+.sheet .cg-lay:active { scale: 0.94; }
+.sheet .cg-lay.active { background: var(--k-ink); color: var(--k-ink-inv); }
+.sheet .cg-lay:disabled { opacity: 0.5; }
+.sheet .cg-cells { display: grid; grid-template-columns: repeat(auto-fill, minmax(84px, 1fr)); gap: 8px; margin: 10px 0 12px; }
+.sheet .cg-cell { position: relative; aspect-ratio: 1; padding: 0; border: 0; border-radius: 14px; overflow: hidden; background: var(--k-fill); transition: scale 380ms var(--k-spring), box-shadow 200ms ease; }
+.sheet .cg-cell img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.sheet .cg-cell:active { scale: 0.95; }
+.sheet .cg-cell.active { box-shadow: 0 0 0 2.5px var(--k-ink); }
+.sheet .cg-num { position: absolute; top: 6px; left: 6px; width: 22px; height: 22px; border-radius: 50%; display: grid; place-items: center; background: var(--k-ink); color: var(--k-ink-inv); font-size: 12px; font-weight: 700; }
+.sheet .cg-cell.cg-add { display: grid; place-items: center; color: var(--k-ink); font-size: 12.5px; font-weight: 600; gap: 0; }
+.sheet .cg-cell.cg-add svg { width: 22px; height: 22px; margin-bottom: 4px; }
+.sheet .cg-cell.cg-add > span { display: flex; flex-direction: column; align-items: center; }
+.sheet .cg-say { min-height: 36px; margin: 0; font-size: 13px; line-height: 1.4; color: var(--k-dim); }
+.sheet .cg-build { width: 100%; margin-top: 12px; }
+
+/* 0.162.0 Draw: the pad over the picture, and the pens */
+.draw-pad { position: absolute; inset: 0; width: 100%; height: 100%; z-index: 30; touch-action: none; cursor: crosshair; -webkit-user-select: none; user-select: none; }
+#inspector .draw-pens .mask-tile canvas { width: 44px; height: 44px; }
+#inspector .draw-pens { overflow: visible; }
+#inspector .panel-head .draw-acts { display: flex; gap: 8px; margin-left: auto; margin-right: 8px; }
+#inspector .panel-head .draw-ico { flex: 0 0 auto; width: 38px; height: 38px; padding: 0; border: 0; border-radius: 50%; display: grid; place-items: center; background: var(--k-fill); color: var(--k-ink); transition: opacity 180ms ease, scale 380ms var(--k-spring); }
+#inspector .panel-head .draw-ico svg { width: 18px; height: 18px; }
+#inspector .panel-head .draw-ico:active { scale: 0.9; }
+#inspector .panel-head .draw-ico:disabled { opacity: 0.32; }

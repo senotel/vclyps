@@ -314,7 +314,7 @@
   // function that makes them has no toast of its own (or one without Undo)
   const STEP_TOASTS = {
     "split": () => "Clip split",
-    "sticker": () => "Sticker added",
+    "sticker": (d) => (d && d.kind === "draw" ? "Drawing added" : "Sticker added"),
     "effect": () => "Effect added",
     "multi-delete": (d) => (d && d.items) + " deleted",
     "multi-duplicate": (d) => (d && d.items) + " duplicated"
@@ -503,6 +503,7 @@
   function keptSel(sel, st) {
     if (!sel) return null;
     if (sel.type === "all") return st.clips.length ? sel : null;
+    if (sel.type === "draw") return drawEdit ? sel : null;
     if (sel.type === "music") return st.music ? sel : null;
     const list = { clip: st.clips, text: st.texts, broll: st.broll, uaudio: st.audio, sfx: st.sfx, effect: st.effects }[sel.type];
     return list && list.some((x) => x.id === sel.id) ? sel : null;
@@ -4433,7 +4434,7 @@
       tel.style.left = t.start * S.pps + "px";
       tel.style.width = Math.max(t.dur * S.pps, 24) + "px";
       tel.appendChild(mk("span", "tname", ""));
-      tel.firstChild.textContent = t.sticker === "emoji" ? t.text : t.sticker === "shape" ? "\u25C6  " + t.text : "T  " + t.text;
+      tel.firstChild.textContent = t.sticker === "emoji" ? t.text : t.sticker === "shape" ? "\u25C6  " + t.text : t.sticker === "draw" ? "\u270E  Drawing" : "T  " + t.text;
       // a selected text stretches from either edge, as CapCut's do
       if (S.sel && S.sel.type === "text" && S.sel.id === t.id) {
         const hl = mk("div", "handle hl"), hr = mk("div", "handle hr");
@@ -5452,42 +5453,54 @@
     head.appendChild(mk("h3", "", "Collage"));
     const close = mk("button", "ghost-btn", "Close"); close.type = "button";
     close.addEventListener("click", closeSheets); head.appendChild(close); sheet.appendChild(head);
-    const layouts = mk("div", "filter-chips"), list = mk("div", "lib-grid");
-    const status = mk("p", "panel-note"); status.setAttribute("aria-live", "polite");
-    const build = mk("button", "primary-btn", "Create collage"); build.type = "button";
+    /* 0.162.0: layouts as small drawings of the frame, cells numbered in the order they were picked, and the
+       way to bring in more media as the last tile of the same grid. */
+    const layouts = mk("div", "cg-lays"), list = mk("div", "cg-cells");
+    const status = mk("p", "cg-say"); status.setAttribute("aria-live", "polite");
+    const build = mk("button", "primary-btn cg-build", "Create collage"); build.type = "button";
+    const draw = (rects) => '<svg viewBox="0 0 30 40" fill="currentColor" aria-hidden="true">' + rects.map((r) => typeof r === "string" ? '<path d="' + r + '"/>' : '<rect x="' + r[0] + '" y="' + r[1] + '" width="' + r[2] + '" height="' + r[3] + '" rx="2.5"/>').join("") + "</svg>";
+    const LAYS = [
+      ["side", "Side by side", draw([[1, 1, 13, 38], [16, 1, 13, 38]])],
+      ["stack", "Stacked", draw([[1, 1, 28, 18], [1, 21, 28, 18]])],
+      ["three", "One and two", draw([[1, 1, 28, 22], [1, 25, 13, 14], [16, 25, 13, 14]])],
+      ["grid", "Two by two", draw([[1, 1, 13, 18], [16, 1, 13, 18], [1, 21, 13, 18], [16, 21, 13, 18]])],
+      ["diagonal", "Diagonal", draw(["M3.5 1h23a2.500 2.500 0 0 1 2.500 2.500v12.500L1 26.500V3.500A2.500 2.500 0 0 1 3.500 1z", "M29 20v16.500a2.500 2.500 0 0 1-2.500 2.500h-23A2.500 2.500 0 0 1 1 36.500V30.500z"])]
+    ];
+    const device = mk("button", "cg-cell cg-add", ""); device.type = "button";
+    device.innerHTML = '<span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M12 5v14M5 12h14"></path></svg>Add</span>';
+    device.setAttribute("aria-label", "Add photos and videos");
     const render = () => {
       layouts.innerHTML = "";
-      [["side", "2 side by side"], ["stack", "2 stacked"], ["three", "3: one big, two small"], ["grid", "2 x 2"], ["diagonal", "Diagonal"]].forEach(([id, label]) => {
-        const button = mk("button", "fchip" + (layout === id ? " active" : ""), label); button.type = "button";
+      LAYS.forEach(([id, label, svg]) => {
+        const button = mk("button", "cg-lay" + (layout === id ? " active" : ""), ""); button.type = "button";
+        button.innerHTML = svg;
+        button.appendChild(mk("span", "", label));
         button.setAttribute("aria-pressed", String(layout === id));
         button.disabled = busy;
-        button.style.minHeight = "calc(var(--sp-8) + var(--sp-3))";
         button.addEventListener("click", () => { layout = id; chosen = chosen.slice(0, collageCells(layout).length); render(); });
         layouts.appendChild(button);
       });
-      const count = collageCells(layout).length;
-      status.textContent = "Choose " + count + " videos or photos in cell order. " + chosen.length + " selected. Photos match the shortest video; photos only use 3 seconds.";
+      const count = collageCells(layout).length, left = count - chosen.length;
+      status.textContent = left > 0 ? "Pick " + left + (left === count ? "" : " more") + (left === 1 ? " video or photo." : " videos or photos.") + " The collage is as long as its shortest video."
+        : "Ready. The collage is as long as its shortest video.";
       list.innerHTML = "";
       S.media.filter((m) => m.type === "video" || m.type === "image").forEach((m) => {
-        const i = chosen.indexOf(m.id), button = mk("button", "lib-item fchip" + (i >= 0 ? " active" : "")); button.type = "button";
+        const i = chosen.indexOf(m.id), button = mk("button", "cg-cell" + (i >= 0 ? " active" : "")); button.type = "button";
         button.setAttribute("aria-label", (i >= 0 ? "Cell " + (i + 1) + ": " : "") + m.name);
         if (m.thumb || m.type === "image") {
           const img = document.createElement("img"); img.src = m.thumb || m.url; img.alt = "";
           button.appendChild(img);
         }
-        const badge = mk("span", "li-badge");
-        badge.textContent = (i >= 0 ? (i + 1) + ". " : "") + m.name.slice(0, 32);
-        button.appendChild(badge);
+        if (i >= 0) button.appendChild(mk("span", "cg-num", String(i + 1)));
         button.disabled = busy;
-        button.style.minHeight = "calc(var(--sp-8) + var(--sp-3))";
         button.setAttribute("aria-pressed", String(i >= 0));
-        button.addEventListener("click", () => { if (i >= 0) chosen.splice(i, 1); else if (chosen.length < count) chosen.push(m.id); else toast("Choose " + count + " items for this layout"); render(); });
+        button.addEventListener("click", () => { if (i >= 0) chosen.splice(i, 1); else if (chosen.length < count) chosen.push(m.id); else toast("This layout takes " + count + ". Tap one to take it out first"); render(); });
         list.appendChild(button);
       });
+      list.appendChild(device);
       build.disabled = busy || chosen.length !== count;
     };
     sheet.appendChild(layouts); sheet.appendChild(status); sheet.appendChild(list);
-    const device = mk("button", "secondary-btn", "Add from device"); device.type = "button";
     const input = document.createElement("input"); input.type = "file"; input.accept = "video/*,image/*"; input.multiple = true; input.className = "hidden";
     // 0.93.0: the shared Add videos sheet here too (every gallery, camera, files, connected services)
     device.addEventListener("click", () => { if (!window.EthAdd) return input.click(); EthAdd.open({ title: "Add photos and videos", ways: { files: "video/*,image/*,.mov,.heic" }, onFiles: (f) => { const dt = new DataTransfer(); f.forEach((x) => dt.items.add(x)); input.files = dt.files; input.dispatchEvent(new Event("change")); } }); });
@@ -5497,12 +5510,14 @@
       S.media.filter((m) => !before.has(m.id) && m.type !== "audio").forEach((m) => { if (chosen.length < collageCells(layout).length) chosen.push(m.id); });
       render();
     });
-    sheet.appendChild(device); sheet.appendChild(input);
-    sheet.appendChild(group("Border", slider(0, 16, 1, gap, (v) => { gap = v; }, () => {}, (v) => v + "px")));
-    sheet.appendChild(group("Rounded", slider(0, 80, 1, rounded, (v) => { rounded = v; }, () => {}, (v) => v + "px")));
+    sheet.appendChild(input);
+    const knobs = mk("div", "k-panel");
+    knobs.appendChild(group("Border", slider(0, 16, 1, gap, (v) => { gap = v; }, () => {}, (v) => v + "px")));
+    knobs.appendChild(group("Rounded", slider(0, 80, 1, rounded, (v) => { rounded = v; }, () => {}, (v) => v + "px")));
+    sheet.appendChild(knobs);
     build.addEventListener("click", async () => {
       if (busy) return;
-      busy = true; render(); device.disabled = true; status.textContent = "Reading media lengths...";
+      busy = true; render(); device.disabled = true; status.textContent = "Reading the videos…";
       const media = chosen.map(mediaById), pickedLayout = layout;
       try {
         await Promise.all(media.filter((m) => m && m.type === "video").map(mediaDuration));
@@ -6748,6 +6763,7 @@
     back: I('<polyline points="15 18 9 12 15 6"/>'),
     ratio: I('<rect x="7" y="3" width="10" height="18" rx="2"/><rect x="3" y="7.5" width="18" height="9" rx="2" opacity=".45"/>'),
     check: I('<polyline points="20 6 9 17 4 12"/>', ' stroke-width="2.2"'),
+    draw: I('<path d="M3 17c2.500-4.500 5-4.500 6-1.500s3 2.500 5-1"/><path d="M14.500 13.500 20 8a1.800 1.800 0 0 0-2.500-2.500L12 11l-.700 3.200z"/>'),
     close: I('<line x1="6" y1="6" x2="18" y2="18"/><line x1="18" y1="6" x2="6" y2="18"/>'),
     // ccl16 remove background: a person with the space behind them dotted away
     cutout: I('<circle cx="12" cy="8" r="3.5"/><path d="M5 21a7 7 0 0 1 14 0"/><path d="M2 3h2M7 3h2M15 3h2M20 3h2M2 3v2M22 3v2" stroke-dasharray="0"/>'),
@@ -6880,7 +6896,9 @@
       { id: "captions", label: "Captions", icon: ICON.captions, run: () => $("tbCaptions").click() },
       // ccl23: CapCut keeps Auto lyrics beside Auto captions in Text
       { id: "lyrics", label: "Auto lyrics", icon: ICON.lyrics, run: () => autoLyrics(null) },
-      { id: "stickers", label: "Stickers", icon: ICON.sticker, run: () => openStickers(null) }
+      { id: "stickers", label: "Stickers", icon: ICON.sticker, run: () => openStickers(null) },
+      // 0.162.0: CapCut's Draw, a brush on the picture
+      { id: "draw", label: "Draw", icon: ICON.draw, run: startDraw }
     ];
   }
   const act = (id, label, icon, run) => ({ id: id, label: label, icon: icon, run: run });
@@ -7090,7 +7108,7 @@
       if (t.sticker) {
         return [tp("stk", "Sticker", ICON.sticker, "stk"), tp("anim", "Animation", ICON.anim, "anim"), tp("place", "Position", ICON.place, "place"),
           tool("tracking", "Tracking", ICON.track, (box) => trackItemPanel(box, t)),
-          act("replace", "Replace", ICON.replace, () => openStickers(t))].concat(common());
+          t.sticker === "draw" ? null : act("replace", "Replace", ICON.replace, () => openStickers(t))].filter(Boolean).concat(common());
       }
       const heading = textStyleOf(t) === "heading";
       const list = [tp("edit", "Edit text", ICON.rename, "text"), tp("font", "Font", ICON.font, "font")];
@@ -7181,6 +7199,7 @@
       if (m && m.type === "video") list.push(tool("speed", "Speed", ICON.speed, (box) => box.appendChild(group("Speed", slider(0.25, 3, 0.05, a.speed || 1, (v) => { a.speed = v; renderTimeline(); syncAudioClips(); }, () => commit(), (v) => v.toFixed(2) + "×")))));
       return list.concat(common());
     }
+    if (s.type === "draw") return drawEdit ? [tool("draw", "Draw", ICON.draw, drawPanel, { onDone: () => endDraw(true) })] : [];
     if (s.type === "music") {
       if (!S.music) return [];
       const change = () => { renderSoundSheet(); showAudioPane("music"); openSheet("soundSheet"); renderMusic(); };
@@ -7419,6 +7438,7 @@
       activeTool = pendingTool;
       if (S.sel) toolGroup = null;
     }
+    if (drawEdit && (!S.sel || S.sel.type !== "draw" || (activeTool !== "draw" && pendingTool !== "draw"))) { endDraw(true); return; }
     pendingTool = null;
     renderActionBar();
     const ins = $("inspector");
@@ -8059,6 +8079,7 @@
     stage.addEventListener("pointerdown", (e) => {
       if (inFs() || EXP.active) return;
       if (chromaPicking) return;   // this touch picks a colour (the Chroma key handler below takes it)
+      if (drawEdit) return;        // drawing: the pad over the picture takes every touch
       // setting a crop: the box takes every touch on the picture
       if (cropEdit) {
         cropPointer(e, stage, (ev) => { const q = local(ev), b = cropEdit.view.box; return { x: q.x - b.x, y: q.y - b.y }; });
@@ -10691,7 +10712,7 @@
   if (window.SenotelFonts) window.SenotelFonts.onLoad(() => { try { syncOverlays(); } catch (e) {} });
 
   function drawHeading(ctx, t, f, hits, time) {
-    if (t.sticker === "shape") { drawShapeHeading(ctx, t, f, hits, time); return; }
+    if (t.sticker === "shape" || t.sticker === "draw") { drawShapeHeading(ctx, t, f, hits, time); return; }
     const A = textAnimAt(t, time);
     const L = headingLayout(t, f.w, f.h), k = textLook(t);
     const size = L.size;
@@ -11599,8 +11620,9 @@
     if (!SK) return;
     const A = textAnimAt(t, time);
     const L = headingLayout(t, f.w, f.h), k = textLook(t);
-    const s = L.size * 1.6;
-    const w = SK.shapeWidth(t.shape, s, t.word), h = s;
+    const inked = t.sticker === "draw";
+    const s = L.size * 1.6 * (inked ? t.dk || 1 : 1);
+    const w = inked ? s * (t.ar || 1) : SK.shapeWidth(t.shape, s, t.word), h = s;
     ctx.save();
     ctx.translate(f.x + L.cx, f.y + L.cy);
     if (hits) hits.set(t.id, { x: f.x + L.cx, y: f.y + L.cy, w: w, h: h, rot: k.rotate });
@@ -11626,13 +11648,277 @@
       ctx.shadowOffsetX = Math.cos(a) * k.shDist * L.size * px;
       ctx.shadowOffsetY = Math.sin(a) * k.shDist * L.size * px;
     }
-    SK.drawShape(ctx, t.shape, s, t.color || "#ffffff", t.word);
+    if (inked) paintStrokes(ctx, t.strokes, s, s, s);
+    else SK.drawShape(ctx, t.shape, s, t.color || "#ffffff", t.word);
     ctx.shadowColor = "transparent";
     if (hits && S.sel && S.sel.type === "text" && S.sel.id === t.id) {
       ctx.globalAlpha = 1;
       selFrame(ctx, w, h, 1 / (px / (window.devicePixelRatio > 1 ? Math.min(2, window.devicePixelRatio) : 1)), "tools");
     }
     ctx.restore();
+  }
+
+  /* ═══════════ DRAW (0.162.0, CapCut's Draw) ═══════════
+     Text, then Draw: a pad covers the picture and a finger (or the mouse) draws on it. Pen, Marker (wide and
+     see-through), Glow (a light tube) and an Eraser that takes away the whole line it touches. Done turns what
+     was drawn into ONE sticker (t.sticker "draw") where it was drawn, so it moves, sizes, turns, animates, tracks
+     and exports like any sticker. Its lines are kept as points, in units of the drawing's own height, so they
+     stay sharp at any size: t.strokes [{p, c, w, pts}], t.ar its width over its height, t.dk the height it was
+     drawn at (size 70 shows it as drawn). Leaving the tool any other way keeps the drawing too. */
+  const DRAW_PENS = [["pen", "Pen"], ["marker", "Marker"], ["glow", "Glow"], ["erase", "Eraser"]];
+  const DRAW_SPREAD = { pen: 1, marker: 1.8, glow: 3.4 };   // how far a line's ink reaches, in line widths
+  const drawLast = { pen: "pen", color: "#ffffff", width: 10 };
+  let drawEdit = null;
+
+  // pts are x, y pairs: a point lands at (x * ux, y * uy); a line is s.w * uw wide
+  function paintStrokes(ctx, strokes, ux, uy, uw) {
+    const m = ctx.getTransform ? ctx.getTransform() : { a: 1, b: 0 };
+    const px = Math.hypot(m.a, m.b) || 1;
+    (strokes || []).forEach((s) => {
+      const n = s.pts.length >> 1;
+      if (!n) return;
+      const path = () => {
+        ctx.beginPath();
+        ctx.moveTo(s.pts[0] * ux, s.pts[1] * uy);
+        if (n === 1) ctx.lineTo(s.pts[0] * ux + 0.01, s.pts[1] * uy);
+        for (let i = 1; i < n - 1; i++) {
+          const j = i * 2;
+          ctx.quadraticCurveTo(s.pts[j] * ux, s.pts[j + 1] * uy, ((s.pts[j] + s.pts[j + 2]) / 2) * ux, ((s.pts[j + 1] + s.pts[j + 3]) / 2) * uy);
+        }
+        if (n > 1) ctx.lineTo(s.pts[n * 2 - 2] * ux, s.pts[n * 2 - 1] * uy);
+      };
+      const w = Math.max(0.5, s.w * uw);
+      ctx.save();
+      ctx.lineCap = "round"; ctx.lineJoin = "round";
+      ctx.strokeStyle = s.c;
+      if (s.p === "marker") { ctx.globalAlpha *= 0.5; ctx.lineWidth = w * 1.8; path(); ctx.stroke(); }
+      else if (s.p === "glow") {
+        ctx.lineWidth = w; ctx.shadowColor = s.c; ctx.shadowBlur = w * 1.2 * px; ctx.shadowOffsetX = 0; ctx.shadowOffsetY = 0;
+        path(); ctx.stroke(); ctx.stroke();
+        ctx.shadowColor = "transparent"; ctx.shadowBlur = 0;
+        ctx.strokeStyle = "#ffffff"; ctx.lineWidth = w * 0.42; path(); ctx.stroke();
+      } else { ctx.lineWidth = w; path(); ctx.stroke(); }
+      ctx.restore();
+    });
+  }
+
+  function startDraw() {
+    if (!S.clips.length) { toast("Add footage to the timeline first"); return; }
+    pause();
+    drawEdit = { strokes: [], pen: drawLast.pen, color: drawLast.color, width: drawLast.width, cur: null, at: S.time };
+    pendingTool = "draw";
+    S.sel = { type: "draw" };
+    renderTimeline();
+    renderInspector();
+    drawPad(true);
+  }
+
+  function drawPaint() {
+    const pad = $("drawPad"), d = drawEdit;
+    if (!pad || !d) return;
+    const dpr = Math.min(2, window.devicePixelRatio || 1), st = $("stage");
+    const W = Math.round(st.clientWidth * dpr), H = Math.round(st.clientHeight * dpr);
+    if (pad.width !== W || pad.height !== H) { pad.width = W; pad.height = H; }
+    const ctx = pad.getContext("2d"), b = pictureBox();
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
+    ctx.clearRect(0, 0, W, H);
+    ctx.setTransform(dpr, 0, 0, dpr, b.x * dpr, b.y * dpr);
+    ctx.beginPath(); ctx.rect(0, 0, b.w, b.h); ctx.clip();
+    paintStrokes(ctx, d.strokes, b.w, b.h, b.h);
+  }
+
+  function drawPad(on) {
+    let pad = $("drawPad");
+    if (!on) { if (pad) pad.remove(); return; }
+    if (!pad) {
+      pad = document.createElement("canvas");
+      pad.id = "drawPad";
+      pad.className = "draw-pad";
+      pad.setAttribute("aria-label", "Draw on the picture");
+      $("stage").appendChild(pad);
+      const at = (e) => { const r = pad.getBoundingClientRect(), b = pictureBox(); return [(e.clientX - r.left - b.x) / b.w, (e.clientY - r.top - b.y) / b.h, b]; };
+      const rub = (q) => {
+        const d = drawEdit, b = q[2], reach = 16;
+        const n = d.strokes.length;
+        d.strokes = d.strokes.filter((s) => {
+          const far = reach + (s.w * b.h * (DRAW_SPREAD[s.p] || 1)) / 2;
+          for (let i = 0; i < s.pts.length; i += 2) if (Math.hypot((s.pts[i] - q[0]) * b.w, (s.pts[i + 1] - q[1]) * b.h) <= far) return false;
+          return true;
+        });
+        if (d.strokes.length !== n) drawPaint();
+      };
+      let down = false;
+      pad.addEventListener("pointerdown", (e) => {
+        const d = drawEdit;
+        if (!d || (e.pointerType === "mouse" && e.button !== 0)) return;
+        e.preventDefault(); e.stopPropagation();
+        try { pad.setPointerCapture(e.pointerId); } catch (err) {}
+        down = true;
+        const q = at(e);
+        if (d.pen === "erase") { rub(q); return; }
+        d.cur = { p: d.pen, c: d.color, w: d.width / 1000, pts: [+q[0].toFixed(4), +q[1].toFixed(4)] };
+        d.strokes.push(d.cur);
+        drawPaint();
+      });
+      pad.addEventListener("pointermove", (e) => {
+        const d = drawEdit;
+        if (!d || !down) return;
+        e.preventDefault(); e.stopPropagation();
+        const list = e.getCoalescedEvents ? e.getCoalescedEvents() : [e];
+        (list.length ? list : [e]).forEach((ev) => {
+          const q = at(ev);
+          if (d.pen === "erase") { rub(q); return; }
+          if (!d.cur) return;
+          const p = d.cur.pts, n = p.length;
+          if (Math.hypot((q[0] - p[n - 2]) * q[2].w, (q[1] - p[n - 1]) * q[2].h) < 2.2) return;
+          p.push(+q[0].toFixed(4), +q[1].toFixed(4));
+        });
+        drawPaint();
+      });
+      const up = (e) => {
+        if (!down) return;
+        down = false;
+        if (e) { e.preventDefault(); e.stopPropagation(); }
+        if (drawEdit) { drawEdit.cur = null; drawSyncActs(); }
+      };
+      pad.addEventListener("pointerup", up);
+      pad.addEventListener("pointercancel", up);
+      ["click", "dblclick", "contextmenu", "mousedown", "mouseup", "touchstart", "touchend", "wheel"].forEach((ev) => pad.addEventListener(ev, (e) => { if (e.cancelable) e.preventDefault(); e.stopPropagation(); }, { passive: false }));
+      if (window.ResizeObserver) { const ro = new ResizeObserver(() => { if ($("drawPad")) drawPaint(); else ro.disconnect(); }); ro.observe($("stage")); }
+    }
+    drawPaint();
+  }
+
+  /* On a phone the panel lies over the lower part of the picture, and a picture half covered cannot be drawn
+     on. While drawing, the stage gives up the room the panel takes, so the whole frame stays in view. */
+  function drawFit() {
+    const zone = $("editorStage"), ins = $("inspector");
+    if (!zone) return;
+    if (!drawEdit || ins.classList.contains("hidden")) { zone.style.paddingBottom = ""; return; }
+    const had = parseFloat(zone.style.paddingBottom) || 0;
+    const zr = zone.getBoundingClientRect(), ir = ins.getBoundingClientRect();
+    const side = ir.left >= zr.right - 4 || ir.right <= zr.left + 4 || ir.width < zr.width * 0.6;   // a panel beside the picture covers nothing
+    const need = side ? 0 : Math.max(0, Math.round(zr.bottom - ir.top + 6));
+    const want = need > 0 && zr.height - need >= 160 ? need : 0;
+    if (Math.abs(want - had) > 1) { zone.style.paddingBottom = want ? want + "px" : ""; requestAnimationFrame(() => { syncOverlays(); drawPaint(); }); }
+  }
+
+  // Undo and Clear only light up when there is something to take away
+  function drawSyncActs() {
+    const none = !drawEdit || !drawEdit.strokes.length;
+    document.querySelectorAll("#inspector .draw-act").forEach((b) => { b.disabled = none; });
+  }
+
+  function drawPanel(box) {
+    const d = drawEdit;
+    if (!d) return;
+    // Undo and Clear sit in the panel's head, beside the tick (CapCut keeps them at the top of the picture)
+    const head = box.parentNode && box.parentNode.querySelector(".panel-head"), tick = head && head.querySelector(".panel-done");
+    const acts = mk("span", "draw-acts");
+    if (head) head.insertBefore(acts, tick);
+    const actBtn = (label, svg, run) => {
+      const b = mk("button", "draw-ico draw-act", svg);
+      b.type = "button";
+      b.title = label;
+      b.setAttribute("aria-label", label);
+      b.addEventListener("click", run);
+      acts.appendChild(b);
+    };
+    actBtn("Undo the last line", '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M9 14 4 9l5-5"/><path d="M4 9h10a6 6 0 0 1 0 12h-3"/></svg>',
+      () => { d.strokes.pop(); drawPaint(); drawSyncActs(); });
+    actBtn("Clear the drawing", '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3"/></svg>',
+      () => { d.strokes = []; drawPaint(); drawSyncActs(); });
+    const strip = mk("div", "mask-strip draw-pens");
+    DRAW_PENS.forEach(([id, label]) => {
+      const b = mk("button", "mask-tile" + (d.pen === id ? " selected" : ""));
+      b.type = "button";
+      b.setAttribute("aria-pressed", d.pen === id ? "true" : "false");
+      const cv = document.createElement("canvas");
+      cv.width = 96; cv.height = 96;
+      b.appendChild(cv);
+      b.appendChild(mk("span", "mask-name", label));
+      const ctx = cv.getContext("2d");
+      const ink = getComputedStyle(document.body).getPropertyValue("--k-ink").trim() || "#111";
+      if (id === "erase") {
+        ctx.strokeStyle = ink; ctx.lineWidth = 6; ctx.lineJoin = "round"; ctx.lineCap = "round";
+        ctx.translate(48, 50); ctx.rotate(-Math.PI / 4);
+        ctx.strokeRect(-30, -15, 60, 30);
+        ctx.beginPath(); ctx.moveTo(-8, -15); ctx.lineTo(-8, 15); ctx.stroke();
+      } else {
+        paintStrokes(ctx, [{ p: id, c: id === "pen" ? ink : d.color === "#ffffff" && id === "marker" ? "#ffd60a" : d.color === "#ffffff" ? "#ff2d55" : d.color, w: id === "marker" ? 0.12 : 0.085,
+          pts: [0.16, 0.66, 0.3, 0.38, 0.44, 0.3, 0.52, 0.5, 0.6, 0.68, 0.72, 0.62, 0.84, 0.34] }], 96, 96, 96);
+      }
+      b.addEventListener("click", () => { d.pen = id; drawLast.pen = id; renderInspector(); });
+      strip.appendChild(b);
+    });
+    box.appendChild(strip);
+    // the panel's own colour dots (swatches() saves an undo step on every pick; nothing is on the timeline yet)
+    const dots = mk("div", "sw-row");
+    const setInk = (v) => { d.color = v; drawLast.color = v; if (d.pen === "erase") { d.pen = "pen"; drawLast.pen = "pen"; } };
+    SWATCHES_WIDE.forEach(([c, name]) => {
+      const b = mk("button", "sw-dot" + (d.color === c ? " on" : ""));
+      b.type = "button";
+      b.style.background = c;
+      b.setAttribute("aria-label", name);
+      b.setAttribute("aria-pressed", d.color === c ? "true" : "false");
+      b.addEventListener("click", () => { setInk(c); renderInspector(); });
+      dots.appendChild(b);
+    });
+    const any = mk("label", "sw-pick" + (SWATCHES_WIDE.some(([c]) => c === d.color) ? "" : " on"));
+    any.title = "Any colour";
+    if (any.classList.contains("on")) any.style.background = d.color;
+    else any.innerHTML = '<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>';
+    const anyIn = document.createElement("input");
+    anyIn.type = "color"; anyIn.className = "sw-input"; anyIn.value = d.color;
+    anyIn.setAttribute("aria-label", "Any colour");
+    anyIn.addEventListener("input", () => { setInk(anyIn.value); any.style.background = anyIn.value; });
+    anyIn.addEventListener("change", () => renderInspector());
+    any.appendChild(anyIn);
+    dots.appendChild(any);
+    box.appendChild(group("Colour", dots));
+    box.appendChild(group("Size", slider(2, 40, 1, d.width, (v) => { d.width = v; drawLast.width = v; }, () => {}, (v) => v + "")));
+    drawSyncActs();
+    requestAnimationFrame(drawFit);
+  }
+
+  function endDraw(keep) {
+    const d = drawEdit;
+    drawEdit = null;
+    drawPad(false);
+    drawFit();
+    const lines = d && keep ? d.strokes.filter((s) => s.pts.length >= 2) : [];
+    if (!lines.length) {
+      if (S.sel && S.sel.type === "draw") S.sel = null;
+      renderTimeline();
+      renderInspector();
+      return;
+    }
+    // everything in units of the frame's height: x * k
+    const size = exportSize(), k = size.w / size.h;
+    let x0 = 1e9, y0 = 1e9, x1 = -1e9, y1 = -1e9;
+    lines.forEach((s) => {
+      const r = (s.w * (DRAW_SPREAD[s.p] || 1)) / 2;
+      for (let i = 0; i < s.pts.length; i += 2) {
+        const x = s.pts[i] * k, y = s.pts[i + 1];
+        if (x - r < x0) x0 = x - r; if (x + r > x1) x1 = x + r;
+        if (y - r < y0) y0 = y - r; if (y + r > y1) y1 = y + r;
+      }
+    });
+    const bh = Math.max(0.02, y1 - y0), bw = Math.max(0.02, x1 - x0), cx = (x0 + x1) / 2, cy = (y0 + y1) / 2;
+    const r4 = (v) => Math.round(v * 10000) / 10000;
+    const t = {
+      id: nextId++, sticker: "draw", text: "Drawing", start: clamp(S.time, 0, Math.max(0, total() - 0.5)), dur: 3, size: 70, pos: "center",
+      shadow: false, color: "#ffffff", x: r4(cx / k), y: r4(cy), ar: r4(bw / bh), dk: r4(bh / ((70 / HEADING_REF_H) * HEADING_SCALE * 1.6)),
+      strokes: lines.map((s) => ({ p: s.p, c: s.c, w: r4(s.w / bh), pts: s.pts.map((v, i) => r4(i % 2 ? (v - cy) / bh : (v * k - cx) / bh)) }))
+    };
+    S.texts.push(t);
+    S.sel = { type: "text", id: t.id };
+    textTab = "stk";
+    commit();
+    renderTimeline();
+    renderInspector();
+    syncOverlays();
+    recordEdit("sticker", { kind: "draw", lines: lines.length });
   }
 
   /* ═══════════ VOICEOVER (CapCut's Record) ═══════════
