@@ -534,3 +534,20 @@ body.dark .k-glass { background: rgba(255, 255, 255, 0.1); box-shadow: inset 0 0
 #inspector .bub-tile.selected canvas { opacity: 1; }
 #inspector .tx-part > .ins-group.tx-off { opacity: 0.35; pointer-events: none; }
 body.dark #inspector .bub-tile canvas { filter: invert(1); }
+
+/* 0.167.0 Ratio: eight frames, two across. Each tile draws its frame, so the shape is read before the numbers. */
+.kf-menu.rt-menu { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; width: min(336px, calc(100vw - 16px)); min-width: 0; padding: 10px; border: 0; border-radius: 20px; background: var(--k-sheet); color: var(--k-ink); box-shadow: 0 0 0 0.5px color-mix(in srgb, var(--k-ink) 14%, transparent), 0 18px 48px rgba(0, 0, 0, 0.28); max-height: calc(100dvh - 16px); overflow-y: auto; overscroll-behavior: contain; }
+.kf-menu.rt-menu .kf-menu-title { grid-column: 1 / -1; padding: 2px 6px 4px; font-size: 12.5px; font-weight: 600; color: var(--k-dim); }
+.rt-tile { display: flex; align-items: center; gap: 10px; min-height: 52px; padding: 6px 10px 6px 8px; border: 0; border-radius: 14px; background: var(--k-fill); color: var(--k-ink); text-align: left; transition: scale 300ms var(--k-spring), background-color 200ms ease, box-shadow 200ms ease; }
+.rt-tile:active { scale: 0.96; }
+.rt-tile.on { background: var(--k-fill-2); box-shadow: 0 0 0 2px var(--k-ink) inset; }
+.rt-tile:focus-visible { outline: 2px solid var(--k-ink); outline-offset: 2px; }
+.rt-shape { flex: 0 0 30px; height: 30px; display: grid; place-items: center; }
+.rt-shape i { display: block; border: 1.75px solid var(--k-dim); border-radius: 3px; transition: border-color 200ms ease, background-color 200ms ease; }
+.rt-shape.rt-auto i { border-style: dashed; }
+.rt-tile.on .rt-shape i { border-color: var(--k-ink); background: color-mix(in srgb, var(--k-ink) 12%, transparent); }
+.rt-words { display: flex; flex-direction: column; min-width: 0; line-height: 1.2; }
+.rt-words b { font-size: 14px; font-weight: 600; font-variant-numeric: tabular-nums; }
+.rt-words small { font-size: 11.5px; color: var(--k-dim); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+@media (max-height: 440px) { .kf-menu.rt-menu { grid-template-columns: repeat(4, minmax(0, 1fr)); width: min(600px, calc(100vw - 16px)); } }
+@media (prefers-reduced-motion: reduce) { .rt-tile { transition: none; } }

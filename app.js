@@ -2356,6 +2356,36 @@
     inp.click();
   }
 
+  // 0.167.0: the same for an overlay: new footage, the same place, size, length and look
+  function replaceOverlay(b) {
+    const inp = document.createElement("input");
+    inp.type = "file";
+    inp.accept = "video/*,image/*";
+    inp.addEventListener("change", () => {
+      const f = inp.files && inp.files[0];
+      if (!f) return;
+      const before = S.media.length;
+      if (!addFiles([f], "library") || S.media.length === before) return;
+      const m = S.media[S.media.length - 1];
+      mediaDuration(m).then((d) => {
+        if (!brollById(b.id)) return;
+        const keep = b.dur, sp = b.speed || 1;
+        b.mediaId = m.id;
+        delete b.in; delete b.crop; delete b.cropRatio;
+        if (m.type === "image") delete b.speed;
+        const short = m.type !== "image" && d && d < keep * sp - 0.05;
+        if (short) b.dur = Math.max(0.3, d / sp);
+        commit("replace overlay");
+        recordEdit("replace-overlay", { type: m.type });
+        renderTimeline();
+        renderInspector();
+        syncNow();
+        toast(short ? "Replaced. The new video is shorter, so the overlay is too" : "Replaced. Same place, size and look");
+      });
+    });
+    inp.click();
+  }
+
   function addText() {
     if (!S.clips.length) { toast("Add footage to the timeline first"); return; }
     const t = {
@@ -6469,6 +6499,75 @@
     return a;
   }
 
+  /* 0.167.0 CapCut's "Overlay" on a clip and "Main track" on an overlay: the same footage, moved between the
+     main track and the overlay track with its look. An overlay is silent on the picture, so a clip that had
+     sound keeps it as an audio clip under the overlay, in step with it. One undo puts everything back. */
+  const LOOK_KEYS = ["filter", "filterAmt", "adj", "flipH", "flipV", "opacity", "chroma", "cutout", "mask", "animIn", "animOut", "animLoop", "animInLen", "animOutLen", "animLoopSpeed"];
+  function clipToOverlay(c) {
+    const m = mediaById(c.mediaId);
+    if (!m) return null;
+    if (S.clips.length < 2) { toast("This is the only clip on the main track. Add another first, to go under it"); return null; }
+    const at = clipStartOf(c), d = dispDur(c), sp = avgSpeed(c);
+    S.clips = S.clips.filter((x) => x !== c);
+    const len = total();
+    // over where it stood; the last clip (nothing is left under it there) moves back until all of it is over the edit
+    const start = clamp(at, 0, Math.max(0, len - d));
+    const b = { id: nextId++, mediaId: m.id, start: start, dur: Math.max(0.3, Math.min(d, len - start)), mode: "inset" };
+    if (m.type === "video") { b.in = c.in; if (Math.abs(sp - 1) > 0.01) b.speed = sp; }
+    LOOK_KEYS.forEach((k) => { if (c[k] != null && c[k] !== "none") b[k] = JSON.parse(JSON.stringify(c[k])); });
+    b.layer = nextOverlayLayer(b.start, b.dur);
+    S.broll.push(b);
+    let sound = false;
+    if (m.type === "video" && m.duration > 0 && !c.muted && c.volume !== 0) {
+      const out = Math.min(c.out, m.duration, c.in + b.dur * sp);
+      if (out - c.in >= 0.1) {
+        S.audio.push({ id: nextId++, mediaId: m.id, start: b.start, in: c.in, out: out, speed: sp, gain: typeof c.volume === "number" ? c.volume : 1, fadeIn: 0, fadeOut: 0, name: m.name });
+        sound = true;
+      }
+    }
+    S.sel = { type: "broll", id: b.id };
+    S.time = clamp(b.start + 0.01, 0, Math.max(0, total() - 0.01));
+    commit("clip to overlay");
+    recordEdit("to-overlay", { mediaId: m.id });
+    renderTimeline();
+    renderInspector();
+    syncNow();
+    toast(sound ? "Now an overlay, with its sound on the track under it" : "Now an overlay. Drag it on the picture to place it", { action: "Undo" });
+    return b;
+  }
+  function overlayToMain(b) {
+    const m = mediaById(b.mediaId);
+    if (!m) return null;
+    // in at the cut nearest to where the overlay starts
+    let acc = 0, idx = S.clips.length, best = Infinity;
+    for (let i = 0; i <= S.clips.length; i++) {
+      if (Math.abs(acc - b.start) < best) { best = Math.abs(acc - b.start); idx = i; }
+      if (i < S.clips.length) acc += dispDur(S.clips[i]);
+    }
+    const sp = b.speed || 1, vid = m.type === "video";
+    const from = vid ? overlayTime(b, m, 0) : 0;
+    const to = vid ? Math.min(m.duration || from + b.dur * sp, from + b.dur * sp) : b.dur;
+    if (to - from < 0.1) { toast("This overlay is too short to stand on the main track"); return null; }
+    /* What is heard stays the same: an overlay is silent, so the clip arrives muted, unless its sound is on the
+       audio track under it (Extract audio, or it came from the main track): then that sound goes back into
+       the clip and leaves the audio track. */
+    const own = vid ? S.audio.find((a) => a.mediaId === m.id && Math.abs(a.start - b.start) < 0.06 && Math.abs(a.in - from) < 0.06) : null;
+    const c = { id: nextId++, mediaId: m.id, in: from, out: to, speed: vid ? sp : 1, volume: own ? (typeof own.gain === "number" ? own.gain : 1) : 1, muted: vid && !own, filter: "none", fadeIn: 0, fadeOut: 0 };
+    LOOK_KEYS.forEach((k) => { if (b[k] != null) c[k] = JSON.parse(JSON.stringify(b[k])); });
+    if (own) S.audio = S.audio.filter((a) => a !== own);
+    S.broll = S.broll.filter((x) => x !== b);
+    S.clips.splice(idx, 0, c);
+    S.sel = { type: "clip", id: c.id };
+    S.time = clamp(clipStartOf(c) + 0.01, 0, Math.max(0, total() - 0.01));
+    commit("overlay to main track");
+    recordEdit("to-main", { mediaId: m.id });
+    renderTimeline();
+    renderInspector();
+    syncNow();
+    toast("Now on the main track", { action: "Undo" });
+    return c;
+  }
+
   /* From a click only. The audio graph has to be built during a gesture or it
      is born suspended and silences the video's own sound (see primeAudio).
      Building it now means the new sound reaches an export too. */
@@ -6841,6 +6940,7 @@
     sticker: I('<path d="M15 3H6a3 3 0 0 0-3 3v12a3 3 0 0 0 3 3h7l8-8V6a3 3 0 0 0-3-3z"/><path d="M13 21v-5a3 3 0 0 1 3-3h5"/>'),
     effects: I('<path d="M12 3l1.9 5.6L19.5 10l-5.6 1.9L12 17.5l-1.9-5.6L4.5 10l5.6-1.4z"/><path d="M19 15l.8 2.2L22 18l-2.2.8L19 21l-.8-2.2L16 18l2.2-.8z"/>'),
     overlay: I('<rect x="3" y="3" width="13" height="13" rx="2"/><rect x="8" y="8" width="13" height="13" rx="2"/>'),
+    toMain: I('<rect x="3" y="15" width="18" height="6" rx="1.5"/><line x1="12" y1="3" x2="12" y2="11"/><polyline points="8.5 7.5 12 11 15.5 7.5"/>'),
     captions: I('<rect x="2" y="5" width="20" height="14" rx="2"/><line x1="6" y1="14" x2="10" y2="14"/><line x1="13" y1="14" x2="18" y2="14"/>'),
     filters: I('<circle cx="9" cy="9" r="6"/><circle cx="15" cy="15" r="6"/>'),
     adjust: I('<line x1="4" y1="21" x2="4" y2="14"/><line x1="4" y1="10" x2="4" y2="3"/><line x1="12" y1="21" x2="12" y2="12"/><line x1="12" y1="8" x2="12" y2="3"/><line x1="20" y1="21" x2="20" y2="16"/><line x1="20" y1="12" x2="20" y2="3"/><line x1="1" y1="14" x2="7" y2="14"/><line x1="9" y1="8" x2="15" y2="8"/><line x1="17" y1="16" x2="23" y2="16"/>'),
@@ -7104,6 +7204,7 @@
         }));
       }
       list.push(act("replace", "Replace", ICON.replace, () => replaceClip(c)));
+      list.push(act("tooverlay", "Overlay", ICON.overlay, () => clipToOverlay(c)));   // 0.167.0
       list.push(tool("fade", "Fade", ICON.fade, (box) => {
         box.appendChild(group("Fade in", slider(0, 1.5, 0.05, c.fadeIn || 0, (v) => { c.fadeIn = v; syncOverlays(); }, () => commit(), (v) => v.toFixed(2) + "s")));
         box.appendChild(group("Fade out", slider(0, 1.5, 0.05, c.fadeOut || 0, (v) => { c.fadeOut = v; syncOverlays(); }, () => commit(), (v) => v.toFixed(2) + "s")));
@@ -7179,6 +7280,9 @@
           box.appendChild(mk("p", "panel-note", "The overlay keeps its length on the timeline and plays faster or slower inside it."));
         }), act("extract", "Extract audio", ICON.extract, () => extractOverlayAudio(b))] : []),
         tool("anim", "Animation", ICON.anim, (box) => clipAnimPanel(box, b, redrawPanel)),   // 0.164.0
+        act("tomain", "Main track", ICON.toMain, () => overlayToMain(b)),   // 0.167.0
+        tool("crop", "Crop", ICON.crop, (box) => cropPanel(box, b), { onDone: () => endCrop(true), onClose: () => { if (cropEdit) endCrop(false); } }),
+        act("replace", "Replace", ICON.replace, () => replaceOverlay(b)),
         tool("filters", "Filters", ICON.filters, (box) => filterPanel(box, () => b.filter, (k) => { b.filter = k; }, () => (b.filterAmt == null ? 1 : b.filterAmt), (v) => { b.filterAmt = v; }, b)),
         tool("adjust", "Adjust", ICON.adjust, (box) => adjustPanel(box, b)),
         tool("mirror", "Mirror", ICON.rotate, (box) => {
@@ -7465,7 +7569,7 @@
     const key = selKey();
     if (key !== lastSelKey) {
       lastSelKey = key;
-      if (cropEdit && (!S.sel || S.sel.type !== "clip" || cropEdit.clip.id !== S.sel.id)) { const ce = cropEdit; cropEdit = null; void ce; }
+      if (cropEdit && (!S.sel || (S.sel.type !== "clip" && S.sel.type !== "broll") || cropEdit.clip.id !== S.sel.id)) { const ce = cropEdit; cropEdit = null; void ce; }
       activeTool = pendingTool;
       if (S.sel) toolGroup = null;
     }
@@ -8039,6 +8143,7 @@
     const g = brollGeom(itemView(b, S.time - b.start), box);
     textHits.set("b" + b.id, { x: g.cx, y: g.cy, w: g.w, h: g.h, rot: g.rot });
     if (!(S.sel && S.sel.type === "broll" && S.sel.id === b.id)) return;
+    if (cropEdit) return;   // 0.167.0: while it is being cropped the picture shows the crop box, not its frame
     ctx.save();
     ctx.translate(g.cx, g.cy);
     if (g.rot) ctx.rotate((g.rot * Math.PI) / 180);
@@ -11355,9 +11460,13 @@
     const m = mediaById(c.mediaId);
     return m && m.w && m.h ? { w: m.w, h: m.h } : null;
   }
+  // 0.167.0: an overlay is cropped the same way; where it sits in time comes from the overlay itself
+  function cropSpan(c) {
+    return S.broll.indexOf(c) >= 0 ? { ov: true, st: c.start, d: c.dur } : { ov: false, st: clipStartOf(c), d: dispDur(c) };
+  }
   function startCrop(c) {
-    const st = clipStartOf(c);
-    if (!(S.time >= st && S.time < st + dispDur(c))) S.time = st + Math.min(0.2, dispDur(c) / 2);
+    const sp = cropSpan(c), st = sp.st;
+    if (!(S.time >= st && S.time < st + sp.d)) S.time = st + Math.min(0.2, sp.d / 2);
     if (S.playing) pause();
     cropEdit = { clip: c, rect: Object.assign({ x: 0, y: 0, w: 1, h: 1 }, c.crop || {}), ratio: c.cropRatio || null, map: null };
     renderInspector();
@@ -11397,8 +11506,8 @@
     ctx.setTransform(1, 0, 0, 1, 0, 0);
     ctx.fillStyle = "#000";
     ctx.fillRect(0, 0, W, H);
-    const st = clipStartOf(c);
-    const src = previewSrc(c, srcTimeAt(c, st, clamp(S.time, st, st + dispDur(c) - 0.01)));
+    const sp = cropSpan(c), st = sp.st, at = clamp(S.time, st, st + sp.d - 0.01);
+    const src = previewSrc(c, sp.ov ? overlayTime(c, mediaById(c.mediaId) || {}, at - st) : srcTimeAt(c, st, at));
     if (!src) return;
     const pad = Math.round(Math.min(W, H) * 0.05);
     const sc = Math.min((W - pad * 2) / src.w, (H - pad * 2) / src.h), dw = src.w * sc, dh = src.h * sc;
@@ -12745,7 +12854,8 @@
     const s = box.w * (b.scale || BROLL_SIZE);
     const shape = b.shape || "square";
     const m = mediaById(b.mediaId);
-    const ar = shape === "original" && m && m.w && m.h ? m.w / m.h : 1;
+    const cr = b.crop;
+    const ar = shape === "original" && m && m.w && m.h ? (m.w * (cr ? cr.w : 1)) / (m.h * (cr ? cr.h : 1)) : 1;
     return {
       cx: box.x + box.w * (b.x != null ? b.x : 0.5),
       cy: box.y + box.h * (b.y != null ? b.y : BROLL_CY),
@@ -12794,9 +12904,13 @@
     else ctx.rect(-g.w / 2, -g.h / 2, g.w, g.h);
     ctx.clip();
     // cover the shape, cropped toward the subject rather than the middle
-    const sc = Math.max(g.w / src.w, g.h / src.h), dw = src.w * sc, dh = src.h * sc;
+    /* 0.167.0 Crop: only the kept part of the footage covers the shape. Covering means the shape never shows
+       anything from outside the kept part, so the whole picture is still drawn, larger and shifted. */
+    const cr = b.crop && b.crop.w > 0 && b.crop.h > 0 ? b.crop : null;
+    const sc = cr ? Math.max(g.w / (src.w * cr.w), g.h / (src.h * cr.h)) : Math.max(g.w / src.w, g.h / src.h), dw = src.w * sc, dh = src.h * sc;
     const mcx = (m.analysis && m.analysis.vis && m.analysis.vis.avgMcx) || 0.5;
-    const dx = dw > g.w + 1 ? clamp(g.w / 2 - mcx * dw, g.w - dw, 0) : (g.w - dw) / 2;
+    const dx = cr ? (g.w - cr.w * dw) / 2 - cr.x * dw : dw > g.w + 1 ? clamp(g.w / 2 - mcx * dw, g.w - dw, 0) : (g.w - dw) / 2;
+    const dy = cr ? (g.h - cr.h * dh) / 2 - cr.y * dh : (g.h - dh) / 2;
     const keyed = b.chroma && b.chroma.color && window.SenotelChroma && !chromaPicking;
     const cutting = !!(b.cutout && window.SenotelCutout);
     // 0.106.0: an overlay takes a filter, Adjust and a mirror like a clip does (on its own small canvas)
@@ -12817,7 +12931,7 @@
         ox.save();
         ox.filter = pictureFilter(b, 0);
         if (b.flipH || b.flipV) { ox.translate(ow / 2, oh / 2); ox.scale(b.flipH ? -1 : 1, b.flipV ? -1 : 1); ox.translate(-ow / 2, -oh / 2); }
-        try { ox.drawImage(src.el, dx, (g.h - dh) / 2, dw, dh); } catch (e) {}
+        try { ox.drawImage(src.el, dx, dy, dw, dh); } catch (e) {}
         ox.restore();
         ox.filter = "none";
         if (b.adj) drawAdjustVeils(ox, b, { x: 0, y: 0, w: ow, h: oh });
@@ -12826,7 +12940,7 @@
         const outO = lookO ? (lookO.filterOnly ? FLo.apply(brollMaskCv, lookO.id, lookO.amount) : FLo.applyFn(brollMaskCv, lookO.key, lookO.fn)) : null;
         if (outO) { ox.globalCompositeOperation = "copy"; ox.drawImage(outO, 0, 0, ow, oh); ox.globalCompositeOperation = "source-over"; }
       } else {
-        try { ox.drawImage(src.el, dx, (g.h - dh) / 2, dw, dh); } catch (e) {}
+        try { ox.drawImage(src.el, dx, dy, dw, dh); } catch (e) {}
       }
       // ccl16: the person cut out of the overlay
       if (cutting) cutoutHere(ox, ow, oh, b, "b" + b.id, overlayTime(b, m, local), local);
@@ -12841,7 +12955,7 @@
       if (b.mask && b.mask.shape && b.mask.shape !== "none" && window.SenotelMasks) SenotelMasks.apply(ox, SenotelMasks.at(b.mask, local), ow, oh);
       try { ctx.drawImage(brollMaskCv, -g.w / 2, -g.h / 2, g.w, g.h); } catch (e) {}
     } else {
-      try { ctx.drawImage(src.el, -g.w / 2 + dx, -g.h / 2 + (g.h - dh) / 2, dw, dh); } catch (e) {}
+      try { ctx.drawImage(src.el, -g.w / 2 + dx, -g.h / 2 + dy, dw, dh); } catch (e) {}
     }
     ctx.restore();
   }
@@ -15856,6 +15970,10 @@
     "1:1":  { w: 1000, h: 1000 },
     "4:5":  { w: 1024, h: 1280 },   // the feed post: same long side as 9:16
     "16:9": { w: 1280, h: 720 },
+    // 0.167.0: the rest of CapCut's ratios
+    "3:4":  { w: 960, h: 1280 },
+    "4:3":  { w: 1280, h: 960 },
+    "21:9": { w: 1680, h: 720 },
     /* Original follows the footage (the automatic choice below). null, not a
        size, but still a key, so a restored session keeps it (restoreSession). */
     original: null
@@ -15891,11 +16009,14 @@
      opens a short menu. Changing it is one undoable step; the preview and the
      export both read exportSize(), so they change together. */
   const RATIO_CHOICES = [
-    ["9:16", "TikTok, Reels, Shorts"],
+    ["9:16", "TikTok, Reels"],
     ["1:1", "Square"],
     ["4:5", "Instagram feed"],
     ["16:9", "YouTube"],
-    ["original", "Follows your footage"]
+    ["3:4", "Portrait photo"],
+    ["4:3", "Classic TV"],
+    ["21:9", "Cinema"],
+    ["original", "As filmed"]
   ];
   function ratioLabel(a) { return a && ASPECTS[a] ? a : "Original"; }
 
@@ -15954,29 +16075,36 @@
     menu.setAttribute("role", "menu");
     menu.setAttribute("aria-label", "Ratio");
     menu.appendChild(mk("span", "kf-menu-title", "Ratio"));
+    menu.classList.add("rt-menu");
     const items = RATIO_CHOICES.map(([a, hint]) => {
       const on = (S.aspect || "original") === a;
-      const it = mk("button", "kf-ease" + (on ? " on" : ""));
+      const it = mk("button", "rt-tile" + (on ? " on" : ""));
       it.type = "button";
       it.setAttribute("role", "menuitemradio");
       it.setAttribute("aria-checked", on ? "true" : "false");
-      const name = mk("span", "");
-      name.textContent = ratioLabel(a);
-      name.style.cssText = "min-width:64px;font-weight:600";
-      const sub = mk("span", "");
-      sub.textContent = hint;
-      sub.style.color = "var(--t2)";
-      it.append(name, sub);
+      // a small drawing of the frame: the shape itself says what the ratio is
+      const m0 = S.clips[0] && mediaById(S.clips[0].mediaId);
+      const sz = a !== "original" ? ASPECTS[a] : m0 && m0.w && m0.h ? { w: m0.w, h: m0.h } : { w: 16, h: 9 };
+      const k = 22 / Math.max(sz.w, sz.h);
+      const box = mk("span", "rt-shape" + (a === "original" ? " rt-auto" : ""));
+      const fr = mk("i", "");
+      fr.style.width = Math.max(8, Math.round(sz.w * k)) + "px";
+      fr.style.height = Math.max(8, Math.round(sz.h * k)) + "px";
+      box.appendChild(fr);
+      const words = mk("span", "rt-words");
+      words.append(mk("b", "", ratioLabel(a)), mk("small", "", hint));
+      it.append(box, words);
       it.addEventListener("click", () => { closeRatioMenu(true); setRatio(a); });
       menu.appendChild(it);
       return it;
     });
     menu.addEventListener("keydown", (e) => {
-      const i = items.indexOf(document.activeElement);
+      const i = items.indexOf(document.activeElement), n = items.length;
+      const step = { ArrowDown: 2, ArrowUp: n - 2, ArrowRight: 1, ArrowLeft: n - 1 }[e.key];
       if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); closeRatioMenu(true); }
-      else if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+      else if (step) {
         e.preventDefault(); e.stopPropagation();
-        items[(i + (e.key === "ArrowDown" ? 1 : items.length - 1)) % items.length].focus();
+        items[i < 0 ? 0 : (i + step) % n].focus();
       } else if (e.key === "Tab") closeRatioMenu(false);
     });
     document.body.appendChild(menu);
