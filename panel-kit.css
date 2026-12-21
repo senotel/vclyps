@@ -604,3 +604,19 @@ body.dark #inspector .bub-tile canvas { filter: invert(1); }
 #inspector .cv-save { min-width: 72px; }
 #inspector .cv-save:disabled { opacity: 0.5; }
 #inspector .cv-remove-row { display: flex; justify-content: center; }
+
+/* 0.174.2: a little air between neighbouring tools: two long names in a row ("Sound effects", "Your audio")
+   sat 8 px apart and read as one. Only the bar that runs sideways (phone, tablet), not the desktop rail. */
+@media (max-width: 1199px) { #screen-editor .ab-tool { padding-left: 7px; padding-right: 7px; } }
+
+/* 0.174.2: the tool tiles are sized from the bar they sit in, not from the screen. A phone on its side has the
+   bar in its right column (about 380 px of an 844 px screen): tiles a fifth of the SCREEN wide showed two tools
+   there, and five on a tablet. Now five fit a narrow bar and eight a wide one. Browsers without container
+   units keep the rule in styles.css. */
+@media (max-width: 1199px) {
+  @supports (width: 1cqw) {
+    #actionBar { container-type: inline-size; }
+    #actionBar .ab-tool { min-width: max(64px, calc((100cqw - 64px) / 5)); }
+    @container (min-width: 600px) { #actionBar .ab-tool { min-width: max(76px, calc((100cqw - 64px) / 8)); } }
+  }
+}

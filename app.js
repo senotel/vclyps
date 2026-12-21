@@ -7734,6 +7734,10 @@
     const body = mk("div", "panel-body");
     ins.appendChild(body);
     t.panel(body);
+    /* 0.174.2: a first heading that only repeats the panel's title (Blend under Blend, Layout under Layout) is
+       kept for screen readers and not shown twice. A slider's or a switch's label is its row's own words: it stays. */
+    const g0 = body.firstElementChild, l0 = g0 && g0.classList.contains("ins-group") ? g0.querySelector(":scope > label") : null;
+    if (l0 && l0.textContent.trim() === t.label && !g0.querySelector(".ins-slide, .ins-switch")) l0.classList.add("visually-hidden");
     // 0.108.3: another tool starts at its top (it opened part way down, where the last one was left)
     if (!keepScroll) ins.scrollTop = 0;
   }
@@ -9407,14 +9411,18 @@
       box.appendChild(mk("p", "panel-note", ttsState.error ? "The voices could not be downloaded: " + plainWhy(ttsState.error) + "."
         : "Natural voices, made on your device. Downloading them, once (about 90 MB): " + Math.round(ttsState.p * 100) + "%"));
       if (ttsState.error) {
-        const retry = mk("button", "mask-act", "Try again");
+        // 0.174.2: a small button and no empty progress line (it was a wide grey block over a bar at nothing)
+        const retry = mk("button", "fchip", "Try again");
         retry.type = "button";
         retry.addEventListener("click", () => {
           ttsState.error = null; ttsState.p = 0;
           if (ttsWorker) ttsWorker.postMessage({ type: "load" }); else ttsW();
           renderInspector();
         });
-        box.appendChild(retry);
+        const row = mk("div", "filter-chips");
+        row.appendChild(retry);
+        box.appendChild(row);
+        return;
       }
       const bar = mk("div", "mask-bar");
       bar.appendChild(mk("i", ""));
