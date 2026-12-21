@@ -43,6 +43,7 @@
                              // project, looped under the whole edit, as TikTok does.
     effects: [],             // {id,type,start,dur,amount}: video effects on their own lane (fx-library.js)
     marks: [],               // {id,t}: timeline markers (0.106.0), in TIMELINE time, shown on the ruler
+    cover: null,             // 0.174.0: the video's cover, { t } a moment of the edit or { mediaId } a picture (see COVER)
     tr: {},                  // track switches (0.106.0): { text: {hide,lock}, overlay: {...}, video: {mute}, ... }
     sfx: [],                 // {id,name,start,gain} — sound effects in TIMELINE time.
                              // Free placement like broll; sfx.js generates the audio,
@@ -456,7 +457,7 @@
     });
     histMedia.push(media);
     if (typeof primeSfx === "function") primeSfx();   // the sounds this edit uses start loading
-    hist.push(JSON.stringify({ media: S.media.map((m) => m.id), c: S.clips, t: S.texts, cap: S.captions, co: S.capOpts, b: S.broll, s: S.sfx, m: S.music, a: S.audio, e: S.effects, mk: S.marks, tr: S.tr }));
+    hist.push(JSON.stringify({ media: S.media.map((m) => m.id), c: S.clips, t: S.texts, cap: S.captions, co: S.capOpts, b: S.broll, s: S.sfx, m: S.music, a: S.audio, e: S.effects, cv: S.cover, mk: S.marks, tr: S.tr }));
     if (hist.length > 80) { hist.shift(); histMedia.shift(); histNames.shift(); }
     histIdx = hist.length - 1;
     try { dataStep(histNames[histIdx]); } catch (e) {}   // 0.108.5 learning data; never in the way of the edit
@@ -512,6 +513,7 @@
     S.audio = o.a || [];      // and the audio clips
     S.effects = o.e || [];    // and the video effects
     S.marks = o.mk || [];     // and the markers
+    S.cover = o.cv || null;   // and the cover
     S.tr = o.tr || {};        // and the track switches
     loadMusicElement();
     // the selection stays when its item is still there (round 3, spec 4.4)
@@ -527,6 +529,7 @@
     if (!sel) return null;
     if (sel.type === "all") return st.clips.length ? sel : null;
     if (sel.type === "draw") return drawEdit ? sel : null;
+    if (sel.type === "cover") return coverEdit ? sel : null;
     if (sel.type === "music") return st.music ? sel : null;
     const list = { clip: st.clips, text: st.texts, broll: st.broll, uaudio: st.audio, sfx: st.sfx, effect: st.effects }[sel.type];
     return list && list.some((x) => x.id === sel.id) ? sel : null;
@@ -1603,6 +1606,8 @@
     S.broll = S.broll.filter((b) => b.mediaId !== id);
     // and so do audio clips: a sound whose file is gone cannot play
     S.audio = S.audio.filter((a) => a.mediaId !== id);
+    // 0.174.0: and a cover made of this picture
+    if (S.cover && S.cover.mediaId === id) S.cover = null;
     commit();
     removeMedia.collect();
     if (S.sel && S.sel.type === "clip" && !clipById(S.sel.id)) S.sel = null;
@@ -6987,6 +6992,7 @@
   const ICON = {
     back: I('<polyline points="15 18 9 12 15 6"/>'),
     ratio: I('<rect x="7" y="3" width="10" height="18" rx="2"/><rect x="3" y="7.5" width="18" height="9" rx="2" opacity=".45"/>'),
+    cover: I('<rect x="5" y="3" width="14" height="18" rx="3"/><path d="M5 15.500l3.600-3.600a1.400 1.400 0 0 1 2 0L16 17.300"/><circle cx="14.300" cy="8.300" r="1.500"/>'),
     check: I('<polyline points="20 6 9 17 4 12"/>', ' stroke-width="2.2"'),
     draw: I('<path d="M3 17c2.500-4.500 5-4.500 6-1.500s3 2.500 5-1"/><path d="M14.500 13.500 20 8a1.800 1.800 0 0 0-2.500-2.500L12 11l-.700 3.200z"/>'),
     close: I('<line x1="6" y1="6" x2="18" y2="18"/><line x1="18" y1="6" x2="6" y2="18"/>'),
@@ -7098,6 +7104,8 @@
       { id: "adjust", label: "Adjust", icon: ICON.adjust, run: () => selectClipHere("adjust") },
       // 0.103.5: the ratio is a tool, as in CapCut (it was a chip crowding the top bar)
       { id: "ratio", label: "Ratio", icon: ICON.ratio, run: (b) => openRatioMenu(b) },
+      // 0.174.0: CapCut's Cover
+      { id: "cover", label: "Cover", icon: ICON.cover, run: startCover },
       { id: "tidy", label: "Tidy", icon: ICON.tidy, run: () => $("tbTidy").click() },
       { id: "post", label: "Post", icon: ICON.post, run: () => $("tbPost").click() },
       { id: "add", label: "Add", icon: ICON.add, run: () => $("tbAdd").click() }
@@ -7446,6 +7454,7 @@
       return list.concat(common());
     }
     if (s.type === "draw") return drawEdit ? [tool("draw", "Draw", ICON.draw, drawPanel, { onDone: () => endDraw(true) })] : [];
+    if (s.type === "cover") return coverEdit ? [tool("cover", "Cover", ICON.cover, coverPanel, { onDone: () => endCover(true) })] : [];
     if (s.type === "music") {
       if (!S.music) return [];
       const change = () => { renderSoundSheet(); showAudioPane("music"); openSheet("soundSheet"); renderMusic(); };
@@ -7685,6 +7694,7 @@
       if (S.sel) toolGroup = null;
     }
     if (drawEdit && (!S.sel || S.sel.type !== "draw" || (activeTool !== "draw" && pendingTool !== "draw"))) { endDraw(true); return; }
+    if (coverEdit && (!S.sel || S.sel.type !== "cover" || (activeTool !== "cover" && pendingTool !== "cover"))) { endCover(true); return; }
     pendingTool = null;
     renderActionBar();
     const ins = $("inspector");
@@ -12214,11 +12224,12 @@
   }
 
   /* On a phone the panel lies over the lower part of the picture, and a picture half covered cannot be drawn
-     on. While drawing, the stage gives up the room the panel takes, so the whole frame stays in view. */
+     on. While drawing, the stage gives up the room the panel takes, so the whole frame stays in view.
+     0.174.0: the same while a cover is set: the whole cover has to be seen, a title at its bottom included. */
   function drawFit() {
     const zone = $("editorStage"), ins = $("inspector");
     if (!zone) return;
-    if (!drawEdit || ins.classList.contains("hidden")) { zone.style.paddingBottom = ""; return; }
+    if ((!drawEdit && !coverEdit) || ins.classList.contains("hidden")) { zone.style.paddingBottom = ""; return; }
     const had = parseFloat(zone.style.paddingBottom) || 0;
     const zr = zone.getBoundingClientRect(), ir = ins.getBoundingClientRect();
     const side = ir.left >= zr.right - 4 || ir.right <= zr.left + 4 || ir.width < zr.width * 0.6;   // a panel beside the picture covers nothing
@@ -12303,6 +12314,7 @@
     box.appendChild(group("Size", slider(2, 40, 1, d.width, (v) => { d.width = v; drawLast.width = v; }, () => {}, (v) => v + "")));
     drawSyncActs();
     requestAnimationFrame(drawFit);
+    setTimeout(drawFit, 480);   // 0.174.0: again once the panel has finished sliding in: mid-slide it measures too low
   }
 
   function endDraw(keep) {
@@ -13236,6 +13248,7 @@
   }
   /* 0.106.1: while a clip's edge is being trimmed, the preview shows the frame it will start or end on. */
   var trimPeek = null;
+  var coverEdit = null;   // 0.174.0: the cover being set (see COVER): { c, tab, back, pic, was }
   function drawTrimPeek(ctx, W, H) {
     const m = trimPeek && mediaById(trimPeek.mediaId);
     const src = m && m.type === "video" ? thumbFor(m, trimPeek.t) : null;
@@ -13407,6 +13420,7 @@
     pvTUsed = false;
     if (cropEdit) cropEdit.view = { box: box, dpr: dpr };
     if (cropEdit) drawCropEditor(P.getContext("2d"), W, H);
+    else if (coverEdit && coverEdit.c.mediaId) { paintCoverPicture(P.getContext("2d"), W, H, coverEdit.c); previewPic.ok = false; }
     else if (trimPeek && drawTrimPeek(P.getContext("2d"), W, H)) { previewPic.ok = false; }
     else if (sized && previewPic.ok && mainVideoBusy()) { if (window.__pvStat) window.__pvStat.held++; /* 0.102.3: seeking: keep the last picture */ }
     else { renderPicture(P.getContext("2d"), W, H, S.time, previewSrc); previewPic.ok = true; if (window.__pvStat) { window.__pvStat[pvStood ? "stand" : pv.seeking ? "stale" : "exact"] = (window.__pvStat[pvStood ? "stand" : pv.seeking ? "stale" : "exact"] || 0) + 1; window.__pvStat.thumbs = Math.max(window.__pvStat.thumbs || 0, ...S.media.map((m) => (m.frames || []).filter((f) => f.big).length)); } pvStood = false; }
@@ -13532,7 +13546,10 @@
     ctx.clearRect(0, 0, pw, ph);
     // lower thirds and title cards, inside the picture, under the captions; then the logo
     const marked = S.clips.length && BRAND.mark && BRAND.mark !== "off" && BRAND.logo;
-    if (S.texts.length || marked || ethMarkOn() || brollAt(S.time).length) {
+    // 0.174.0: a picture cover being set stands in for the edit, so the edit's texts and captions are not over it
+    const coverPic = !!(coverEdit && coverEdit.c.mediaId);
+    if (coverPic) { textHits.clear(); $("stage").classList.remove("text-on"); }
+    else if (S.texts.length || marked || ethMarkOn() || brollAt(S.time).length) {
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
       const box = pictureBox();
       drawTexts(ctx, box, S.time, textHits);
@@ -13546,10 +13563,17 @@
       if (S.clips.length) drawEthMark(ctx, box);
     }
     const C = global_SenotelCaptions();
-    if (C && S.captions && S.captions.length) {
+    if (C && S.captions && S.captions.length && !coverPic) {
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
       // inside the picture, not the whole stage: the export frame IS the picture
       C.drawCaptions(ctx, S.captions, S.time, capDrawOpts(pictureBox()));
+    }
+    if (coverEdit) {
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      const box = pictureBox();
+      if (coverPic) { if (marked) drawWatermark(ctx, box); drawEthMark(ctx, box); }
+      const ct = coverTitle(coverEdit.c);
+      if (ct) drawHeading(ctx, ct, box, null, null);
     }
   }
 
@@ -13563,6 +13587,7 @@
       if (trShown.seek !== v) { trShown.seek = v; $("seekBar").value = v; paintSeek(); }
     }
     setShown("tlTimecode", fmt1(S.time));
+    if (coverEdit) coverSync();
   }
 
   /* The playhead does not travel — the timeline does, and the playhead stays
@@ -16535,6 +16560,7 @@
 
   function beginExport() {
     if (EXP.active || EXP.starting) return;
+    if (coverEdit) endCover(true);   // 0.174.0: a cover still being set is kept first, so the file has it
     if (EXPORT_OPTS.kind === "gif") {
       if (!window.SenotelFastExport || !window.SenotelGif) { toast("This browser can't make a GIF. Try Chrome or Edge"); return; }
       startFastExport(null);
@@ -16566,6 +16592,7 @@
 
   async function startFastExport(picked) {
     if (EXP.active || EXP.starting) return;
+    if (coverEdit) endCover(true);   // 0.174.0: a cover still being set is kept first, so the file has it
     const F = window.SenotelFastExport;
     /* The chosen size and frame rate, stepping down to the largest this
        device's encoder takes (2K, then 1080p, then 720p) rather than
@@ -16624,6 +16651,9 @@
         }
         if (!stillHere()) return;
       }
+
+      await coverForExport(part.from, size);
+      if (!stillHere()) return;
 
       let audio = null;
       if (!gif) {
@@ -17020,6 +17050,7 @@
   }
   async function exportSoundOnly() {
     if (EXP.active || EXP.starting) return;
+    if (coverEdit) endCover(true);   // 0.174.0: a cover still being set is kept first, so the file has it
     if (!window.SenotelFastExport || !(window.OfflineAudioContext || window.webkitOfflineAudioContext)) { toast("This browser can't export the sound on its own. Try Chrome or Edge"); return; }
     const run = ++EXP.run;
     EXP.starting = true;
@@ -17071,6 +17102,380 @@
         toast("Frame saved as a picture");
       }, "image/png");
     } catch (e) { toast("That frame couldn't be saved. Try again"); }
+  }
+
+  /* ═══════════ COVER (0.174.0) ═══════════
+     CapCut's Cover: the picture a video is shown by before it plays. S.cover is a moment of the edit ({ t }, drawn
+     by the same code as an export frame, so it has that moment's texts, captions and looks) or one of your own
+     pictures ({ mediaId }, filling the frame), with a title over it if you like (title, look, pos, size).
+     It can be saved as a picture. With lead on, the video also starts with it for COVER_LEAD seconds: TikTok,
+     Reels and Shorts offer a video's own frames as its cover, so that is what makes a designed cover choosable
+     there. While it is being set (coverEdit), the picture above shows the cover exactly as it will be. */
+  const COVER_LEAD = 0.1;
+  const COVER_LOOKS = ["Soft shadow", "Outline", "Yellow outline", "Comic", "White label", "Dark label", "Crimson label", "Yellow label"];
+  let coverBusy = false;
+  // the title as a heading, so it is drawn by the code that draws every text
+  function coverTitle(c) {
+    const words = c && typeof c.title === "string" ? c.title.trim() : "";
+    if (!words) return null;
+    const p = TEXT_PRESETS.find((x) => x.name === c.look) || TEXT_PRESETS[0];
+    return Object.assign({ id: -2, text: words, start: 0, dur: 1e6, size: clamp(+c.size || 40, 20, 90), font: TEXT_NEW_FONT, weight: 800,
+      pos: c.pos === "top" || c.pos === "bottom" ? c.pos : "center" }, PRESET_BASE, p);
+  }
+  // a picture cover: it fills the frame, cut evenly where its shape differs
+  function paintCoverPicture(ctx, W, H, c) {
+    const m = mediaById(c.mediaId), s = m && imageOf(m);
+    ctx.fillStyle = "#000";
+    ctx.fillRect(0, 0, W, H);
+    if (!s) return;
+    const k = Math.max(W / s.w, H / s.h);
+    ctx.drawImage(s.el, (W - s.w * k) / 2, (H - s.h * k) / 2, s.w * k, s.h * k);
+  }
+  // The whole cover on a canvas. A moment of the edit is drawn at the playhead, so the playhead must be on it.
+  function paintCover(ctx, W, H, c) {
+    const f = { x: 0, y: 0, w: W, h: H };
+    if (c.mediaId != null) paintCoverPicture(ctx, W, H, c);
+    else {
+      renderPicture(ctx, W, H, S.time, previewSrc);
+      drawTexts(ctx, f, S.time, null);
+      if (S.captions && S.captions.length && global_SenotelCaptions()) global_SenotelCaptions().drawCaptions(ctx, S.captions, S.time, capDrawOpts(null));
+    }
+    drawWatermark(ctx, f);
+    drawEthMark(ctx, f);
+    const t = coverTitle(c);
+    if (t) drawHeading(ctx, t, f, null, null);
+  }
+  // the playhead on a moment, and that exact frame (and every overlay's) on screen
+  async function coverSeek(t) {
+    pause();
+    S.time = clamp(+t || 0, 0, Math.max(0, total() - 0.001));
+    syncNow();
+    const until = Date.now() + 4000;
+    while (Date.now() < until) {
+      syncMedia();
+      const info = clipAt(S.time), m = info && mediaById(info.clip.mediaId);
+      if (!m || m.type !== "video" || (pv.readyState >= 2 && !pv.seeking && Math.abs(pv.currentTime - srcTimeAt(info.clip, info.start, S.time)) < 0.05)) break;
+      await new Promise((r) => setTimeout(r, 33));
+    }
+    try { await primeOverlayFrames(); } catch (e) {}
+  }
+  async function coverCanvas(W, H, c) {
+    if (c.mediaId != null) {
+      const m = mediaById(c.mediaId);
+      if (!m) return null;
+      const until = Date.now() + 5000;
+      while (!imageOf(m) && Date.now() < until) await new Promise((r) => setTimeout(r, 40));
+      if (!imageOf(m)) return null;
+    } else {
+      if (!S.clips.length) return null;
+      await coverSeek(c.t);
+    }
+    const t = coverTitle(c);
+    if (t && window.SenotelFonts) { try { const k = textLook(t); await window.SenotelFonts.load(k.font, k.weight, k.italic); } catch (e) {} }
+    const cv = document.createElement("canvas");
+    cv.width = W; cv.height = H;
+    paintCover(cv.getContext("2d"), W, H, c);
+    return cv;
+  }
+  // Before an export: the cover at the file's size, when the video is to start with it. Leaves the playhead where the export starts.
+  async function coverForExport(from, size) {
+    EXP.cover = null;
+    EXP.coverFrom = from || 0;
+    const c = S.cover;
+    if (!c || !c.lead) return;
+    $("expStatus").textContent = "getting the cover ready…";
+    const W = size ? size.w : EXP.canvas.width, H = size ? size.h : EXP.canvas.height;
+    try { EXP.cover = await coverCanvas(W, H, c); } catch (e) { EXP.cover = null; }
+    S.time = from || 0;
+    resetSfxCursor();
+  }
+  async function saveCover(c) {
+    if (coverBusy) return;
+    coverBusy = true;
+    const at = S.time;
+    try {
+      const size = fastSize();
+      const cv = await coverCanvas(size.w, size.h, c.mediaId != null ? c : Object.assign({}, c, { t: S.time }));
+      const blob = cv && await new Promise((r) => cv.toBlob(r, "image/jpeg", 0.93));
+      if (!blob) { toast("The cover couldn't be made. Try again"); return; }
+      const how = await window.SenotelPlatform.save(blob, fileBase() + " cover.jpg");
+      if (how !== "cancelled") toast("Cover saved as a picture");
+    } catch (e) {
+      toast("The cover couldn't be saved. Try again");
+    } finally {
+      coverBusy = false;
+      if (Math.abs(S.time - at) > 0.001) { S.time = at; syncNow(); }
+    }
+  }
+
+  function startCover() {
+    if (!S.clips.length) { toast("Add footage to the timeline first"); return; }
+    pause();
+    const c = S.cover ? JSON.parse(JSON.stringify(S.cover)) : { t: S.time };
+    if (c.mediaId != null && !mediaById(c.mediaId)) { delete c.mediaId; c.t = S.time; }
+    coverEdit = { c: c, tab: c.mediaId != null ? "pic" : "video", back: S.time, pic: c.mediaId != null ? c.mediaId : null, was: JSON.stringify(S.cover || null) };
+    if (c.mediaId == null) S.time = clamp(+c.t || 0, 0, Math.max(0, total() - 0.001));
+    pendingTool = "cover";
+    S.sel = { type: "cover" };
+    renderTimeline();
+    renderInspector();
+    syncNow();
+  }
+  function endCover(keep) {
+    const e = coverEdit;
+    if (!e) return;
+    coverEdit = null;
+    drawFit();
+    if (keep && !e.removed) {
+      const c = e.c;
+      if (c.mediaId == null) c.t = Math.round(S.time * 1000) / 1000;
+      if (typeof c.title === "string") c.title = c.title.trim();
+      if (!c.title) { delete c.title; delete c.look; delete c.pos; delete c.size; }
+      if (!c.lead) delete c.lead;
+      if (JSON.stringify(c) !== e.was) {
+        S.cover = c;
+        commit("cover");
+        toast("Cover set", { action: "Undo" });
+      }
+    }
+    if (S.sel && S.sel.type === "cover") S.sel = null;
+    S.time = clamp(e.back, 0, total());
+    renderTimeline();
+    renderInspector();
+    syncNow();
+  }
+  // the nearest small frame of the footage at a moment of the edit, for the strip
+  function coverThumb(t) {
+    const info = clipAt(clamp(t, 0, Math.max(0, total() - 0.001)));
+    const m = info && mediaById(info.clip.mediaId);
+    if (!m) return "";
+    if (m.type !== "video") return m.thumb || m.small || m.url || "";
+    const f = m.frames;
+    if (!f || !f.length) return m.thumb || "";
+    const st = srcTimeAt(info.clip, info.start, t);
+    let best = f[0];
+    for (let i = 1; i < f.length; i++) if (Math.abs(f[i].t - st) < Math.abs(best.t - st)) best = f[i];
+    return best.url || best.big || "";
+  }
+  // the frame picker follows the playhead, whichever moved it (its own strip, the timeline, Play)
+  function coverSync() {
+    const strip = document.querySelector("#inspector .cv-strip");
+    if (!strip) return;
+    const pick = strip.querySelector(".cv-pick"), out = strip.parentNode.querySelector(".cv-time");
+    const u = clamp(S.time / Math.max(0.001, total() - 0.001), 0, 1);
+    pick.style.transform = "translate3d(" + (u * (strip.clientWidth - pick.offsetWidth)).toFixed(1) + "px, 0, 0)";
+    const label = deskTimeline() ? fmtF(S.time) : fmt1(S.time);
+    if (out.textContent !== label) out.textContent = label;
+    strip.setAttribute("aria-valuenow", String(Math.round(u * 100)));
+    strip.setAttribute("aria-valuetext", label);
+  }
+  function coverStrip() {
+    const wrap = mk("div", "cv-frames");
+    const strip = mk("div", "cv-strip");
+    strip.tabIndex = 0;
+    strip.setAttribute("role", "slider");
+    strip.setAttribute("aria-label", "Cover frame");
+    strip.setAttribute("aria-valuemin", "0");
+    strip.setAttribute("aria-valuemax", "100");
+    const cells = mk("div", "cv-cells");
+    const len = total(), N = 10;
+    for (let i = 0; i < N; i++) {
+      const cell = mk("span", "cv-cell");
+      const src = coverThumb(((i + 0.5) / N) * len);
+      if (src) cell.style.backgroundImage = 'url("' + src + '")';
+      cells.appendChild(cell);
+    }
+    strip.appendChild(cells);
+    // the picker has the frame's own shape
+    const size = exportSize(), pick = mk("span", "cv-pick");
+    pick.style.width = clamp(Math.round(64 * (size.w / size.h)), 30, 116) + "px";
+    strip.appendChild(pick);
+    wrap.appendChild(strip);
+    wrap.appendChild(mk("output", "cv-time", ""));
+    const at = (ev) => {
+      const r = strip.getBoundingClientRect(), pw = pick.offsetWidth;
+      S.time = clamp((ev.clientX - r.left - pw / 2) / Math.max(1, r.width - pw), 0, 1) * Math.max(0, total() - 0.001);
+      syncNow();
+    };
+    strip.addEventListener("pointerdown", (ev) => {
+      if (ev.button) return;
+      ev.preventDefault();
+      pause();
+      try { strip.setPointerCapture(ev.pointerId); } catch (e) {}
+      strip.classList.add("held");
+      at(ev);
+      const move = (m) => at(m);
+      const up = () => {
+        strip.classList.remove("held");
+        strip.removeEventListener("pointermove", move);
+        strip.removeEventListener("pointerup", up);
+        strip.removeEventListener("pointercancel", up);
+      };
+      strip.addEventListener("pointermove", move);
+      strip.addEventListener("pointerup", up);
+      strip.addEventListener("pointercancel", up);
+    });
+    strip.addEventListener("keydown", (ev) => {
+      const step = ev.key === "ArrowRight" ? 1 : ev.key === "ArrowLeft" ? -1 : 0;
+      if (!step) return;
+      ev.preventDefault();
+      ev.stopPropagation();
+      pause();
+      S.time = clamp(S.time + step * (ev.shiftKey ? 1 : 1 / 30), 0, Math.max(0, total() - 0.001));
+      syncNow();
+    });
+    requestAnimationFrame(coverSync);
+    return wrap;
+  }
+  function pickCoverPicture() {
+    const inp = document.createElement("input");
+    inp.type = "file";
+    inp.accept = "image/*";
+    inp.addEventListener("change", () => {
+      const f = inp.files && inp.files[0];
+      if (!f || !coverEdit) return;
+      const before = S.media.length;
+      if (!addFiles([f], "library") || S.media.length === before) return;
+      const m = S.media[S.media.length - 1];
+      if (m.type !== "image") { toast("Choose a picture for the cover"); return; }
+      mediaSize(m).then(() => { if (coverEdit) setCoverPicture(m); });
+    });
+    inp.click();
+  }
+  function setCoverPicture(m) {
+    const e = coverEdit;
+    e.c.mediaId = m.id;
+    delete e.c.t;
+    e.pic = m.id;
+    e.tab = "pic";
+    S.sel = { type: "cover" };
+    pendingTool = "cover";
+    renderInspector();
+    syncNow();
+  }
+  function coverPictures() {
+    const e = coverEdit, row = mk("div", "cv-pics");
+    const add = mk("button", "cv-pic cv-pic-add", '<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg><span>Choose</span>');
+    add.type = "button";
+    add.setAttribute("aria-label", "Choose a picture");
+    add.addEventListener("click", pickCoverPicture);
+    row.appendChild(add);
+    S.media.filter((m) => m.type === "image").slice().reverse().forEach((m) => {
+      const b = mk("button", "cv-pic" + (e.c.mediaId === m.id ? " selected" : ""));
+      b.type = "button";
+      b.title = m.name || "Picture";
+      b.setAttribute("aria-label", "Use " + (m.name || "this picture"));
+      b.setAttribute("aria-pressed", e.c.mediaId === m.id ? "true" : "false");
+      b.style.backgroundImage = 'url("' + (m.thumb || m.small || m.url) + '")';
+      b.addEventListener("click", () => setCoverPicture(m));
+      row.appendChild(b);
+    });
+    return row;
+  }
+  function coverPanel(box) {
+    const e = coverEdit;
+    if (!e) return;
+    const c = e.c;
+    const live = () => { syncOverlays(); };
+    box.classList.add("cv-panel");
+    const tabs = mk("div", "ins-seg anim-kinds");
+    [["video", "From the video"], ["pic", "Your picture"]].forEach(([id, label]) => {
+      const b = mk("button", e.tab === id ? "active" : "", label);
+      b.type = "button";
+      b.addEventListener("click", () => {
+        if (e.tab === id) return;
+        e.tab = id;
+        if (id === "video") { delete c.mediaId; c.t = S.time; }
+        else if (e.pic != null && mediaById(e.pic)) { c.mediaId = e.pic; delete c.t; }
+        renderInspector();
+        syncNow();
+      });
+      tabs.appendChild(b);
+    });
+    box.appendChild(tabs);
+    const pane = mk("div", "cv-pane");
+    pane.appendChild(e.tab === "video" ? coverStrip() : coverPictures());
+    box.appendChild(pane);
+
+    const ti = document.createElement("input");
+    ti.type = "text";
+    ti.className = "cv-title";
+    ti.placeholder = "Add a title";
+    ti.maxLength = 80;
+    ti.value = c.title || "";
+    ti.setAttribute("aria-label", "Cover title");
+    ti.setAttribute("enterkeyhint", "done");
+    const looks = mk("div", "tx-presets cv-looks");
+    const more = mk("div", "tx-part cv-more");
+    const dim = () => { const off = !ti.value.trim(); box.classList.toggle("no-title", off); };
+    ti.addEventListener("input", () => { c.title = ti.value; dim(); live(); });
+    ti.addEventListener("keydown", (ev) => { if (ev.key === "Enter") ti.blur(); });
+    box.appendChild(group("Title", ti));
+    const cur = COVER_LOOKS.indexOf(c.look) >= 0 ? c.look : COVER_LOOKS[0];
+    COVER_LOOKS.forEach((name) => {
+      const p = TEXT_PRESETS.find((x) => x.name === name);
+      if (!p) return;
+      const b = mk("button", "tx-preset" + (cur === name ? " selected" : ""));
+      b.type = "button";
+      b.title = name;
+      b.setAttribute("aria-label", name);
+      b.setAttribute("aria-pressed", cur === name ? "true" : "false");
+      const cv = document.createElement("canvas");
+      cv.width = 120; cv.height = 64;
+      b.appendChild(cv);
+      b.addEventListener("click", () => {
+        c.look = name;
+        looks.querySelectorAll(".tx-preset").forEach((x) => { const on = x === b; x.classList.toggle("selected", on); x.setAttribute("aria-pressed", on ? "true" : "false"); });
+        live();
+      });
+      looks.appendChild(b);
+      requestAnimationFrame(() => drawPresetTile(cv, { font: TEXT_NEW_FONT, weight: 800 }, p));
+    });
+    box.appendChild(looks);
+    // the chosen look is in view when the panel is drawn
+    requestAnimationFrame(() => {
+      const on = looks.querySelector(".selected");
+      if (on) looks.scrollLeft += on.getBoundingClientRect().left - looks.getBoundingClientRect().left - (looks.clientWidth - on.offsetWidth) / 2;
+    });
+    const pos = c.pos === "top" || c.pos === "bottom" ? c.pos : "center";
+    // a bar, not chips: it fits the narrow desktop panel, and its highlight slides (panel-kit.js)
+    const seg = mk("div", "ins-seg cv-place");
+    [["top", "Top"], ["center", "Middle"], ["bottom", "Bottom"]].forEach(([id, label]) => {
+      const b = mk("button", pos === id ? "active" : "", label);
+      b.type = "button";
+      b.setAttribute("aria-pressed", pos === id ? "true" : "false");
+      b.addEventListener("click", () => { if (c.pos === id) return; c.pos = id; renderInspector(); live(); });
+      seg.appendChild(b);
+    });
+    const place = group("Place", seg);
+    place.classList.add("cv-needs-title");
+    box.appendChild(place);
+    const sizeG = group("Size", slider(20, 90, 1, clamp(+c.size || 40, 20, 90), (v) => { c.size = v; live(); }, () => {}, (v) => String(Math.round(v))));
+    sizeG.classList.add("cv-needs-title");
+    more.appendChild(sizeG);
+    more.appendChild(group("Start the video with it", switchIn(!!c.lead, (v) => { c.lead = v; }, () => {})));
+    const save = mk("button", "fchip cv-save", "Save");
+    save.type = "button";
+    save.addEventListener("click", () => { save.disabled = true; saveCover(c).then(() => { save.disabled = false; }); });
+    more.appendChild(group("Save as a picture", save));
+    box.appendChild(more);
+    if (S.cover) {
+      const rm = mk("button", "fchip cv-remove", "Remove the cover");
+      rm.type = "button";
+      rm.addEventListener("click", () => {
+        S.cover = null;
+        e.removed = true;
+        commit("remove cover");
+        endCover(false);
+        toast("Cover removed", { action: "Undo" });
+      });
+      const row = mk("div", "cv-remove-row");
+      row.appendChild(rm);
+      box.appendChild(row);
+    }
+    dim();
+    requestAnimationFrame(drawFit);
+    setTimeout(drawFit, 480);   // 0.174.0: again once the panel has finished sliding in: mid-slide it measures too low
   }
 
   /* The finished file, however it was made: offered to save, kept for
@@ -17131,6 +17536,7 @@
     // moment, and a second click during it used to build a second recorder over
     // the first and corrupt both files.
     if (EXP.active || EXP.starting) return;
+    if (coverEdit) endCover(true);   // 0.174.0: a cover still being set is kept first, so the file has it
     const run = ++EXP.run;
     if (window.SenotelNotices) SenotelNotices.dismiss("doneCard");
     EXP.starting = true;
@@ -17199,6 +17605,8 @@
         if (run !== EXP.run || EXP.cancelled) return;
       }
 
+      await coverForExport(part.from);
+      if (run !== EXP.run || EXP.cancelled) return;
       await primeFirstFrame();
       await primeOverlayFrames();
     } catch (e) {
@@ -17352,6 +17760,9 @@
     if (S.captions && S.captions.length && global_SenotelCaptions()) {
       global_SenotelCaptions().drawCaptions(ctx, S.captions, S.time, capDrawOpts(null));
     }
+
+    // 0.174.0: the video starts with its cover, when that is switched on
+    if (EXP.cover && S.time - (EXP.coverFrom || 0) < COVER_LEAD) ctx.drawImage(EXP.cover, 0, 0, W, H);
 
     if (src) return;   // the fast export reports its own progress
     const pFrom = EXP.from || 0, pTo = EXP.to != null ? EXP.to : total();
@@ -18431,7 +18842,7 @@
           // the transcript, so captions can be restyled after a reload without listening again
           cap: m.capWords ? { words: m.capWords, lang: m.capLang, key: m.capKey, spk: !!m.capSpk } : null })),
         clips: S.clips, texts: S.texts, captions: S.captions, capOpts: S.capOpts, capLang: S.capLang,
-        broll: S.broll, sfx: S.sfx, music: S.music, effects: S.effects, marks: S.marks, tr: S.tr,
+        broll: S.broll, sfx: S.sfx, music: S.music, effects: S.effects, cover: S.cover, marks: S.marks, tr: S.tr,
         audio: S.audio, find: S.find, found: S.found, time: S.time, lost: S.lost || null
     };
   }
@@ -18703,6 +19114,8 @@
     S.sfx = (snap.sfx || []).filter((x) => x && x.name);
     S.effects = (snap.effects || []).filter((x) => x && x.type);
     S.marks = (snap.marks || []).filter((x) => x && isFinite(x.t));
+    // the cover: a picture cover whose file did not come back is dropped, like a clip
+    S.cover = snap.cover && typeof snap.cover === "object" && (snap.cover.mediaId == null || have[snap.cover.mediaId]) ? snap.cover : null;
     S.tr = snap.tr && typeof snap.tr === "object" ? snap.tr : {};
     // audio clips do: one whose file did not come back is dropped, like a clip
     S.audio = (snap.audio || []).filter((a) => a && have[a.mediaId]);
@@ -19388,6 +19801,7 @@
     S.sfx = [];
     S.effects = [];
     S.marks = [];
+    S.cover = null;
     S.tr = {};
     S.audio = [];
     syncAudioClips();   // lets go of every audio clip's element
