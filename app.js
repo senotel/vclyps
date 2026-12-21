@@ -6831,8 +6831,9 @@
     const curF = FL.LIST.find((f) => f.id === cur);
     const cat = filterCat || (curF && curF.group) || FL.GROUPS[0];
     const cats = mk("div", "filter-chips");
-    FL.GROUPS.forEach((g) => {
-      const b = mk("button", "fchip" + (cat === g ? " active" : ""), g);
+    // 0.173.0: after the app's own groups, the LUTs you brought (CapCut's LUT)
+    FL.GROUPS.concat(FL.LUT_GROUP ? [FL.LUT_GROUP] : []).forEach((g) => {
+      const b = mk("button", "fchip" + (cat === g ? " active" : ""), g === FL.LUT_GROUP ? "My LUTs" : g);
       b.type = "button";
       b.addEventListener("click", () => { filterCat = g; renderInspector(); });
       cats.appendChild(b);
@@ -6847,15 +6848,80 @@
       cv.dataset.filter = f.id;
       b.appendChild(cv);
       b.appendChild(mk("span", "anim-name", f.name));
-      b.addEventListener("click", () => { apply(f.id); commit(); syncOverlays(); renderInspector(); recordEdit("filter", { id: f.id }); });
+      b.addEventListener("click", () => { apply(f.id); commit(); syncOverlays(); renderInspector(); recordEdit("filter", { id: f.lut ? "lut" : f.id }); });
       grid.appendChild(b);
     });
+    if (cat === FL.LUT_GROUP) {
+      const add = mk("button", "anim-tile lut-add", '<span class="lut-plus">' + ICON.add + '</span><span class="anim-name">Import .cube</span>');
+      add.type = "button";
+      add.addEventListener("click", () => importLut((f) => { apply(f.id); commit(); syncOverlays(); renderInspector(); recordEdit("filter", { id: "lut" }); }));
+      grid.insertBefore(add, grid.children[1] || null);
+    }
     box.appendChild(grid);
+
     if (cur !== "none") {
       box.appendChild(group("Strength", slider(0, 1, 0.01, getAmt(), (v) => { setAmt(v); syncOverlays(); }, () => commit(), pct)));
     }
+    if (curF && curF.lut && cat === FL.LUT_GROUP) {
+      const row = mk("div", "filter-chips");
+      const rm = mk("button", "fchip", "Remove this LUT");
+      rm.type = "button";
+      rm.addEventListener("click", () => removeLut(curF.id));
+      row.appendChild(rm);
+      box.appendChild(row);
+    }
     requestAnimationFrame(() => drawFilterTiles(box, thumbClip));
   }
+  /* 0.173.0 LUTs of your own. A .cube file becomes a filter (filters.js reads it); the table is kept on this
+     device, so the LUT is there next time. A project names its LUT by what the table does, so the same file
+     imported on another device is the same LUT. */
+  function saveLuts() {
+    const FL = window.SenotelFilters;
+    return idbPut("luts", FL.luts().map((f) => ({ name: f.name, table: f.table }))).catch(() => {});
+  }
+  function loadLuts() {
+    const FL = window.SenotelFilters;
+    if (!FL || !FL.addLut) return;
+    idbGet("luts").then((list) => {
+      if (!Array.isArray(list) || !list.length) return;
+      list.forEach((x) => { try { FL.addLut(x.name, { table: x.table }); } catch (e) {} });
+      syncOverlays();
+      if (activeTool === "filters") renderInspector();
+    }).catch(() => {});
+  }
+  function importLut(done) {
+    const FL = window.SenotelFilters;
+    const inp = document.createElement("input");
+    inp.type = "file";
+    inp.accept = ".cube,.CUBE,text/plain";
+    inp.addEventListener("change", () => {
+      const f = inp.files && inp.files[0];
+      if (!f) return;
+      if (f.size > 40 * 1024 * 1024) { toast("This file is too big to be a LUT"); return; }
+      f.text().then((text) => {
+        const cube = FL.parseCube(text);
+        const had = FL.luts().length;
+        const lut = FL.addLut(cube.title || f.name.replace(/\.[^.]+$/, ""), cube);
+        if (FL.luts().length > had) saveLuts();
+        toast(FL.luts().length > had ? "LUT added: " + lut.name : "You already have this LUT: " + lut.name);
+        done(lut);
+      }).catch((e) => toast(plainWhy(e, "This file could not be read as a LUT")));
+    });
+    inp.click();
+  }
+  // out of the library, and off everything in this edit that wore it
+  function removeLut(id) {
+    const FL = window.SenotelFilters;
+    const f = FL.luts().find((x) => x.id === id);
+    if (!f || !FL.removeLut(id)) return;
+    S.clips.concat(S.broll).forEach((x) => { if (x.filter === id) { x.filter = "none"; delete x.filterAmt; } });
+    saveLuts();
+    commit("remove LUT");
+    syncOverlays();
+    renderInspector();
+    toast("LUT removed: " + f.name);
+  }
+
   /* Each tile: the clip's still in that filter (the same colour table the
      picture uses). A still that isn't decoded yet is waited for, a few times,
      instead of leaving flat tiles. */
@@ -11855,7 +11921,9 @@
     const cats = $("stkCats"), grid = $("stkGrid"), q = $("stkSearch").value.trim().toLowerCase();
     cats.innerHTML = "";
     grid.innerHTML = "";
-    ["Shapes"].concat(SK.EMOJI.map((g) => g[0])).forEach((cat) => {
+    // 0.173.0: "Yours" holds your own pictures as stickers (CapCut's picture sticker); not while replacing one
+    if (stkReplace && stkCat === "Yours") stkCat = "Shapes";
+    (stkReplace ? [] : ["Yours"]).concat(["Shapes"], SK.EMOJI.map((g) => g[0])).forEach((cat) => {
       const b = mk("button", "fchip" + (!q && stkCat === cat ? " active" : ""), cat);
       b.type = "button";
       b.addEventListener("click", () => { stkCat = cat; $("stkSearch").value = ""; renderStickerSheet(); });
@@ -11913,8 +11981,60 @@
       if (!grid.children.length) grid.appendChild(mk("p", "fp-none", "No sticker matches that."));
       return;
     }
+    if (stkCat === "Yours") {
+      const add = mk("button", "stk-tile stk-add", ICON.add);
+      add.type = "button";
+      add.title = "A picture of yours";
+      add.setAttribute("aria-label", "Add a picture of yours as a sticker");
+      add.addEventListener("click", pickPictureSticker);
+      grid.appendChild(add);
+      // the pictures already in this edit's library, newest first
+      S.media.filter((m) => m.type === "image" && m.url).slice().reverse().forEach((m) => {
+        const b = mk("button", "stk-tile stk-pic");
+        b.type = "button";
+        b.title = m.name || "Picture";
+        const im = document.createElement("img");
+        im.src = m.url; im.alt = ""; im.draggable = false;
+        b.appendChild(im);
+        b.addEventListener("click", () => addPictureSticker(m));
+        grid.appendChild(b);
+      });
+      return;
+    }
     if (stkCat === "Shapes") shapes(SK.SHAPES);
     else emoji((SK.EMOJI.find((g) => g[0] === stkCat) || SK.EMOJI[0])[1]);
+  }
+  /* 0.173.0 A picture of your own as a sticker: an overlay in the picture's own shape (a see-through PNG keeps
+     its cut-out edges), small, in the middle, three seconds from the playhead. From there it is an overlay:
+     drag, pinch, animate, track, mask. */
+  function addPictureSticker(m) {
+    const b = { id: nextId++, mediaId: m.id, start: clamp(S.time, 0, Math.max(0, total() - 0.2)), dur: 3, mode: "inset", shape: "original", scale: 0.42, y: 0.5 };
+    b.dur = Math.max(0.3, Math.min(b.dur, total() - b.start));
+    b.layer = nextOverlayLayer(b.start, b.dur);
+    S.broll.push(b);
+    S.sel = { type: "broll", id: b.id };
+    commit("picture sticker");
+    recordEdit("sticker", { kind: "picture" });
+    closeSheets();
+    renderTimeline();
+    renderInspector();
+    syncNow();
+    return b;
+  }
+  function pickPictureSticker() {
+    const inp = document.createElement("input");
+    inp.type = "file";
+    inp.accept = "image/*";
+    inp.addEventListener("change", () => {
+      const f = inp.files && inp.files[0];
+      if (!f) return;
+      const before = S.media.length;
+      if (!addFiles([f], "library") || S.media.length === before) return;
+      const m = S.media[S.media.length - 1];
+      if (m.type !== "image") { toast("Choose a picture: a video goes in as an overlay"); return; }
+      mediaSize(m).then(() => addPictureSticker(m));
+    });
+    inp.click();
   }
 
   /* A shape sticker, drawn where and as a heading would be: the same place,
@@ -18239,6 +18359,7 @@
   const idbPut = (k, v) => idbDo("readwrite", (s) => s.put(v, k));
   const idbGet = (k) => idbDo("readonly", (s) => s.get(k));
   const idbDel = (k) => idbDo("readwrite", (s) => s.delete(k));
+  setTimeout(loadLuts, 0);   // 0.173.0: the LUTs kept on this device
   // the last export is offered back only to whoever made it (one signed out goes to the account that signs in)
   function offerSavedExport(boot) {
     idbGet("last-export").then((saved) => {

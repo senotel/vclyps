@@ -559,3 +559,15 @@ body.dark #inspector .bub-tile canvas { filter: invert(1); }
 #inspector .panel-body .ins-group.kf-row { flex-direction: row; align-items: center; justify-content: space-between; gap: 12px; min-height: 52px; padding: 6px 8px 6px 16px; border-radius: 14px; background: var(--k-fill); }
 #inspector .panel-body .ins-group.kf-row > label { margin: 0; font-size: 15px; font-weight: 500; color: var(--k-ink); }
 #inspector .panel-body .ins-group.kf-row > .kf-chip { flex: 0 0 auto; width: auto; min-height: 40px; padding: 0 14px; }
+
+/* 0.173.0 Filters, My LUTs: the tile that brings a .cube file in sits where a filter's picture would */
+#inspector .anim-tile.lut-add .lut-plus { display: grid; place-items: center; width: 100%; aspect-ratio: 4 / 3; border-radius: 14px; background: var(--k-fill); color: var(--k-ink); box-shadow: inset 0 0 0 1.5px color-mix(in srgb, var(--k-ink) 16%, transparent); }
+#inspector .anim-tile.lut-add .lut-plus svg { width: 24px; height: 24px; }
+
+/* 0.173.0 Stickers, Yours: a tile to bring a picture in, then your pictures (whole, never cut to the square) */
+.sheet .stk-tile.stk-add { display: grid; place-items: center; background: var(--k-fill); color: var(--k-ink); box-shadow: inset 0 0 0 1.5px color-mix(in srgb, var(--k-ink) 16%, transparent); }
+.sheet .stk-tile.stk-add svg { width: 22px; height: 22px; }
+.sheet .stk-tile.stk-pic { padding: 6px; overflow: hidden; }
+.sheet .stk-tile.stk-pic img { display: block; width: 100%; height: 100%; object-fit: contain; border-radius: 6px; pointer-events: none; }
+/* the sheet keeps one height whichever tab is open: a tab with a few tiles leaves room, it does not shrink the sheet */
+#stickerSheet .stk-grid { height: 52vh; align-content: start; }

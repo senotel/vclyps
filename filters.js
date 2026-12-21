@@ -518,6 +518,99 @@
   // whether filters run on the graphics card here (else the CSS look is used)
   function gpu() { return init(); }
 
+  /* ── LUTs of your own (0.173.0), as CapCut's Adjust > LUT ──
+     A .cube file is a 3D colour table: for each red, green and blue in, a colour out. It is read here,
+     resampled to this app's own 33-step table, and from then on it is a filter like any other: the
+     same table on the graphics card, in the preview and in the export. */
+  const LUT_GROUP = "Mine";
+  function parseCube(text) {
+    let size = 0, lo = [0, 0, 0], hi = [1, 1, 1], title = "";
+    const vals = [];
+    const lines = String(text || "").split(/\r?\n/);
+    for (let i = 0; i < lines.length; i++) {
+      const ln = lines[i].trim();
+      if (!ln || ln[0] === "#") continue;
+      const c = ln.charCodeAt(0);
+      if ((c >= 48 && c <= 57) || c === 45 || c === 46 || c === 43) {
+        const p = ln.split(/\s+/);
+        if (p.length >= 3) vals.push(+p[0], +p[1], +p[2]);
+        continue;
+      }
+      const up = ln.toUpperCase();
+      if (up.indexOf("LUT_1D_SIZE") === 0) throw new Error("This is a 1D LUT. Only 3D LUTs (LUT_3D_SIZE) can be used");
+      if (up.indexOf("LUT_3D_SIZE") === 0) size = parseInt(ln.split(/\s+/)[1], 10) || 0;
+      else if (up.indexOf("DOMAIN_MIN") === 0) lo = ln.split(/\s+/).slice(1, 4).map(Number);
+      else if (up.indexOf("DOMAIN_MAX") === 0) hi = ln.split(/\s+/).slice(1, 4).map(Number);
+      else if (up.indexOf("TITLE") === 0) title = ln.slice(5).trim().replace(/^"|"$/g, "");
+    }
+    if (size < 2 || size > 129) throw new Error("This file is not a 3D LUT (.cube)");
+    if (vals.length < size * size * size * 3 || vals.some((v, i) => i < size * size * size * 3 && !isFinite(v))) throw new Error("This LUT file is cut short or damaged");
+    return { size: size, data: Float32Array.from(vals.slice(0, size * size * size * 3)), lo: lo, hi: hi, title: title };
+  }
+  // the colour a .cube gives for r, g, b (0 to 1): between its eight nearest entries (red runs fastest in the file)
+  function cubeFn(cube) {
+    const S = cube.size, D = cube.data, lo = cube.lo || [0, 0, 0], hi = cube.hi || [1, 1, 1];
+    const pos = (v, k) => clamp01((v - lo[k]) / ((hi[k] - lo[k]) || 1)) * (S - 1);
+    return (r, g, b) => {
+      const x = pos(r, 0), y = pos(g, 1), z = pos(b, 2);
+      const x0 = Math.min(S - 2, Math.floor(x)), y0 = Math.min(S - 2, Math.floor(y)), z0 = Math.min(S - 2, Math.floor(z));
+      const fx = x - x0, fy = y - y0, fz = z - z0, out = [0, 0, 0];
+      for (let k = 0; k < 8; k++) {
+        const dx = k & 1, dy = (k >> 1) & 1, dz = (k >> 2) & 1;
+        const w = (dx ? fx : 1 - fx) * (dy ? fy : 1 - fy) * (dz ? fz : 1 - fz);
+        if (!w) continue;
+        const i = ((z0 + dz) * S * S + (y0 + dy) * S + (x0 + dx)) * 3;
+        out[0] += D[i] * w; out[1] += D[i + 1] * w; out[2] += D[i + 2] * w;
+      }
+      return [clamp01(out[0]), clamp01(out[1]), clamp01(out[2])];
+    };
+  }
+  // the colour one of this app's own tables (table()'s layout) gives: how a saved LUT works again after a reload
+  function tableFn(d) {
+    return (r, g, b) => {
+      const x = clamp01(r) * (N - 1), y = clamp01(g) * (N - 1), z = clamp01(b) * (N - 1);
+      const x0 = Math.min(N - 2, Math.floor(x)), y0 = Math.min(N - 2, Math.floor(y)), z0 = Math.min(N - 2, Math.floor(z));
+      const fx = x - x0, fy = y - y0, fz = z - z0, out = [0, 0, 0];
+      for (let k = 0; k < 8; k++) {
+        const dx = k & 1, dy = (k >> 1) & 1, dz = (k >> 2) & 1;
+        const w = (dx ? fx : 1 - fx) * (dy ? fy : 1 - fy) * (dz ? fz : 1 - fz);
+        if (!w) continue;
+        const i = ((y0 + dy) * N * N + (z0 + dz) * N + (x0 + dx)) * 4;
+        out[0] += d[i] * w; out[1] += d[i + 1] * w; out[2] += d[i + 2] * w;
+      }
+      return [out[0] / 255, out[1] / 255, out[2] / 255];
+    };
+  }
+  // a name for the table that only depends on what it does, so the same file is the same LUT everywhere
+  function tableId(d) {
+    let h = 2166136261;
+    for (let i = 0; i < d.length; i += 4) { h ^= d[i]; h = Math.imul(h, 16777619); h ^= d[i + 1]; h = Math.imul(h, 16777619); h ^= d[i + 2]; h = Math.imul(h, 16777619); }
+    return "lut-" + (h >>> 0).toString(36);
+  }
+  /* Add a LUT: from a parsed .cube ({size, data}) or from a saved table ({table}). Returns its filter, or the
+     one already there for the same colours. */
+  function addLut(name, src) {
+    const d = src.table ? Uint8Array.from(src.table) : tableFromFn(cubeFn(src));
+    if (d.length !== N * N * N * 4) throw new Error("This LUT could not be read");
+    const id = tableId(d);
+    if (BY[id]) return BY[id];
+    const f = { id: id, name: String(name || "LUT").slice(0, 40), group: LUT_GROUP, recipe: {}, tags: "your own LUT", lut: true, table: d, fn: tableFn(d) };
+    const mid = f.fn(0.45, 0.45, 0.45);
+    f.dark = (0.2126 * mid[0] + 0.7152 * mid[1] + 0.0722 * mid[2]) < 0.37;
+    BY[id] = f;
+    LIST.push(f);
+    return f;
+  }
+  function removeLut(id) {
+    const f = BY[id];
+    if (!f || !f.lut) return false;
+    delete BY[id];
+    LIST.splice(LIST.indexOf(f), 1);
+    const t = lutTex.get(id);
+    if (t) { lutTex.delete(id); try { gl.deleteTexture(t); } catch (e) {} }
+    return true;
+  }
+
   // The Director's menu: "id (mood words)" per filter, by group
   function directorList() {
     return GROUPS.map((g) => g + ": " + LIST.filter((f) => f.group === g).map((f) => f.id + " (" + f.tags + ")").join(", ")).join("\n");
@@ -529,6 +622,7 @@
     colour: (id, r, g, b) => (BY[id] ? BY[id].fn(r, g, b) : [r, g, b]),
     table: table, cssOf: cssOf, apply: apply, gpu: gpu, directorList: directorList,
     applyFn: applyFn, gradeFn: gradeFn, clipLook: clipLook, smoothCurve: smoothCurve, HSL_COLOURS: HSL_COLOURS,
-    ids: () => LIST.map((f) => f.id)
+    ids: () => LIST.filter((f) => !f.lut).map((f) => f.id),
+    LUT_GROUP: LUT_GROUP, parseCube: parseCube, addLut: addLut, removeLut: removeLut, luts: () => LIST.filter((f) => f.lut)
   };
 })(typeof window !== "undefined" ? window : globalThis);
