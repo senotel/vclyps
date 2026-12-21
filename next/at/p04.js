@@ -139,8 +139,8 @@
       labels: { say: "Where it started", what: "lines", placeholder: "Started selling from my kitchen in 2021\n1,000 orders later", min: 1, max: 2, maxLen: 80, open: true,
         note: "Line 1: where it started, in your words. Line 2 (optional): where it is now, or a milestone like \"1,000 orders\". Only what you type goes on screen." },
       formats: FORMATS,
-      preview: "next/at/p04.mp4",
-      poster: "next/at/p04.jpg",
+      preview: "next/at/p04.mp4?v=cb1221",
+      poster: "next/at/p04.jpg?v=cb1221",
       build(A, words, ed, o) {
         o = o || (ed && ed.opt) || {};
         const F = Object.assign({}, FORMATS[0], o.format || {});

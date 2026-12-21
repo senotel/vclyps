@@ -88,10 +88,10 @@
     return bag;
   }
   /* 0.162.0: the AI writes a misheard word as it was meant ("Burger" where the transcript has "berger", "Brownies" for
-     "browies"). A word of 4+ letters that starts like a said word and is one or two letters off it (one for short words)
+     "browies"). A word of 5+ letters that starts like a said word and is one or two letters off it (one for short words)
      is that said word, spelled right. A made-up word is far from every said word and still fails. */
   function nearSaid(x, B) {
-    if (x.length < 4 || /\d/.test(x)) return false;
+    if (x.length < 5 || /\d/.test(x)) return false;   // 0.173.0: not 4-letter words ("full" for a said "fall")
     const max = x.length >= 8 ? 2 : 1;
     for (const y of B) {
       if (y.length < 3 || y[0] !== x[0] || Math.abs(y.length - x.length) > max || /\d/.test(y)) continue;

@@ -115,7 +115,7 @@
       { id: "up", say: "Filmed upright, with your face in the top part of the frame", soft: true, check: (m) => m.length === 1 && (!m[0].w || m[0].h >= m[0].w) }
     ],
     tokens: 4,
-    preview: "next/at/r03.mp4?v=w3", poster: "next/at/r03.jpg?v=w3",
+    preview: "next/at/r03.mp4?v=cb1221", poster: "next/at/r03.jpg?v=cb1221",
     prompt(words, opt) {
       const heard = words.map((w, i) => i + "|" + w.s.toFixed(2) + "|" + w.w).join(" ");
       return "Ethlenos (formerly vClyps) auto template. You fill in a video template from a creator's timed transcript. Reply with ONE JSON object and nothing else.\n" +
