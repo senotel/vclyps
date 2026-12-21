@@ -215,7 +215,7 @@
         const last = Math.max(F.last, cta ? 2.6 : 0);
 
         const clips = [];
-        let t = 0, firstAt = 0, lastAt = 0, lastStart = 0;
+        let t = 0, firstAt = 0, lastAt = 0, lastStart = 0, firstLen = F.first;
         media.forEach((m, k) => {
           const isFirst = k === 0, isLast = k === n - 1;
           const d = isFirst ? F.first : isLast ? last : mid;
@@ -226,7 +226,7 @@
           }
           const p = piece(m, d, isFirst, isFirst || isLast);
           if (isLast) { lastStart = t; lastAt = p.at; if (F.end === "push") p.c.kf = { zoom: [[0, 1, "linear"], [p.len, 1.07, "linear"]] }; }
-          if (isFirst) firstAt = p.at;
+          if (isFirst) { firstAt = p.at; firstLen = p.len; }
           clips.push(p.c); t += p.len;
         });
         let len = t;
@@ -253,7 +253,9 @@
         const texts = [];
         // the line: from frame 1, over the whole video or only the first piece
         if (line) {
-          const dur = F.lineOn === "first" ? F.first : len;
+          // RB-PX 2026-12-19: "only over the first piece" ends with that piece (a short first clip is shorter than F.first,
+          // and the last line sits at the same height on the next piece)
+          const dur = F.lineOn === "first" ? Math.min(F.first, firstLen) : len;
           const tx = lineText(line, F, 0, dur, F.lineY);
           if (F.lineOn === "first") Object.assign(tx, { animOut: "fade", animOutLen: 0.3 });
           texts.push(tx);

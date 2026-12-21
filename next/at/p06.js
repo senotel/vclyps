@@ -65,6 +65,7 @@
     if (END_WORDS.test(s)) return { kind: "end", text: s };
     return { kind: "text", text: s };
   }
+  const TODAY = /^(?:so,?\s+)?(?:today|tonight|this (?:morning|afternoon|evening)|here['’]?s|here (?:is|are))\b/i;
   const seriesKey = (s) => String(s || "").toLowerCase().replace(/^(of|since|until|till)\s+/, "").replace(/[^\p{L}\p{N}]+/gu, " ").trim();
   // a series name typed on its own ("opening my bakery") reads "of opening my bakery": the template's own frame
   const asSeries = (s) => { s = tidy(s, 60).replace(/[.!]+$/, ""); return !s ? "" : CONNECT.test(s) ? s : "of " + s; };
@@ -82,7 +83,9 @@
     L.forEach((x, i) => {
       if (x.kind === "day" && !day) day = x;
       else if (x.kind === "end" && !end) end = x.text;
-      else if (x.kind === "text" && i === 0 && !name) name = x.text;
+      // RB-PX 2026-12-19: a first line that reads as today's line ("Today I'm icing", "Here's 2 attempts") is today's
+      // line, never a series name (it read "Day 1 of Today I'm icing")
+      else if (x.kind === "text" && i === 0 && !name && !TODAY.test(x.text)) name = x.text;
       else if (x.kind === "text" && !today) today = x.text;
       else if (x.kind === "day" && !today) today = x.text;
     });
@@ -186,10 +189,10 @@
     }
 
     // the first sentence, as said: from the first word to a . ? ! or a pause, 3 to 12 words; "" when there is none
-    function firstSentence(words) {
+    function firstSentence(words, from) {
       if (!words.length) return null;
       const out = [];
-      for (let i = 0; i < words.length && out.length < 13; i++) {
+      for (let i = from || 0; i < words.length && out.length < 13; i++) {
         out.push(words[i]);
         const w = String(words[i].w), next = words[i + 1];
         // a comma after 6+ words also closes it: the transcriber often writes "…catering order," where the voice ends the sentence
@@ -197,9 +200,29 @@
       }
       if (out.length < 3 || out.length > 12) return null;
       const last = String(out[out.length - 1].w);
-      if (!/[.?!]["”)]?$/.test(last) && !(/,$/.test(last) && out.length >= 6) && words[out.length] && words[out.length].s - out[out.length - 1].e < 0.5) return null;
-      const t = out.map((w) => String(w.w).trim()).join(" ").replace(/[\s,;:.]+$/, "").replace(/^[\s,;:]+/, "");
-      return t ? { text: t.charAt(0).toUpperCase() + t.slice(1), s: out[0].s, e: out[out.length - 1].e } : null;
+      const after = words[(from || 0) + out.length];
+      if (!/[.?!]["”)]?$/.test(last) && !(/,$/.test(last) && out.length >= 6) && after && after.s - out[out.length - 1].e < 0.5) return null;
+      /* RB-PX 2026-12-19: the said words without "um"/"uh" and a word said twice in a row ("of of"), as the captions
+         show them; the line read "So, um, day 12 of of opening my coffee cart" */
+      const kept = [];
+      out.forEach((w) => {
+        const t = String(w.w).trim(), k = norm(t);
+        if (!k || FILL.has(k)) { if (kept.length && /[.?!,]$/.test(t)) kept[kept.length - 1] = kept[kept.length - 1].replace(/[,;:]?$/, t.slice(-1)); return; }
+        if (kept.length && norm(kept[kept.length - 1]) === k) { kept[kept.length - 1] = t; return; }
+        kept.push(t);
+      });
+      if (kept.length < 3) return null;
+      const t = kept.join(" ").replace(/[\s,;:.]+$/, "").replace(/^(?:so|okay|ok|alright)\b[\s,]+/i, "").replace(/^[\s,;:]+/, "");
+      return t ? { text: t.charAt(0).toUpperCase() + t.slice(1), s: out[0].s, e: out[out.length - 1].e, n: out.length } : null;
+    }
+    const FILL = new Set(["um", "uh", "umm", "uhm", "erm", "er", "hmm", "mm"]);
+    // a first sentence that only says the day ("Day 12 of opening my coffee cart") would repeat the day line: the next one
+    const saysDay = (t) => /\bday\s+(?:#?\d+|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|[a-z]+teen|twenty|thirty|forty|fifty)\b/i.test(t);
+    function hookLine(words) {
+      const a = firstSentence(words, 0);
+      if (!a || !saysDay(a.text)) return a;
+      const b = firstSentence(words, a.n);
+      return b && !saysDay(b.text) ? b : null;
     }
 
     /* The looks. Each copies one real daily-series video (ref) or is made plain. Places are pixels on 1080 x 1920.
@@ -344,7 +367,7 @@
           if (R.today) todayY = 360;
         } else if (c === "hook") {
           // Day N over the first sentence, as said, held until a beat after it ends
-          hook = firstSentence(words);
+          hook = hookLine(words);
           const dEnd = hook ? Math.max(at(hook.e) + 1.6, 4) : 4.5;
           const d = Math.min(len, dEnd);
           const W1 = wrap2(day, 72, MAXW, 48, 800);

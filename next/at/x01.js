@@ -31,7 +31,9 @@
   const FONT = "Inter";
   const WHITE = "#ffffff", INK = "#141418";
   const PAD = 56, HOOK_Y = 230, STEP_Y = 1440, AFTER_CY = 520;
-  const MAX_STEPS = 4, MAX_HOOK_WORDS = 9, MIN_WPS = 1.0;
+  // RB-PX 2026-12-19: MAX_HOOK_WORDS 9 -> 12. The prompt asks for 3 to 9 words, but a 10-word job line the AI copies
+  // was dropped silently (no job line at all); every hook style wraps 12 words to two lines inside the frame
+  const MAX_STEPS = 4, MAX_HOOK_WORDS = 12, MIN_WPS = 1.0;
   const SAY_IT = "This template follows what you say. Say each step out loud, then try again.";
   const MUSIC = "This sounds like music more than talking. " + SAY_IT;
   const NO_REVEAL = "The finished result wasn't heard. Say \"and here it is\" or \"all done\" as you show it, then try again.";
@@ -197,8 +199,8 @@
       min: 2, max: MAX_LINES, maxLen: LINE_LEN },
     formats: FORMATS,
     tokens: 3,
-    preview: "next/at/x01.mp4",
-    poster: "next/at/x01.jpg",
+    preview: "next/at/x01.mp4?v=rb1219",
+    poster: "next/at/x01.jpg?v=rb1219",
     prompt(words, opt) {
       opt = opt || {};
       const lines = typedLines(opt);
@@ -250,7 +252,8 @@
           texts.push(text(Object.assign({}, at, { text: W2.lines.join("\n"), size: U(W2.px), weight: 600, color: INK, strokeW: 0, boxOn: true, boxColor: WHITE,
             boxOpacity: 1, boxRadius: 0.25, x: 0.5, y: y / FH, animIn: "fade", animInLen: 0.2 })));
         } else if (look === "ybox") {
-          const W2 = wrap2(line, 36, 640, 30, YLOOK);
+          // RB-PX 2026-12-19: 36 -> 46 px, as the rug videos' boxes (their words run about 2.7% of the frame's height)
+          const W2 = wrap2(line, 46, 700, 32, YLOOK);
           texts.push(leftBox(W2.lines, W2.px, 1420, YLOOK, at));
         } else if (look === "typed") {
           // two typed lines, the first to the left and the second to the right, as a shout written over the job
@@ -268,7 +271,7 @@
           const px = 36, w = widthOf(label, px) + px * 1.3;
           texts.push(text(Object.assign({}, at, { text: label, size: U(px), color: INK, strokeW: 0, boxOn: true, boxColor: WHITE,
             boxOpacity: 0.96, boxRadius: 0.5, x: (PAD + w / 2) / FW, y: (STEP_Y + 32) / FH, animIn: "fade", animInLen: 0.15 })));
-        } else if (look === "ybox") texts.push(leftBox([label], 36, 1420, YLOOK, at));
+        } else if (look === "ybox") { const W2 = wrap2(label, 46, 700, 32, YLOOK); texts.push(leftBox(W2.lines, W2.px, 1420, YLOOK, at)); }
         else if (look === "plain") {
           const px = 40, w = widthOf(label, px, 700);
           texts.push(text(Object.assign({}, at, { text: label, size: U(px), weight: 700, strokeW: 0.07, shadow: true, shOpacity: 0.6, shBlur: 0.35,
@@ -276,7 +279,7 @@
         }
       };
 
-      let hookText = "", hookN = 0, kept = [], tr = 0, ri = -1, rj = -1;
+      let hookText = "", hookN = 0, kept = [], tr = 0, ri = -1, rj = -1, hookSaid = null;
       const firstAt = (t) => { let i = 0; while (i < words.length && words[i].s < t) i++; return i; };
       if (lines.length) {
         /* no-speech mode: the typed lines one at a time, evenly from the first frame to the last 3 seconds (the reveal).
@@ -304,7 +307,7 @@
           const hj = endOf(words, hi, hk);
           hookText = heard(words, hi, hj);
           const from = words[hi].s, to = Math.max(words[hj].e + 1.0, from + (F.hookMin || 3.0));
-          if (hookText) drawHook(F.hook, hookText, { start: from, dur: to - from }, F.hookY);
+          if (hookText) { drawHook(F.hook, hookText, { start: from, dur: to - from }, F.hookY); if (texts.length) hookSaid = { s: from, e: words[hj].e + 0.05 }; }
         }
 
         hookN = texts.length;
@@ -397,7 +400,7 @@
         }
       } else if (vid && F.order === "before") {
         // the job as filmed, then its first seconds again: the payoff is how it used to look
-        const d = Math.min(2, Math.max(1, tr - 1));
+        const d = Math.min(2, len, Math.max(1, tr - 1));
         clips = [Object.assign({ mediaId: vid.id, in: 0, out: len }, main), { mediaId: vid.id, in: 0, out: d, muted: true }];
         const px = 64;
         texts.push(text({ text: "Before", start: len, dur: d, size: U(px), weight: 700, strokeW: 0.06, shadow: true, shOpacity: 0.55, shBlur: 0.35,
@@ -413,13 +416,16 @@
       }
       // typed lines: no captions (there is no speech; captions would only show what the speech model made up)
       const capStyle = lines.length ? "" : (o && o.capStyle) || F.cap;
+      /* RB-PX 2026-12-19: while the job line shows, the captions leave out the words it already says (they showed the
+         same words twice at the start, line on top and caption under it); timeline seconds, so after any opener */
+      const skip = hookSaid ? [{ s: hookSaid.s + lead, e: hookSaid.e + lead }] : [];
 
       return {
         clip: clips ? undefined : main,
         clips: clips || undefined,
         texts: texts,
         sfx: sfx,
-        captions: capStyle ? { style: capStyle, y: F.capY } : undefined,
+        captions: capStyle ? Object.assign({ style: capStyle, y: F.capY }, skip.length ? { skip: skip } : {}) : undefined,
         summary: (lines.length ? "Typed lines, reveal in the last " + (len - tr).toFixed(1) + " s" : "Reveal at " + tr.toFixed(1) + " s") +
           (hookText ? ", job line \"" + hookText + "\"" : "") + (kept.length ? ", steps: " + kept.map((s) => s.label).join(", ") : "") + (how ? ", " + how : "")
       };

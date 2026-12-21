@@ -140,8 +140,8 @@
     ],
     formats: FORMATS,
     tokens: 3,
-    preview: "next/at/x03.mp4",
-    poster: "next/at/x03.jpg",
+    preview: "next/at/x03.mp4?v=rb1219",
+    poster: "next/at/x03.jpg?v=rb1219",
     prompt(words, opt) {
       opt = opt || {};
       const said = words.map((w, i) => i + "|" + w.s.toFixed(2) + "|" + w.w).join(" ");
@@ -181,11 +181,24 @@
 
       const texts = [], sfx = [];
       // 3) the problem, big, in the upper third: each line from when its first word is said (the transcript's own words)
-      const parts = words.slice(pi, pe + 1).map((w) => tidy(w.w)).filter(Boolean);
-      let hookText = "";
+      let parts = words.slice(pi, pe + 1).map((w) => tidy(w.w)).filter(Boolean);
+      let hookText = "", hookShown = false, hookE = probEnd;
+      /* RB-PX 2026-12-19: a problem over MAX_HOOK_CHARS used to vanish (no big lines at all). Now it keeps its said words
+         up to the last one that fits, never ending on a joining word ("…buried under"), and needs 3 words or more */
+      if (parts.join(" ").length > MAX_HOOK_CHARS) {
+        const JOIN = /^(a|an|the|and|or|but|so|of|to|in|on|at|for|with|under|over|from|by|was|were|is|are|had|has|have|her|his|their|my|our|your|its|this|that|because|she|he|they|we|i|it|just|really|so|very|all)$/i;
+        let k = parts.length;
+        while (k > 0 && (parts.slice(0, k).join(" ").length > MAX_HOOK_CHARS || JOIN.test(parts[k - 1]))) k--;
+        if (k >= 3) {
+          // the transcript word that holds the k-th kept part
+          let n = 0, j = pi;
+          for (; j <= pe; j++) { if (!tidy(words[j].w)) continue; if (++n === k) break; }
+          parts = parts.slice(0, k); hookE = words[Math.min(j, pe)].e;
+        }
+      }
       if (parts.length && parts.join(" ").length <= MAX_HOOK_CHARS && F.hook !== "none") {
         hookText = parts.join(" ");
-        const hookEnd = Math.min(Math.max(probEnd + 1.2, 3.0), words[pi].s + 5.5, tr - 0.3);
+        const hookEnd = Math.min(Math.max(hookE + 1.2, 3.0), words[pi].s + 5.5, tr - 0.3);
         if (F.hook === "big" || F.hook === "cyan") {
           const up = parts.map((p) => p.toUpperCase());
           const sp2 = split2(up, HOOK_PX, FW - 2 * PAD - 20, HOOK_MIN);
@@ -215,6 +228,7 @@
         }
       }
 
+      hookShown = texts.length > 0;
       // 4) the result: a plain AFTER above the work, the push-in (the clip's own zoom keyframes) and a quiet whoosh
       let aEnd = len;
       if (len - tr > 10) {
@@ -250,7 +264,9 @@
         texts: texts,
         broll: broll.length ? broll : undefined,
         sfx: sfx,
-        captions: { style: (o && o.capStyle) || F.cap, y: F.capY },
+        // RB-PX 2026-12-19: while the problem shows, the captions leave out the words it already says (they said the
+        // same words a second time under it)
+        captions: Object.assign({ style: (o && o.capStyle) || F.cap, y: F.capY }, hookShown ? { skip: [{ s: words[pi].s, e: hookE + 0.05 }] } : {}),
         summary: "Result at " + tr.toFixed(1) + " s" + (hookText ? ", the problem at the start (\"" + hookText + "\")" : "") +
           (broll.length ? ", side by side for " + sbs.toFixed(1) + " s" : "")
       };

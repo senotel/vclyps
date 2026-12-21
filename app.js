@@ -3630,9 +3630,30 @@
     /* 0.137.1: a template can keep captions off while its own text says the same words (Verdict stamps: the verdict
        showed twice, as the stamp and in the caption). Spans are timeline seconds, set by the template run. */
     const skip = Array.isArray(S.capOpts.skip) ? S.capOpts.skip : [];
-    if (skip.length) S.captions = S.captions.filter((c) => !skip.some((k) => c.start < k.e && c.end > k.s));
+    /* 0.159.0: a line that only straddles a span keeps its words outside it (a whole line went missing next to a
+       template's hook); a line wholly inside a span, or with no words left, still goes */
+    if (skip.length) S.captions = trimCuesToSkip(S.captions, skip);
     carryTranslations(old, S.captions);
     return true;
+  }
+
+  /* 0.159.0: captions off inside a template's spans. A line wholly inside a span goes; a line that only straddles one
+     keeps its words outside it (a whole line next to a hook went missing). */
+  function trimCuesToSkip(cues, skip) {
+    const inSpan = (t) => skip.some((k) => t > k.s && t < k.e);
+    return cues.filter((c) => {
+      if (!skip.some((k) => c.start < k.e && c.end > k.s)) return true;
+      if (!Array.isArray(c.words) || !c.words.length) return false;
+      const keep = c.words.filter((w) => !inSpan((w.start + w.end) / 2));
+      if (!keep.length) return false;
+      if (keep.length < c.words.length) c.words = keep;
+      c.start = Math.max(c.start, keep[0].start);
+      const after = skip.filter((k) => k.s >= keep[keep.length - 1].start).map((k) => k.s);
+      if (after.length) c.end = Math.min(c.end, Math.min(...after));
+      const before = skip.filter((k) => k.e <= keep[0].end).map((k) => k.e);
+      if (before.length) c.start = Math.max(c.start, Math.max(...before));
+      return c.end - c.start > 0.15;
+    });
   }
 
   // A caption that did not change keeps its translation: no paying twice.
