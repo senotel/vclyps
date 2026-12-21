@@ -11,6 +11,9 @@
   const ET = window.EthAutoTemplates;
   if (!ET) return;
   const norm = ET.norm, clamp = ET.clamp, findSaid = ET._findSaid;
+  // 0.169.0 (fuzz): a name the AI worded shows only when every word of it was said; else the words said where it is named
+  const saidAt = (words, i, say) => { const n = Math.max(1, Math.min(4, norm(say || "").split(" ").filter(Boolean).length || 2));
+    return words.slice(i, i + n).map((w) => String(w.w || "")).join(" ").replace(/[^\p{L}\p{N}'&\s-]/gu, "").replace(/\s+/g, " ").trim(); };
 
   // sizes are given as pixels on a 1080 x 1920 frame, then turned into the editor's text sizes
   const FW = 1080, FH = 1920, REF = 420;
@@ -150,11 +153,14 @@
       // when each moment is said, in order: one that can't be found is left out rather than shown at the wrong time
       let from = 0, last = -1;
       const picks = [], given = A.picks.slice(0, 5), total = given.length;
+      const BAG = ET.saidBag(words);
       given.forEach((p, oi) => {
         const name = cut(String((p && p.name) || "").replace(/\s+/g, " ").trim().toUpperCase(), 20);
         const i = name ? findSaid(words, p.say, from) : -1;
         if (i < 0 || words[i].s <= last) return;
-        picks.push({ name: name, at: clamp(words[i].s, 0, len - 0.3), n: total - oi });   // its own number, even if another pick was dropped
+        const shown = ET.keepSaid(name, words, null, BAG) || cut(saidAt(words, i, p.say).toUpperCase(), 20);
+        if (!shown) return;
+        picks.push({ name: shown, at: clamp(words[i].s, 0, len - 0.3), n: total - oi });   // its own number, even if another pick was dropped
         from = i + 1; last = words[i].s;
       });
       if (picks.length < 2) throw new Error("Only " + (picks.length ? "one moment" : "no moments") + " could be matched to your words. Name at least two, counting down (number five… number four…), then try again.");

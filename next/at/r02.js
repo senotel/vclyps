@@ -8,6 +8,9 @@
   const T = window.EthAutoTemplates;
   if (!T) return;
   const norm = T.norm, clamp = T.clamp;
+  // 0.169.0 (fuzz): a name the AI worded shows only when every word of it was said; else the words said where it is named
+  const saidAt = (words, i, say) => { const n = Math.max(1, Math.min(4, norm(say || "").split(" ").filter(Boolean).length || 2));
+    return words.slice(i, i + n).map((w) => String(w.w || "")).join(" ").replace(/[^\p{L}\p{N}'&\s-]/gu, "").replace(/\s+/g, " ").trim(); };
 
   // the frame is 1080 x 1920 in the design; a text's size is (px / 1920) * 420 in the editor's units
   const FW = 1080, FH = 1920, HALF = FH / 2;
@@ -131,6 +134,7 @@
       const len = ed.length;
       // each pick, timed to the moment it is said; five per person at most
       const slots = [0, 0], picks = [];
+      const BAG = T.saidBag(words);
       let from = 0;
       A.picks.forEach((p) => {
         if (!p || !p.name) return;
@@ -141,7 +145,9 @@
         from = si + 1;
         const at = Math.max(0, words[si].s - 0.02);
         if (at > len - 1.4) return;
-        picks.push({ by: by, slot: slots[by]++, name: cut(p.name, 18), at: at });
+        const shown = T.keepSaid(p.name, words, null, BAG) || cut(saidAt(words, si, p.say), 18);
+        if (!shown) return;
+        picks.push({ by: by, slot: slots[by]++, name: shown, at: at });
       });
       if (!picks.length) throw new Error("The picks didn't match what was said. Say each pick clearly and try again.");
       if (!slots[0] || !slots[1]) throw new Error("Only one person's picks were heard. This format needs two people taking turns.");
