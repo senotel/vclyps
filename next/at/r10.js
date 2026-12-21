@@ -31,6 +31,27 @@
     return size;
   }
 
+  /* 2026-12-21 re-audit: no word on screen the creator didn't say. A text is cut at a word (never mid-word, no dangling
+     "and"); an AI-worded name or topic is kept only when T.keepSaid finds every word said, else the said words are shown. */
+  const GLUE_END = /\s+(and|or|the|a|an|of|to|with|for|in|on|at|my|&)$/i;
+  function cutW(s, n) {
+    s = String(s || "").replace(/\s+/g, " ").trim();
+    if (s.length <= n) return s;
+    const c = s.slice(0, n + 1).lastIndexOf(" ");
+    if (c <= 0) return s.split(" ")[0];                               // one long word is kept whole (the size shrinks to fit)
+    let t = s.slice(0, c).replace(/[\s,;:&-]+$/, "");
+    while (GLUE_END.test(t)) t = t.replace(GLUE_END, "");
+    return t;
+  }
+  // the transcript words from word i that spell `phrase` (as findSaid matched them), punctuation cleaned
+  function saidSpan(words, i, phrase) {
+    if (i < 0 || !words[i]) return "";
+    const want = norm(phrase).replace(/ /g, "").length || 1, out = [];
+    let got = 0;
+    for (let k = i; k < Math.min(words.length, i + 8) && got < want; k++) { out.push(words[k].w); got += norm(words[k].w).replace(/ /g, "").length; }
+    return out.join(" ").replace(/(^|\s)[-']+/g, "$1").replace(/[^\p{L}\p{N} '&-]/gu, "").replace(/\s+/g, " ").trim();
+  }
+
   // a text in this format's one plain look: Anton capitals, no outline, no shadow, no animation of its own
   function text(o) {
     return Object.assign({ color: PLAIN, font: "Anton", weight: 400, upper: true, strokeW: 0, shadow: false,
@@ -136,6 +157,8 @@
       if (!A || !Array.isArray(A.picks) || A.picks.length < 3) throw new Error("Fewer than three moves were heard. Name each thing from their list and say where it goes (\"curls drop to number four\"), then try again.");
 
       // each thing, timed to the words: named, then its new place said, one after the other
+      const BAG = T.saidBag ? T.saidBag(words) : null;
+      const kept = (t) => (T.keepSaid ? T.keepSaid(t, words, null, BAG) : t);
       let from = 0, lastLand = -1;
       const picks = [];
       A.picks.slice(0, 6).forEach((it) => {
@@ -154,9 +177,16 @@
         const li = mi + Math.max(1, mlen) - 1;
         const land = words[li].s + 0.04;
         if (land <= lastLand + 0.3) return;                              // moves come one at a time, in order
-        const name = String(it.name || it.say).replace(/[^\p{L}\p{N} '-]/gu, "").trim().slice(0, 12);
+        // the name as the AI wrote it when every word of it was said, else the words where it was named
+        let name = kept(cutW(String(it.name || "").replace(/[^\p{L}\p{N} '-]/gu, ""), 16));
+        const span = saidSpan(words, si, it.say || it.name), flat = (x) => norm(x).replace(/ /g, "");
+        // a name the AI cut short ("Leg ext" for "leg extensions") shows the said words whole; up to 16 letters, the row shrinks to fit
+        if (!name || (flat(span).indexOf(flat(name)) === 0 && flat(span).length > flat(name).length && span.length <= 16)) name = cutW(span, 16);
         if (!name) return;
-        picks.push({ name: name.toUpperCase(), from: Math.round(+it.from), to: to, say: it.say || it.name, final: it.final || "",
+        // the place the creator said (shown in the move labels only if it is still that place once all are counted)
+        const mt = norm(words.slice(mi, li + 1).map((w) => w.w).join(" ")).split(" ");
+        const toSaid = mt.indexOf(String(to)) >= 0 || mt.indexOf(NUMW[to]) >= 0 || (HOMO[to] || []).some((h) => mt.indexOf(h) >= 0) ? to : 0;
+        picks.push({ toSaid: toSaid, key: "p" + picks.length, name: name.toUpperCase(), from: Math.round(+it.from), to: to, say: it.say || it.name, final: it.final || "",
           name_t: Math.max(0, words[si].s - 0.02), land: land });
         from = li + 1; lastLand = land;
       });
@@ -190,11 +220,11 @@
       // where each row is at any moment: their order, each thing taken out and put at its new place as it lands
       const pitch = n <= 5 ? 118 : 104, rowH = pitch - 14;
       const slotY = (i) => OY + LIST_Y + i * pitch + rowH / 2 + 3;            // centre of a row, frame pixels
-      const byName = picks.map((p) => p.name);
-      let cur = picks.slice().sort((a, b) => a.from - b.from).map((p) => p.name);
+      // (rows are keyed by pick, not by name, so two things shown with the same words still move apart)
+      let cur = picks.slice().sort((a, b) => a.from - b.from).map((p) => p.key);
       const steps = [{ t: -1, order: cur.slice() }];
-      picks.slice().sort((a, b) => a.land - b.land).forEach((p) => { cur = cur.filter((x) => x !== p.name); cur.splice(p.to - 1, 0, p.name); steps.push({ t: p.land, order: cur.slice() }); });
-      const fin = picks.slice().sort((a, b) => a.to - b.to).map((p) => p.name);
+      picks.slice().sort((a, b) => a.land - b.land).forEach((p) => { cur = cur.filter((x) => x !== p.key); cur.splice(p.to - 1, 0, p.key); steps.push({ t: p.land, order: cur.slice() }); });
+      const fin = picks.slice().sort((a, b) => a.to - b.to).map((p) => p.key);
       if (fin.join("|") !== cur.join("|")) steps.push({ t: tFixed, order: fin });
       const ease = (u) => { u = clamp(u, 0, 1); return u * u * (3 - 2 * u); };
       const yAt = (name, t) => {
@@ -230,7 +260,13 @@
       const PL = F.pills;
       const pw1 = PL ? pill(PL[0], P.pill, P.pillInk, 0, tFixed) : 0;
       const pw2 = PL ? pill(PL[1], P.gold, "#14141e", tFixed, len - tFixed) : 0;
-      const topic = String(A.topic || "").replace(/[^\p{L}\p{N} '&-]/gu, "").trim().slice(0, 26).toUpperCase();
+      // only a said topic (else no topic line). The topic is the headline, so near-spellings don't count here: every word
+      // of it must be said as it is, or with another ending ("exercise" / "exercises"); keepSaid alone took "full" for "fall"
+      const stem = (t) => t.replace(/(?:s|es|ing|ed|er|ly)$/, "");
+      const heard = new Set(); words.forEach((w) => norm(w.w).split(" ").forEach((x) => { if (x) { heard.add(x); heard.add(stem(x)); } }));
+      const GLUE_W = /^(a|an|the|and|or|of|to|in|on|for|with|vs|my|your|is|at|by)$/;
+      const strict = (t) => (norm(t).split(" ").filter(Boolean).every((x) => GLUE_W.test(x) || heard.has(x) || heard.has(stem(x))) ? t : "");
+      const topic = strict(kept(cutW(String(A.topic || "").replace(/[^\p{L}\p{N} '&-]/gu, ""), 26))).toUpperCase();
       if (topic && F.topic) {
         const tsz = fit(topic, U(40), FW - ROW_X * 2 - Math.max(pw1, pw2) - 50, U(24)), tw = widthOf(topic, tsz);
         texts.push(text({ text: topic, start: 0, dur: len, size: tsz, color: P.topic, x: PL ? (FW - ROW_X - tw / 2) / FW : 0.5, y: (OY + 136) / FH }));
@@ -252,16 +288,16 @@
           segs.forEach((s, k) => {
             const a = s[0], b = s[1];
             if (b - a < 0.05) return;
-            const o = text({ text: p.name, start: a, dur: b - a, size: sz, color: s[2], x: x, y: yAt(p.name, a) / FH });
-            const keys = yKeys(p.name, a, b);
+            const o = text({ text: p.name, start: a, dur: b - a, size: sz, color: s[2], x: x, y: yAt(p.key, a) / FH });
+            const keys = yKeys(p.key, a, b);
             if (keys) o.kf = { y: keys };
             if (k === 2 && !kept && C) o.kf = Object.assign(o.kf || {}, { scale: [[0, 1.1, "out"], [0.25, 1, "linear"]] });
             texts.push(o);
           });
           // the arrow and the number of places it moved, from landing to the read-out
           if (F.arrows && !kept && tFixed - p.land > 0.3) {
-            const o = text({ text: (p.up ? "▲ " : "▼ ") + p.d, start: p.land, dur: tFixed - p.land, size: U(n <= 5 ? 60 : 54), color: p.up ? P.green : P.red, x: (ROW_X + ROW_W - 110) / FW, y: yAt(p.name, p.land) / FH });
-            const keys = yKeys(p.name, p.land, tFixed);
+            const o = text({ text: (p.up ? "▲ " : "▼ ") + p.d, start: p.land, dur: tFixed - p.land, size: U(n <= 5 ? 60 : 54), color: p.up ? P.green : P.red, x: (ROW_X + ROW_W - 110) / FW, y: yAt(p.key, p.land) / FH });
+            const keys = yKeys(p.key, p.land, tFixed);
             if (keys) o.kf = { y: keys };
             texts.push(o);
           }
@@ -284,7 +320,8 @@
           const sz = fit(p.name, U(CH.px), 900, U(30));
           texts.push(text(Object.assign({ text: p.name, start: p.name_t, dur: stop - p.name_t, size: sz, y: CH.y / FH, animIn: "fade", animInLen: 0.15 },
             CH.box ? { color: "#14141e", boxOn: true, boxColor: "#ffffff", boxOpacity: 1, boxRadius: 0.3 } : { strokeColor: "#000000", strokeW: 0.06 })));
-          const mv = p.d === 0 ? "STAYS AT " + p.to : (p.up ? "UP TO " : "DOWN TO ") + p.to;
+          const num = p.to === p.toSaid ? " " + p.to : "";   // a place re-counted after a missed thing is not the said one: no number
+          const mv = p.d === 0 ? (num ? "STAYS AT" + num : "STAYS") : (p.up ? (num ? "UP TO" : "UP") : (num ? "DOWN TO" : "DOWN")) + num;
           const col = p.d === 0 ? "#5a6082" : p.up ? P.green : P.red;
           texts.push(text(Object.assign({ text: mv, start: p.land, dur: stop - p.land, size: U(CH.px * 0.8), y: (CH.y + CH.px * 1.4) / FH, animIn: "pop", animInLen: 0.2 },
             CH.box ? { color: "#ffffff", boxOn: true, boxColor: col, boxOpacity: 1, boxRadius: 0.3 } : { color: "#ffffff", strokeColor: "#000000", strokeW: 0.06 })));

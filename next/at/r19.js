@@ -42,7 +42,36 @@
     try { await Promise.race([document.fonts.load('400 56px "Anton"'), new Promise((r) => setTimeout(r, 1500))]); } catch (e) {}
   }
 
-  const clean = (s, n) => String(s || "").replace(/\s+/g, " ").trim().toUpperCase().slice(0, n);
+  /* 2026-12-21 re-audit: no word or price on screen the creator didn't say. Names and the item are cut at a word (never
+     mid-word) and kept only when ET.keepSaid finds every word said, else left out (the price shows alone). A price is the
+     one the words spell where it is said; the AI's reading is used only if that number was said. */
+  const GLUE_END = /\s+(and|or|the|a|an|of|to|with|for|in|on|at|my|&)$/i;
+  function cutW(s, n) {
+    s = String(s || "").replace(/\s+/g, " ").trim();
+    if (s.length <= n) return s;
+    const c = s.slice(0, n + 1).lastIndexOf(" ");
+    if (c <= 0) return s.split(" ")[0];                               // one long word is kept whole (the size shrinks to fit)
+    let t = s.slice(0, c).replace(/[\s,;:&-]+$/, "");
+    while (GLUE_END.test(t)) t = t.replace(GLUE_END, "");
+    return t;
+  }
+  const clean = (s, n) => cutW(s, n).toUpperCase();
+  const NUMV = { one: 1, two: 2, three: 3, four: 4, five: 5, six: 6, seven: 7, eight: 8, nine: 9, ten: 10, eleven: 11, twelve: 12, thirteen: 13,
+    fourteen: 14, fifteen: 15, sixteen: 16, seventeen: 17, eighteen: 18, nineteen: 19, twenty: 20, thirty: 30, forty: 40, fifty: 50, sixty: 60,
+    seventy: 70, eighty: 80, ninety: 90 };
+  // the number the words spell from word i ("five", "twenty five", "a hundred", "two hundred"), as digits; "" if none
+  function wordsNum(words, i) {
+    let v = 0, cur = 0, got = false;
+    for (let k = i; k < Math.min(words.length, i + 4); k++) {
+      const t = norm(words[k].w);
+      if (NUMV[t] != null) { if (cur % 10 || (cur && NUMV[t] >= 10)) break; cur += NUMV[t]; got = true; }
+      else if (t === "a" && k === i) continue;
+      else if (t === "hundred") { cur = (cur || 1) * 100; got = true; }
+      else if (t === "thousand") { v += (cur || 1) * 1000; cur = 0; got = true; }
+      else break;
+    }
+    return got ? String(v + cur) : "";
+  }
   // the price as digits ("10", "2.50"), from what the words say first, then from the AI's reading of them
   function digits(spoken, said) {
     const m = String(spoken || "").replace(/,/g, "").match(/\d+(\.\d+)?/) || String(said || "").replace(/,/g, "").match(/\d+(\.\d+)?/);
@@ -159,13 +188,18 @@
       const len = ed.length, sym = ["$", "£", "€"].indexOf(A.symbol) >= 0 ? A.symbol : "$";
 
       // 1. the prices of the opening sentence, in order: each is looked for after the one before
+      const BAG = ET.saidBag ? ET.saidBag(words) : null;
+      const kept = (t) => (ET.keepSaid ? ET.keepSaid(t, words, null, BAG) : t);
       let cur = 0;
       const tiers = [];
       A.tiers.slice(0, MAX_TIERS).forEach((t, k) => {
         const hi = t && t.hookSay ? findSaid(words, t.hookSay, cur) : -1;
-        const num = digits(hi >= 0 ? words[hi].w : "", t && t.price);
+        // the price as the words spell it at its word (digits, else number words), else the AI's, only if that was said
+        let num = hi >= 0 ? digits(words[hi].w, "") || wordsNum(words, hi) : "";
+        if (!num) { num = digits("", t && t.price); if (num && !kept(num)) num = ""; }
         if (!num) return;
-        tiers.push({ k: tiers.length, orig: k, price: sym + num, name: clean(t.name, 12) || "TIER " + (tiers.length + 1), hi: hi, intro: t.intro });
+        // name: the AI's short name for this price, only when said (it matches the verdict either way); else none
+        tiers.push({ k: tiers.length, orig: k, price: sym + num, name: kept(clean(t.name, 12)), ai: clean(t.name, 12), hi: hi, intro: t.intro });
         if (hi >= 0) cur = hi + 1;
       });
       if (tiers.length < 2) throw new Error("Fewer than two prices could be matched to your words. Say each price out loud (“one dollar versus ten dollars…”), then try again.");
@@ -186,14 +220,14 @@
       let win = isFinite(vtier) ? tiers.find((t) => t.orig === Math.round(vtier)) : null;
       if (!win) {
         const seen = words.slice(sentenceStart(words, vi, from), vi + 16).map((w) => norm(w.w)).join(" ");
-        win = tiers.find((t) => seen.split(" ").indexOf(t.price.replace(/^\D+/, "")) >= 0 || (t.name.length > 2 && (" " + seen + " ").indexOf(" " + norm(t.name) + " ") >= 0));
+        win = tiers.find((t) => seen.split(" ").indexOf(t.price.replace(/^\D+/, "")) >= 0 || (t.ai.length > 2 && (" " + seen + " ").indexOf(" " + norm(t.ai) + " ") >= 0));
       }
       if (!win) throw new Error("It wasn't clear which price is worth it. End by saying it plainly (“The ten dollar one is the one worth it”), then try again.");
       tiers.forEach((t, k) => { t.end = k + 1 < tiers.length ? tiers[k + 1].t0 : vt0; });
       if (tiers.some((t) => t.end - t.t0 < 1.2)) throw new Error("Two prices came too close together. Give each price a few seconds of its own, then try again.");
       await fontReady();
 
-      const texts = [], item = clean(A.item, 10);
+      const texts = [], item = kept(clean(A.item, 10));   // the thing, only as said
       // 4. the opening: each price pops big on its word, until the next price word (never past the end of the opening)
       const hookEnd = tiers[0].t0;
       const hs = tiers.filter((t) => t.hi >= 0 && words[t.hi].s < hookEnd - 0.4);
@@ -216,7 +250,7 @@
             size: [[0, px(BIG), "linear"], [STICK_HOLD, px(BIG), "smooth"], [STICK_HOLD + SLIDE, px(CHIP_PRICE), "linear"]] } }));
         // its short name, beside the chip, once the price has landed
         const nx = PAD + chipW(t) + 26, nz = fit(t.name, CHIP_NAME, FW - nx - PAD - 20, 36);
-        texts.push(base({ text: t.name, start: t.t0 + STICK_HOLD + 0.1, dur: Math.max(0.5, t.end - t.t0 - STICK_HOLD - 0.1), size: px(nz), color: SOFT, strokeW: 0.08,
+        if (t.name) texts.push(base({ text: t.name, start: t.t0 + STICK_HOLD + 0.1, dur: Math.max(0.5, t.end - t.t0 - STICK_HOLD - 0.1), size: px(nz), color: SOFT, strokeW: 0.08,
           x: (nx + textW(t.name, nz) / 2) / FW, y: (CHIP_CY + 28) / FH, animIn: "fade", animInLen: 0.25 }));
       });
 
@@ -225,7 +259,7 @@
         const dur = Math.max(0.5, len - vt0), cx = (PAD + chipW(win) / 2) / FW;
         texts.push(base({ text: win.price, start: vt0, dur: dur, size: px(CHIP_PRICE), color: GOLD, x: cx, y: CHIP_CY / FH, strokeW: 0.07, animIn: "pop", animInLen: 0.25 }));
         const nx = PAD + chipW(win) + 26, nz = fit(win.name, CHIP_NAME, FW - nx - PAD - 20, 36);
-        texts.push(base({ text: win.name, start: vt0, dur: dur, size: px(nz), color: GOLD, strokeW: 0.08, x: (nx + textW(win.name, nz) / 2) / FW, y: (CHIP_CY + 28) / FH, animIn: "fade", animInLen: 0.25 }));
+        if (win.name) texts.push(base({ text: win.name, start: vt0, dur: dur, size: px(nz), color: GOLD, strokeW: 0.08, x: (nx + textW(win.name, nz) / 2) / FW, y: (CHIP_CY + 28) / FH, animIn: "fade", animInLen: 0.25 }));
         texts.push(base({ text: "WORTH IT", start: vt0, dur: dur, size: px(LABEL), color: GOLD, strokeW: 0.09, x: (nx + textW("WORTH IT", LABEL) / 2) / FW, y: (CHIP_CY - 60) / FH, animIn: "fade", animInLen: 0.25 }));
       }
 
@@ -244,7 +278,7 @@
       if (F.tag) tiers.forEach((t, k) => {
         const G = F.tag, end = G.hold ? Math.min(t.end, t.t0 + G.hold) : t.end, dur = Math.max(0.5, end - t.t0);
         const line = G.item && item ? t.price + " " + item : t.price;
-        const text = G.two ? line + "\n" + cap1(t.name) : line;
+        const text = G.two && t.name ? line + "\n" + cap1(t.name) : line;
         let color = G.box ? (G.ink || "#141418") : (G.color || WHITE);
         if (G.tint) color = k === 0 ? "#ff4d4d" : k === tiers.length - 1 ? "#3fe06b" : WHITE;
         const z = plainFit(text, G.px, FW - 2 * PAD - 40, 28);

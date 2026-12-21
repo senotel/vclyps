@@ -30,6 +30,27 @@
   // the plain cards the tiles are drawn on (one per place in the strip)
   const CARDS = [["#2a3350", "#141a2c"], ["#42304f", "#1d1426"], ["#1f4a4d", "#0f2427"], ["#4d3a24", "#26190d"], ["#3a2430", "#1c0f17"]];
 
+  /* 2026-12-21 re-audit: no word on screen the creator didn't say. Names, round labels and the edition are cut at a word
+     (never mid-word, no dangling "and"); an AI-worded one is kept only when E.keepSaid finds every word said. A thing's
+     name then falls back to the words where it was named; a label or edition that wasn't said is left out. The fixed
+     lines ("Save one", "Only one stays", ROUND n OF m, SAVED) are the format's own words. */
+  const GLUE_END = /\s+(and|or|the|a|an|of|to|with|for|in|on|at|my|&)$/i;
+  function cutW(s, n) {
+    s = String(s || "").replace(/\s+/g, " ").trim();
+    if (s.length <= n) return s;
+    const c = s.slice(0, n + 1).lastIndexOf(" ");
+    if (c <= 0) return s.split(" ")[0];                               // one long word is kept whole (the size shrinks to fit)
+    let t = s.slice(0, c).replace(/[\s,;:&-]+$/, "");
+    while (GLUE_END.test(t)) t = t.replace(GLUE_END, "");
+    return t;
+  }
+  function saidSpan(words, i, phrase) {
+    if (i < 0 || !words[i]) return "";
+    const want = norm(phrase).replace(/ /g, "").length || 1, out = [];
+    let got = 0;
+    for (let k = i; k < Math.min(words.length, i + 8) && got < want; k++) { out.push(words[k].w); got += norm(words[k].w).replace(/ /g, "").length; }
+    return out.join(" ").replace(/(^|\s)[-']+/g, "$1").replace(/[^\p{L}\p{N} '&-]/gu, "").replace(/\s+/g, " ").trim();
+  }
   const said = (words, phrase, from) => (E._findSaid ? E._findSaid(words, phrase, from) : -1);
   const tileSize = (n) => Math.min(TSMAX, Math.floor((W - 2 * PAD - (n - 1) * GAP) / n));
 
@@ -114,7 +135,7 @@
       { id: "up", say: "Filmed upright, with your face in the top part of the frame", soft: true, check: (m) => m.length === 1 && (!m[0].w || m[0].h >= m[0].w) }
     ],
     tokens: 4,
-    preview: "next/at/r17.mp4?v=0.132.1", poster: "next/at/r17.jpg?v=0.132.1",
+    preview: "next/at/r17.mp4?v=ra1221", poster: "next/at/r17.jpg?v=ra1221",
     prompt(words, opt) {
       opt = opt || {};
       const heard = words.map((w, i) => i + "|" + w.s.toFixed(2) + "|" + w.w).join(" ");
@@ -130,9 +151,12 @@
       const sorry = "No rounds were heard. Say the rule, name the things in each round, then say the one you keep, and try again.";
       if (!A || !Array.isArray(A.rounds)) throw new Error(sorry);
       const len = ed.length;
+      const BAG = E.saidBag ? E.saidBag(words) : null;
+      const kept = (t) => (E.keepSaid ? E.keepSaid(t, words, null, BAG) : t);
       const rounds = A.rounds.slice(0, 4).map((r) => ({
-        label: String((r && r.label) || "").replace(/\s+/g, " ").trim().slice(0, 9),
-        items: (r && Array.isArray(r.items) ? r.items : []).slice(0, 5).map((it) => ({ name: String((it && it.name) || "").replace(/\s+/g, " ").trim().slice(0, 12), say: it && it.say })),
+        label: kept(cutW((r && r.label) || "", 9)),
+        // ai: the AI's name (to match the pick); name: what shows, set once the name is found in the words
+        items: (r && Array.isArray(r.items) ? r.items : []).slice(0, 5).map((it) => ({ name: cutW(String((it && it.name) || "").replace(/[^\p{L}\p{N} '&-]/gu, ""), 12), ai: String((it && it.name) || "").replace(/\s+/g, " ").trim(), say: it && it.say })),
         keep: r && r.keep, keepSay: r && r.keepSay
       })).filter((r) => r.items.length);
       if (rounds.length < 2) throw new Error("Only one round was heard. Play at least two rounds: name a group, say the one you keep, then do it again. Then try again.");
@@ -144,8 +168,13 @@
       let from = 0;
       rounds.forEach((r, n) => {
         r.items.forEach((it, k) => {
-          let i = said(words, it.say, from); if (i < 0) i = said(words, it.name, from);
+          let i = said(words, it.say, from), via = it.say; if (i < 0) { i = said(words, it.ai, from); via = it.ai; }
           if (i < 0) throw new Error("\"" + it.name + "\" wasn't heard in round " + (n + 1) + ". Name every thing out loud, one after the other, then try again.");
+          const span = saidSpan(words, i, via), flat = (x) => norm(x).replace(/ /g, "");
+          let shown = kept(it.name);
+          // a name the AI cut short ("Cinnamon" for "cinnamon roll" is fine; "Strawberr" is not) shows the said words whole
+          if (shown && flat(span).indexOf(flat(shown)) === 0 && flat(span).length > flat(shown).length && span.length <= 12 && !/\s/.test(shown)) shown = "";
+          it.name = shown || cutW(span, 12) || String(words[i].w);
           it.k = k; it.first = i; it.appear = Math.max(0, words[i].s - 0.02); from = i + 1;
         });
         r.intro = from;      // the first word after the group was read out
@@ -153,11 +182,12 @@
       // where the pick is said: after the group, before the next round starts
       const notes = [];
       rounds.forEach((r, n) => {
-        const keep = r.items.find((it) => norm(it.name) === norm(r.keep)) || r.items.find((it) => norm(it.name).indexOf(norm(r.keep)) >= 0 && norm(r.keep));
+        const keep = r.items.find((it) => norm(it.ai) === norm(r.keep)) || r.items.find((it) => norm(it.ai).indexOf(norm(r.keep)) >= 0 && norm(r.keep)) ||
+          r.items.find((it) => norm(it.name) === norm(r.keep));
         if (!keep) throw new Error("Round " + (n + 1) + ": the one you keep isn't one of the things you named. Say its name again as your pick, then try again.");
         r.keepK = keep.k;
         const nextFirst = n + 1 < rounds.length ? rounds[n + 1].items[0].first : words.length;
-        let j = r.keepSay ? said(words, r.keepSay, r.intro) : -1; if (j < 0) j = said(words, keep.name, r.intro);
+        let j = r.keepSay ? said(words, r.keepSay, r.intro) : -1; if (j < 0) j = said(words, keep.ai, r.intro); if (j < 0) j = said(words, keep.name, r.intro);
         if (j >= nextFirst) j = -1;
         const lastNamed = words[r.intro - 1];
         if (j < 0) { notes.push(n); r.land = Math.min(len - 0.3, lastNamed.e + 1.0); }
@@ -180,7 +210,8 @@
       const keepOnly = (t) => { Object.keys(t).forEach((k) => { if (t[k] == null) delete t[k]; }); return t; };
 
       // the title chip, from the first frame; big and on a dark box so it reads over the footage
-      const title = String(A.title || "").replace(/\s+/g, " ").trim().slice(0, 18).toUpperCase();
+      const edition = kept(cutW(A.title || "", 18));   // the edition, only as said
+      const title = edition.toUpperCase();
       if (F.chip) texts.push({ text: "SAVE ONE" + (title ? ": " + title : ""), start: 0, dur: len, size: px(58), color: "#ffffff", x: 0.5, y: CHIP_Y / H,
         font: FONT, weight: 400, upper: true, boxOn: true, boxColor: "#0a0c16", boxOpacity: 0.88, boxRadius: 0.5, shadow: false });
 
@@ -264,7 +295,7 @@
       });
       // one plain line from the first frame (the rule, and the edition under it)
       if (F.line) {
-        const Ln = F.line, ed2 = String(A.title || "").replace(/\s+/g, " ").trim().slice(0, 18);
+        const Ln = F.line, ed2 = edition;
         const lines = [Ln.text].concat(Ln.two && ed2 ? [sentence(ed2)] : []).join("\n");
         const dur = Ln.max ? Math.min(Ln.max, Math.max(0.8, rounds[0].t0 - 0.05)) : len;
         let z = Ln.px; while (z > 30 && Math.max.apply(null, lines.split("\n").map((l) => pwide(l, z))) > W - 2 * PAD - 60) z -= 2;

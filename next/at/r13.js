@@ -54,6 +54,26 @@
     return i;
   }
 
+  /* 2026-12-21 re-audit: no word on screen the creator didn't say. A thing's name is the AI's wording only when T.keepSaid
+     finds every word of it said; else the words where it was named (punctuation cleaned); else no name, only the stamp.
+     The set's labels and questions are fixed format words. */
+  function saidSpan(words, i, phrase) {
+    if (i < 0 || !words[i]) return "";
+    const want = norm(phrase).replace(/ /g, "").length || 1, out = [];
+    let got = 0;
+    for (let k = i; k < Math.min(words.length, i + 10) && got < want; k++) { out.push(words[k].w); got += norm(words[k].w).replace(/ /g, "").length; }
+    return out.join(" ").replace(/(^|\s)[-']+/g, "$1").replace(/[^\p{L}\p{N} '&-]/gu, "").replace(/\s+/g, " ").trim();
+  }
+  // cut long names at a word, never mid-word (a 16-letter cut showed "ASKS THE WAITER'"), and no dangling "and"
+  const GLUE_END = /\s+(and|or|the|a|an|of|to|with|for|in|on|at|my|&)$/i;
+  function cutName(name) {
+    name = String(name || "").replace(/\s+/g, " ").trim();
+    if (name.length > 24) { const c = name.slice(0, 25).lastIndexOf(" "); name = c > 0 ? name.slice(0, c) : name.split(" ")[0]; }
+    name = name.replace(/[\s,;:&-]+$/, "");
+    while (GLUE_END.test(name)) name = name.replace(GLUE_END, "");
+    return name;
+  }
+
   // the set as one plain question, for the formats that title it in words instead of the row of labels
   const ASK = { overrated: "Overrated or underrated?", keeptoss: "Keep or toss?", flags: "Red flag or green flag?", worth: "Worth it or not?" };
 
@@ -132,6 +152,8 @@
       const set = SETS[key];
 
       // 2) each thing: when it is named, and when its verdict is said (never before, and in spoken order)
+      const BAG = T.saidBag ? T.saidBag(words) : null;
+      const kept = (t) => (T.keepSaid ? T.keepSaid(t, words, null, BAG) : t);
       const items = [];
       let from = 0;
       A.items.slice(0, MAX_ITEMS + 2).forEach((it) => {
@@ -151,10 +173,8 @@
         const tv = words[vi].s;
         const t0 = si >= 0 ? words[si].s : Math.max(from > 0 ? words[from - 1].e : 0, tv - 1.2);
         if (items.length && t0 < items[items.length - 1].tv + 0.3) return;
-        let name = String(it.name || it.say || "").replace(/\s+/g, " ").trim();
-        // cut long names at a word, never mid-word (a 16-letter cut showed "ASKS THE WAITER'"); the size already shrinks to fit 900 px
-        if (name.length > 24) { const c = name.slice(0, 25).lastIndexOf(" "); name = name.slice(0, c > 8 ? c : 24); }
-        if (!name) return;
+        // the size already shrinks to fit 900 px
+        const name = kept(cutName(it.name)) || cutName(saidSpan(words, si, it.say));
         items.push({ name: name, t0: t0, tv: tv, li: li });
         from = vi + 1;
       });
@@ -177,7 +197,9 @@
       // 4) the title: the set's labels as a row of chips from the first frame (sizes fit the row, never under 22 px),
       // or the set as a question, in a white pill or plain words, for its first seconds or the whole video
       const labels = set.labels, nL = labels.length, SEP_PX = 30, GAP = 22;
-      const tEnd = F.titleDur ? Math.min(len, F.titleDur) : len;
+      let tEnd = F.titleDur ? Math.min(len, F.titleDur) : len;
+      // a title in the stamp's own place gives way to the first stamp (a verdict said in the first seconds stacked on it)
+      if (F.title !== "row" && Math.abs(F.titleY - F.stampY) < 120) tEnd = Math.max(0.3, Math.min(tEnd, items[0].tv - 0.05));
       if (F.title === "row") {
         const sepOf = (k) => (k === nL - 2 ? "OR" : "/");
         const TY = F.titleY / 1920;
@@ -207,7 +229,7 @@
       const capSkip = [];
       items.forEach((p) => {
         const lab = labels[p.li];
-        if (F.nameStyle !== "none") {
+        if (F.nameStyle !== "none" && p.name) {
           const box = F.nameStyle === "box";
           const npx = clamp(Math.min(F.namePx, 900 / (EM * p.name.length + (box ? PADX : 0))), 30, F.namePx);
           const w = EM * npx * p.name.length + (box ? PADX * npx : 0);
@@ -223,12 +245,12 @@
           texts.push({ text: lab[0], start: p.tv, dur: Math.max(0.3, sEnd - p.tv), size: lpx / PX, color: lab[1], x: 0.5, y: sy, font: FONT, weight: 800,
             strokeColor: "#000000", strokeW: 0.12, shadow: false, animIn: "pop", animInLen: 0.25 });
         } else {
-          const line = lab[0].charAt(0) + lab[0].slice(1).toLowerCase() + ": " + p.name;
+          const line = lab[0].charAt(0) + lab[0].slice(1).toLowerCase() + (p.name ? ": " + p.name : "");
           const lpx = clamp(Math.min(F.stampPx, 960 / (LOW * line.length)), 30, F.stampPx);
           texts.push(plainText(line, lpx, sy, 0.5, p.tv, sEnd - p.tv));
         }
-        if (F.sfx) add("pop", p.t0, 0.3, p.name + " is named");
-        add("ding", p.tv, 0.4, p.name + ": " + lab[0].toLowerCase());
+        if (F.sfx) add("pop", p.t0, 0.3, (p.name || "a thing") + " is named");
+        add("ding", p.tv, 0.4, (p.name || "a thing") + ": " + lab[0].toLowerCase());
         // 0.137.1: the verdict shows once: no caption line while its stamp pops (it showed as stamp and caption at once)
         capSkip.push({ s: p.tv - 0.15, e: p.tv + 0.5 });
       });
@@ -259,7 +281,7 @@
         texts: texts,
         sfx: sfx,
         captions: { style: (o && o.capStyle) || F.cap || "classic", y: F.capY, skip: capSkip },
-        summary: items.length + " verdicts (" + key + "): " + items.map((p) => p.name + " " + labels[p.li][0].toLowerCase()).join(", ") + (tallyN ? ", then a tally" : "")
+        summary: items.length + " verdicts (" + key + "): " + items.map((p) => (p.name || "(unnamed)") + " " + labels[p.li][0].toLowerCase()).join(", ") + (tallyN ? ", then a tally" : "")
       };
     }
   };

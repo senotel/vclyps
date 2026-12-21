@@ -49,7 +49,28 @@
   const PLAIN = "Inter";   // the formats' plain lines (as the reference videos' own plain type)
   // "TASTING AND RANKING" as a person types it: "Tasting and ranking" (the first line capitalised)
   const sentence = (l, first) => { const t = l.toLowerCase(); return first ? t.charAt(0).toUpperCase() + t.slice(1) : t; };
-  const clean = (s, n) => String(s || "").replace(/\s+/g, " ").trim().toUpperCase().slice(0, n);
+  /* 2026-12-21 re-audit: no word on screen the creator didn't say. Texts are cut at a word (never mid-word, no dangling
+     "and"), and an AI-worded name or hook line is kept only when ET.keepSaid finds every word said; a name falls back
+     to the words where it was named, a hook line is left out. */
+  const GLUE_END = /\s+(and|or|the|a|an|of|to|with|for|in|on|at|my|&)$/i;
+  function cutW(s, n) {
+    s = String(s || "").replace(/\s+/g, " ").trim();
+    if (s.length <= n) return s;
+    const c = s.slice(0, n + 1).lastIndexOf(" ");
+    if (c <= 0) return s.split(" ")[0];                               // one long word is kept whole (the size shrinks to fit)
+    let t = s.slice(0, c).replace(/[\s,;:&-]+$/, "");
+    while (GLUE_END.test(t)) t = t.replace(GLUE_END, "");
+    return t;
+  }
+  const clean = (s, n) => cutW(s, n).toUpperCase();
+  // the transcript words from word i that spell `phrase` (as findSaid matched them), punctuation cleaned
+  function saidSpan(words, i, phrase) {
+    if (i < 0 || !words[i]) return "";
+    const want = ET.norm(phrase).replace(/ /g, "").length || 1, out = [];
+    let got = 0;
+    for (let k = i; k < Math.min(words.length, i + 8) && got < want; k++) { out.push(words[k].w); got += ET.norm(words[k].w).replace(/ /g, "").length; }
+    return out.join(" ").replace(/(^|\s)[-']+/g, "$1").replace(/[^\p{L}\p{N} '&-]/gu, "").replace(/\s+/g, " ").trim();
+  }
   const fmt = (v) => (v % 1 ? v.toFixed(1) : String(v));
   const base = (o) => Object.assign({ font: FONT, weight: 400, shadow: false, strokeColor: "#000000", strokeW: 0.08, animIn: null }, o);
 
@@ -101,16 +122,16 @@
     { id: "leaderboard", name: "Corner list", ref: "https://www.tiktok.com/@cc.campbell/video/7562327715102067989",
       hook: "pill", list: "corner", chip: true, shade: true, nameAt: null, score: null, top1: false, cap: null, capY: 0.69, sfx: true },
     { id: "corner-score", name: "Small corner score", ref: "https://www.tiktok.com/@bigdaddybsfoods/video/7555522392748248342",
-      hook: "plain", hookY: 860, hookPx: 58, hookMax: 3, hookCase: "sentence", list: "none",
+      hook: "plain", hookY: 860, hookPx: 58, hookMax: 3, hookCase: "sentence", capAfterHook: true, list: "none",
       score: { x: 0.2, y: 0.2, px: 50, hold: 5 }, cap: "minimal", capY: 0.7 },
     { id: "end-list", name: "List at the end", ref: "https://www.tiktok.com/@paigeeatsgood/video/7641361346893843742",
-      hook: "plain", hookY: 1380, hookPx: 58, hookMax: 3, hookCase: "sentence", list: "end", cap: "minimal", capY: 0.42 },
+      hook: "plain", hookY: 1380, hookPx: 58, hookMax: 3, hookCase: "sentence", capAfterHook: true, list: "end", cap: "minimal", capY: 0.42 },
     { id: "name-on-top", name: "Name on top", ref: "https://www.tiktok.com/@abigailfmarquez/video/7487973893106355474",
       hook: "none", list: "none", nameAt: { y: 0.12, px: 44, hold: 1.6 }, score: { x: 0.5, y: 0.12, px: 54, hold: 3 }, cap: "one-word", capY: 0.53 },
     { id: "captions-only", name: "Captions only", ref: "https://www.tiktok.com/@loganconover_/video/7670574549838105886",
       hook: "none", list: "none", top1: true, cap: "classic", capY: 0.72 },
     { id: "score-pill", name: "Score pills", ref: "https://www.tiktok.com/@itscafesunday/video/7585409559888530718",
-      hook: "plain", hookY: 560, hookPx: 70, hookMax: 3, hookCase: "sentence", list: "none",
+      hook: "plain", hookY: 560, hookPx: 70, hookMax: 3, hookCase: "sentence", capAfterHook: true, list: "none",
       score: { x: 0.5, y: 0.5, px: 60, hold: 2.5, box: true }, cap: "minimal", capY: 0.1 },
     { id: "name-score", name: "Name and score", ref: "https://www.tiktok.com/@thetacofiend/video/7631344421933534478",
       hook: "none", list: "none", nameAt: { y: 0.16, px: 50, hold: 0 }, score: { x: 0.5, y: 0.195, px: 50, hold: 0 }, cap: "minimal", capY: 0.7 },
@@ -158,12 +179,20 @@
       if (!A || !Array.isArray(A.picks) || !A.picks.length) throw new Error("No scores were heard. Name each thing and say its score out loud (“pizza… eight out of ten”), then try again.");
       const len = ed.length;
       // where each thing is named and where its score is said, in order; one that can't be matched is left out
+      const BAG = ET.saidBag ? ET.saidBag(words) : null;
+      const kept = (t) => (ET.keepSaid ? ET.keepSaid(t, words, null, BAG) : t);
       let from = 0, lastScoreIdx = 0;
       const picks = [];
       A.picks.slice(0, MAX_PICKS).forEach((p) => {
-        const name = clean(p && p.name, 12);   // the AI is asked for 9 letters; a longer real word is kept whole, never cut
-        const si = name ? findSaid(words, p.say, from) : -1;
+        if (!p) return;
+        const si = findSaid(words, p.say || p.name, from);
         if (si < 0) return;
+        // the AI is asked for 9 letters; a longer real word is kept whole, never cut. Only a said name, else the said words
+        // a name the AI cut short ("STRAWBERR" for "strawberry") passes keepSaid's spelling check: show the said words whole
+        const span = saidSpan(words, si, p.say || p.name), flat = (x) => ET.norm(x).replace(/ /g, "");
+        let name = kept(clean(p.name, 12));
+        if (!name || (flat(span).indexOf(flat(name)) === 0 && flat(span).length > flat(name).length && flat(span).length <= 14)) name = clean(span, 12);
+        if (!name) return;
         const ni = findSaid(words, p.scoreSay, si);
         if (ni < 0 || words[ni].s - words[si].s > 20) return;
         // the score as the words spell it wins over the AI's reading of them
@@ -181,7 +210,7 @@
       let outOf = Number(A.outOf); if (!isFinite(outOf) || outOf < 1 || outOf > 1000) outOf = 10;
       const top = Math.max.apply(null, picks.map((p) => p.value));
       if (top > outOf) outOf = Math.ceil(top / 10) * 10;
-      const tail = "/" + outOf;
+      const tail = kept(String(outOf)) ? "/" + outOf : "";   // "/10" only when the scale was said ("out of ten"); else the bare score
 
       // the running order after each score lands: highest first, ties keep the order tasted
       const orders = picks.map((p, k) => picks.slice(0, k + 1).sort((a, b) => b.value - a.value || a.k - b.k));
@@ -198,7 +227,7 @@
 
       const texts = [];
       // 1) the opening line from where it starts until the first thing is named (a white pill, or plain words), or to the end
-      const hl = A.hook && Array.isArray(A.hook.lines) ? A.hook.lines.map((l) => clean(l, 22)).filter(Boolean).slice(0, 2) : [];
+      const hl = A.hook && Array.isArray(A.hook.lines) ? A.hook.lines.map((l) => kept(clean(l, 22))).filter(Boolean).slice(0, 2) : [];   // only said lines
       let hookEnd = 0;
       const capSkip = []; // capAfterHook: captions start when the opening line goes, as in the reference (0.137.1)
       if (hl.length && F.hook !== "none") {
@@ -301,7 +330,7 @@
         const sdur = Math.max(0.4, p.end - p.g);
         texts.push(base({ text: sc, start: p.g, dur: sdur, size: px(112), color: WHITE, strokeW: 0.07, x: (left + sw / 2) / FW, y: (CHIP_CY + 2) / FH, animIn: "pop", animInLen: 0.2 }));
         const tw = textW(tail, 50);
-        texts.push(base({ text: tail, start: p.g, dur: sdur, size: px(50), color: "#e1e1e1", strokeW: 0.09, x: (left + sw + 8 + tw / 2) / FW, y: (CHIP_CY + 26) / FH, animIn: "pop", animInLen: 0.2 }));
+        if (tail) texts.push(base({ text: tail, start: p.g, dur: sdur, size: px(50), color: "#e1e1e1", strokeW: 0.09, x: (left + sw + 8 + tw / 2) / FW, y: (CHIP_CY + 26) / FH, animIn: "pop", animInLen: 0.2 }));
       });
 
       // 4) the formats' plain pieces: the name when it is named, the score when it is said (each its own small line)
