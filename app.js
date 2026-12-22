@@ -15294,7 +15294,7 @@
             S.music = { id: track.id, title: track.title, url: track.url, duration: track.duration, creator: track.creator, landing: track.landing,
               gain: clamp(+out.music.gain || 0.5, 0.05, 1), by: "director", query: q };
             loadMusicElement();
-            if (out.beat) await beatsAfterEdit();
+            if (out.beat) await beatsAfterEdit(typeof out.beat === "object" ? out.beat : null);
           }
         } catch (e) {}
       }
@@ -16317,7 +16317,7 @@
   }
 
   // after an AI edit: wait (a little) for the beats, then put the cuts on them
-  async function beatsAfterEdit() {
+  async function beatsAfterEdit(opt) {   // opt.win: how far a cut may move to land on a beat (a template asks; 0.35 at most)
     const D = (window.SenotelDiag && window.SenotelDiag.last) || {};
     if (!S.music || !S.music.url) { D.beats = "no music"; return; }
     const url = S.music.url;
@@ -16334,7 +16334,7 @@
       const upto = S.clips.slice(0, card > 0 ? card : S.clips.length).reduce((t, c) => t + dispDur(c), 0);
       wide = { from: upto * 0.65, win: Math.min(0.35, 0.45 * 60 / a.bpm) };
     }
-    const moved = cutsToBeats(0.15, S.mode === "business", wide);
+    const moved = cutsToBeats(opt && +opt.win > 0 ? Math.min(0.35, +opt.win) : 0.15, S.mode === "business", wide);
     D.beats = a.bpm + " BPM · " + moved + (moved === 1 ? " cut" : " cuts") + " on the beat";
     if (moved) { commit(); renderTimeline(); }
   }
