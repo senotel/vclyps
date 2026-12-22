@@ -372,8 +372,11 @@
             priceShown = "arrow";
           } else {
             // the buy over the old object, the sale on the finished piece
-            if (L.bought) texts.push(small(L.bought, beforeAt, Math.max(1.6, (F.order === "result" ? beat : beat) + 0.6), 1500, { shadow: false, strokeW: 0, boxOn: true, boxColor: "#000000", boxOpacity: 0.6, boxRadius: 0.3 }));
-            if (L.sold) texts.push(small(L.sold, holdAt + 0.3, len - holdAt - 0.3, 1500, { color: INK, shadow: false, strokeW: 0, boxOn: true, boxColor: "#ffffff", boxOpacity: 0.95, boxRadius: 0.3, animIn: "pop", animInLen: 0.25 }));
+            // 0.180.0 (fuzz): both sit at y 1500, so the buy leaves before the sale comes in (short clips leave little room)
+            const bDur = L.bought ? Math.min(Math.max(1.6, beat + 0.6), Math.max(0.6, holdAt + 0.3 - beforeAt - 0.05)) : 0;
+            const sAt = L.bought ? Math.max(holdAt + 0.3, beforeAt + bDur + 0.05) : holdAt + 0.3;
+            if (L.bought) texts.push(small(L.bought, beforeAt, bDur, 1500, { shadow: false, strokeW: 0, boxOn: true, boxColor: "#000000", boxOpacity: 0.6, boxRadius: 0.3 }));
+            if (L.sold) texts.push(small(L.sold, sAt, len - sAt, 1500, { color: INK, shadow: false, strokeW: 0, boxOn: true, boxColor: "#ffffff", boxOpacity: 0.95, boxRadius: 0.3, animIn: "pop", animInLen: 0.25 }));
             priceShown = "split";
           }
         }
