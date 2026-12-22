@@ -258,13 +258,13 @@ body.dark #inspector .panel-body .ins-group > input[type="text"]:focus { backgro
 body.dark .sheet .aud-tab.active { color: #fff; }
 
 /* the groups along the top of a library: pills that scroll sideways */
-:is(#fxCats, #stkCats, #tmplCats, #capCats, #sndCats) { gap: 8px; border-bottom: 0; padding-bottom: 12px; margin-left: -20px; margin-right: -20px; padding-left: 20px; padding-right: 20px; }
-:is(#fxCats, #stkCats, #tmplCats, #capCats, #sndCats) :is(.fchip, .chip) {
+:is(#fxCats, #stkCats, #tmplCats, #capCats, #sndCats, #musicCats) { gap: 8px; border-bottom: 0; padding-bottom: 12px; margin-left: -20px; margin-right: -20px; padding-left: 20px; padding-right: 20px; }
+:is(#fxCats, #stkCats, #tmplCats, #capCats, #sndCats, #musicCats) :is(.fchip, .chip) {
   flex: 0 0 auto; min-height: 36px; margin: 0; padding: 0 15px; border: 0; border-radius: 18px; background: var(--k-fill); color: var(--k-ink);
   font-size: 14px; font-weight: 550; transition: background-color 180ms ease, color 180ms ease, scale 380ms var(--k-spring);
 }
-:is(#fxCats, #stkCats, #tmplCats, #capCats, #sndCats) :is(.fchip, .chip):active { scale: 0.94; }
-:is(#fxCats, #stkCats, #tmplCats, #capCats, #sndCats) :is(.fchip.active, .chip.selected) { border: 0; background: var(--k-ink); color: var(--k-ink-inv); }
+:is(#fxCats, #stkCats, #tmplCats, #capCats, #sndCats, #musicCats) :is(.fchip, .chip):active { scale: 0.94; }
+:is(#fxCats, #stkCats, #tmplCats, #capCats, #sndCats, #musicCats) :is(.fchip.active, .chip.selected) { border: 0; background: var(--k-ink); color: var(--k-ink-inv); }
 .sheet .filter-chips { gap: 8px; }
 .sheet .filter-chips > .fchip:not(.lib-item) { min-height: 38px; padding: 0 16px; border: 0; border-radius: 19px; background: var(--k-fill); color: var(--k-ink); font-size: 14px; font-weight: 550; transition: background-color 180ms ease, color 180ms ease, scale 380ms var(--k-spring); }
 .sheet .filter-chips > .fchip:not(.lib-item):active { scale: 0.94; }

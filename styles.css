@@ -3145,7 +3145,7 @@ body.previewFs .tr-right .icon-btn, body.previewFs .tr-time .tcode:first-child {
 /* A sheet's groups are a scrolling row of words, as in CapCut: the chosen
    one is the bright word with a rule under it. Boxed buttons that wrap to a
    second line read as a form, not as places to look. */
-#fxCats, #stkCats, #tmplCats, #capCats, #sndCats {
+#fxCats, #stkCats, #tmplCats, #capCats, #sndCats, #musicCats {
   flex-wrap: nowrap;
   overflow-x: auto;
   scrollbar-width: none;
@@ -3155,7 +3155,7 @@ body.previewFs .tr-right .icon-btn, body.previewFs .tr-time .tcode:first-child {
   border-bottom: 1px solid var(--line);
 }
 #fxCats::-webkit-scrollbar, #stkCats::-webkit-scrollbar, #tmplCats::-webkit-scrollbar, #capCats::-webkit-scrollbar, #sndCats::-webkit-scrollbar { display: none; }
-:is(#fxCats, #stkCats, #tmplCats, #capCats, #sndCats) .fchip {
+:is(#fxCats, #stkCats, #tmplCats, #capCats, #sndCats, #musicCats) .fchip {
   flex: 0 0 auto;
   padding: 8px 0 10px;
   border: 0;
@@ -3167,8 +3167,8 @@ body.previewFs .tr-right .icon-btn, body.previewFs .tr-time .tcode:first-child {
   font-weight: 500;
   margin-bottom: -1px;
 }
-:is(#fxCats, #stkCats, #tmplCats, #capCats, #sndCats) .fchip:hover { color: var(--t1); background: none; }
-:is(#fxCats, #stkCats, #tmplCats, #capCats, #sndCats) .fchip.active { color: var(--text); border-bottom-color: var(--text); background: none; }
+:is(#fxCats, #stkCats, #tmplCats, #capCats, #sndCats, #musicCats) .fchip:hover { color: var(--t1); background: none; }
+:is(#fxCats, #stkCats, #tmplCats, #capCats, #sndCats, #musicCats) .fchip.active { color: var(--text); border-bottom-color: var(--text); background: none; }
 
 /* The desktop editor (round 2) moved to the NEXT DESIGN section at the end
    of this file: CapCut desktop's four panels. */
@@ -3646,7 +3646,7 @@ body.dark .is-pressed { filter: brightness(0.8) contrast(1.05); }
 body.previewFs .transport .play-btn { background: rgba(255, 255, 255, 0.16); color: #fff; }
 #screen-editor .ms-add, #screen-editor .ms-add span, .ms-add span { color: #fff; }
 .panel-body .fchip.active, #inspector .panel-body .fchip.active, .tpl-actions .fchip.active { border-color: #dc143c; background: rgba(220, 20, 60, 0.1); color: #dc143c; }
-:is(#fxCats, #stkCats, #tmplCats, #capCats, #sndCats) .fchip.active { color: #dc143c; border-bottom-color: #dc143c; background: none; }
+:is(#fxCats, #stkCats, #tmplCats, #capCats, #sndCats, #musicCats) .fchip.active { color: #dc143c; border-bottom-color: #dc143c; background: none; }
 .anim-tile { border-radius: 12px; overflow: hidden; transition: border-color 160ms ease; }
 .anim-tile.selected { border-color: #dc143c; color: #dc143c; box-shadow: inset 0 0 0 1px #dc143c; }
 @media (max-width: 600px) { #screen-editor .transport .icon-btn:not(.play-btn) { width: 36px; height: 40px; } #screen-editor .transport .play-btn { width: 44px; height: 44px; } }

@@ -3243,8 +3243,9 @@
          directly and the worker needs no new route
        · the audio itself comes from cdn.freesound.org, also CORS-open, so it
          can be tapped into Web Audio and reaches the exported file
-       · anonymous limit is 200 searches a day PER VISITOR (per IP), which is
-         why results are cached for the session
+       · anonymous limit was 200 searches a day PER VISITOR (per IP); by
+         2026-12 it is about 10 a day, which is why the app now ships its own
+         catalogue and asks Openverse only beyond it (see 0.179.1 below)
 
      Two filters are applied to every result, and both matter:
        CC0 checked again here, not only trusted from the query string
@@ -3266,20 +3267,69 @@
       .trim() || "Untitled";
   }
 
-  async function searchMusic(q) {
-    const key = (q || "").trim().toLowerCase() || MUSIC_DEFAULT;
-    if (musicCache.has(key)) return musicCache.get(key);
+  /* 0.179.1 THE MUSIC CATALOGUE. Openverse now lets a visitor without a key search only about 10 times a day
+     (header x-ratelimit-limit-anon_search), counted per address, and a phone network shares one address between
+     many people: Music answered "Too many searches" for most of them, and the music an Auto template or the
+     Director asks for was silently left out. So the app ships a catalogue of its own (music-library.json, built
+     by NO UPLOAD/tools/build-music-library.mjs): public-domain tracks from Freesound, grouped by mood. Music is
+     found there first, at once and offline from the search; the live search only adds to it when the catalogue
+     has little for the words asked, and a refusal is remembered until the time Openverse says it ends. */
+  const MUSIC_CDN = "https://cdn.freesound.org/previews/";
+  const MUSIC_ENOUGH = 12;       // this many catalogue matches and the live search is left alone
+  const musicLib = { asked: null, groups: [], rows: [], group: "All", page: 1, key: "" };
+  function loadMusicLib() {
+    if (!musicLib.asked) {
+      musicLib.asked = fetch("music-library.json").then((r) => (r.ok ? r.json() : null)).then((d) => {
+        if (!d || d.licence !== "CC0" || !Array.isArray(d.t)) return;
+        musicLib.groups = d.groups || [];
+        musicLib.rows = d.t.filter((r) => r && typeof r[1] === "string" && r[2] >= 20).map((r) => ({
+          id: "fs" + r[0], title: r[3], url: MUSIC_CDN + r[1], duration: r[2], creator: r[5] || "",
+          landing: "https://freesound.org/s/" + r[0] + "/", g: r[4],
+          tags: String(r[6] || "").split(" ").filter(Boolean),
+          find: (r[3] + " " + (r[6] || "") + " " + (musicLib.groups[r[4]] || "")).toLowerCase().replace(/[_.\-]+/g, " ")
+        }));
+      }).catch(() => {});
+    }
+    return musicLib.asked;
+  }
+  /* The catalogue's answer to a search: every word asked for (not "music" itself) is looked for in a track's
+     name, tags and mood. Tracks with all the words come first, then those with some, most words first. */
+  function musicLibFind(q) {
+    const words = String(q || "").toLowerCase().replace(/[_.\-]+/g, " ").split(/[^a-z0-9]+/)
+      .filter((w) => w.length > 1 && w !== "music" && w !== "song" && w !== "songs" && w !== "track");
+    if (!words.length) return musicLib.rows.slice();
+    const hit = [];
+    musicLib.rows.forEach((t, i) => {
+      let n = 0;
+      words.forEach((w) => { if (t.find.indexOf(w) >= 0) n++; });
+      if (n) hit.push([n, i, t]);
+    });
+    hit.sort((a, b) => b[0] - a[0] || a[1] - b[1]);
+    const all = hit.filter((h) => h[0] === words.length);
+    return (all.length >= 3 ? all : hit).map((h) => h[2]);
+  }
+  // the live search is off after a refusal, until the time Openverse gave (kept across reloads)
+  function musicLiveOff() {
+    let until = 0;
+    try { until = +localStorage.getItem("eth-music-live-off") || 0; } catch (e) {}
+    return Date.now() < until;
+  }
+  function musicLiveRefused(res) {
+    const wait = Math.min(86400, Math.max(600, +(res.headers && res.headers.get("retry-after")) || 3600));
+    try { localStorage.setItem("eth-music-live-off", String(Date.now() + wait * 1000)); } catch (e) {}
+  }
+  async function searchMusicLive(key) {
     /* 20 is the ceiling for anonymous requests. Asking for 40 is not rounded
        down, it is refused outright with a 401, so the whole library looked
        unreachable. */
     const url = MUSIC_API + "?q=" + encodeURIComponent(key) + "&license=cc0&page_size=20";
     const res = await fetch(url, { headers: { Accept: "application/json" } });
-    if (res.status === 429) throw new Error("rate");
+    if (res.status === 429) { musicLiveRefused(res); throw new Error("rate"); }
     if (!res.ok) throw new Error("http " + res.status);
     const data = await res.json();
-    const tracks = (data.results || [])
+    return (data.results || [])
       .filter((r) => r && r.license === "cc0" && typeof r.url === "string"
-        && r.url.indexOf("https://cdn.freesound.org/") === 0
+        && r.url.indexOf(MUSIC_CDN) === 0
         && (r.duration || 0) >= 20000)
       .map((r) => ({
         id: String(r.id),
@@ -3292,7 +3342,23 @@
            a vocal track; see pickTrack() in brain.js. Not stored with S.music. */
         tags: (Array.isArray(r.tags) ? r.tags : []).map((x) => x && x.name).filter(Boolean).slice(0, 16)
       }));
-    musicCache.set(key, tracks);
+  }
+  /* What every caller asks (the sheet, the Director, a template): the catalogue's tracks for these words, then
+     whatever the live search adds. It only throws when there is nothing at all to give. */
+  async function searchMusic(q) {
+    const key = (q || "").trim().toLowerCase() || MUSIC_DEFAULT;
+    if (musicCache.has(key)) return musicCache.get(key);
+    await loadMusicLib();
+    const local = musicLibFind(key);
+    let live = [], failure = null;
+    if (local.length < MUSIC_ENOUGH) {
+      if (musicLiveOff()) failure = new Error("rate");
+      else { try { live = await searchMusicLive(key); } catch (e) { failure = e; } }
+    }
+    if (!local.length && failure) throw failure;
+    const have = new Set(local.map((t) => t.url));
+    const tracks = local.concat(live.filter((t) => !have.has(t.url)));
+    if (!failure) musicCache.set(key, tracks);
     return tracks;
   }
 
@@ -3346,60 +3412,103 @@
     return m + ":" + (r < 10 ? "0" : "") + r;
   }
 
+  /* 0.179.1: the catalogue is drawn at once, by mood (the chips) or by the words typed; the live search, when it
+     is asked at all, adds its tracks under them. Nothing here waits on the network to show music. */
+  function musicRow(t) {
+    const row = mk("div", "snd-row mus-row");
+    const meta = mk("div", "mus-meta");
+    meta.appendChild(mk("span", "snd-name", ""));
+    meta.lastChild.textContent = t.title;
+    if (t.creator) {
+      const by = mk("span", "mus-by", "");
+      by.textContent = t.creator;
+      meta.appendChild(by);
+    }
+    row.appendChild(meta);
+    row.appendChild(mk("span", "snd-dur", fmtLen(t.duration)));
+
+    const hear = mk("button", "snd-hear", "");
+    hear.title = "Preview";
+    hear.setAttribute("aria-label", "Preview " + t.title);
+    hear.innerHTML = '<svg viewBox="0 0 24 24" width="13" height="13" fill="currentColor"><polygon points="6 3 20 12 6 21 6 3"></polygon></svg>';
+    hear.addEventListener("click", () => previewMusic(t, row));
+
+    const use = mk("button", "snd-add", S.music && S.music.id === t.id ? "In use" : "Use");
+    use.addEventListener("click", () => useMusic(t));
+
+    row.appendChild(hear);
+    row.appendChild(use);
+    return row;
+  }
+  // "All" takes a track from each mood in turn, so its first page is not one mood's
+  function musicMix(rows) {
+    const by = {}, out = [];
+    rows.forEach((t) => { (by[t.g] = by[t.g] || []).push(t); });
+    const lists = Object.keys(by).map((k) => by[k]);
+    for (let i = 0; out.length < rows.length; i++) lists.forEach((l) => { if (l[i]) out.push(l[i]); });
+    return out;
+  }
   async function renderMusic() {
-    const grid = $("musicGrid"), status = $("musicStatus");
+    const grid = $("musicGrid"), status = $("musicStatus"), cats = $("musicCats");
     if (!grid || !status) return;
     const q = ($("musicSearch").value || "").trim();
     const token = ++musicQueryToken;
-    status.textContent = "Searching…";
-    status.classList.remove("hidden");
-    let tracks;
-    try {
-      tracks = await searchMusic(q);
-    } catch (e) {
-      if (token !== musicQueryToken) return;
+    if (!musicLib.rows.length) { status.textContent = "Loading…"; await loadMusicLib(); if (token !== musicQueryToken) return; }
+    if (q) musicLib.group = "All";          // a search looks in every mood
+    if (cats) {
+      cats.innerHTML = "";
+      if (musicLib.groups.length) ["All"].concat(musicLib.groups.filter((n, i) => musicLib.rows.some((t) => t.g === i))).forEach((n) => {
+        const b = mk("button", "fchip" + (musicLib.group === n ? " active" : ""), n);
+        b.type = "button";
+        b.addEventListener("click", () => {
+          const box = $("musicSearch");
+          if (box) box.value = "";
+          musicLib.group = n;
+          $("soundSheet").scrollTop = 0;
+          renderMusic();
+        });
+        cats.appendChild(b);
+      });
+      const on = cats.querySelector(".fchip.active");
+      if (on && on.scrollIntoView && cats.scrollWidth > cats.clientWidth) on.scrollIntoView({ block: "nearest", inline: "nearest" });
+    }
+    const gi = musicLib.groups.indexOf(musicLib.group);
+    const local = q ? musicLibFind(q) : gi >= 0 ? musicLib.rows.filter((t) => t.g === gi) : musicMix(musicLib.rows);
+    const key = musicLib.group + "|" + q.toLowerCase();
+    if (musicLib.key !== key) { musicLib.key = key; musicLib.page = 1; }
+    stopMusicPreview();
+    const draw = (extra, note) => {
       grid.innerHTML = "";
-      status.textContent = e && e.message === "rate"
-        ? "Too many searches from this connection today. It resets within 24 hours."
-        : "Couldn't reach the music library. Check your connection and try again.";
+      const list = local.concat(extra);
+      list.slice(0, musicLib.page * 40).forEach((t) => grid.appendChild(musicRow(t)));
+      if (list.length > musicLib.page * 40) {
+        const more = mk("button", "snd-more", "Show more");
+        more.type = "button";
+        more.addEventListener("click", () => { musicLib.page++; const y = $("soundSheet").scrollTop; renderMusic().then(() => { $("soundSheet").scrollTop = y; }); });
+        grid.appendChild(more);
+      }
+      status.textContent = note || (list.length ? list.length + (list.length === 1 ? " track" : " tracks") : 'No music matches "' + q + '". Try a mood, a genre or an instrument.');
+    };
+    // enough in the catalogue, nothing typed, or the live search is resting: the catalogue is the answer
+    if (!q || q.length < 2 || local.length >= MUSIC_ENOUGH) { draw([], !musicLib.rows.length ? "Couldn't load the music. Check your connection and try again." : ""); return; }
+    const cached = musicCache.get(q.toLowerCase());
+    if (cached) { const have = new Set(local.map((t) => t.url)); draw(cached.filter((t) => !have.has(t.url))); return; }
+    if (musicLiveOff()) { draw([]); return; }
+    draw([], local.length ? "" : "Searching…");
+    let live = [];
+    try { live = await searchMusicLive(q.toLowerCase()); }
+    catch (e) {
+      if (token !== musicQueryToken) return;
+      // the catalogue's answer stands; only an empty one says why there is no more
+      if (!local.length) draw([], e && e.message === "rate" ? 'No music matches "' + q + '". Try a mood, a genre or an instrument.' : "Couldn't reach the wider library. Check your connection and try again.");
       return;
     }
     /* A slower, older search must not overwrite a newer one's results. */
     if (token !== musicQueryToken) return;
-
-    grid.innerHTML = "";
-    if (!tracks.length) {
-      status.textContent = 'No music matches "' + (q || MUSIC_DEFAULT) + '". Try a mood, a genre or a tempo.';
-      return;
-    }
-    status.textContent = q ? tracks.length + " tracks" : "Try a mood, a genre or a tempo";
-
-    tracks.forEach((t) => {
-      const row = mk("div", "snd-row mus-row");
-      const meta = mk("div", "mus-meta");
-      meta.appendChild(mk("span", "snd-name", ""));
-      meta.lastChild.textContent = t.title;
-      if (t.creator) {
-        const by = mk("span", "mus-by", "");
-        by.textContent = t.creator;
-        meta.appendChild(by);
-      }
-      row.appendChild(meta);
-      row.appendChild(mk("span", "snd-dur", fmtLen(t.duration)));
-
-      const hear = mk("button", "snd-hear", "");
-      hear.title = "Preview";
-      hear.setAttribute("aria-label", "Preview " + t.title);
-      hear.innerHTML = '<svg viewBox="0 0 24 24" width="13" height="13" fill="currentColor"><polygon points="6 3 20 12 6 21 6 3"></polygon></svg>';
-      hear.addEventListener("click", () => previewMusic(t, row));
-
-      const use = mk("button", "snd-add", S.music && S.music.id === t.id ? "In use" : "Use");
-      use.addEventListener("click", () => useMusic(t));
-
-      row.appendChild(hear);
-      row.appendChild(use);
-      grid.appendChild(row);
-    });
+    const have = new Set(local.map((t) => t.url));
+    const extra = live.filter((t) => !have.has(t.url));
+    musicCache.set(q.toLowerCase(), local.concat(extra));
+    draw(extra);
   }
 
   function showAudioPane(which) {
@@ -5996,8 +6105,10 @@
   }
   function searchSfxLive(q) {
     if (sfxLive.has(q)) return Promise.resolve(sfxLive.get(q));
+    // the one daily allowance is shared with music: once Openverse has refused, it is not asked again until it says
+    if (musicLiveOff()) { sfxLive.set(q, []); return Promise.resolve([]); }
     return fetch(MUSIC_API + "?q=" + encodeURIComponent(q) + "&license=cc0&source=freesound&length=shortest&page_size=20", { headers: { Accept: "application/json" } })
-      .then((r) => (r.ok ? r.json() : { results: [] }))
+      .then((r) => { if (r.status === 429) musicLiveRefused(r); return r.ok ? r.json() : { results: [] }; })
       .then((d) => {
         const out = [];
         (d.results || []).forEach((r) => {

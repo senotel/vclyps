@@ -42,11 +42,11 @@
   <link rel="icon" type="image/svg+xml" href="brand/favicon.svg?v=0.91.2" />
   <link rel="manifest" href="manifest.webmanifest?v=0.91.2" />
   <link rel="apple-touch-icon" href="brand/icon-180.png?v=0.91.2" />
-  <link rel="stylesheet" href="styles.css?v=0.128.4" />
+  <link rel="stylesheet" href="styles.css?v=0.179.1" />
   <link rel="stylesheet" href="landing.css" />
   <link rel="stylesheet" href="public.css?v=0.128.4" />
   <link rel="stylesheet" href="editor-plus.css?v=0.175.1" />
-  <link rel="stylesheet" href="panel-kit.css?v=0.175.1" />
+  <link rel="stylesheet" href="panel-kit.css?v=0.179.1" />
   <link rel="stylesheet" href="next/flow.css?v=0.148.0" />
   <link rel="stylesheet" href="next/auth.css?v=0.148.0" />
   <link rel="stylesheet" href="next/onboard.css?v=0.150.0" />
@@ -821,14 +821,16 @@
         <button class="aud-tab" id="tabMine" data-pane="mine" role="tab" aria-selected="false">Your audio</button>
       </div>
 
-      <!-- MUSIC. Searched live against Openverse, restricted to CC0: public
+      <!-- MUSIC. The app's own catalogue (music-library.json) by mood, and a
+           live search of Openverse beyond it; both restricted to CC0: public
            domain, free for commercial use, no credit required. That licence
            is the only one safe for people who post what they make, which is
            everyone who uses this. -->
       <div class="aud-pane" id="musicPane" role="tabpanel">
         <div class="snd-search">
-          <input type="search" id="musicSearch" placeholder="Search music: lofi, cinematic, upbeat" autocomplete="off" spellcheck="false" aria-label="Search music" />
+          <input type="search" id="musicSearch" placeholder="Search music: lofi, piano, upbeat" autocomplete="off" spellcheck="false" aria-label="Search music" />
         </div>
+        <div class="filter-chips" id="musicCats"></div>
         <p class="mus-status" id="musicStatus"></p>
         <div class="snd-grid" id="musicGrid"></div>
         <p class="mus-licence">Royalty-free. Every track here is CC0 from Freesound, free to use in any video, including commercial ones, with no credit required.</p>
@@ -1254,7 +1256,7 @@
   <script defer src="render-clock.js"></script>
   <script defer src="export-fast.js"></script>
   <script defer src="gif.js?v=0.163.0"></script>
-  <script defer src="app.js?v=0.178.0"></script>
+  <script defer src="app.js?v=0.179.1"></script>
   <script src="next/config.js?v=0.128.4" defer></script>
   <script src="next/data.js" defer></script>
   <script src="next/supabase.js?v=0.138.0" defer></script>
