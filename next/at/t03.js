@@ -85,35 +85,35 @@
        music:  the song's mood (only when the creator chose none) */
     const FORMATS = [
       { id: "red-steps", name: "Title box, tips low", ref: "https://www.tiktok.com/@ruby..rule/video/7362706922228813089",
-        mode: "steps", title: "box", tBg: "#e2465b", tY: 300, tPx: 50, tip: "plain", y: 1250, px: 44, pace: 0.9, lead: 1.0, music: "upbeat pop" },
+        mode: "steps", title: "box", tBg: "#e2465b", tY: 300, tPx: 50, tip: "plain", y: 1250, px: 52, pace: 0.9, lead: 1.0, music: "upbeat pop" },
       { id: "quiet-mid", name: "Small line, mid", ref: "https://www.tiktok.com/@denathedentist/video/7685783332382149902",
-        mode: "swap", title: "small", tY: 840, tPx: 40, tip: "small", y: 840, px: 40, pace: 1.1, music: "calm acoustic" },
+        mode: "swap", title: "small", tY: 840, tPx: 44, tip: "small", y: 840, px: 44, pace: 1.1, music: "calm acoustic" },
       { id: "serif-mid", name: "Serif, typed in", ref: "https://www.tiktok.com/@denathedentist/video/7690599582497049869",
         mode: "swap", title: "serif", tY: 820, tPx: 58, tip: "serif", y: 820, px: 54, pace: 1.15, type: true, music: "calm acoustic" },
       { id: "top-line", name: "Line on top", ref: "https://www.tiktok.com/@topknotartisanbakery/video/7366609289122811182",
         mode: "swap", title: "plain", tY: 260, tPx: 50, tip: "plain", y: 260, px: 48, pace: 1.0, music: "lofi" },
       { id: "paragraph", name: "All at once", ref: "https://www.tiktok.com/@totesforyouu/video/7082323064809065733",
-        mode: "paragraph", tY: 250, tPx: 40, music: "calm acoustic" },
+        mode: "paragraph", tY: 250, tPx: 44, music: "calm acoustic" },
       { id: "flips", name: "Title, then flips", ref: "https://www.tiktok.com/@ravengriim/video/7227527460588391723",
-        mode: "flips", title: "plain", tY: 820, tPx: 46, tip: "small", y: 250, px: 40, pace: 0.9, gap: 0.6, music: "upbeat pop" },
+        mode: "flips", title: "plain", tY: 820, tPx: 46, tip: "small", y: 250, px: 44, pace: 0.9, gap: 0.6, music: "upbeat pop" },
       { id: "shout-out", name: "Held line, sticker", ref: "https://www.tiktok.com/@homewithleanne/video/7620199199098801429",
-        mode: "held", title: "small", tY: 1080, tPx: 40, tip: "small", y: 1300, px: 36, pace: 1.1, music: "calm acoustic" },
+        mode: "held", title: "small", tY: 1080, tPx: 44, tip: "small", y: 1300, px: 40, pace: 1.1, music: "calm acoustic" },
       { id: "stack", name: "Tips stack up", ref: "https://www.tiktok.com/@ruby..rule/video/7362706922228813089",
-        mode: "stack", title: "box", tBg: "#e2465b", tY: 240, tPx: 46, tip: "left", y: 1000, px: 38, pace: 1.0, music: "upbeat pop" },
+        mode: "stack", title: "box", tBg: "#e2465b", tY: 240, tPx: 46, tip: "left", y: 1000, px: 42, pace: 1.0, music: "upbeat pop" },
       { id: "pointer", name: "Pointer tips", ref: "https://www.tiktok.com/@ruby..rule/video/7362706922228813089",
-        mode: "steps", title: "box", tBg: WHITE, tFg: INK, tY: 290, tPx: 48, tip: "pointer", y: 1240, px: 44, pace: 0.9, lead: 1.0, music: "upbeat pop" },
+        mode: "steps", title: "box", tBg: WHITE, tFg: INK, tY: 290, tPx: 48, tip: "pointer", y: 1240, px: 50, pace: 0.9, lead: 1.0, music: "upbeat pop" },
       { id: "clip-swap", name: "New clip each tip", ref: "https://www.tiktok.com/@ravengriim/video/7227527460588391723",
         mode: "steps", title: "plain", tY: 230, tPx: 46, tip: "box", y: 1180, px: 42, pace: 1.0, lead: 1.4, cut: true, music: "upbeat instrumental" },
       { id: "big-words", name: "Big words", ref: "made",
-        mode: "swap", title: "chip", tY: 260, tPx: 36, tip: "big", y: 760, px: 76, pace: 1.0, keepTitle: true, music: "upbeat instrumental" }
+        mode: "swap", title: "chip", tY: 260, tPx: 44, tip: "big", y: 760, px: 76, pace: 1.0, keepTitle: true, music: "upbeat instrumental" }
     ];
     const KEYS = ["mode", "title", "tBg", "tFg", "tY", "tPx", "tip", "y", "px", "pace", "lead", "gap", "cut", "type", "keepTitle", "music"];
 
     T.add({
       id: "talk-typed-tips", name: "Typed tips", lane: "talk", look: "talk",
       input: "media", speech: false, ai: false, tokens: 0,
-      about: "No talking: one clip of you at work, your title on top, then your tips one at a time, all typed by you. Only your words go on screen, under a song.",
-      steps: ["Film a few seconds of you at work (one clip is enough)", "Type your title on the first line, then one tip on each line after it", "Ethlenos times each line so it can be read and puts a song under it. You can change any of it after"],
+      about: "No talking: one clip of you at work, your title on top, then your tips one at a time, all typed by you. Only your words go on screen, with a song under them if one is found.",
+      steps: ["Film a few seconds of you at work (one clip is enough)", "Type your title on the first line, then one tip on each line after it", "Ethlenos times each line so it can be read and looks for a song to go under it. You can change any of it after"],
       needs: [
         { id: "clips", say: "A clip of you at work (or a photo): up to 6", check: (m) => m.filter((x) => x.type === "video" || x.type === "image").length >= 1 },
         { id: "max", say: "Up to 6 clips", soft: true, check: (m) => m.length <= MAX_MEDIA },
@@ -181,7 +181,9 @@
 
         // ── 2) the footage: the clips in order, each a share of the length, looped if they run out ──
         const isImg = (m) => m.type === "image";
-        const avail = (m) => (isImg(m) ? Infinity : Math.max(0, +m.duration - 0.2));
+        // a use stops 0.6 s short of the file's end: a clip that plays again after reading to just before its end stops the
+        // fast export (app-hunt B15), and a loop or a second part of one clip is a second use
+        const avail = (m) => (isImg(m) ? Infinity : Math.max(0, +m.duration - (+m.duration >= 2 ? 0.6 : 0.2)));
         const clips = [];
         const cuts = F.cut && tips.length ? shows.filter((x) => x.k >= 1).map((x) => x.s) : [];
         const bounds = [0].concat(cuts.filter((s) => s > 0.4 && s < len - 0.4)).concat([len]);
@@ -248,7 +250,7 @@
           const lh = 1.18, h = R.lines.length * R.px * lh + (boxed ? R.px * 0.4 : 0);
           const top = o.bottom != null ? o.bottom - h : o.top;
           const t = text({ text: R.lines.join("\n"), size: U(R.px), font: font, weight: weight, lineH: lh, color: boxed ? (o.fg || WHITE) : WHITE,
-            y: (top + h / 2) / FH, boxOn: boxed, shadow: !boxed, strokeW: boxed ? 0 : kind === "big" ? 0.06 : 0.06, shOpacity: kind === "serif" ? 0.75 : 0.72, shBlur: 0.4,
+            y: (top + h / 2) / FH, boxOn: boxed, shadow: !boxed, strokeW: boxed ? 0 : kind === "serif" ? 0.06 : 0.08, shOpacity: kind === "serif" ? 0.75 : 0.85, shBlur: 0.45,
             animIn: boxed ? "pop" : "fade", animInLen: boxed ? 0.2 : 0.22 });
           if (boxed) Object.assign(t, { boxColor: o.bg || WHITE, boxOpacity: kind === "chip" ? 0.95 : 0.94, boxRadius: kind === "chip" ? 0.5 : 0.24 });
           if (o.align) t.align = o.align;
@@ -273,7 +275,7 @@
           while (z > 26 && (F.tY || 250) + n * z * lh > 1500) z -= 2;
           const all2 = z === px ? all : join(z);
           const n2 = all2.split("\n").length, h = n2 * z * lh;
-          texts.push(text({ text: all2, start: 0, dur: len, size: U(z), weight: 600, lineH: lh, strokeW: 0.06, shOpacity: 0.75, shBlur: 0.4, y: ((F.tY || 250) + h / 2) / FH, animIn: null }));
+          texts.push(text({ text: all2, start: 0, dur: len, size: U(z), weight: 600, lineH: lh, strokeW: 0.08, shOpacity: 0.85, shBlur: 0.4, y: ((F.tY || 250) + h / 2) / FH, animIn: null }));
         } else {
           let stackTop = 0;
           shows.forEach((x) => {

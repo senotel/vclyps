@@ -319,7 +319,9 @@
         // only the trade, as said, while the title is said
         const j = cut(A.job, 24);
         const ji = findSaid(Wn, j, 0);
-        if (j && ji >= 0 && ji < P[0].i && j.split(" ").length <= 3 && keep(j)) cred = { s: Wn[ji].s, e: Wn[ji].e + 2, text: cap1(j) };
+        // (not when the opening line already says it: "Dentist" under "... as a dentist" is the same word twice)
+        const inTitle = title && (" " + norm(title) + " ").indexOf(" " + norm(j) + " ") >= 0;
+        if (j && ji >= 0 && ji < P[0].i && j.split(" ").length <= 3 && keep(j) && !inTitle) cred = { s: Wn[ji].s, e: Wn[ji].e + 2, text: cap1(j) };
       }
       const aSay = A.ask && typeof A.ask === "object" ? A.ask.say : typeof A.ask === "string" ? A.ask : "";
       if (aSay && String(aSay).trim()) {
@@ -427,7 +429,8 @@
         const R = wrapN(cred.text, 44, 800, 32, 600, 3);
         const tx = text({ text: R.lines.join("\n"), size: U(R.px), weight: 600, color: INK, shadow: false, boxOn: true, boxColor: WHITE, boxOpacity: 0.96, boxRadius: 0.24,
           y: (1330 + ((R.lines.length - 1) * R.px * 1.2) / 2) / FH });
-        if (put(tx, s, e)) hush(s, Math.min(e, cred.e));
+        // the captions stay away for as long as the box shows (they sit at the same height)
+        if (put(tx, s, e)) hush(s, e);
       }
       // the said comment ask, held to the end
       if (ask && F.ask === "box") {

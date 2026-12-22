@@ -33,7 +33,7 @@
     const HEAVY = "Anton", FONT = "Inter";
     const PAD = 96;                     // clear of the feed's side buttons
     const BEAT = 0.5;                   // one beat at 120 BPM: every clip is a whole number of beats
-    const MAX_CLIPS = 14, MIN_CLIPS = 3, MAX_WORD = 24, MAX_LINES = 8;
+    const MAX_CLIPS = 14, MIN_CLIPS = 3, MAX_WORD = 24, MAX_LINE = 60, MAX_LINES = 8;   // MAX_WORD: the hint; a longer typed line is kept whole up to MAX_LINE (re-audit: it was cut at 24, dropping typed words)
     const BUDGET = 24;                  // seconds: the real ones run 8 to 18 s
     const MSG_NONE = "Add your clips first: a rich close-up to start, the making, and the finished thing last.";
     const MSG_FEW = "A beat montage needs a few moments: add at least 3 clips (a close-up to start, the making, the finished thing last), then try again.";
@@ -160,7 +160,7 @@
         if (!all.some((m) => m.type === "video")) throw new Error(MSG_PHOTOS);
         if (!media.some((m) => m.type === "video")) throw new Error(MSG_SHORT);
         if (media.length < MIN_CLIPS) throw new Error(all.length >= MIN_CLIPS ? MSG_SHORT : MSG_FEW);
-        const lines = (Array.isArray(opt.labels) ? opt.labels : []).map((x) => tidy(x, MAX_WORD)).filter(Boolean).slice(0, MAX_LINES);
+        const lines = (Array.isArray(opt.labels) ? opt.labels : []).map((x) => tidy(x, MAX_LINE)).filter(Boolean).slice(0, MAX_LINES);
         if (!lines.length) throw new Error(MSG_WORDS);
         let dropped = 0;
         if (media.length > MAX_CLIPS) {   // the hook, the payoff, and an even spread of the making between
@@ -239,7 +239,7 @@
             const lh = px * 1.12, wmax = Math.max.apply(null, stackLines.map((l) => widthOf(l, px, 400, HEAVY)));
             const y0 = 300 + (stackLines.length - 1) * lh / 2;
             texts.push(text({ text: stackLines.join("\n"), start: +s0.toFixed(3), dur: +((len - 0.02) - s0).toFixed(3), size: U(px), align: "left", lineH: 1.12,
-              x: (PAD + wmax / 2) / FW, y: Math.min(1300, y0) / FH, shOpacity: 0.55, animIn: null }));
+              x: (PAD + wmax / 2) / FW, y: Math.min(1300, y0) / FH, shOpacity: 0.8, shBlur: 0.35, animIn: null }));
             // the earlier list ends where the longer one starts (never two lists on each other)
             for (let q = texts.length - 2; q >= 0; q--) if (texts[q]._stack) { texts[q].dur = +Math.max(0.3, s0 - texts[q].start).toFixed(3); break; }
             texts[texts.length - 1]._stack = true;
@@ -256,7 +256,7 @@
           const px0 = F.small ? 96 : big ? 190 : F.place === "under" ? 120 : 130;
           const maxW = win && F.place === "big" ? Math.min(W, win.w - 80) : W;
           const cy = F.place === "big" ? (win ? (win.cy * FH - win.h / 2 + 270) : 760) : F.place === "centre" ? 900 : F.place === "under" ? (TALL.cy * FH + TALL.h / 2 + 150) : 1330;
-          const shared = { color: col, shOpacity: dark ? 0.3 : 0.45 };
+          const shared = { color: col, shOpacity: dark ? 0.3 : 0.7, shBlur: 0.35, strokeW: dark ? 0 : 0.035 };   // re-audit: yellow on white milk faded out (0.45)
           // inside a window: the whole block stays inside it (a long line moves down from the top)
           const keepIn = (h) => (win && F.place === "big" ? clamp(cy, win.cy * FH - win.h / 2 + 40 + h / 2, win.cy * FH + win.h / 2 - 40 - h / 2) : cy);
           const flash = F.reveal === "flash" && toks.length > 1 && (e0 - s0) / toks.length >= 0.4;

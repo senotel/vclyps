@@ -204,7 +204,7 @@
         function block(s, kind, y, opt2) {
           opt2 = opt2 || {};
           const w = kind === "chip" ? 600 : kind === "big" ? 820 : kind === "bold" ? 800 : 700;
-          const px = opt2.px || (kind === "big" ? 78 : kind === "bold" ? 60 : kind === "chip" ? 50 : 50);
+          const px = opt2.px || (kind === "big" ? 78 : kind === "bold" ? 60 : kind === "chip" ? 58 : 56);   // re-audit: chips 50 → 58, labels 50 → 56 (read on a phone)
           const R = wrapN(s, px, opt2.maxW || (kind === "chip" ? 760 : 860), Math.max(28, Math.round(px * 0.62)), w, opt2.lines || 3);
           const boxed = kind === "chip";
           const t2 = text({ text: R.lines.join("\n"), size: U(R.px), weight: w, lineH: 1.16, y: y / FH, color: boxed ? INK : kind === "big" && opt2.yellow ? YELLOW : WHITE,
@@ -219,7 +219,7 @@
           const a = F.open === "steps" ? 0 : heroMark ? heroMark.s : 0;
           put(block(title, "big", F.tY || 250, { yellow: true, lines: 3 }), a, Math.min(len, a + Math.max(3, readT(title))));
         } else if (F.title === "small" && heroMark && F.open !== "steps") {
-          put(block(title, "label", F.tY || 1010, { px: 54, lines: 2, maxW: 860 }), heroMark.s, heroMark.e);
+          put(block(title, "label", F.tY || 1010, { px: 62, lines: 2, maxW: 860 }), heroMark.s, heroMark.e);
         }
         // each step's line, on its own clip
         if (F.chip && F.chip !== "none") {
@@ -251,7 +251,7 @@
           }
         }
         // the dish at the end, after the steps: its name over it (the steps-first looks)
-        if (F.open === "steps" && F.title === "small" && endM) put(block(title, "label", F.tY || 1010, { px: 54, lines: 2, maxW: 860 }), endM.s, endLine ? Math.min(len, endM.s + 1.6) : len);
+        if (F.open === "steps" && F.title === "small" && endM) put(block(title, "label", F.tY || 1010, { px: 62, lines: 2, maxW: 860 }), endM.s, endLine ? Math.min(len, endM.s + 1.6) : len);
 
         return {
           clips: clips,

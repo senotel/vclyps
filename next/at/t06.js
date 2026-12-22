@@ -201,7 +201,7 @@
           const lh = font === COND ? 1.08 : 1.18, h = R.lines.length * R.px * lh + (boxed ? R.px * 0.42 : 0);
           const top = o.mid != null ? o.mid - h / 2 : o.top;
           const tx = text({ text: R.lines.join("\n"), size: U(R.px), font: font, weight: weight, lineH: lh, color: boxed ? (o.fg || INK) : (o.color || WHITE),
-            y: (top + h / 2) / FH, boxOn: boxed, shadow: !boxed, strokeW: boxed ? 0 : 0.05, shOpacity: 0.7, shBlur: 0.4, animIn: boxed ? "pop" : "fade", animInLen: boxed ? 0.2 : 0.24 });
+            y: (top + h / 2) / FH, boxOn: boxed, shadow: !boxed, strokeW: boxed ? 0 : 0.06, shOpacity: 0.85, shBlur: 0.45, animIn: boxed ? "pop" : "fade", animInLen: boxed ? 0.2 : 0.24 });
           if (boxed) Object.assign(tx, { boxColor: o.bg || WHITE, boxOpacity: 0.96, boxRadius: kind === "chip" ? 0.3 : 0.2 });
           if (o.left != null) { tx.align = "left"; }
           const w = Math.max.apply(null, R.lines.map((l) => widthOf(l, R.px, weight, font))) + (boxed ? R.px * 0.64 : 0);
@@ -212,12 +212,14 @@
         // the title: over the opener, or over the first seconds of the first pick
         const first = spans[0];
         // a short first clip: the title gives way early, so the first name still gets 1.8 s
-        const titleE = opener ? first.e : Math.max(Math.min(first.e - 1.8, first.s + tT), Math.min(first.s + 1.8, first.e - 0.6));
+        const titleE0 = opener ? first.e : Math.max(Math.min(first.e - 1.8, first.s + tT), Math.min(first.s + 1.8, first.e - 0.6));
+        // the big title holds a little longer, but the first name still starts only after it has gone (fuzz: they met for 0.4 s)
+        const titleE = F.title === "big" && !opener ? Math.max(titleE0, Math.min(first.e - 1.8, 2.6)) : titleE0;
         if (F.title && F.title !== "none") {
           const kind = F.title === "big" ? "cond" : F.title === "chip" ? "chip" : F.title === "serif" ? "serif" : F.title === "small" ? "small" : "plain";
           const s = F.title === "big" ? title.toUpperCase() : title;
           const B = block(s, kind, { px: F.tPx || 56, mid: F.tY || 330, maxW: F.title === "big" ? 940 : 840, lines: F.title === "big" ? 4 : 3, color: F.tColor, bg: WHITE, fg: INK });
-          put(B.t, 0, F.title === "big" ? Math.max(titleE, Math.min(first.e, 2.6)) : titleE);
+          put(B.t, 0, F.title === "big" && opener ? Math.max(titleE, Math.min(first.e, 2.6)) : titleE);
         }
         // each pick's name (and where, when typed and the look shows it) on its clip
         spans.filter((x) => x.k >= 0 && x.k < P).forEach((x) => {
@@ -292,7 +294,7 @@
           (opener ? ". Your first clip opens it" : "") + (closer ? ", your last clip closes it" : "") + (ask && F.ask ? ". Ends on \"" + ask + "\"" : "") +
           (cut ? ". " + cut + " typed pick" + (cut === 1 ? " has" : "s have") + " no clip and " + (cut === 1 ? "was" : "were") + " left out: add one clip per pick" : "") +
           (unused > 0 ? ". " + unused + " clip" + (unused === 1 ? " was" : "s were") + " not used (one per pick, plus a first and a last)" : "") +
-          (own ? ". Each clip keeps its own sound" : ". Your clips are muted under a song") + ", " + len.toFixed(1) + " s.";
+          (own ? ". Each clip keeps its own sound" : ". Your clips are muted, with a song under them if one is found") + ", " + len.toFixed(1) + " s.";
         return out;
       }
     });

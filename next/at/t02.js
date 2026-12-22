@@ -167,7 +167,7 @@
     { id: "rant-proof", name: "Rant, then proof", ref: "https://www.tiktok.com/@thetacofiend/video/7631344421933534478",
       card: "plain", cardY: 330, cardPx: 56, cardEnd: 3.5, broll: "reasons", cap: "classic", capY: 0.7, hl: false },
     { id: "over-work", name: "Over your work", ref: "https://www.tiktok.com/@brookibakehouse/video/7212574965290257665",
-      card: "none", broll: "over", cap: "minimal", capY: 0.5, hl: false },
+      card: "none", broll: "over", cap: "subtitle", capY: 0.5, hl: false },
     { id: "agree", name: "Agree or not", ref: "https://www.tiktok.com/@courtneypaige_hairology/video/7377467726165593376",
       card: "box", cardY: 1180, cardPx: 52, cardEnd: 4.5, key: true, ask: "thumbs", cap: "subtitle", capY: 0.78, hl: false },
     { id: "jump-cuts", name: "Jump cuts", ref: "https://www.tiktok.com/@samanthasantor/video/7317772742948949290",
@@ -379,12 +379,14 @@
           if (!at.length) for (let t = claimE + 1; t < endAt - 2 && at.length < extras.length; t += 6) at.push(t);
           at.slice(0, extras.length).forEach((s, k) => lay(extras[k], s, Math.min(endAt, s + 3.5, k + 1 < at.length ? at[k + 1] - 0.3 : endAt), k));
         } else {
-          let t = claimE + 0.5, k = 0;
-          while (t < endAt - 1 && k < 24) {
-            const m = extras[k % extras.length];
+          // each added clip once (a clip placed twice breaks the fast export and repeats the same shot), the face between them
+          const span = endAt - (claimE + 0.5), n = extras.length, gapF = n > 1 ? Math.max(0, (span - n * 5) / (n - 1)) : 0;
+          let t = claimE + 0.5;
+          extras.slice(0, 24).forEach((m, k) => {
+            if (t >= endAt - 1) return;
             const d = Math.min(endAt - t, m.type === "video" && +m.duration > 0 ? Math.min(5, +m.duration) : 4);
-            lay(m, t, t + d, k); t += d; k++;
-          }
+            lay(m, t, t + d, k); t += d + Math.min(gapF, 4);
+          });
         }
       }
 

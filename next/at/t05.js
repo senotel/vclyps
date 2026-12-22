@@ -298,6 +298,9 @@
         return { i: q.i, qj: q.j, j: Math.max(q.j, j), s: Wn[q.i].s, e: Wn[Math.max(q.j, j)].e, label: label };
       }
       let wrong = part(A.mistake, 0);
+      // a wrong way said as a warning ("do not stir it", "never rinse"): its words are the advice, so a ✗ beside them
+      // would read the other way round ("✗ Do not stir"); the ✗ still marks the moment, without the label
+      if (wrong && /^(do\s+not|don'?t|dont|never|avoid|stop|no\s+need)\b/i.test(wrong.label.replace(/[’]/g, "'"))) wrong.label = "";
       // the right way usually comes after the wrong way; said first ("toss it, and don't stir it"), it is still the right way
       let right = part(A.fix, wrong ? wrong.i + 1 : 0) || (wrong ? part(A.fix, 0) : null);
       if (wrong && right && (Math.abs(right.s - wrong.s) < 1 || (right.i <= wrong.qj && right.qj >= wrong.i))) right = null;
@@ -345,7 +348,9 @@
         const endAt = Math.min(len, lastE + 0.5);
         if (extras.length) payClip = extras[0];
         else {
-          const a = resS != null ? resS : Math.max(0, endAt - 2.2), b = Math.min(endAt, a + 2.4);
+          // it stops 0.6 s short of the file's end: the whole video plays again after it, and a part read to just before the
+          // end, then played again, stops the fast export (app-hunt B15)
+          const a = resS != null ? resS : Math.max(0, endAt - 2.2), b = Math.min(endAt, a + 2.4, len - 0.6);
           // its sound plays only when the said line to the viewer is in it (then that line is the hook, heard twice as a loop)
           const heard = !!(hook && hook.s >= a - 0.05 && hook.e <= b + 0.05);
           if (b - a >= 1 && a > 2) segs = [{ a: a, b: b, extra: true, muted: !heard }, { a: 0, b: endAt }];
@@ -363,7 +368,10 @@
         if (segs.length < 2) segs = null;
       } else if (F.slow && right) {
         const a = right.s, b = Math.min(right.end, right.s + 2.2), at = Math.min(len, right.end);
-        if (b - a >= 0.8 && at < len - 0.2) segs = [{ a: 0, b: at }, { a: a, b: b, extra: true, muted: true, sp: 0.5 }, { a: at, b: len }];
+        // the replay goes in where the right way ends; when that is the video's last moments, after the whole video (a part
+        // read to just before the file's end and then played again stops the fast export: app-hunt B15)
+        if (b - a >= 0.8 && at < len - 0.6) segs = [{ a: 0, b: at }, { a: a, b: b, extra: true, muted: true, sp: 0.5 }, { a: at, b: len }];
+        else if (b - a >= 0.8) segs = [{ a: 0, b: len }, { a: a, b: b, extra: true, muted: true, sp: 0.5 }];
       }
       let total = len;
       if (segs) { let t = 0; segs.forEach((g) => { g.sp = g.sp || 1; g.t = t; t += (g.b - g.a) / g.sp; }); total = t; }

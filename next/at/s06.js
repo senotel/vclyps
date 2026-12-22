@@ -216,6 +216,12 @@
           }
         }
 
+        // a typed part that is also said at the start ("Part 2" typed, "part two of…" said): its caption steps aside too
+        if (part && !partAt) {
+          const p = saidParts(W, 0, Math.min(W.length, 60)).find((q) => q.n === partN && W[q.i].s < Math.min(20, TD * 0.4));
+          if (p) partAt = { s: W[p.i].s, e: endOfWord(W[p.j + 1] && norm(W[p.j + 1].w) === "of" ? W[p.j + 1] : W[p.j]) };
+        }
+
         // ── 2) the said lines ──
         const ok = A && typeof A === "object" && !Array.isArray(A);
         const sayOf = (k) => (ok && A[k] && typeof A[k] === "object" && typeof A[k].say === "string" ? A[k].say.trim() : ok && typeof A[k] === "string" ? A[k].trim() : "");
@@ -311,6 +317,10 @@
         if (F.freeze) {
           const lp = pieces[pieces.length - 1], d = 1.3, piece = Math.min(0.15, lp.b - lp.a);
           if (piece > 0.05) {
+            // the held frame carries on from the story's last clip (trimmed by the same piece), never jumps back in the
+            // file: a jump back just before a file's end stops the fast export
+            const lc = clips[clips.length - 1];
+            lc.out = +(lp.b - piece).toFixed(3); t -= piece;
             clips.push({ mediaId: Tm.id, in: +(lp.b - piece).toFixed(3), out: +lp.b.toFixed(3), speed: +(piece / d).toFixed(4), muted: true, volume: 0, zoom: 1, kf: { zoom: [[0, 1, "linear"], [d, 1.1, "smooth"]] } });
             skip.push({ s: +t.toFixed(3), e: +(t + d).toFixed(3) });
             t += d; froze = true;
@@ -347,14 +357,14 @@
             const s = part.toUpperCase(), R = wrapN(s, 88, 820, 48, 800, 1);
             if (R) { texts.push(text({ text: R.lines[0], start: P0, dur: +Math.min(2.4, storyEnd - P0).toFixed(3), size: U(R.px), weight: 800, color: INK, shadow: false, boxOn: true, boxColor: "#ffffff", boxOpacity: 1, boxRadius: 0.22, y: 380 / FH, animIn: "fade", animInLen: 0.2 })); partShown = true; }
           } else if (F.part === "role") {
-            const s = title ? title + " (" + part + ")" : part, R = wrapN(s, 38, 820, 28, 700, 2);
+            const s = title ? title + " (" + part + ")" : part, R = wrapN(s, 44, 860, 30, 700, 2);
             if (R) { texts.push(text({ text: R.lines.join("\n"), start: 0, dur: +len.toFixed(3), size: U(R.px), weight: 700, lineH: 1.15, color: INK, shadow: false, boxOn: true, boxColor: "#ffffff", boxOpacity: 0.95, boxRadius: 0.3, y: (240 + (R.lines.length - 1) * R.px * 0.6) / FH, animIn: null })); partShown = true; }
           } else if (F.part === "spine") {
             if (partOf && partOf <= 12) {
               const dots = Array.from({ length: partOf }, (_, k) => (k + 1 <= partN ? "\u25CF" : "\u25CB")).join(" ");
-              texts.push(text({ text: dots, start: 0, dur: +len.toFixed(3), size: U(34), weight: 400, y: 200 / FH, animIn: null }));
+              texts.push(text({ text: dots, start: 0, dur: +len.toFixed(3), size: U(38), weight: 400, strokeW: 0.06, shOpacity: 0.8, shBlur: 0.45, y: 200 / FH, animIn: null }));
             }
-            texts.push(text({ text: part, start: 0, dur: +len.toFixed(3), size: U(36), weight: 600, y: (partOf ? 262 : 230) / FH, animIn: null }));
+            texts.push(text({ text: part, start: 0, dur: +len.toFixed(3), size: U(44), weight: 700, strokeW: 0.06, shOpacity: 0.8, shBlur: 0.45, y: (partOf ? 268 : 230) / FH, animIn: null }));
             partShown = true;
           } else if (F.part === "serif") {
             const L = title ? [title, part] : [part];
@@ -368,11 +378,11 @@
             hush(P0, P0 + Math.min(2.2, storyEnd - P0));
             partShown = true;
           } else if (F.part === "corner") {
-            const w = widthOf(part, 36, 700) + 36 * 1.2;
-            texts.push(text({ text: part, start: 0, dur: +len.toFixed(3), size: U(36), weight: 700, color: INK, shadow: false, boxOn: true, boxColor: "#ffffff", boxOpacity: 0.94, boxRadius: 0.35, x: Math.min(0.5, (90 + w / 2) / FW), y: 230 / FH, animIn: null }));
+            const w = widthOf(part, 42, 700) + 42 * 1.2;
+            texts.push(text({ text: part, start: 0, dur: +len.toFixed(3), size: U(42), weight: 700, color: INK, shadow: false, boxOn: true, boxColor: "#ffffff", boxOpacity: 0.94, boxRadius: 0.35, x: Math.min(0.5, (90 + w / 2) / FW), y: 230 / FH, animIn: null }));
             partShown = true;
           } else {   // small, at the top, for the first seconds
-            texts.push(text({ text: part, start: P0, dur: +Math.min(openTo - P0 + 0.5, storyEnd - P0).toFixed(3), size: U(40), weight: 700, shOpacity: 0.6, shBlur: 0.4, y: 250 / FH, animIn: null }));
+            texts.push(text({ text: part, start: P0, dur: +Math.min(openTo - P0 + 0.5, storyEnd - P0).toFixed(3), size: U(50), weight: 700, strokeW: 0.06, shOpacity: 0.8, shBlur: 0.45, y: 250 / FH, animIn: null }));
             partShown = true;
           }
         }
@@ -381,7 +391,9 @@
           const R = wrapN(recap.text.replace(/^./, (c) => c.toUpperCase()), 46, 860, 32, 600, 5);
           if (R) {
             const lines = R.lines.slice();
-            if (part) { lines.push(part); partShown = true; }
+            // the part under the recap, unless the recap already says it ("Part 2 of the wedding cake…")
+            if (part && !new RegExp("\\b(part|pt|ep|episode)\\s+(" + partN + "|" + (Object.keys(NUM).find((k) => NUM[k] === partN) || "-") + ")\\b", "i").test(recap.text)) lines.push(part);
+            if (part) partShown = true;
             texts.push(text({ text: lines.join("\n"), start: P0, dur: +(openTo - P0).toFixed(3), size: U(R.px), weight: 600, lineH: 1.18, shadow: false,
               boxOn: true, boxColor: "#000000", boxOpacity: 0.82, boxRadius: 0.18, y: 0.7, animIn: null, animOut: "fade", animOutLen: 0.2 }));
             hush(P0, openTo);
