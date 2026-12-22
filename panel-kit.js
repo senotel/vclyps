@@ -17,7 +17,7 @@
   if (typeof document === "undefined" || typeof MutationObserver === "undefined") return;
 
   var SEG = ".ins-seg:not(.seg-switch), .aud-tabs";
-  var ROOTS = "#inspector, .sheet, #screen-settings, .fp-sheet";
+  var ROOTS = "#inspector, .sheet, #screen-settings, .fp-sheet, #expPostSlot";   // 0.180.1: the post panel's bar, while it sits in the export card
   var MENUS = ".tr-menu, .kf-menu, .wk-menu, .ctx-menu";
   var mem = new Map();          // a bar's key -> where its highlight last was { x, w }
   var locks = new WeakMap();    // a panel or sheet -> { key, h }: the height it holds while open

@@ -910,6 +910,20 @@
   $("stageAddBtn").addEventListener("click", () => openPicker("editor"));
   $("tbAdd").addEventListener("click", () => openPicker("editor"));
   $("tbTidy").addEventListener("click", () => openTidy());
+  /* 0.180.1: a bar of choices stands where a drop-down was (Tidy's pause length, where a post is for).
+     Its value is the lit button's data-v. */
+  function segValue(id, fallback) {
+    const b = document.querySelector("#" + id + " > button.active");
+    return b ? b.dataset.v : fallback;
+  }
+  function wireSeg(id) {
+    const all = Array.prototype.slice.call(document.querySelectorAll("#" + id + " > button"));
+    all.forEach((b) => b.addEventListener("click", () => {
+      all.forEach((o) => { o.classList.toggle("active", o === b); o.setAttribute("aria-pressed", o === b ? "true" : "false"); });
+    }));
+  }
+  wireSeg("tidyGap");
+  wireSeg("postPlatform");
   $("tidyPauses").addEventListener("click", () => runTidy("pauses"));
   $("tidyFillers").addEventListener("click", () => runTidy("fillers"));
   $("tidyTakes").addEventListener("click", () => runTidy("takes"));
@@ -2707,7 +2721,7 @@
       say("Finding the words…");
       if (!(await ensureTimedWords(say))) { say("No speech found. These tools work on talking videos."); return; }
       if (kind === "transcript") { say(""); renderTranscript(); return; }
-      const spans = kind === "pauses" ? pauseSpans(+$("tidyGap").value || 0.6)
+      const spans = kind === "pauses" ? pauseSpans(+segValue("tidyGap", "0.6") || 0.6)
         : kind === "takes" ? badTakeSpans() : fillerSpans();
       if (!spans.length) {
         say(kind === "pauses" ? "No pauses that long. Nothing changed."
@@ -2849,7 +2863,7 @@
         transcript: editTranscript(),
         texts: S.texts.map((t) => t.text).filter(Boolean),
         note: $("postNote").value.trim(),
-        platform: $("postPlatform").value
+        platform: segValue("postPlatform", "any")
       });
       $("postTitle").value = out.title || "";
       $("postDesc").value = out.description || "";
@@ -2857,7 +2871,7 @@
       $("postOut").classList.remove("hidden");
       $("postWrite").textContent = "Write again";
       say("Edit anything you like, then copy it into the app you post from.");
-      recordEdit("post-text", { platform: $("postPlatform").value, tags: (out.hashtags || []).length });
+      recordEdit("post-text", { platform: segValue("postPlatform", "any"), tags: (out.hashtags || []).length });
     } catch (e) {
       say((e && e.message) || "Couldn't write the post text. Try again in a moment.");
     } finally {

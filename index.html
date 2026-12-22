@@ -46,7 +46,7 @@
   <link rel="stylesheet" href="landing.css" />
   <link rel="stylesheet" href="public.css?v=0.128.4" />
   <link rel="stylesheet" href="editor-plus.css?v=0.175.1" />
-  <link rel="stylesheet" href="panel-kit.css?v=0.179.1" />
+  <link rel="stylesheet" href="panel-kit.css?v=0.180.1" />
   <link rel="stylesheet" href="next/flow.css?v=0.148.0" />
   <link rel="stylesheet" href="next/auth.css?v=0.148.0" />
   <link rel="stylesheet" href="next/onboard.css?v=0.150.0" />
@@ -873,13 +873,9 @@
       </div>
       <div class="post-panel" id="postPanel">
         <div class="post-ask">
-          <label class="visually-hidden" for="postPlatform">Where you will post</label>
-          <select id="postPlatform">
-            <option value="any">Any platform</option>
-            <option value="tiktok">TikTok</option>
-            <option value="youtube">YouTube Shorts</option>
-            <option value="instagram">Instagram Reels</option>
-          </select>
+          <div class="ins-seg post-seg" id="postPlatform" role="group" aria-label="Where you will post">
+            <button type="button" class="active" data-v="any" aria-pressed="true">Any</button><button type="button" data-v="tiktok" aria-pressed="false">TikTok</button><button type="button" data-v="youtube" aria-pressed="false">Shorts</button><button type="button" data-v="instagram" aria-pressed="false">Reels</button>
+          </div>
           <button class="secondary-btn" id="postWrite">Write title and hashtags</button>
         </div>
         <label class="visually-hidden" for="postNote">Anything to mention</label>
@@ -922,15 +918,12 @@
       <div class="tidy-row">
         <div class="tidy-text">
           <strong>Remove pauses</strong>
-          <p>Silences between words close to a breath. A laugh or applause in the gap stays.</p>
+          <p>A silence longer than the time you pick is shortened to a breath. A laugh or applause in the gap stays.</p>
         </div>
         <div class="tidy-act">
-          <label class="visually-hidden" for="tidyGap">Pauses longer than</label>
-          <select id="tidyGap">
-            <option value="0.4">Over 0.4s</option>
-            <option value="0.6" selected>Over 0.6s</option>
-            <option value="1">Over 1s</option>
-          </select>
+          <div class="ins-seg tidy-seg" id="tidyGap" role="group" aria-label="Pauses longer than">
+            <button type="button" data-v="0.4" aria-pressed="false">0.4s</button><button type="button" class="active" data-v="0.6" aria-pressed="true">0.6s</button><button type="button" data-v="1" aria-pressed="false">1s</button>
+          </div>
           <button class="secondary-btn" id="tidyPauses">Remove</button>
         </div>
       </div>
@@ -1025,7 +1018,7 @@
           <div class="look-row"><span>Text</span><input type="color" id="capFill" aria-label="Text colour" /><button class="text-btn" data-reset="fill" type="button">Style's</button></div>
           <div class="look-row"><span>Word being said</span><input type="color" id="capActive" aria-label="Colour of the word being said" /><button class="text-btn" data-reset="active" type="button">Style's</button></div>
           <div class="look-row"><span>Outline</span><input type="color" id="capStroke" aria-label="Outline colour" /><input type="range" id="capStrokeW" min="0" max="30" step="1" aria-label="Outline thickness" /><button class="text-btn" data-reset="stroke" type="button">Style's</button></div>
-          <div class="look-row"><span>Background</span>
+          <div class="look-row look-wide"><span>Background</span>
             <div class="ins-seg cap-seg" id="capBox"><button data-b="">Style's</button><button data-b="none">None</button><button data-b="line">Behind it</button><button data-b="word">Each word</button><button data-b="active">Said word</button></div>
             <input type="color" id="capBoxColor" aria-label="Background colour" />
           </div>
@@ -1256,7 +1249,7 @@
   <script defer src="render-clock.js"></script>
   <script defer src="export-fast.js"></script>
   <script defer src="gif.js?v=0.163.0"></script>
-  <script defer src="app.js?v=0.179.1"></script>
+  <script defer src="app.js?v=0.180.1"></script>
   <script src="next/config.js?v=0.128.4" defer></script>
   <script src="next/data.js" defer></script>
   <script src="next/supabase.js?v=0.138.0" defer></script>
@@ -1348,7 +1341,7 @@
   <script src="next/shell.js?v=0.146.0" defer></script>
   <script defer src="next/onboard-demo.js?v=0.128.4"></script>
   <script defer src="next/onboard.js?v=0.152.0"></script>
-  <script defer src="panel-kit.js?v=0.119.0"></script>
+  <script defer src="panel-kit.js?v=0.180.1"></script>
   <script defer src="landing.js"></script>
   <script defer src="landing-show.js"></script>
 </body>
