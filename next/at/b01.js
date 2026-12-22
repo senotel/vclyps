@@ -73,6 +73,20 @@
       return labels.map((l, k) => ({ label: l, s: a + k * step, e: a + (k + 1) * step }));
     }
     const typedLabels = (o) => (o && Array.isArray(o.labels) ? o.labels.map((x) => tidy(x, 18)).filter(Boolean).slice(0, MAX_LABELS) : []);
+    /* G8 2026-12-21, the owner's rule: no word on screen that the creator didn't say or type. The AI's item names, the
+       customer's name and "what it is" are kept only when every word was said or typed (T.keepSaid: case, endings,
+       number forms and small mishearings pass); else an item shows its own words as heard and the others are left out. */
+    const isSaid = (t, words, extra, bag) => !t || !T.keepSaid || !!T.keepSaid(t, words, extra, bag);
+    const FILLER = /^(um+|uh+|erm|er|ah|hmm+|like)$/i;
+    function saidRun(words, i, n) {
+      const out = [];
+      for (let k = i; k < Math.min(words.length, i + n + 2) && out.length < n; k++) {
+        const w = String(words[k].w || ""), c = w.replace(/[^\p{L}\p{N}'&$%+-]+/gu, "");
+        if (c && !FILLER.test(c)) out.push(c);
+        if (/[.!?,]$/.test(w)) break;
+      }
+      return tidy(out.join(" ").replace(/^(the|a|an|my|our|some)\s+/i, ""), 18).replace(/\s+(and|or|the|a|an|of|for|to|with|your|my|&)$/i, "");
+    }
 
     // the app calls build(answer, words, ed) without the options, so the last prompt's options are kept here
     let lastOpt = null;
@@ -165,10 +179,13 @@
           if (!chk.ok) throw new Error("No talking was found in this video. Name each thing out loud as it goes in, or type your items instead, then try again.");
           // 2) each item where it is said, in order
           let from = 0;
+          const BAG = T.saidBag ? T.saidBag(words) : null;
           (Array.isArray(A.items) ? A.items : []).slice(0, MAX_ITEMS + 4).forEach((it) => {
             if (!it || items.length >= MAX_ITEMS) return;
-            const name = tidy(it.name, 18); if (!name) return;
+            let name = tidy(it.name, 18); if (!name) return;
             const i = findSaid(words, it.say, from); if (i < 0) return;
+            // an unsaid word in the AI's name: the item's own words as heard where it is named
+            if (!isSaid(name, words, null, BAG)) { name = saidRun(words, i, Math.max(1, Math.min(4, Math.max(name.split(" ").length, String(it.say || "").split(/\s+/).filter(Boolean).length)))); if (!name) return; }
             items.push({ name: name, s: words[i].s, i: i });
             from = i + 1;
           });
@@ -184,9 +201,11 @@
 
         const texts = [];
         // 3) the hook: one small line at the top, from frame 1 to about 3 s (or the first item), and a tiny one under it
-        const who = labels.length ? "" : tidy(A.for, 16).split(" ")[0];
+        let who = labels.length ? "" : tidy(A.for, 16).split(" ")[0];
+        if (who && !isSaid(who, words)) who = "";
         const hook = labels.length && opt.hook ? tidy(opt.hook, 30) : who ? "Packing an order for " + who : "Pack an order with me";
-        const what = tidy(A.what, 22).toLowerCase();
+        let what = tidy(A.what, 22).toLowerCase();
+        if (what && !isSaid(what, labels.length ? [] : words, labels)) what = "";
         const hookEnd = Math.max(2, Math.min(3.2, items[0].s - 0.1));
         const hookDur = F.hookAll ? len : hookEnd + 0.3;
         if (F.hook === "line") {

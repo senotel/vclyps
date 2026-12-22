@@ -113,7 +113,7 @@
         if (/[$£€]/.test(t) || MONEY.has(n1)) unit = "money";
         else if (/%/.test(t) || n1 === "percent") unit = "pct";
         else if (TIME.has(n1) || ((n1 === "to" || n1 === "or" || n1 === "half") && TIME.has(n2))) unit = "time";
-        out.push({ v: Math.round(v * 100) / 100, i: toks[k].i, j: toks[j].j, unit: unit });
+        out.push({ v: Math.round(v * 100) / 100, i: toks[k].i, j: toks[j].j, unit: unit, tu: unit === "time" ? (TIME.has(n1) ? n1 : n2) : "" });
         k = j + 1;
       }
       return out;
@@ -138,11 +138,16 @@
       }
       return first;
     }
-    function tidyAmount(s, n) {
+    // G8 2026-12-21: the AI's way of writing an amount only when its words were said ("5 hrs" for "five hours" is fine);
+    // else it is written from the heard number
+    function tidyAmount(s, n, words) {
       s = String(s || "").replace(/\s+/g, " ").trim();
-      if (s && s.length <= 12) return s;
-      const num = n.v === Math.round(n.v) ? String(n.v) : n.v.toFixed(2);
-      return n.unit === "money" ? "$" + num : n.unit === "time" ? num + " hrs" : n.unit === "pct" ? num + "%" : num;
+      const bare = s.replace(/\b(hrs?|hours?|mins?|minutes?)\b/gi, " ").trim();
+      // (the transcriber's split numbers, "$1 ,500", are joined first)
+      const heardAll = words ? [words.map((w) => w.w).join(" ").replace(/(\d) ([.,]\d)/g, "$1$2")] : null;
+      if (s && s.length <= 12 && (!words || !T.keepSaid || !bare || T.keepSaid(bare, [], heardAll))) return s;
+      const num = n.v === Math.round(n.v) ? n.v.toLocaleString("en-US") : n.unit === "money" ? n.v.toFixed(2) : String(+n.v.toFixed(2));
+      return n.unit === "money" ? "$" + num : n.unit === "time" ? num + (/^min/.test(n.tu || "") ? " min" : /^day/.test(n.tu || "") ? (n.v === 1 ? " day" : " days") : " hrs") : n.unit === "pct" ? num + "%" : num;
     }
     function tidyLabel(words, label, i0, i1) {
       let s = String(label || "").replace(/\s+/g, " ").replace(/^[\s:-]+|[\s:-]+$/g, "");
@@ -331,7 +336,7 @@
           used.add(tag(pl.n));
           let t0 = words[pl.n.i].s;
           if (card && F.card !== "long" && t0 < card.e && card.e < len - 3) t0 = card.e;
-          price = { text: tidyAmount(P.text, pl.n), t: t0 };
+          price = { text: tidyAmount(P.text, pl.n, words), t: t0 };
         }
 
         // 3) the costs, in the order said (before or after the price)
@@ -342,7 +347,7 @@
           if (!l) { dropped++; return; }
           used.add(tag(l.n));
           const label = tidyLabel(words, it.label, Math.max(0, Math.min(l.si, l.n.i) - 14), Math.max(l.si, l.n.j) + 8);
-          rows.push({ label: label, amount: tidyAmount(it.amount, l.n), t: words[l.n.i].s });
+          rows.push({ label: label, amount: tidyAmount(it.amount, l.n, words), t: words[l.n.i].s });
           last = l.n.i + 1;
         });
 
@@ -352,7 +357,7 @@
         const TT = A.total || {};
         if (rows.length && TT.text && TT.say) {
           const l = locate(TT.say, last, TT.text);
-          if (l) { used.add(tag(l.n)); total = { text: tidyAmount(TT.text, l.n), t: words[l.n.i].s }; last = l.n.i + 1; }
+          if (l) { used.add(tag(l.n)); total = { text: tidyAmount(TT.text, l.n, words), t: words[l.n.i].s }; last = l.n.i + 1; }
         }
         if (!price && rows.length < 2) throw new Error("The price and the costs couldn't be picked out. Say the price first, then each cost as \"forty dollars of ingredients\", and try again.");
 

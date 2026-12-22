@@ -44,7 +44,27 @@
   async function fontReady() {
     try { await Promise.race([Promise.all([document.fonts.load('400 56px "Anton"'), document.fonts.load('700 56px "Inter"')]), new Promise((r) => setTimeout(r, 1500))]); } catch (e) {}
   }
-  const oneLine = (s, n) => String(s || "").replace(/\s+/g, " ").trim().slice(0, n);
+  // G8 2026-12-21: cut at a word (never "MUCH LO"), with a dangling joining word dropped
+  const GLUE_END = /\s+(and|or|the|a|an|of|for|to|with|my|your|&)$/i;
+  function cutW(s0, n) {
+    let s = String(s0 == null ? "" : s0).replace(/\s+/g, " ").trim();
+    if (s.length > n) { const c = s.slice(0, n), sp = c.lastIndexOf(" "); s = sp > 0 ? c.slice(0, sp) : s.split(" ")[0]; }
+    for (let k = 0; k < 3 && GLUE_END.test(s); k++) s = s.replace(GLUE_END, "");
+    return s.replace(/[\s,;:.-]+$/, "").trim();
+  }
+  /* the owner's rule: no word on screen that the creator didn't say. The AI's name for a thing is kept only when every
+     word of it was said (ET.keepSaid: case, endings, number forms, small mishearings pass); else the thing shows its own
+     words as heard where it is named ("ROOF DECK" as said, never the AI's "ROOFTOP DECK"). */
+  const FILLER = /^(um+|uh+|erm|er|ah|hmm+|like)$/i;
+  function saidRun(words, i, n) {
+    const out = [];
+    for (let k = i; k < Math.min(words.length, i + n + 2) && out.length < n; k++) {
+      const w = String(words[k].w || ""), c = w.replace(/[^\p{L}\p{N}'&+-]+/gu, "");
+      if (c && !FILLER.test(c) && !/^\d/.test(c)) out.push(c);
+      if (/[.!?,]$/.test(w)) break;
+    }
+    return cutW(out.join(" ").replace(/^(the|a|an|my|our|some)\s+/i, ""), 24);
+  }
   // the creator's words, only re-cased: "build the perfect beach house" -> "Build The Perfect Beach House"
   const titleCase = (s) => s.split(" ").map((w) => w ? w.charAt(0).toUpperCase() + w.slice(1) : w).join(" ");
 
@@ -278,13 +298,18 @@
       // 1) each thing where it is named, in order; its numbers after it, before the next thing is named
       let from = 0;
       const named = [];
+      const BAG = ET.saidBag ? ET.saidBag(words) : null;
       A.buys.slice(0, MAX_BUYS).forEach((it, ai) => {
         if (!it || (it.by !== 0 && it.by !== 1)) return;
-        const name = oneLine(it.name, 24);
+        let name = cutW(it.name, 24);
         if (!name) return;
         let si = findSaid(words, it.say || name, from);
         if (si < 0) si = findSaid(words, name, from);
         if (si < 0) return;
+        if (ET.keepSaid && !ET.keepSaid(name, words, null, BAG)) {
+          name = saidRun(words, si, Math.max(1, Math.min(4, Math.max(name.split(" ").length, String(it.say || "").split(/\s+/).filter(Boolean).length))));
+          if (!name) return;
+        }
         named.push({ it: it, name: name.toUpperCase(), si: si, ai: ai });
         from = si + 1;
       });
@@ -339,10 +364,10 @@
           if (priced && mine.length && v > 0 && most <= v) { bSaid = v; bHow = A.budgetHow; }
         }
       }
-      const nm = Array.isArray(A.names) ? A.names.map((x) => oneLine(x, 14)) : [];
+      const nm = Array.isArray(A.names) ? A.names.map((x) => (typeof x === "string" ? cutW(x, 14) : "")) : [];
       const names = nm.length === 2 && nm.every((x) => x && findSaid(words, x, 0) >= 0) ? nm.map((x) => x.charAt(0).toUpperCase() + x.slice(1)) : null;
       let title = "";
-      if (A.title) { const ti = findSaid(words, A.title, 0); if (ti >= 0) title = titleCase(oneLine(A.title, 34)); }
+      if (A.title) { const ti = findSaid(words, A.title, 0); if (ti >= 0) title = titleCase(cutW(A.title, 34)); }
 
       await fontReady();
       const font = F.font || "Anton", weight = F.weight || 400;

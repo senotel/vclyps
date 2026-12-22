@@ -59,7 +59,7 @@
     }
     // the title: one or two short lines; a second line goes on the sentence, so it starts small (unless it is a name or "I")
     function titleLines(t) {
-      const raw = (Array.isArray(t) ? t : t ? [t] : []).slice(0, 2).map((x) => String(x == null ? "" : x).trim());
+      const raw = (Array.isArray(t) ? t : t ? [t] : []).slice(0, 2).map((x) => (typeof x === "string" || typeof x === "number" ? String(x).trim() : ""));
       const out = raw.map((x) => tidy(x, 24)).filter(Boolean);
       if (out.length === 2 && !/^([A-Z]{2}|I\b)/.test(raw[1])) out[1] = out[1].charAt(0).toLowerCase() + out[1].slice(1);
       return out;
@@ -85,6 +85,28 @@
       return labels.map((l, k) => ({ label: l, s: a + k * step, e: a + (k + 1) * step }));
     }
     const typedLabels = (o) => (o && Array.isArray(o.labels) ? o.labels.map((x) => tidy(x, 22)).filter(Boolean).slice(0, MAX_LABELS) : []);
+    /* G8 2026-12-21, the owner's rule: no word on screen that the creator didn't say or type. The AI's wording of a step
+       or the title is kept only when every word in it was said or typed (T.keepSaid: case, endings, number forms and
+       small mishearings pass); else a step shows its own words as heard ("Need the dough", never the AI's "Knead") and
+       an unsaid title is left out. Said digits also count as their number words ("3" said, "Three" written). */
+    const NUMS = ["zero", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten", "eleven", "twelve"];
+    function bagOf(words, extra) {
+      const more = (extra || []).slice();
+      (words || []).forEach((w) => { const d = /^(\d{1,2})\W*$/.exec(String((w && w.w) || "")); if (d && NUMS[+d[1]]) more.push(NUMS[+d[1]]); });
+      return T.saidBag ? T.saidBag(words, more) : null;
+    }
+    const isSaid = (t, words, extra, bag) => !t || !T.keepSaid || !!T.keepSaid(t, words, extra, bag);
+    const FILLER = /^(um+|uh+|erm|er|ah|hmm+|like)$/i;
+    // the words heard from word i on: about as many as the step has, stopping at a sentence end, fillers left out
+    function saidRun(words, i, n, upto) {
+      const out = [];
+      for (let k = i; k < Math.min(words.length, upto == null ? words.length : upto, i + n + 2) && out.length < n; k++) {
+        const w = String(words[k].w || ""), c = w.replace(/[^\p{L}\p{N}'&$%+-]+/gu, "");
+        if (c && !FILLER.test(c)) out.push(c);
+        if (/[.!?]$/.test(w)) break;
+      }
+      return tidy(out.join(" "), 22).replace(/\s+(and|or|the|a|an|of|for|to|with|your|my|&)$/i, "");
+    }
 
     /* 0.128.0 formats: ten more looks of the same video, each copied from one real how-to video (or made plain).
        build() reads these; FORMATS[0] is the look this template always had. Sizes are pixels on the 1080 x 1920 frame.
@@ -205,10 +227,16 @@
           if (!chk.ok) throw new Error("No talking was found in this video. Say each step out loud as you do it, or type your steps instead, then try again.");
           // 2) each step where its action is said, in order
           let from = 0;
+          const BAG = bagOf(words);
           (Array.isArray(A.steps) ? A.steps : []).slice(0, MAX_STEPS + 4).forEach((st) => {
             if (!st || steps.length >= MAX_STEPS) return;
-            const name = tidy(st.label, 22); if (!name) return;
+            let name = tidy(st.label, 22); if (!name) return;
             const i = findSaid(words, st.say, from); if (i < 0) return;
+            // an unsaid word in the AI's label: the step's own words as heard (about as many as the label has)
+            if (!isSaid(name, words, null, BAG)) {
+              name = saidRun(words, i, Math.max(2, Math.min(6, Math.max(name.split(" ").length, String(st.say || "").split(/\s+/).filter(Boolean).length))));
+              if (!name) return;
+            }
             steps.push({ name: name, s: words[i].s, i: i });
             from = i + 1;
           });
@@ -229,7 +257,9 @@
         const sLook = F.slook || (sStyle === "line" ? "plain" : "bold");
         const texts = [];
         // 4) the title, from frame 1 to about 3 s (or the first step); "keep" keeps it on the whole video
-        const title = labels.length && opt.hook ? titleLines(twoLines(opt.hook)) : titleLines(A.title);
+        let title = labels.length && opt.hook ? titleLines(twoLines(opt.hook)) : titleLines(A.title);
+        // the AI's title only when all of it was said (or typed); a typed title is the creator's own
+        if (!(labels.length && opt.hook) && title.length && !isSaid(title.join(" "), words, labels, bagOf(words, labels))) title = [];
         let tEnd = 0;
         if (title.length && TI.look !== "none") {
           tEnd = TI.keep ? len : Math.max(2, Math.min(3.2, steps[0].s - 0.1));

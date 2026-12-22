@@ -63,7 +63,14 @@
     for (const w of ws) { const nx = out ? out + " " + w : w; if (nx.length > n) break; out = nx; }
     return out || (ws[0] || "").slice(0, n + 4);
   };
-  const emojiOf = (s) => { s = String(s || "").trim(); return s && s.length <= 12 && /\p{Extended_Pictographic}/u.test(s) ? s : ""; };
+  // G8 2026-12-21: an emoji only, never words with it ("Zorblax 💯" is not a picture)
+  const emojiOf = (s) => {
+    s = String(s || "").trim();
+    if (!s || s.length > 12 || !/\p{Extended_Pictographic}/u.test(s) || /[\p{L}\p{N}]/u.test(s)) return "";
+    // ONE picture per option (two side by side ran off the edge)
+    if (typeof Intl !== "undefined" && Intl.Segmenter) { const g = [...new Intl.Segmenter().segment(s)].map((x) => x.segment).find((x) => /\p{Extended_Pictographic}/u.test(x)); return g || ""; }
+    return s;
+  };
 
   // a soft shade at the top so the title reads on any footage
   function shade() {
