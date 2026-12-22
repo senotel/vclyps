@@ -14937,7 +14937,7 @@
       }
       // 0.124.0: a template that takes typed labels (opt.labels) runs on them when nobody talks in the video
       const typed = !!(o.opt && Array.isArray(o.opt.labels) && o.opt.labels.length);
-      if (speech === "yes" && words.length < 6 && !typed) throw new Error(tpl.labels ? "No talking was found in this video. Say it out loud, or type your " + String(tpl.labels.what || "lines") + " on the template page instead, then try again." : "No speech was heard. This template needs you talking.");
+      if (speech === "yes" && words.length < 6 && !typed) throw new Error(tpl.labels && tpl.labels.instead !== false ? "No talking was found in this video. Say it out loud, or type your " + String(tpl.labels.what || "lines") + " on the template page instead, then try again." : "No speech was heard. This template needs you talking.");
       progress("Planning the template…");
       const X = sfxEngine();
       const sounds = X && X.names ? [].concat(X.names).map((n) => { const f = X.info(n); return n + " (" + String((f && f.about) || "").replace(/\.$/, "") + ")"; }) : [];

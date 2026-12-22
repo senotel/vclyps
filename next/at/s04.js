@@ -135,7 +135,7 @@
         { id: "max", say: "Up to 16 clips", soft: true, check: (m) => m.length <= MAX_CLIPS },
         { id: "up", say: "Upright clips fill the screen best", soft: true, check: (m) => m.length > 0 && m.every((x) => !x.w || x.h >= x.w) }
       ],
-      labels: { say: "A chip (optional)", what: "chip", placeholder: "Part 2", min: 0, max: 1, maxLen: MAX_CHIP, open: false,
+      labels: { say: "A chip (optional)", what: "chip", placeholder: "Part 2", min: 0, max: 1, maxLen: MAX_CHIP, open: false, instead: false,
         note: "Shown as you type it, small, in the looks with a chip (at the start of a series, or over the end). Leave it empty for none." },
       formats: FORMATS,
       preview: "next/at/s04.mp4?v=w3",
