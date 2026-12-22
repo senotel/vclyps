@@ -2935,10 +2935,11 @@
   function captionLines() {
     const C = global_SenotelCaptions();
     if (S.captions.length && C && C.cueText) {
-      const tr = S.capOpts.translate;
+      const tr = S.capOpts.translate, both = !!S.capOpts.both;
+      // 0.183.1: with both languages on, the file has both too: what was said, then the translation under it
       return S.captions.map((c) => ({
         s: c.start, e: c.end,
-        text: tr && c.tr && c.trLang === tr ? String(c.tr) : C.cueText(c)
+        text: tr && c.tr && c.trLang === tr ? (both ? C.cueText(c) + "\n" + String(c.tr) : String(c.tr)) : C.cueText(c)
       }));
     }
     // no captions made: the timed words, a few to a line, broken at pauses
@@ -3697,6 +3698,7 @@
       swears: [],          // the person's own words to hide
       vocab: [],           // names and terms, spelled their way
       translate: ""        // show the captions in this language
+      ,both: false         // 0.183.1: with a translation, show what was said as well, the translation under it
       ,look: {}            // changes to the style's look: see lookedStyle()
     };
   }
@@ -3744,7 +3746,7 @@
       style: lookedStyle(capStyle()) || o.style, font: o.font || null, scale: o.scale || 1, y: o.y,
       highlight: o.highlight, speakers: o.speakers, emoji: o.emoji,
       censor: o.censor, isBad: o.censor === "off" ? null : capMatcher(o.translate || S.capLang),
-      translate: o.translate || null, box: box || null
+      translate: o.translate || null, both: !!(o.both && o.translate), box: box || null
     };
   }
 
@@ -4138,6 +4140,10 @@
     if (document.activeElement !== $("capVocab")) $("capVocab").value = (o.vocab || []).join("\n");
     $("capLang").value = o.lang || "auto";
     $("capTr").value = o.translate || "";
+    // both languages only means something once another language is chosen
+    $("capBoth").checked = !!o.both;
+    $("capBoth").disabled = !o.translate || o.translate === S.capLang;
+    $("capBoth").closest(".cap-toggle").classList.toggle("is-off", $("capBoth").disabled);
     const tier = C.effectiveTier(o.tier || C.defaultTier());
     document.querySelectorAll("#capTier button").forEach((b) => {
       b.classList.toggle("active", b.dataset.t === tier);
@@ -4373,6 +4379,7 @@
       if (!S.captions.length) { capSay("Add captions first, then translate them", true); return; }
       applyTranslation();
     });
+    $("capBoth").addEventListener("change", () => { S.capOpts.both = $("capBoth").checked; capChanged(); });
     document.querySelectorAll("#capTier button").forEach((b) => {
       b.addEventListener("click", () => {
         S.capOpts.tier = b.dataset.t;

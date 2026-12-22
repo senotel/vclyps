@@ -681,13 +681,54 @@
        censor     "off" | "hide" | "bleep"; isBad(word) says which to hide
        translate  a language code: draw that translation where there is one
        emoji      false to leave the emoji off
+       both       with translate: what was said, and the translation under it in a smaller line
        box        {x,y,w,h}: the picture's rectangle on this canvas */
+  var SUB_SCALE = 0.62;   // the second language's size beside the first
   function drawCaptions(ctx, cues, t, opts) {
     if (!cues || !cues.length) return;
     if (typeof opts === "string") opts = { style: opts };
     opts = opts || {};
     var cue = cueAt(cues, t);
-    if (cue) drawCue(ctx, cue, t, opts);
+    if (!cue) return;
+    if (opts.both && opts.translate && cue.trLang === opts.translate && cue.trWords && cue.trWords.length) drawBoth(ctx, cue, t, opts);
+    else drawCue(ctx, cue, t, opts);
+  }
+
+  /* Two languages at once, as CapCut's bilingual captions: the words as spoken in the style at its size, the
+     translation under them, smaller. The two are measured first and placed as one block around the caption's
+     place, so neither is pushed off the picture and they never overlap. The second line always shows its whole
+     sentence (a style that shows one word at a time would make it unreadable). */
+  function drawBoth(ctx, cue, t, opts) {
+    var st = styleOf(opts.style);
+    var R = opts.box || { x: 0, y: 0, w: ctx.canvas.width, h: ctx.canvas.height };
+    if (!R.w || !R.h) return;
+    var main = {}, sub = {}, k;
+    for (k in opts) { main[k] = opts[k]; sub[k] = opts[k]; }
+    main.translate = null;
+    main.both = sub.both = false;
+    var subStyle = {};
+    for (k in st) subStyle[k] = st[k];
+    if (subStyle.anim === "single") subStyle.anim = "none";
+    subStyle.lines = Math.max(2, subStyle.lines || 1);
+    sub.style = subStyle;
+    sub.scale = (opts.scale || 1) * SUB_SCALE;
+    sub.emoji = false;
+    main.measure = sub.measure = true;
+    var a = drawCue(ctx, cue, t, main), b = drawCue(ctx, cue, t, sub);
+    // a long spoken line is shrunk to fit; the second language then shrinks with it, so it is never the bigger one
+    if (a && b && b.fs > a.fs * SUB_SCALE + 0.01) {
+      sub.scale *= (a.fs * SUB_SCALE) / b.fs;
+      b = drawCue(ctx, cue, t, sub);
+    }
+    main.measure = sub.measure = false;
+    if (!a || !b) { drawCue(ctx, cue, t, a ? main : opts); return; }
+    var gap = a.fs * 0.22 + a.pad + b.pad, all = a.h + gap + b.h;
+    var cy = R.y + R.h * (opts.y != null ? opts.y : (st.y || 0.72));
+    var top = Math.max(R.y + a.fs * 0.4, Math.min(R.y + R.h - all - a.fs * 0.3, cy - all / 2));
+    main.top = top;
+    sub.top = top + a.h + gap;
+    drawCue(ctx, cue, t, main);
+    drawCue(ctx, cue, t, sub);
   }
 
   function drawCue(ctx, cue, t, opts) {
@@ -775,6 +816,23 @@
       }
     });
     var widest = Math.max.apply(null, lw);
+    /* 0.183.1: two lines that still don't fit used to be a short first line and everything else squeezed into
+       the second. When the words overflow, they are split where the two lines come out most alike, so the
+       letters stay as big as they can. Captions that fit are broken exactly as before. */
+    if (widest > maxW && lines.length === 2 && maxLines === 2 && toks.length > 2) {
+      var wOf = function (i0, i1) { var w = 0; for (var q = i0; q < i1; q++) w += (q > i0 ? gapAt(q) : 0) + widths[q]; return w; };
+      var cut = lines[1][0], bestW = widest;
+      for (var c = 1; c < toks.length; c++) {
+        var w2 = Math.max(wOf(0, c), wOf(c, toks.length));
+        if (w2 < bestW - 0.5) { bestW = w2; cut = c; }
+      }
+      if (cut !== lines[1][0]) {
+        lines = [[], []];
+        toks.forEach(function (k, i) { lines[i < cut ? 0 : 1].push(i); });
+        lw = [wOf(0, cut), wOf(cut, toks.length)];
+        widest = Math.max(lw[0], lw[1]);
+      }
+    }
     var fit = widest > maxW ? maxW / widest : 1;
     var fs = size * fit;
     if (fit !== 1) {
@@ -789,8 +847,11 @@
     var pad = box ? (box.pad || 0.2) * fs : 0;
     var lineH = fs * 1.2 + (box && box.on === "line" ? pad * 0.6 : 0);
     var blockH = lines.length * lineH;
+    // drawBoth measures a caption before it places it: how tall it is, its letter size, its box's padding
+    if (opts.measure) { ctx.restore(); return { h: blockH, fs: fs, pad: pad }; }
     var cy = R.y + R.h * (opts.y != null ? opts.y : (st.y || 0.72));
     cy = Math.max(R.y + blockH / 2 + fs * 0.4, Math.min(R.y + R.h - blockH / 2 - fs * 0.3, cy));
+    if (opts.top != null) cy = opts.top + blockH / 2;   // one of a pair: drawBoth has already kept it inside
     var cx = R.x + R.w / 2;
 
     // where every word sits, relative to the caption's centre
