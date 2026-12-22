@@ -8461,6 +8461,20 @@
       /* 0.103.6 (admin: pinching the video to zoom it threw the editor into full screen): the clip under the
          playhead is held like a text, as in CapCut: one finger moves it, two fingers size and turn it. Its place
          (tx, ty, zoom, turn) is the same one the Position tool and keyframes use. */
+      /* 0.182.1: the cover's title, while the cover is being set. It is moved, sized and turned like a text;
+         the Place bar puts it back on Top, Middle or Bottom. */
+      if (key === "cover") {
+        const c = coverEdit && coverEdit.c;
+        if (!c || !coverTitle(c)) return null;
+        return {
+          key: "cover", item: { id: "cover" }, kind: "cover",
+          x: () => (typeof c.x === "number" && typeof c.y === "number" ? c.x : 0.5),
+          y: () => (typeof c.x === "number" && typeof c.y === "number" ? c.y : c.pos === "top" ? 0.14 : c.pos === "bottom" ? 0.86 : 0.5),
+          setXY: (x, y) => { c.x = Math.round(x * 1000) / 1000; c.y = Math.round(y * 1000) / 1000; },
+          size: () => clamp(+c.size || 40, 20, 90), setSize: (v) => { c.size = Math.round(clamp(v, 20, 90)); },
+          rot: () => +c.rot || 0, setRot: (v) => { if (v) c.rot = v; else delete c.rot; }
+        };
+      }
       if (key === "clip") {
         const info = clipAt(Math.min(S.time, Math.max(total() - 0.001, 0)));
         if (!info) return null;
@@ -8532,7 +8546,25 @@
         return;
       }
       const p = local(e);
-      if (!g) {
+      if (!g && coverEdit) {
+        /* 0.182.1: while a cover is being set, the picture takes touches for its title only. A touch anywhere
+           else picks nothing up (it used to select the clip under it, which closed the cover). */
+        e.stopPropagation();
+        textGestureUsed = true;
+        const ch = textHits.get("cover");
+        let on = false;
+        if (ch) {
+          const r = (-(ch.rot || 0) * Math.PI) / 180, dx = p.x - ch.x, dy = p.y - ch.y;
+          const lx = dx * Math.cos(r) - dy * Math.sin(r), ly = dx * Math.sin(r) + dy * Math.cos(r);
+          on = Math.abs(lx) <= ch.w / 2 + 14 && Math.abs(ly) <= ch.h / 2 + 14;
+        }
+        const it = on ? holdable("cover") : null;
+        if (!it) return;
+        e.preventDefault();
+        g = { it: it, box: pictureBox(), moved: false, start: { x: it.x(), y: it.y() }, wasSel: true, two: false, at: performance.now(), corner: null };
+        guideKey = "";
+      }
+      else if (!g) {
         /* 0.106.1: the four squares on a selected text's frame were only drawn. Dragging one now sizes the
            text (or the overlay) from its middle, as CapCut's corner does; with a mouse there was no other way
            to size it on the picture at all. */
@@ -8615,7 +8647,7 @@
         else if (it.kind === "clip") it.setXY(clamp(g.x0 + (p.x - p0.x) / box.w, -0.5, 1.5), clamp(g.y0 + (p.y - p0.y) / box.h, -0.5, 1.5));
         else { const al = alignText(it.key, g.x0 + (p.x - p0.x) / box.w, g.y0 + (p.y - p0.y) / box.h, box); it.setXY(clamp(al.x, 0, 1), clamp(al.y, 0, 1)); }
         // the bin: shown while dragging, "over" when the finger reaches it
-        if (BIN.on && it.kind !== "clip" && !g.corner) {
+        if (BIN.on && it.kind !== "clip" && it.kind !== "cover" && !g.corner) {
           binShow(true, box);
           const over = binOver(p, box);
           if (over && binHover !== it.key) buzz("light");
@@ -8654,6 +8686,20 @@
         textGuides = null;
         syncOverlays();
         binDrop(it, () => { it.setXY(x0, y0); syncOverlays(); });
+        return;
+      }
+      if (g.it.kind === "cover") {
+        // the cover is kept when its panel is closed (endCover), so nothing is committed here
+        const moved = g.moved, two = g.two, quick = e.type === "pointerup" && performance.now() - g.at < 400, now = performance.now();
+        g = null;
+        textGuides = null;
+        if (moved) { stageTap = null; renderInspector(); }
+        else if (!two && quick) {
+          // twice on the title: its words are ready to type
+          if (stageTap && stageTap.id === "cover" && now - stageTap.t < 420) { stageTap = null; const ti = document.querySelector("#inspector .cv-title"); if (ti) ti.focus(); }
+          else stageTap = { id: "cover", t: now };
+        }
+        syncOverlays();
         return;
       }
       if (g.moved) {
@@ -13741,8 +13787,34 @@
       const box = pictureBox();
       if (coverPic) { if (marked) drawWatermark(ctx, box); drawEthMark(ctx, box); }
       const ct = coverTitle(coverEdit.c);
-      if (ct) drawHeading(ctx, ct, box, null, null);
+      textHits.delete("cover");
+      if (ct) {
+        // 0.182.1: the title can be held on the picture (textOnPicture), so its box is kept and shown
+        const at = new Map();
+        drawHeading(ctx, ct, box, at, null);
+        const h = at.get(ct.id);
+        if (h) { textHits.set("cover", h); drawCoverFrame(ctx, h); }
+        drawTextGuides(ctx, box);
+      }
+      $("stage").classList.toggle("text-on", textHits.size > 0);
     }
+    else if (textHits.has("cover")) textHits.delete("cover");
+  }
+  // the thin frame round a cover's title while the cover is being set: it says "this can be moved"
+  function drawCoverFrame(ctx, h) {
+    ctx.save();
+    ctx.translate(h.x, h.y);
+    if (h.rot) ctx.rotate((h.rot * Math.PI) / 180);
+    const w = h.w + 8, hh = h.h + 8, r = 8;
+    ctx.beginPath();
+    if (ctx.roundRect) ctx.roundRect(-w / 2, -hh / 2, w, hh, r); else ctx.rect(-w / 2, -hh / 2, w, hh);
+    ctx.lineWidth = 3;
+    ctx.strokeStyle = "rgba(0, 0, 0, 0.28)";
+    ctx.stroke();
+    ctx.lineWidth = 1.5;
+    ctx.strokeStyle = "rgba(255, 255, 255, 0.95)";
+    ctx.stroke();
+    ctx.restore();
   }
 
   const trShown = {};
@@ -17287,8 +17359,12 @@
     const words = c && typeof c.title === "string" ? c.title.trim() : "";
     if (!words) return null;
     const p = TEXT_PRESETS.find((x) => x.name === c.look) || TEXT_PRESETS[0];
-    return Object.assign({ id: -2, text: words, start: 0, dur: 1e6, size: clamp(+c.size || 40, 20, 90), font: TEXT_NEW_FONT, weight: 800,
+    const t = Object.assign({ id: -2, text: words, start: 0, dur: 1e6, size: clamp(+c.size || 40, 20, 90), font: TEXT_NEW_FONT, weight: 800,
       pos: c.pos === "top" || c.pos === "bottom" ? c.pos : "center" }, PRESET_BASE, p);
+    // 0.182.1: dragged on the picture, it rests where it was left (x, y: shares of the frame) and keeps its turn
+    if (typeof c.x === "number" && typeof c.y === "number") { t.x = clamp(c.x, 0, 1); t.y = clamp(c.y, 0, 1); }
+    if (c.rot) t.rotate = +c.rot || 0;
+    return t;
   }
   // a picture cover: it fills the frame, cut evenly where its shape differs
   function paintCoverPicture(ctx, W, H, c) {
@@ -17398,7 +17474,7 @@
       const c = e.c;
       if (c.mediaId == null) c.t = Math.round(S.time * 1000) / 1000;
       if (typeof c.title === "string") c.title = c.title.trim();
-      if (!c.title) { delete c.title; delete c.look; delete c.pos; delete c.size; }
+      if (!c.title) { delete c.title; delete c.look; delete c.pos; delete c.size; delete c.x; delete c.y; delete c.rot; }
       if (!c.lead) delete c.lead;
       if (JSON.stringify(c) !== e.was) {
         S.cover = c;
@@ -17605,14 +17681,16 @@
       const on = looks.querySelector(".selected");
       if (on) looks.scrollLeft += on.getBoundingClientRect().left - looks.getBoundingClientRect().left - (looks.clientWidth - on.offsetWidth) / 2;
     });
-    const pos = c.pos === "top" || c.pos === "bottom" ? c.pos : "center";
+    // 0.182.1: dragged on the picture, the title is on none of the three places; choosing one puts it back there
+    const free = typeof c.x === "number" && typeof c.y === "number";
+    const pos = free ? "" : c.pos === "top" || c.pos === "bottom" ? c.pos : "center";
     // a bar, not chips: it fits the narrow desktop panel, and its highlight slides (panel-kit.js)
     const seg = mk("div", "ins-seg cv-place");
     [["top", "Top"], ["center", "Middle"], ["bottom", "Bottom"]].forEach(([id, label]) => {
       const b = mk("button", pos === id ? "active" : "", label);
       b.type = "button";
       b.setAttribute("aria-pressed", pos === id ? "true" : "false");
-      b.addEventListener("click", () => { if (c.pos === id) return; c.pos = id; renderInspector(); live(); });
+      b.addEventListener("click", () => { if (pos === id) return; c.pos = id; delete c.x; delete c.y; delete c.rot; renderInspector(); live(); });
       seg.appendChild(b);
     });
     const place = group("Place", seg);

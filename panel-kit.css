@@ -222,6 +222,8 @@ body.dark #inspector .panel-body .ins-textarea:focus, body.dark #inspector .pane
 #inspector .voice-tile.selected svg { color: var(--acc); }
 #inspector .mask-act:disabled { opacity: 0.35; }
 #inspector .mask-strip { gap: 10px; padding: 2px 16px 6px; }
+/* 0.182.1: the row snapped its first tile to the very edge, eating the inset; the snap now keeps the same 16 px the rest of the panel has */
+.mask-strip { scroll-padding-inline: 16px; }
 #inspector .mask-top { gap: 10px; }
 #inspector .voice-group { margin: 2px 0 -10px; font-size: 13px; font-weight: 600; color: var(--k-dim); }
 #inspector .voice-grid { gap: 10px; }
