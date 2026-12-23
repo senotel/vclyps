@@ -488,6 +488,26 @@
     R.uid = a.id; write();
     seq = (needName ? ["name"] : []).concat(STEPS.filter((x) => x !== "hello"));
   }
+  function histOverlay() { return window.ethHist || (window.ethHist = (() => {   // a function: hoisted, so usable from any point of this file
+    /* An overlay's place in the history (shared by addsheet, Settings, account, sign in, sheets, Results, onboarding).
+       open(k) adds an entry, or takes over the one an overlay has just given back; close(k) gives it back: Back runs a
+       moment later, unless another overlay took the entry over first (an overlay that opens the next one at once).
+       close resolves once that Back has landed, for a page that must open after it with an entry of its own. */
+    const mark = (st) => Object.assign({}, st || {});
+    return {
+      open(k) { const st = mark(history.state), spent = st.spent; delete st.spent; st[k] = 1; try { if (spent) history.replaceState(st, ""); else history.pushState(st, ""); } catch (e) {} },
+      close(k) {
+        if (!(history.state && history.state[k])) return Promise.resolve();
+        const st = mark(history.state); delete st[k]; st.spent = 1;
+        try { history.replaceState(st, ""); } catch (e) {}
+        return new Promise((ok) => setTimeout(() => {
+          if (!(history.state && history.state.spent)) { ok(); return; }
+          const t = setTimeout(ok, 600); window.addEventListener("popstate", () => { clearTimeout(t); ok(); }, { once: true });
+          try { history.back(); } catch (e) { ok(); }
+        }, 0));
+      }
+    };
+  })()); }
   function open(o) {
     if (window.ETH_PUBLIC) return Promise.resolve({ how: "public" });
     if (isOpen()) return new Promise((r) => { const prev = resolveIt; resolveIt = (v) => { if (prev) prev(v); r(v); }; });
@@ -504,6 +524,8 @@
     if (!still()) { root.classList.add("ob-enter"); setTimeout(() => root.classList.remove("ob-enter"), 420); }
     cur = -1; stepEl = null; bodyEl.innerHTML = "";
     show(startAt(), 0);
+    // its own history entry: the phone's Back goes one step back, and from the first step closes it (nothing is marked done)
+    if (!(history.state && history.state.ob)) histOverlay().open("ob");
     return new Promise((r) => { resolveIt = r; });
   }
   // back to the step they were on; the username always comes first while it is still needed
@@ -541,7 +563,7 @@
     if (m === "preview") {   // ?onboard=name: nothing is kept
       close();
       const r0 = resolveIt; resolveIt = null;
-      if (r0) setTimeout(() => r0({ how: "preview", action: null, skipped: false }), 0);
+      leaveHistory().then(() => { if (r0) r0({ how: "preview", action: null, skipped: false }); });
       return;
     }
     if (how === "named") quietFinish();
@@ -560,7 +582,7 @@
     if (how === "named") progress(seq.length);
     close();
     const r = resolveIt; resolveIt = null;
-    setTimeout(() => {
+    leaveHistory().then(() => new Promise((ok) => setTimeout(ok, still() ? 0 : 60))).then(() => {
       if (how === "primary") {
         const tpl = action !== "clip" && typeof (window.vcAutoTemplate || window.vcAutoTemplates) === "function";   // 0.150.0: everyone starts where the free run is
         if (tpl) (window.vcAutoTemplate || window.vcAutoTemplates)(); else newRaw();
@@ -570,12 +592,22 @@
         try { o.then(); } catch (e) {}
       }
       if (r) r({ how, action: action || null, skipped });
-    }, still() ? 0 : 60);
+    });
   }
   // close without an answer (the account turned out not to need it), then carry on with what was waiting
-  function closeRun(v) {
+  window.addEventListener("popstate", () => {
+    if (!isOpen() || (history.state && history.state.ob)) return;
+    if (cur > 0) { histOverlay().open("ob"); back(); return; }
+    close(); const r = resolveIt; resolveIt = null; if (r) r({ how: "dismissed" });
+  });
+  // gives the entry back first, so a page the run opens next (o.then) keeps its own entry
+  const leaveHistory = () => histOverlay().close("ob");
+  async function closeRun(v) {
     const o = opts;
+    const r0 = resolveIt; resolveIt = null;   // the Back that leaveHistory makes must not read as a dismissal
     close();
+    await leaveHistory();
+    resolveIt = r0;
     const r = resolveIt; resolveIt = null;
     if (typeof o.then === "function") { try { o.then(); } catch (e) {} }
     if (r) r(v);
@@ -686,7 +718,7 @@
   /* ── API ── */
   window.ethOnboard = {
     open, STEPS: STEPS.slice(),
-    close() { if (!isOpen()) return; close(); const r = resolveIt; resolveIt = null; if (r) r({ how: "closed" }); },
+    close() { if (!isOpen()) return; close(); const r = resolveIt; resolveIt = null; leaveHistory().then(() => { if (r) r({ how: "closed" }); }); },
     isDone, state: () => record(), maybeOpenForAccount: () => maybeOpenForAccount(),
     reset() { try { localStorage.removeItem(KEY); } catch (e) {} R = blank(); }
   };

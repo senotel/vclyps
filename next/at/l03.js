@@ -34,7 +34,7 @@
     const U = (px) => (px * 420) / FH;
     const FONT = "Inter", SERIF = "Cormorant Garamond", SCRIPT = "Dancing Script", INK = "#141418";
     const PAD = 96;
-    const MIN_ITEMS = 4, MAX_ITEMS = 24, MAX_LEN = 48;
+    const MIN_ITEMS = 4, MAX_ITEMS = 24, MAX_LEN = 64;
     const BUDGET = 75;            // seconds: the music ones run about a minute
     const TALK_MAX = 45;          // the most talking kept
     const LONG_TALK = 8;          // talking longer than this carries on under the day's clips
@@ -198,7 +198,7 @@
     T.add({
       id: "life-day-owner", name: "Day in my life", lane: "life", look: "rank",
       input: "media", speech: "maybe", ai: false, tokens: 0,
-      about: "A day of running your business, from arriving to leaving: short clips of each moment, one small \"day in my life as a bakery owner\" line at the start, and your own times and notes if you type them. Talk in your first clip if you like (an intro, or the whole voice-over), or let a calm song carry it.",
+      about: "A day of running your business, from arriving to leaving: short clips of each moment, your \"day in my life as a bakery owner\" line at the start in most looks, and your own times and notes if you type them. Talk in your first clip if you like (an intro, or the whole voice-over), or let a calm song (or the room's own sound) carry it.",
       steps: ["Film your day as it happens, a few seconds of each moment: arriving first, leaving last", "Type who you are (\"bakery owner\"), and any times or notes for the day, in order", "Ethlenos cuts your day together. You can change any of it after"],
       needs: [
         { id: "clips", say: "4 clips or more, in the order of your day: arriving first, leaving last (6 to 20 works best)", check: (m) => m.filter((x) => x.type === "video" || x.type === "image").length >= MIN_ITEMS },
@@ -210,8 +210,8 @@
       labels: { say: "Who you are, and your day", what: "lines", placeholder: "day in my life as a bakery owner\n7:00am\nfirst batch out\n3:23pm home time\nthanks for watching", min: 0, max: 12, maxLen: MAX_LEN, open: true,
         note: "Line 1 opens the video, shown as you type it (\"day in my life as a bakery owner\", or just \"bakery owner\"). The other lines are times and moments of your day, spread over your clips in order; the last one lands on your last clip. Only your words go on screen: no times are added for you." },
       formats: FORMATS,
-      preview: "next/at/l03.mp4?v=w3",
-      poster: "next/at/l03.jpg?v=w3",
+      preview: "next/at/l03.mp4?v=w3b",
+      poster: "next/at/l03.jpg?v=w3b",
       build(A, words, ed, o) {
         const opt = o || (ed && ed.opt) || {};
         const F = Object.assign({}, FORMATS[0], opt.format || {});
@@ -223,6 +223,8 @@
         if (media.length < MIN_ITEMS) throw new Error(all.length >= MIN_ITEMS ? MSG_SHORT : MSG_FEW);
         const isImg = (m) => m.type === "image";
         const notes = [];
+        const cutN = (Array.isArray(opt.labels) ? opt.labels : []).filter((x) => String(x == null ? "" : x).replace(/\s+/g, " ").trim().length > MAX_LEN).length;
+        if (cutN) notes.push(cutN + " of your lines " + (cutN === 1 ? "is" : "are") + " longer than " + MAX_LEN + " letters, so " + (cutN === 1 ? "its end was" : "their ends were") + " left out: shorten " + (cutN === 1 ? "it" : "them") + " to show " + (cutN === 1 ? "it" : "them") + " whole")
 
         // 1) the talking: the app hears the first video added
         const talkM = all.find((m) => m.type === "video") || null;
@@ -358,12 +360,12 @@
           const st = F.label === "script" ? 0.4 : 0;
           if (F.label === "small" || F.label === "low" || F.label === "caption") {
             const big = F.label === "caption";
-            const A1 = wrapN(line, big ? 46 : 40, big ? 820 : 600, 30, big ? 600 : 500, 3);
+            const A1 = wrapN(line, big ? 50 : 50, big ? 820 : 720, 34, 600, 3);
             const y = F.label === "low" ? 1530 : F.label === "caption" ? 1380 : (F.ly || 960);
-            texts.push(text({ text: A1.lines.join("\n"), start: st, dur: d, size: U(A1.px), weight: big ? 600 : 500, y: y / FH, strokeW: big ? 0.06 : 0 }));
+            texts.push(text({ text: A1.lines.join("\n"), start: st, dur: d, size: U(A1.px), weight: 600, y: y / FH, strokeW: big ? 0.06 : 0 }));
           } else if (F.label === "diml") {
             const s = line;
-            const A1 = wrapN(s, 38, 700, 28, 500, 2);
+            const A1 = wrapN(s, 46, 760, 32, 600, 2);
             texts.push(text({ text: A1.lines.join("\n"), start: 0, dur: d, size: U(A1.px), weight: 500, y: 1360 / FH }));
           } else if (F.label === "chip") {
             const A1 = wrapN(line, 52, 700, 32, 700, 3);
@@ -373,10 +375,10 @@
             texts.push(text({ text: A1.lines.join("\n"), start: st, dur: d, size: U(A1.px), weight: 700, font: SCRIPT, color: "#ff6fae", strokeColor: "#ffffff", strokeW: 0.1, shOpacity: 0.35,
               y: 900 / FH, animIn: "type", animInLen: Math.min(1.8, 0.05 * line.length + 0.4) }));
           } else if (F.label === "box") {
-            const A1 = wrapN(line.charAt(0).toUpperCase() + line.slice(1), 42, 760, 30, 600, 2);
+            const A1 = wrapN(L.said ? line.charAt(0).toUpperCase() + line.slice(1) : line, 42, 760, 30, 600, 2);
             texts.push(text({ text: A1.lines.join("\n"), start: 0, dur: d, size: U(A1.px), weight: 600, color: INK, shadow: false, boxOn: true, boxColor: "#ffffff", boxOpacity: 0.96, boxRadius: 0.25, y: 1500 / FH }));
           } else if (F.label === "top") {
-            const A1 = wrapN(line.charAt(0).toUpperCase() + line.slice(1), 64, 760, 40, 600, 4);
+            const A1 = wrapN(L.said ? line.charAt(0).toUpperCase() + line.slice(1) : line, 64, 760, 40, 600, 4);
             texts.push(text({ text: A1.lines.join("\n"), start: 0, dur: d, size: U(A1.px), weight: 600, y: (300 + (A1.lines.length - 1) * A1.px * 0.6) / FH }));
           }
           labelEnd = st + d;
@@ -399,7 +401,7 @@
             const A1 = wrapN(s, 44, 820, 30, 600, 2);
             return text({ text: A1.lines.join("\n"), start: st, dur: du, size: U(A1.px), weight: 600, strokeW: 0.06, y: 1400 / FH });
           }
-          const A1 = wrapN(s, 40, 560, 28, 500, 3);   // small (and the end-only sign-off)
+          const A1 = wrapN(s, 46, 680, 32, 500, 3);   // small (and the end-only sign-off)
           return text({ text: A1.lines.join("\n"), start: st, dur: du, size: U(A1.px), weight: 500, y: (F.ly || 1080) / FH });
         };
         const busy = [];   // the times a day line is up
@@ -424,7 +426,11 @@
         // said times, as said, where nothing else is up (only in looks without captions)
         let stamped = 0;
         if (F.stamps && talk && !capOn) {
+          // a time the creator also typed shows once (as typed), never twice
+          const typedT = typed.map((l) => " " + norm(l).replace(/\s+/g, "") + " ");
           saidTimes(W).forEach((x) => {
+            const tk = norm(x.text).replace(/\s+/g, "");
+            if (typedT.some((l) => l.indexOf(tk) >= 0)) return;
             const s = x.s - ta, e = Math.min(s + 2.6, total - 0.1);
             if (s < labelEnd + 0.1 || e - s < 1 || busy.some((b) => b.s < e + 0.2 && s < b.e + 0.2)) return;
             texts.push(lineStyle(x.text, s, e - s, 0));

@@ -31,7 +31,7 @@
     const U = (px) => (px * 420) / FH;
     const FONT = "Inter", SERIF = "DM Serif Display";
     const PAD = 96;                     // clear of the feed's side buttons
-    const MAX_CLIPS = 12, MIN_CLIPS = 3, MAX_LEN = 40;
+    const MAX_CLIPS = 12, MIN_CLIPS = 3, MAX_LEN = 64;
     const BUDGET = 62;                  // seconds: the real ones run 35 to 70 s
     const TITLE = "open my shop with me";
     const MSG_NONE = "Add your clips first: the door as you come in, each job as you open up, and the shop ready at the end.";
@@ -124,8 +124,8 @@
     T.add({
       id: "life-open-shop", name: "Open the shop with me", lane: "life", look: "rank",
       input: "media", speech: false, ai: false, tokens: 0,
-      about: "Your morning routine as a calm ritual: the door at the start, one small label per job, and the shop ready at the end, to a calm song. Type your title and the jobs; no talking needed. Works for closing up too.",
-      steps: ["Film each job as you open up, a few seconds each: the door first, the shop ready (chairs out, sign out) last", "Type your title and a short label for each job, in order", "Ethlenos lines them up to a calm song. You can change any of it after"],
+      about: "Your morning routine as a calm ritual: the door at the start, one small label per job, and the shop ready at the end, to a calm song or the room's own sound. Type your title and the jobs; no talking needed. Works for closing up too.",
+      steps: ["Film each job as you open up, a few seconds each: the door first, the shop ready (chairs out, sign out) last", "Type your title and a short label for each job, in order", "Ethlenos lines them up (to a calm song in most looks). You can change any of it after"],
       needs: [
         { id: "clips", say: "3 clips or more, in the order you open up: the door first, the shop ready last (5 to 10 works best)", check: (m) => m.filter((x) => x.type === "video" || x.type === "image").length >= MIN_CLIPS },
         { id: "video", say: "At least one video (photos can go between them)", check: (m) => m.some((x) => x.type === "video") },
@@ -136,7 +136,7 @@
       labels: { say: "Your title and jobs", what: "lines", placeholder: "open my shop with me\n8:30am\nmilk deliveries\nrestock cups\nchairs out", min: 0, max: 12, maxLen: MAX_LEN, open: true,
         note: "Line 1 is your title (\"open my shop with me\", or \"close the shop with me\"; empty: no title). A time on its own line goes under the title. Then one short label per clip after the first, in order: the last one lands on your last clip. Only your words go on screen." },
       formats: FORMATS,
-      preview: "next/at/l04.mp4?v=w3",
+      preview: "next/at/l04.mp4?v=w3b",
       poster: "next/at/l04.jpg?v=w3b",
       build(A, words, ed, o) {
         const opt = o || (ed && ed.opt) || {};
@@ -214,7 +214,7 @@
         if (F.title !== "none" && title) {
           const d = Math.min(F.tDur, len - 0.5);
           if (F.title === "small" || F.title === "tiny") {
-            const px = F.title === "small" ? 48 : 32, maxW = F.title === "small" ? 420 : 520;
+            const px = F.title === "small" ? 52 : 40, maxW = F.title === "small" ? 520 : 600;
             const A1 = wrapN(title, px, maxW, px - 14, 500, 3);
             const lines = A1.lines.concat(time ? [time] : []);
             const y = (F.title === "small" ? 900 : 880) / FH;
@@ -272,6 +272,8 @@
         }
 
         const notes = [];
+        const cutN = (Array.isArray(opt.labels) ? opt.labels : []).filter((x) => String(x == null ? "" : x).replace(/\s+/g, " ").trim().length > MAX_LEN).length;
+        if (cutN) notes.push(cutN + " of your lines " + (cutN === 1 ? "is" : "are") + " longer than " + MAX_LEN + " letters, so " + (cutN === 1 ? "its end was" : "their ends were") + " left out: shorten " + (cutN === 1 ? "it" : "them") + " to show " + (cutN === 1 ? "it" : "them") + " whole")
         if (usedDefault && F.title !== "none") notes.push("type your title on line 1 (\"" + TITLE + "\") to open with it" + (time ? " (your time shows under it)" : ""));
         if (dropped) notes.push(dropped + " clips left out (12 at most: the first and last kept)");
         if (F.title === "none" && typed.length) notes.push("this look has no words on screen, as the real one; pick Checklist to show yours");

@@ -306,7 +306,11 @@
       let opener = null;
       if (F.order === "result" && vid && res) {
         const r0 = clamp(res.s + 0.2, 0, Math.max(0, len - 1.6));
-        opener = { mediaId: vid.id, in: r0, out: Math.min(len, r0 + 1.6), muted: true };
+        let o1 = Math.min(len, r0 + 1.6);
+        // re-audit 2026-12-22: the same video is read again from its start after this, so this read must not stop
+        // just short of the file's end (the fast export aborts then, app-hunt B15): at the very end, or 0.6 s before it
+        if (len - o1 < 0.6) o1 = len;
+        opener = { mediaId: vid.id, in: o1 - 1.6 < 0 ? 0 : o1 - 1.6, out: o1, muted: true };
         lead = opener.out - opener.in;
       }
 
@@ -315,11 +319,11 @@
       if (hook && F.hook !== "none") {
         const end = Math.max(hook.e + 0.6, hook.s + 2.6);
         if (F.hook === "box") {
-          const W = wrap(hook.text, 52, FW - 2 * PAD - 100, 38, 700, FONT, 3);
+          const W = wrap(hook.text, 58, FW - 2 * PAD - 100, 42, 700, FONT, 3);
           if (W) { const sp2 = show({ text: W.lines.join("\n"), size: U(W.px), weight: 700, boxOn: true, boxColor: "#000000", boxOpacity: 0.62, boxRadius: 0.2,
             y: F.hookY / FH, animIn: "fade", animInLen: 0.2, animOut: "fade", animOutLen: 0.2 }, 0, end); skip.push(sp2); hookShown = hook.text; }
         } else if (F.hook === "plain") {
-          const W = wrap(hook.text, 54, FW - 2 * PAD - 80, 38, 700, FONT, 3);
+          const W = wrap(hook.text, 60, FW - 2 * PAD - 80, 42, 700, FONT, 3);
           if (W) { const sp2 = show({ text: W.lines.join("\n"), size: U(W.px), weight: 700, strokeW: 0.07, shadow: true, shOpacity: 0.6, shBlur: 0.35, y: F.hookY / FH,
             animIn: "fade", animInLen: 0.25, animOut: "fade", animOutLen: 0.25 }, 0, end); skip.push(sp2); hookShown = hook.text; }
         } else if (F.hook === "sticker") {
@@ -332,7 +336,7 @@
           if (widthOf(big, bpx, 700, STICK) <= FW - 2 * PAD - 120) {
             show({ text: big, size: U(bpx), font: STICK, weight: 700, rotate: -7, shadow: true, shOpacity: 0.45, shBlur: 0.25, y: F.hookY / FH,
               animIn: "pop", animInLen: 0.3, animOut: "fade", animOutLen: 0.2 }, 0, end);
-            const W = rest ? wrap(rest, 34, FW - 2 * PAD - 160, 28, 500, FONT, 2) : null;
+            const W = rest ? wrap(rest, 52, FW - 2 * PAD - 120, 40, 600, FONT, 3) : null;   // re-audit 2026-12-22: was 34 px, unreadable on a phone
             if (W) show({ text: W.lines.join("\n"), size: U(W.px), weight: 600, strokeW: 0.08, shadow: true, shOpacity: 0.6, shBlur: 0.3, y: (F.hookY + bpx * 0.75 + W.lines.length * W.px * 0.6) / FH,
               animIn: "fade", animInLen: 0.25, animOut: "fade", animOutLen: 0.2 }, 0, end);
             skip.push({ s: edit(0), e: edit(end) }); hookShown = hook.text;
@@ -349,11 +353,11 @@
         const end = Math.min(nx, u.s + 3.5, offerAt - 0.1, b0);
         if (end - u.s < 0.8) return;
         if (F.label === "chip") {
-          const px = 44, w = widthOf(u.label, px, 700) + px * 0.64;
+          const px = 52, w = widthOf(u.label, px, 700) + px * 0.64;
           show({ text: u.label, size: U(px), weight: 700, color: INK, boxOn: true, boxColor: WHITE, boxOpacity: 0.96, boxRadius: 0.3,
             x: (PAD + w / 2) / FW, y: 250 / FH, animIn: "fade", animInLen: 0.15 }, u.s, end);
         } else if (F.label === "pill") {
-          const px = 40, w = widthOf(u.label, px, 600) + px * 0.64;
+          const px = 50, w = widthOf(u.label, px, 600) + px * 0.64;
           show({ text: u.label, size: U(px), weight: 600, boxOn: true, boxColor: "#000000", boxOpacity: 0.6, boxRadius: 0.5,
             x: (PAD + w / 2) / FW, y: 1330 / FH, animIn: "fade", animInLen: 0.15 }, u.s, end);
         } else if (F.label === "sticker") {
@@ -363,8 +367,8 @@
             y: 1020 / FH, animIn: "pop", animInLen: 0.25 }, u.s, end);
         }
         shownUses.push(u.label);
-        // the caption that says the label's words stays off while the label is up (never the same words twice)
-        if (u.said) skip.push({ s: edit(u.said.s) + 0.02, e: edit(u.said.e) - 0.02 });
+        // re-audit 2026-12-22: the caption is no longer cut around the label's words (it read "just a on your
+        // fingertips"); a short label over a full caption is how the reference chips look
       });
 
       // 8) the offer line, as said, held to the end
@@ -372,13 +376,13 @@
       if (offer && F.offer !== "none" && edit(b0) - edit(offer.s) >= 1) {
         let o2 = null;
         if (F.offer === "box") {
-          const W = wrap(offer.text, 52, FW - 2 * PAD - 100, 38, 700, FONT, 3);
+          const W = wrap(offer.text, 58, FW - 2 * PAD - 100, 42, 700, FONT, 3);
           if (W) o2 = { text: W.lines.join("\n"), size: U(W.px), weight: 700, boxOn: true, boxColor: "#000000", boxOpacity: 0.62, boxRadius: 0.2, y: F.hookY / FH };
         } else if (F.offer === "big") {
           const W = wrap(offer.text, 66, FW - 2 * PAD - 60, 44, 800, FONT, 3);
           if (W) o2 = { text: W.lines.join("\n"), size: U(W.px), weight: 800, strokeW: 0.07, shadow: true, shOpacity: 0.6, shBlur: 0.35, y: 900 / FH, animIn: "rise", animInLen: 0.3 };
         } else if (F.offer === "plain") {
-          const W = wrap(offer.text, 50, FW - 2 * PAD - 80, 36, 700, FONT, 3);
+          const W = wrap(offer.text, 58, FW - 2 * PAD - 80, 42, 700, FONT, 3);
           if (W) o2 = { text: W.lines.join("\n"), size: U(W.px), weight: 700, strokeW: 0.07, shadow: true, shOpacity: 0.6, shBlur: 0.35, y: F.hookY / FH };
         }
         if (o2) { const sp2 = show(o2, offer.s, b0); skip.push({ s: sp2.s, e: sp2.e + 1 }); offerShown = offer.text; }

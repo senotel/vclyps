@@ -592,11 +592,33 @@
      returns you to whatever you were doing rather than to a fixed parent. */
   let cameFrom = "home";
 
+  function histOverlay() { return window.ethHist || (window.ethHist = (() => {   // a function: hoisted, so usable from any point of this file
+    /* An overlay's place in the history (shared by addsheet, Settings, account, sign in, sheets, Results, onboarding).
+       open(k) adds an entry, or takes over the one an overlay has just given back; close(k) gives it back: Back runs a
+       moment later, unless another overlay took the entry over first (an overlay that opens the next one at once).
+       close resolves once that Back has landed, for a page that must open after it with an entry of its own. */
+    const mark = (st) => Object.assign({}, st || {});
+    return {
+      open(k) { const st = mark(history.state), spent = st.spent; delete st.spent; st[k] = 1; try { if (spent) history.replaceState(st, ""); else history.pushState(st, ""); } catch (e) {} },
+      close(k) {
+        if (!(history.state && history.state[k])) return Promise.resolve();
+        const st = mark(history.state); delete st[k]; st.spent = 1;
+        try { history.replaceState(st, ""); } catch (e) {}
+        return new Promise((ok) => setTimeout(() => {
+          if (!(history.state && history.state.spent)) { ok(); return; }
+          const t = setTimeout(ok, 600); window.addEventListener("popstate", () => { clearTimeout(t); ok(); }, { once: true });
+          try { history.back(); } catch (e) { ok(); }
+        }, 0));
+      }
+    };
+  })()); }
   function showScreen(name) {
     if (name !== "editor" && name !== "settings") setFocus(null);
     const prev = document.body.dataset.screen;
     if (prev && prev !== name && name !== "settings" && name !== "admin") cameFrom = name;
     document.body.dataset.screen = name;
+    // Settings is a page of its own: give it a history entry, so the phone's Back returns to where it was opened
+    if (name === "settings" && prev !== "settings" && !(history.state && history.state.ethSettings)) histOverlay().open("ethSettings");
     // 0.111.0: "Your edit is ready" belongs to the editor; leaving it for Work took the bar along
     if (name !== "editor") { const lv = $("acLive"); if (lv && lv.classList.contains("is-done")) lv.remove(); }
     SCREENS.forEach((n) => {
@@ -882,8 +904,13 @@
   });
 
   // back steps one level: editor → modes → landing
+  // Back from Settings (phone or browser) returns to the screen it was opened from
+  window.addEventListener("popstate", () => {
+    if (document.body.dataset.screen === "settings" && !(history.state && history.state.ethSettings)) go(() => showScreen(cameFrom));
+  });
   $("backBtn").addEventListener("click", () => {
     const at = document.body.dataset.screen;
+    if (at === "settings" && history.state && history.state.ethSettings) { history.back(); return; }
     const to = (at === "settings" || at === "admin") ? cameFrom
       : at === "editor" ? ((PUBLIC || FOCUS) ? "home" : "modes") : "home";
     const after = at === "editor" && window.ethBackTo; window.ethBackTo = null;
@@ -15140,8 +15167,9 @@
       words = (m.capWords || []).map((w, i) => ({ i: i, s: +w.start, e: +w.end, w: String(w.text || "") })).filter((w) => w.w);
       }
       // 0.124.0: a template that takes typed labels (opt.labels) runs on them when nobody talks in the video
-      const typed = !!(o.opt && Array.isArray(o.opt.labels) && o.opt.labels.length);
-      if (speech === "yes" && words.length < 6 && !typed) throw new Error(tpl.labels && tpl.labels.instead !== false ? "No talking was found in this video. Say it out loud, or type your " + String(tpl.labels.what || "lines") + " on the template page instead, then try again." : "No speech was heard. This template needs you talking.");
+      // a template that must hear the person (tpl.mustTalk) never runs on typed lines alone: it stops here, before atRun takes any Tokens
+      const typed = !!(o.opt && Array.isArray(o.opt.labels) && o.opt.labels.length) && !tpl.mustTalk;
+      if (speech === "yes" && words.length < 6 && !typed) throw new Error(tpl.mustTalk ? "No talking was found in this video. This template needs you to say each one out loud; typed lines only change how they read. Nothing was charged." : tpl.labels && tpl.labels.instead !== false ? "No talking was found in this video. Say it out loud, or type your " + String(tpl.labels.what || "lines") + " on the template page instead, then try again." : "No speech was heard. This template needs you talking.");
       progress("Planning the template…");
       const X = sfxEngine();
       const sounds = X && X.names ? [].concat(X.names).map((n) => { const f = X.info(n); return n + " (" + String((f && f.about) || "").replace(/\.$/, "") + ")"; }) : [];

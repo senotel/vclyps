@@ -147,6 +147,7 @@
         if (!all.length) throw new Error(MSG_NONE);
         if (!all.some((m) => m.type === "video")) throw new Error(MSG_VIDEO);
         let media = all.filter((m) => m.type === "image" || +m.duration >= 0.5);
+        if (!media.some((m) => m.type === "video")) throw new Error(MSG_SHORT);   // every video under half a second
         let dropped = 0;
         if (media.length > MAX_CLIPS) { dropped = media.length - MAX_CLIPS; media = media.slice(0, MAX_CLIPS); }
         const isImg = (m) => m.type === "image";
@@ -204,7 +205,11 @@
         // ── 1) the booking as pieces, one per step ──
         const K = Math.max(1, STEPS.length || 0);
         const parts = [];
-        if (!STEPS.length || book.length >= K) {
+        if (!STEPS.length && book.length === 1 && !isImg(book[0]) && +book[0].duration >= 3 * F.per) {
+          // one recording and no steps typed: a few short unlabelled cuts through it (not only its confirmed screen)
+          const n = clamp(Math.round(+book[0].duration / (F.per * F.spd * 2)), 2, 4);
+          for (let q = 0; q < n; q++) parts.push({ m: book[0], k: -1, sub: q, of: n });
+        } else if (!STEPS.length || book.length >= K) {
           // one clip per step (any clip past the last step belongs to the last step)
           book.forEach((m, i) => parts.push({ m: m, k: STEPS.length ? Math.min(i, K - 1) : -1 }));
         } else {
@@ -325,7 +330,7 @@
             const Wr = wrap(HOOK.toUpperCase(), 66, FW - 2 * PAD - 60, 42, 800, 3);
             if (Wr) o2 = { text: Wr.lines.join("\n"), size: U(Wr.px), weight: 800, strokeW: 0.08, shadow: true, shOpacity: 0.55, shBlur: 0.3, lineH: 1.06, y: (560 + (Wr.lines.length - 1) * Wr.px * 0.53) / FH };
           } else if (F.hook === "top") {
-            const Wr = wrap(HOOK, 46, FW - 2 * PAD - 80, 34, 700, 2);
+            const Wr = wrap(HOOK, 56, FW - 2 * PAD - 60, 38, 700, 2);
             if (Wr) o2 = { text: Wr.lines.join("\n"), size: U(Wr.px), weight: 700, strokeW: 0.06, shadow: true, shOpacity: 0.6, shBlur: 0.35, y: (250 + (Wr.lines.length - 1) * Wr.px * 0.57) / FH };
           }
           if (o2 && show(o2, 0, e)) { hookShown = HOOK; hookE = e; }
@@ -350,15 +355,15 @@
           if (e - s < 0.5) return false;
           let o2 = null;
           if (F.steps === "chip") {
-            const px = 44, w = widthOf(nm, px, 700) + px * 0.8;
+            const px = 52, w = widthOf(nm, px, 700) + px * 0.8;
             if (w > FW - 2 * PAD - 120) {
-              const Wr = wrap(nm, 44, FW - 2 * PAD - 160, 34, 700, 2);
+              const Wr = wrap(nm, 52, FW - 2 * PAD - 160, 36, 700, 2);
               if (!Wr) return false;
               const w2 = Math.max.apply(null, Wr.lines.map((l) => widthOf(l, Wr.px, 700))) + Wr.px * 0.8;
               o2 = { text: Wr.lines.join("\n"), size: U(Wr.px), weight: 700, boxOn: true, boxColor: INK, boxOpacity: 0.9, boxRadius: 0.35, align: "left", x: (PAD + w2 / 2) / FW, y: 1460 / FH, animIn: "fade", animInLen: 0.12 };
             } else o2 = { text: nm, size: U(px), weight: 700, boxOn: true, boxColor: INK, boxOpacity: 0.9, boxRadius: 0.45, x: (PAD + w / 2) / FW, y: 1480 / FH, animIn: "fade", animInLen: 0.12 };
           } else if (F.steps === "top") {
-            const Wr = wrap(nm, 40, FW - 2 * PAD - 120, 32, 700, 2);
+            const Wr = wrap(nm, 48, FW - 2 * PAD - 120, 34, 700, 2);
             if (!Wr) return false;
             const w = Math.max.apply(null, Wr.lines.map((l) => widthOf(l, Wr.px, 700))) + Wr.px * 0.8;
             o2 = { text: Wr.lines.join("\n"), size: U(Wr.px), weight: 700, boxOn: true, boxColor: INK, boxOpacity: 0.85, boxRadius: 0.4, x: 0.5, y: (F.card ? 210 : 330) / FH, animIn: "fade", animInLen: 0.12 };

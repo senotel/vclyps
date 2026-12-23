@@ -76,8 +76,9 @@
     /* A typed line's kind, from the creator's own marker at its start: "Pro: …", "Cons - …", "+ …", "- …", a thumb or a
        tick. `rest` is the line without the marker (only used where a look shows the marker as its heading). */
     const MARK = [
-      { kind: "pro", re: /^\s*(?:pros?\s*(?:[:\-–—.)]|\s)\s*|\+\s*|👍\s*|✅\s*|✔️?\s*)/i },
-      { kind: "con", re: /^\s*(?:cons?\s*(?:[:\-–—.)]|\s)\s*|[-–—]\s+|👎\s*|❌\s*|✖️?\s*)/i },
+      // ("Pro tip: …", "Pros and cons …", "Con artist …" are ordinary lines, not a marker)
+      { kind: "pro", re: /^\s*(?:pros?\s*(?:[:\-–—.)]|\s(?!\s*(?:tips?|and|&|level|-?level)\b))\s*|\+\s*|👍\s*|✅\s*|✔️?\s*)/i },
+      { kind: "con", re: /^\s*(?:cons?\s*(?:[:\-–—.)]|\s(?!\s*(?:artists?|man|job)\b))\s*|[-–—]\s+|👎\s*|❌\s*|✖️?\s*)/i },
       { kind: "verdict", re: /^\s*(?:verdict|overall|final verdict)\s*[:\-–—.)]\s*/i }
     ];
     function kindOf(line) {
@@ -112,7 +113,7 @@
       { id: "verdict-first", name: "Verdict first", ref: "https://www.tiktok.com/@shopgirlscrew/video/7359004106851224878",
         place: "mid", px: 54, head: "", q: "top", order: "verdict-first", pace: 0.95, vbig: true, push: false, cap: "" },
       { id: "quiet-low", name: "Small and low", ref: "https://www.tiktok.com/@genoaskin/video/7015202615877258501",
-        place: "low", px: 40, head: "", q: "mid", pace: 1, push: false, cap: "", music: "soft acoustic" },
+        place: "low", px: 46, head: "", q: "mid", pace: 1, push: false, cap: "", music: "soft acoustic" },
       { id: "talk-first", name: "Talk, then lines", ref: "https://www.tiktok.com/@lilypaperslibrary/video/7271684428856970538",
         place: "box", px: 44, head: "", q: "top", pace: 1.1, push: false, cap: "classic", capY: 0.7 },
       { id: "white-box", name: "White boxes", ref: "https://www.tiktok.com/@lilypaperslibrary/video/7271684428856970538",
@@ -171,7 +172,7 @@
         const lines = typedRaw.slice(0, 2 + MAX_POINTS).map((s) => tidy(s).slice(0, MAX_LINE)).map((s) => (s && said(s) === s ? s : ""));
         let Q = lines[0] && lines[0].length <= MAX_Q ? lines[0] : "", qSaid = null;
         const rest = lines.slice(1).filter(Boolean);
-        if (rest.length < 2) throw new Error(MSG_LINES);
+        if (rest.length < 2) throw new Error(rest.length ? "Add at least one pro or con between your question and your verdict (one per line), then try again. Only your words go on screen." : MSG_LINES);
         // the verdict is the last line (or the one the creator marked "Verdict:"); the rest are the pros and cons
         let vi = rest.findIndex((s) => kindOf(s).kind === "verdict");
         if (vi < 0) vi = rest.length - 1;
@@ -321,7 +322,7 @@
         if (Q) {
           const qs = ok.find((sg) => sg.role === "q");
           if (F.q === "held") {
-            const Wr = wrap(Q, 46, FW - 2 * PAD - 120, 34, 700, 2);
+            const Wr = wrap(Q, 52, FW - 2 * PAD - 100, 36, 700, 2);
             if (Wr && put({ text: Wr.lines.join("\n"), size: U(Wr.px), weight: 700, color: INK, boxOn: true, boxColor: WHITE, boxOpacity: 0.95, boxRadius: 0.3, y: (250 + (Wr.lines.length - 1) * Wr.px * 0.58) / FH }, 0, len)) qShown = Q;
           } else if (qs) {
             const q2 = F.caps ? Q.toUpperCase() : Q;
@@ -329,7 +330,7 @@
             if (r) qShown = Q;
           } else if (vFirst && ok[0]) {
             // the verdict-first look: the question small on top over the opening verdict
-            const Wr = wrap(Q, 40, FW - 2 * PAD - 120, 30, 700, 2);
+            const Wr = wrap(Q, 48, FW - 2 * PAD - 100, 34, 700, 2);
             if (Wr && put({ text: Wr.lines.join("\n"), size: U(Wr.px), weight: 700, strokeW: 0.06, shadow: true, shOpacity: 0.6, shBlur: 0.35, y: (300 + (Wr.lines.length - 1) * Wr.px * 0.58) / FH }, ok[0].s, ok[0].e)) qShown = Q;
           }
           if (qShown && qSaid && qs) skip.push({ s: Math.max(0, qs.s - 0.02), e: Math.min(qs.e, qSaid.e - (first.talkA || 0)) + 0.02 });

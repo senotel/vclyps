@@ -359,13 +359,17 @@
         return at;
       };
       const kept = (t) => keep.some((p) => t >= p.a - 0.01 && t <= p.b + 0.01);
-      const bodyLen = keep.reduce((s, p) => s + p.b - p.a, 0);
+      let bodyLen = keep.reduce((s, p) => s + p.b - p.a, 0);
 
       const vid = (ed.media || []).find((x) => x && x.type === "video" && Math.abs((+x.duration || 0) - len) < 0.6) || (ed.media || []).find((x) => x && x.type === "video");
       let opener = null;
       if (F.order === "best" && vid && win) {
         const r0 = clamp(win.s + 0.3, 0, Math.max(0, len - 1.6));
-        opener = { mediaId: vid.id, in: r0, out: Math.min(len, r0 + 1.6), muted: true, volume: 0 };
+        let o1 = Math.min(len, r0 + 1.6);
+        // re-audit 2026-12-22: the video is read again from its start after this, so this read must not stop just short
+        // of the file's end (the fast export aborts then, app-hunt B15): at the very end, or 0.6 s before it
+        if (len - o1 < 0.6) o1 = len;
+        opener = { mediaId: vid.id, in: Math.max(0, o1 - 1.6), out: o1, muted: true, volume: 0 };
         lead = opener.out - opener.in;
       }
       let tail = null;
@@ -374,6 +378,8 @@
         const r1 = Math.min(len, r0 + 1.6);
         if (r1 - r0 >= 0.8) tail = { mediaId: vid.id, in: r0, out: r1, speed: 0.7, muted: true, volume: 0, zoom: 1, kf: { zoom: [[0, 1, "linear"], [+((r1 - r0) / 0.7).toFixed(3), 1.08, "linear"]] } };
       }
+      // re-audit 2026-12-22: the body is read again (the tail) after it ends, so it never ends just short of the file's end (B15)
+      if (tail && keep.length) { const L = keep[keep.length - 1]; if (len - L.b > 0.001 && len - L.b < 0.6) { L.b = len; bodyLen = keep.reduce((s, p) => s + p.b - p.a, 0); } }
       const tailLen = tail ? (tail.out - tail.in) / 0.7 : 0;
       const editLen = lead + bodyLen + tailLen;
       const bodyEnd = editLen - tailLen;

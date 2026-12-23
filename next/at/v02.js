@@ -251,7 +251,11 @@
       const a0 = s0 > 0.6 ? Math.min(s0, Math.max(0, s0 - 0.2, prevEnd + 0.02)) : 0;
       let lead = 0, opener = null;
       if (F.first === "verdict" && vid) {
-        const oa = Math.max(0, verdict.ts - 0.15), ob = Math.min(len, verdict.e + 0.35);
+        const oa = Math.max(0, verdict.ts - 0.15);
+        let ob = Math.min(len, verdict.e + 0.35);
+        // re-audit 2026-12-22: the whole video is read again after this, so this read must not stop just short of the
+        // file's end (the fast export aborts then, app-hunt B15): at the very end, or 0.6 s before it
+        if (len - ob < 0.6) ob = len;
         if (ob - oa >= 0.8 && ob - oa <= 7) { opener = { mediaId: vid.id, in: oa, out: ob }; lead = ob - oa; }
       }
       const edit = (t) => lead + Math.max(0, t - a0);
@@ -268,13 +272,13 @@
         end = Math.min(end, verdict.s - 0.3);
         let o2 = null;
         if (F.setup === "serif") {
-          const W = wrap(setup.text, 50, FW - 2 * PAD - 140, 38, 600, SERIF, 3);
+          const W = wrap(setup.text, 56, FW - 2 * PAD - 120, 42, 600, SERIF, 3);
           if (W) o2 = { text: W.lines.join("\n"), size: U(W.px), font: SERIF, weight: 600, strokeW: 0.04, shadow: true, shOpacity: 0.55, shBlur: 0.3, y: F.setupY / FH };
         } else if (F.setup === "title") {
-          const W = wrap(setup.text, 54, FW - 2 * PAD - 140, 40, 700, FONT, 3);
+          const W = wrap(setup.text, 60, FW - 2 * PAD - 120, 44, 700, FONT, 3);
           if (W) o2 = { text: W.lines.join("\n"), size: U(W.px), weight: 700, strokeW: 0.06, shadow: true, shOpacity: 0.5, shBlur: 0.3, y: F.setupY / FH };
         } else if (F.setup === "box") {
-          const W = wrap(setup.text, 52, FW - 2 * PAD - 100, 38, 700, FONT, 3);
+          const W = wrap(setup.text, 58, FW - 2 * PAD - 100, 42, 700, FONT, 3);
           if (W) o2 = { text: W.lines.join("\n"), size: U(W.px), weight: 700, boxOn: true, boxColor: "#000000", boxOpacity: 0.62, boxRadius: 0.2, y: F.setupY / FH };
         }
         if (o2 && end - setup.s >= 1) { skip.push(show(Object.assign(o2, { animOut: "fade", animOutLen: 0.25 }), edit(setup.s), edit(end))); setupShown = setup.text; }
@@ -288,7 +292,7 @@
         const end = Math.min(nx, p.s + 3.5, verdict.s - 0.1);
         if (end - p.s < 0.8) return;
         if (F.piece === "chip") {
-          const px = 42, w = widthOf(p.label, px, 700) + px * 0.64;
+          const px = 50, w = widthOf(p.label, px, 700) + px * 0.64;
           show({ text: p.label, size: U(px), weight: 700, color: INK, boxOn: true, boxColor: WHITE, boxOpacity: 0.95, boxRadius: 0.3,
             x: (PAD + w / 2) / FW, y: 1100 / FH, animIn: "fade", animInLen: 0.15 }, edit(p.s), edit(end));
         } else if (F.piece === "serif") {
@@ -297,8 +301,7 @@
             x: (PAD + w / 2) / FW, y: 1250 / FH, animIn: "fade", animInLen: 0.25, animOut: "fade", animOutLen: 0.2 }, edit(p.s), edit(end));
         }
         shown.push(p.label);
-        // the caption that says the label's words stays off while the label is up (never the same words twice)
-        if (p.said) skip.push({ s: edit(p.said.s) + 0.02, e: edit(p.said.e) - 0.02 });
+        // re-audit 2026-12-22: the caption is no longer cut around the label's words (it left half sentences)
       });
 
       // 7) the verdict, as said, from when it is said to the end
@@ -315,7 +318,7 @@
           const W = wrap(verdict.text, 54, FW - 2 * PAD - 160, 38, 700, FONT, 3);
           if (W) o2 = { text: W.lines.join("\n"), size: U(W.px), weight: 700, color: INK, boxOn: true, boxColor: WHITE, boxOpacity: 0.96, boxRadius: 0.22, y: F.verdictY / FH, animIn: "rise", animInLen: 0.3 };
         } else if (F.verdict === "box") {
-          const W = wrap(verdict.text, 52, FW - 2 * PAD - 100, 38, 700, FONT, 3);
+          const W = wrap(verdict.text, 58, FW - 2 * PAD - 100, 42, 700, FONT, 3);
           if (W) o2 = { text: W.lines.join("\n"), size: U(W.px), weight: 700, boxOn: true, boxColor: "#000000", boxOpacity: 0.62, boxRadius: 0.2, y: F.verdictY / FH };
         }
         if (o2) { const sp2 = show(o2, edit(verdict.ts), END); skip.push({ s: sp2.s - 0.05, e: sp2.e + 1 }); verdictShown = verdict.text; }

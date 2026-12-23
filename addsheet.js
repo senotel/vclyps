@@ -142,6 +142,8 @@
     };
     root.classList.add("open");
     requestAnimationFrame(() => root.classList.add("in"));
+    // the phone's Back closes the sheet (and only the sheet), like every other page in the app
+    if (!history.state || !history.state.ea) histOverlay().open("ea");
     // keyboard users start on the first tile; on a phone no ring is drawn round Gallery (0.103.6)
     const first = root.querySelector(".ea-tile"); if (first && !touch()) first.focus({ preventScroll: true });
   }
@@ -156,7 +158,7 @@
       const got = k === "drive" ? await S.fromDrive(o) : k === "dropbox" ? await S.fromDropbox(o)
         : await (S[k] && S[k].pick ? S[k].pick(o) : Promise.reject(new Error(label + " opens in the editor's Add media.")));
       const f = Array.isArray(got) ? got : got ? [got] : [];
-      ctl = null; close();
+      ctl = null; await close();
       if (f.length) opts.onFiles(f);
     } catch (err) {
       ctl = null;
@@ -165,7 +167,35 @@
       status(err && err.name === "AbortError" || (S.Cancelled && err instanceof S.Cancelled) ? "" : (err && err.message) || "That didn't open. Try again.");
     }
   }
-  function close() { if (!root) return; if (ctl) ctl.abort(); root.classList.remove("in", "open"); }
+  // fromPop: Back already took the sheet's history entry; otherwise give it back, so Back is not spent on a closed sheet
+  function histOverlay() { return window.ethHist || (window.ethHist = (() => {   // a function: hoisted, so usable from any point of this file
+    /* An overlay's place in the history (shared by addsheet, Settings, account, sign in, sheets, Results, onboarding).
+       open(k) adds an entry, or takes over the one an overlay has just given back; close(k) gives it back: Back runs a
+       moment later, unless another overlay took the entry over first (an overlay that opens the next one at once).
+       close resolves once that Back has landed, for a page that must open after it with an entry of its own. */
+    const mark = (st) => Object.assign({}, st || {});
+    return {
+      open(k) { const st = mark(history.state), spent = st.spent; delete st.spent; st[k] = 1; try { if (spent) history.replaceState(st, ""); else history.pushState(st, ""); } catch (e) {} },
+      close(k) {
+        if (!(history.state && history.state[k])) return Promise.resolve();
+        const st = mark(history.state); delete st[k]; st.spent = 1;
+        try { history.replaceState(st, ""); } catch (e) {}
+        return new Promise((ok) => setTimeout(() => {
+          if (!(history.state && history.state.spent)) { ok(); return; }
+          const t = setTimeout(ok, 600); window.addEventListener("popstate", () => { clearTimeout(t); ok(); }, { once: true });
+          try { history.back(); } catch (e) { ok(); }
+        }, 0));
+      }
+    };
+  })()); }
+  function close(fromPop) {
+    if (!root) return; if (ctl) ctl.abort();
+    const was = root.classList.contains("open");
+    root.classList.remove("in", "open");
+    // resolves once Back has landed, so a page opened next keeps its own history entry
+    return was && fromPop !== true ? histOverlay().close("ea") : Promise.resolve();
+  }
+  window.addEventListener("popstate", () => { if (root && root.classList.contains("open") && !(history.state && history.state.ea)) close(true); });
 
   window.EthAdd = { open, close, icon, gallery };
 })();

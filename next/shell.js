@@ -129,6 +129,34 @@
   visible(); paintBar();
   try { if (!history.state || !history.state.tab) history.replaceState(Object.assign({}, history.state || {}, { tab: tab }), ""); } catch (e) {}
   const OVER = ["at", "ac", "mk", "adm", "pubNew", "ethEditor", "fol"];
+  /* A sheet gets its own history entry: the phone's Back closes the sheet (and only the sheet). Call it as the sheet
+     opens, with the sheet's own close; it returns what the sheet's close must call (true = Back already closed it). */
+  function histOverlay() { return window.ethHist || (window.ethHist = (() => {   // a function: hoisted, so usable from any point of this file
+    /* An overlay's place in the history (shared by addsheet, Settings, account, sign in, sheets, Results, onboarding).
+       open(k) adds an entry, or takes over the one an overlay has just given back; close(k) gives it back: Back runs a
+       moment later, unless another overlay took the entry over first (an overlay that opens the next one at once).
+       close resolves once that Back has landed, for a page that must open after it with an entry of its own. */
+    const mark = (st) => Object.assign({}, st || {});
+    return {
+      open(k) { const st = mark(history.state), spent = st.spent; delete st.spent; st[k] = 1; try { if (spent) history.replaceState(st, ""); else history.pushState(st, ""); } catch (e) {} },
+      close(k) {
+        if (!(history.state && history.state[k])) return Promise.resolve();
+        const st = mark(history.state); delete st[k]; st.spent = 1;
+        try { history.replaceState(st, ""); } catch (e) {}
+        return new Promise((ok) => setTimeout(() => {
+          if (!(history.state && history.state.spent)) { ok(); return; }
+          const t = setTimeout(ok, 600); window.addEventListener("popstate", () => { clearTimeout(t); ok(); }, { once: true });
+          try { history.back(); } catch (e) { ok(); }
+        }, 0));
+      }
+    };
+  })()); }
+  function backCloses(sh, close) {
+    if (!(history.state && history.state.sheet)) histOverlay().open("sheet");   // a sheet that replaces another keeps its entry
+    const onPop = () => { if (!(history.state && history.state.sheet) && sh.isConnected) { window.removeEventListener("popstate", onPop); close(true); } };
+    window.addEventListener("popstate", onPop);
+    return (fromPop) => { window.removeEventListener("popstate", onPop); if (fromPop !== true) histOverlay().close("sheet"); };
+  }
   window.addEventListener("popstate", () => {
     setTimeout(() => {   // after the pages that keep their own place in the history have closed themselves
       const st = history.state || {};
@@ -527,8 +555,10 @@
       </div></div>`;
     document.body.appendChild(sh);
     requestAnimationFrame(() => sh.classList.add("in"));
-    const close = () => { sh.classList.remove("in"); setTimeout(() => sh.remove(), 260); };
-    sh.querySelector(".fl-sheet-x").addEventListener("click", close);
+    let unHist = null;
+    const close = (fromPop) => { if (unHist) unHist(fromPop === true); unHist = null; sh.classList.remove("in"); setTimeout(() => sh.remove(), 260); };
+    unHist = backCloses(sh, close);
+    sh.querySelector(".fl-sheet-x").addEventListener("click", () => close());
     sh.addEventListener("click", (e) => { if (e.target === sh) close(); });
     const url = location.origin + location.pathname + "#flick=" + f.id;
     sh.querySelector(".fl-share-row").addEventListener("click", async (e) => {
@@ -576,8 +606,10 @@
     // the box to write in stays above the keyboard
     const lift = () => { if (vv) sh.style.setProperty("--kb", Math.max(0, window.innerHeight - vv.height - vv.offsetTop) + "px"); };
     if (vv) { vv.addEventListener("resize", lift); vv.addEventListener("scroll", lift); }
-    const close = () => { if (vv) { vv.removeEventListener("resize", lift); vv.removeEventListener("scroll", lift); } sh.classList.remove("in"); setTimeout(() => sh.remove(), 260); };
-    sh.querySelector(".fl-sheet-x").addEventListener("click", close);
+    let unHist = null;
+    const close = (fromPop) => { if (unHist) unHist(fromPop === true); unHist = null; if (vv) { vv.removeEventListener("resize", lift); vv.removeEventListener("scroll", lift); } sh.classList.remove("in"); setTimeout(() => sh.remove(), 260); };
+    unHist = backCloses(sh, close);
+    sh.querySelector(".fl-sheet-x").addEventListener("click", () => close());
     sh.addEventListener("click", (e) => { if (e.target === sh) close(); });
     /* 0.114.0 (admin: "if you just slide down anywhere, it will close the comments"): a downward swipe anywhere on
        the sheet pulls it down, as long as the comments are scrolled to the top (otherwise the swipe scrolls them up).
@@ -1116,7 +1148,10 @@
       </div>` : ""}</div>`;
     document.body.appendChild(sh);
     requestAnimationFrame(() => sh.classList.add("in"));
-    const close = (then) => { sh.classList.remove("in"); setTimeout(() => { sh.remove(); if (then) then(); }, 200); };
+    let unHist = null;
+    // a row that opens another page waits for Back to land first, so that page keeps its own history entry
+    const close = (then) => { const pop = then === true; if (pop) then = null; if (unHist) unHist(pop); unHist = null; sh.classList.remove("in"); setTimeout(() => { sh.remove(); if (typeof then === "function") then(); }, 200); };
+    unHist = backCloses(sh, close);
     sh.querySelector(".fl-sheet-x").addEventListener("click", () => close());
     sh.addEventListener("click", (e) => { if (e.target === sh) close(); });
     // 0.111.0 Admin shows only when the server says this is the admin
@@ -1511,7 +1546,7 @@
     if (has !== !!(window.EthTeam && EthTeam.tab())) { renderMe(); return; }
     const n = p.querySelector('[data-pf-n="tokens"]'); if (n) n.textContent = tokensText(accState());
   });
-  if (window.vcAccount && vcAccount.onChange) vcAccount.onChange(() => { if (tab === "me" && pages.me && !pages.me.hidden) renderMe(); if (pages.flicks) loadStats(); });
+  if (window.vcAccount && vcAccount.onChange) vcAccount.onChange(() => { if (tab === "me" && pages.me && !pages.me.hidden) renderMe(); if (tab === "work" && pages.work && !pages.work.hidden) { const y = pages.work.scrollTop; renderWork(); pages.work.scrollTop = y; } if (pages.flicks) loadStats(); });   // Work's Tokens tile and Upgrade follow a plan bought on top of it
   /* 0.122.1: the account on this device changed (app.js, "eth-owner"): Work's projects and Me's Videos follow
      the same rule (vcProjects.list), so both are painted again; nothing of the last account's stays on screen */
   document.addEventListener("eth-owner", () => {

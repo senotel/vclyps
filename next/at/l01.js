@@ -31,7 +31,7 @@
     const U = (px) => (px * 420) / FH;
     const FONT = "Inter", SERIF = "DM Serif Display", INK = "#141418";
     const PAD = 96;                     // clear of the feed's side buttons
-    const MAX_CLIPS = 14, MIN_CLIPS = 3, MAX_LINE = 120, MAX_STAMP = 40;
+    const MAX_CLIPS = 14, MIN_CLIPS = 3, MAX_LINE = 180, MAX_STAMP = 40;
     const BUDGET = 46;                  // seconds: the real ones that do this well run 20 to 45 s of footage
     const MSG_NONE = "Add your clips first: the real day, in order, with the most striking moment first.";
     const MSG_FEW = "This needs a few moments of the day: add at least 3 clips (the first one striking, the last one wide or busy), then try again.";
@@ -86,11 +86,11 @@
          top   = a small serif line near the top
          box   = black words in a white box, upper middle */
     const STYLE = {
-      small: { px: 44, min: 30, maxW: 560, weight: 600, lines: 4, y: 960 },
-      lower: { px: 40, min: 28, maxW: 520, weight: 700, lines: 4, y: 1500 },
+      small: { px: 52, min: 36, maxW: 720, weight: 600, lines: 4, y: 960 },
+      lower: { px: 48, min: 34, maxW: 680, weight: 700, lines: 4, y: 1480 },
       held: { px: 60, min: 38, maxW: 820, weight: 700, lines: 4, y: 1150, strokeW: 0.05 },
       low: { px: 56, min: 36, maxW: 820, weight: 700, lines: 4, y: 1380, strokeW: 0.05 },
-      top: { px: 44, min: 30, maxW: 760, weight: 400, lines: 3, y: 330, font: SERIF },
+      top: { px: 50, min: 34, maxW: 800, weight: 400, lines: 3, y: 330, font: SERIF },
       box: { px: 48, min: 32, maxW: 760, weight: 700, lines: 4, y: 470, box: true }
     };
 
@@ -128,7 +128,7 @@
       id: "life-pov-line", name: "POV line over the day", lane: "life", look: "rank",
       input: "media", speech: false, ai: false, tokens: 0,
       about: "One line you type over the real day: your clips play in order to a song (or the room's own sound), with your words and nothing added. Type an end line too if you want one on the last clip.",
-      steps: ["Film the real day in short clips: the most striking moment first (the queue, your face, the room), a wide or busy shot last", "Type your line (\"pov: …\"), and an end line if you want one", "Ethlenos lines the clips up to a song with your line over them. You can change any of it after"],
+      steps: ["Film the real day in short clips: the most striking moment first (the queue, your face, the room), a wide or busy shot last", "Type your line (\"pov: …\"), and an end line if you want one", "Ethlenos lines the clips up (to a song in most looks) with your line over them. You can change any of it after"],
       needs: [
         { id: "clips", say: "3 clips or more, in order: the most striking one first, a wide or busy one last (5 to 10 works best)", check: (m) => m.filter((x) => x.type === "video" || x.type === "image").length >= MIN_CLIPS },
         { id: "video", say: "At least one video (photos can go between them)", check: (m) => m.some((x) => x.type === "video") },
@@ -139,8 +139,8 @@
       labels: { say: "Your line", what: "line", placeholder: "pov: opening my own bakery\n6:00am\n10am - 3pm service\nthank you for coming", min: 0, max: 10, maxLen: MAX_LINE, open: true,
         note: "Line 1 is your line, shown exactly as you type it. With more lines, your last line is the end line on the last clip; any lines between are small stamps (a time, a moment), one per clip in order, shown in the looks that have them. Only your words go on screen." },
       formats: FORMATS,
-      preview: "next/at/l01.mp4?v=w3",
-      poster: "next/at/l01.jpg?v=w3",
+      preview: "next/at/l01.mp4?v=w3b",
+      poster: "next/at/l01.jpg?v=w3b",
       build(A, words, ed, o) {
         const opt = o || (ed && ed.opt) || {};
         const F = Object.assign({}, FORMATS[0], opt.format || {});
@@ -247,7 +247,7 @@
           for (let k = 0; k < m; k++) {
             const sp = slots[m === 1 ? 0 : Math.round((k * (slots.length - 1)) / (m - 1))];
             const s = Math.max(sp.s + 0.15, lineEnd + 0.15), e = sp.e - 0.1;
-            const A1 = wrapN(stamps[k], 38, 520, 28, 600, 2);
+            const A1 = wrapN(stamps[k], 44, 600, 30, 600, 2);
             texts.push(text({ text: A1.lines.join("\n"), start: +s.toFixed(3), dur: +(e - s).toFixed(3), size: U(A1.px), weight: 600, lineH: 1.14, y: (1060 + (A1.lines.length - 1) * A1.px * 0.55) / FH }));
             placed++;
           }
@@ -260,7 +260,7 @@
           const s = Math.max(lastSp.s + (F.end === "card" ? 0.5 : 0.25), lineEnd + 0.15);
           if (len - s >= 0.8) {
             const card = F.end === "card";
-            const A1 = wrapN(endLine, card ? 50 : 42, card ? 720 : 600, 30, card ? 400 : 600, 4, card ? SERIF : FONT);
+            const A1 = wrapN(endLine, card ? 54 : 48, card ? 760 : 700, 32, card ? 400 : 600, 4, card ? SERIF : FONT);
             texts.push(text({ text: A1.lines.join("\n"), start: +s.toFixed(3), dur: +(len - s).toFixed(3), size: U(A1.px), weight: card ? 400 : 600, font: card ? SERIF : FONT,
               lineH: 1.16, y: (930 + (A1.lines.length - 1) * A1.px * 0.55) / FH, animOut: null, animInLen: card ? 0.5 : 0.25 }));
             endShown = true;
@@ -269,6 +269,7 @@
 
         const notes = [];
         if (!line) notes.push("type your line on line 1 to open with it");
+        if (line && line.length < String(raw[0]).replace(/\s+/g, " ").trim().length) notes.push("your line is longer than " + MAX_LINE + " letters, so its end was left out: shorten it to show it all");
         if (dropped) notes.push(dropped + " clips left out (" + MAX_CLIPS + " at most: the first and last kept)");
         if (stamps.length && !F.stamps) notes.push("your " + stamps.length + " in-between line" + (stamps.length === 1 ? " isn't" : "s aren't") + " shown in this look; pick Time stamps to show them");
         else if (F.stamps && stamps.length > placed) notes.push("only " + placed + " of your " + stamps.length + " stamps fit (one per clip between the first and last)");

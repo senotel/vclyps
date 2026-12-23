@@ -45,7 +45,11 @@
     // the creator's own line, tidied only (spaces, stray end punctuation that isn't ? ! or .); never reworded
     function tidy(s, n) {
       s = String(s == null ? "" : s).replace(/\s+/g, " ").trim().replace(/^[\s,;:\-–—]+|[\s,;:\-–—]+$/g, "");
-      if (s.length > n) { s = s.slice(0, n); const sp = s.lastIndexOf(" "); if (sp > n * 0.6) s = s.slice(0, sp); }
+      if (s.length > n) {
+        // too long for the layout: cut at a word, never mid-word, and marked as cut (…) so it never reads as a different line
+        s = s.slice(0, n + 1); const sp = s.lastIndexOf(" "); s = sp > 0 ? s.slice(0, sp) : s.slice(0, n);
+        s = s.replace(/\s+(?:a|an|the|to|of|and|or|but|so|in|on|at|for|with|is|it|if)$/i, "").replace(/[\s,;:.\-–—]+$/, "") + "…";
+      }
       return s.trim();
     }
     /* a line wrapped into at most `maxLines` lines no wider than maxW, the lines balanced (as narrow as they can be
@@ -117,7 +121,7 @@
     T.add({
       id: "review-quick-fix", name: "Silent quick fix", lane: "review", look: "talk",
       input: "media", speech: false, ai: false, tokens: 0,
-      about: "No talking: the mess, your product, it working, the clean result, then it loops. One small line you type names the problem. Your product sells itself in 8 to 15 seconds.",
+      about: "No talking: the mess, your product, it working, then the clean result, cut short so it plays round again. One small line you type names the problem.",
       steps: ["Film the mess, your product, it working and the clean result (short clips, or one clip start to finish)", "Type the problem in a few words, and your product's name if you like", "Ethlenos speeds up the work and cuts it to loop. You can change any of it after"],
       needs: [
         { id: "clips", say: "Your clips in order: the mess, your product, it working, the clean result (one clip filmed start to finish works too)", check: (m) => m.filter((x) => x.type === "video" || x.type === "image").length >= 1 },
@@ -198,13 +202,16 @@
           before = piece(first, T0.b, "start", shareFirst ? win(first, 0.1, Math.min(d0 * 0.3, 0.1 + T0.b)) : full(first), 1, "before");
           if (prod) product = piece(prod, T0.p, "mid", full(prod), 1.5, "product");
           const from = prod ? 2 : 1;
-          if (shareFirst && !isImg(first)) mids.push({ m: first, w: win(first, before ? before.out : d0 * 0.3, d0 - 0.1) });
+          // re-audit 2026-12-22: the first clip is read again later in some looks (the flip, the tags, the side end), so its
+          // work never reads up to just short of its end (the fast export aborts then, app-hunt B15)
+          if (shareFirst && !isImg(first)) mids.push({ m: first, w: win(first, before ? before.out : d0 * 0.3, d0 > 2.5 ? d0 - 0.65 : d0 - 0.1) });
           media.slice(from, n - 1).forEach((m) => mids.push({ m: m, w: full(m) }));
           if (order === "run" && !isImg(last)) {
             const rw = win(last, Math.max(0.1, dl - 0.1 - T0.r), dl - 0.1);
             mids.push({ m: last, w: win(last, 0.1, rw[0]) });
             result = piece(last, T0.r, "end", rw, 1, "result");
-          } else result = piece(last, T0.r, "end", full(last), 1, "result");
+          } else if (order === "side" && !isImg(last) && dl > 2.5) result = piece(last, T0.r, "end", win(last, 0.1, dl - 0.65), 1, "result");   // read again at the side end (B15)
+          else result = piece(last, T0.r, "end", full(last), 1, "result");
         }
         let workP;
         if (order === "spots") {
@@ -259,6 +266,14 @@
         }
         if (len < 2) throw new Error(MSG_SHORT);
 
+        // re-audit 2026-12-22: a clip read again later (the flip, the tags, the side end) never stops just short of its
+        // end the first time (the fast export aborts then, app-hunt B15): a read ending within 0.6 s of it runs to the end
+        seq.forEach((p, i) => {
+          if (isImg(p.m) || !(seq.slice(i + 1).some((q) => q.m === p.m && q.in < p.out - 0.05) || order === "side")) return;
+          const d = +p.m.duration, gap = d - p.out;
+          if (gap > 0.001 && gap < 0.6) { p.len += gap / (p.speed || 1); p.out = d; }
+        });
+        len = seq.reduce((s, p) => s + p.len, 0);
         // ── 3) clips, with each piece's place ──
         const clips = [];
         let t = 0;
@@ -292,14 +307,14 @@
         if (L1) {
           const st = F.l1;
           if (st === "tiny" || st === "pink") {
-            const W = wrapN(L1, 40, 600, 30, 800, 3, FONT, true);
+            const W = wrapN(L1, 48, 680, 34, 800, 3, FONT, true);
             const d = Math.min(len, 2.2);
             texts.push(text(Object.assign({ text: W.lines.join("\n"), start: 0, dur: d, size: U(W.px), weight: 800, upper: true, lineH: 1.1, y: (400 + (W.lines.length - 1) * W.px * 0.55) / FH },
               st === "pink" ? { color: "#ff3d9a", strokeColor: "#ffffff", strokeW: 0.14, shadow: false } : { shOpacity: 0.55 }, fadeOut(d))));
           } else if (st === "block" || st === "block-top") {
-            const W = wrapN(L1, 44, 780, 32, 600, 5, FONT);
+            const W = wrapN(L1, 52, 840, 36, 600, 5, FONT);
             if (st === "block") {
-              texts.push(text({ text: W.lines.join("\n"), start: 0, dur: len, size: U(W.px), weight: 600, lineH: 1.15, y: 1340 / FH, shOpacity: 0.6 }));
+              texts.push(text({ text: W.lines.join("\n"), start: 0, dur: len, size: U(W.px), weight: 600, lineH: 1.15, y: (1320 - (W.lines.length - 1) * W.px * 0.58) / FH, shOpacity: 0.6 }));
             } else {
               // over the work that opens the video, gone before the tagged before and after
               const d = firstWork && order === "tags" ? Math.max(1.5, workP[workP.length - 1].e) : Math.min(len, 3.4);
@@ -320,12 +335,12 @@
             const d = l1Span(2.5);
             texts.push(text(Object.assign({ text: W.lines.join("\n"), start: 0, dur: d, size: U(W.px), weight: 600, lineH: 1.15, y: (620 + (W.lines.length - 1) * W.px * 0.58) / FH, shOpacity: 0.55 }, fadeOut(d))));
           } else if (st === "dark") {
-            const W = wrapN(L1, 40, 720, 30, 500, 2, FONT);
+            const W = wrapN(L1, 48, 780, 36, 500, 3, FONT);
             const d = l1Span(2.5);
             texts.push(text(Object.assign({ text: W.lines.join("\n"), start: 0, dur: d, size: U(W.px), weight: 500, lineH: 1.15, shadow: false, boxOn: true, boxColor: "#1c1c1e", boxOpacity: 0.78, boxRadius: 0.3,
               y: (380 + (W.lines.length - 1) * W.px * 0.58) / FH }, fadeOut(d))));
           } else if (st === "caps") {
-            const W = wrapN(L1, 40, 700, 30, 800, 2, FONT, true);
+            const W = wrapN(L1, 54, 820, 40, 800, 3, FONT, true);
             // over the before (in the product-first look, after the product)
             const s0 = order === "product" && at(before) ? before.s : 0;
             const e0 = at(before) ? Math.max(before.e, s0 + 2) : 2.2;
@@ -333,7 +348,7 @@
             l1End = s0 + d;
             texts.push(text(Object.assign({ text: W.lines.join("\n"), start: s0, dur: d, size: U(W.px), weight: 800, upper: true, lineH: 1.1, y: (1150 + (W.lines.length - 1) * W.px * 0.55) / FH, shOpacity: 0.65 }, fadeOut(d + s0))));
           } else if (st === "quiet") {
-            const W = wrapN(L1, 36, 760, 28, 500, 2, FONT);
+            const W = wrapN(L1, 52, 840, 36, 500, 2, FONT);
             texts.push(text({ text: W.lines.join("\n"), start: 0, dur: len, size: U(W.px), weight: 500, lineH: 1.15, y: (300 + (W.lines.length - 1) * W.px * 0.58) / FH, shOpacity: 0.6 }));
           }
         }
@@ -349,7 +364,7 @@
           const st = F.l2;
           const endP = closer && at(closer) ? closer : at(result) ? result : seq[seq.length - 1];
           if (st === "chip") {
-            const W = wrapN(L2, 42, 620, 30, 700, 1, FONT);
+            const W = wrapN(L2, 50, 680, 34, 700, 1, FONT);
             const P = order === "product" && at(product) ? product : firstWork;
             if (P) {
               // on the product only (line 1 comes after it, in the same place)
@@ -369,13 +384,13 @@
           } else if (st === "after") {
             // under the "after" tag
             if (at(result)) {
-              const W = wrapN(L2, 40, 640, 30, 600, 1, FONT), w = widthOf(W.lines[0], W.px, 600);
+              const W = wrapN(L2, 48, 700, 34, 600, 1, FONT), w = widthOf(W.lines[0], W.px, 600);
               texts.push(text({ text: W.lines[0], start: result.s, dur: result.e - result.s, size: U(W.px), weight: 600, x: (PAD + 30 + w / 2) / FW, y: 1240 / FH, shOpacity: 0.6 }));
             }
           } else {
             // low: small, on the product (when there is one, in the first seconds) else on the result
             const P = at(product) && order !== "spots" ? product : endP;
-            const W = wrapN(L2, 40, 700, 30, 600, 1, FONT);
+            const W = wrapN(L2, 48, 760, 34, 600, 1, FONT);
             const s0 = P.s, d = P === product ? Math.max(1.2, P.e - s0) : len - s0;
             texts.push(text({ text: W.lines[0], start: s0, dur: Math.min(d, len - s0), size: U(W.px), weight: 600, y: 1420 / FH, shOpacity: 0.6, animIn: "fade", animInLen: 0.2,
               animOut: P === product ? "fade" : null, animOutLen: 0.2 }));

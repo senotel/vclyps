@@ -154,8 +154,8 @@
       labels: { say: "Your opening line, then each one's name (all optional)", what: "lines", placeholder: "We have 6 kinds of slime\nBlueberry cloud\nBubblegum\nLemon drop", min: 0, max: 1 + 20, maxLen: MAX_HOOK, open: true,
         note: "Line 1 opens the video. The next lines name your items in the order you added them (an empty line skips one). Only your words go on screen; a count shows only if you type or say it." },
       formats: FORMATS,
-      preview: "next/at/v11.mp4?v=w3",
-      poster: "next/at/v11.jpg?v=w3",
+      preview: "next/at/v11.mp4?v=w3b",
+      poster: "next/at/v11.jpg?v=w3b",
       async build(A, words, ed, o) {
         const opt = o || (ed && ed.opt) || {};
         const F = Object.assign({}, QUIET, opt.format && typeof opt.format === "object" ? opt.format : FORMATS[0]);
@@ -286,6 +286,10 @@
           }
           if (!pieces.some((p) => p.role === "item") && !pieces.length) throw new Error(MSG_SHORT);
         }
+        // a clip used again later (the range at the end, the items in the grid) never stops in its last half second the
+        // first time: it runs to its very end instead (a replay after such a stop breaks the app's fast export, B15)
+        const reused = (m) => (m === R && (pieces.some((q) => q.role === "range-end") || (F.end === "grid" && items.length >= 2))) || (F.end === "grid" && items.length >= 2 && pieces.some((q) => q.m === m && q.role === "item"));
+        pieces.forEach((p) => { if (!p.img && p.role !== "range-end" && reused(p.m)) { const D = +p.m.duration; if (D - p.out < 0.55 && D - p.out > 0.01) p.out = D; } });
         const lenOf = (p) => (p.img ? p.dur : p.out - p.in);
         if (pieces.reduce((s, p) => s + lenOf(p), 0) < 1.5) throw new Error(MSG_SHORT);
 
@@ -349,7 +353,7 @@
             const Wr = wrap(HOOK.toUpperCase(), 66, FW - 2 * PAD - 60, 42, 800, 3);
             if (Wr) o2 = { text: Wr.lines.join("\n"), size: U(Wr.px), weight: 800, strokeW: 0.08, shadow: true, shOpacity: 0.55, shBlur: 0.3, lineH: 1.06, y: (560 + (Wr.lines.length - 1) * Wr.px * 0.53) / FH };
           } else if (F.hook === "top") {
-            const Wr = wrap(HOOK, 46, FW - 2 * PAD - 80, 34, 700, 2);
+            const Wr = wrap(HOOK, 56, FW - 2 * PAD - 60, 38, 700, 2);
             if (Wr) o2 = { text: Wr.lines.join("\n"), size: U(Wr.px), weight: 700, strokeW: 0.06, shadow: true, shOpacity: 0.6, shBlur: 0.35, y: (290 + (Wr.lines.length - 1) * Wr.px * 0.57) / FH };
           }
           if (o2 && show(o2, 0, e)) { hookShown = HOOK; hookE = e; }
@@ -395,7 +399,7 @@
           if (e - s < 0.5) return false;
           let o2 = null;
           if (F.names === "chip") {
-            const px = 42, w = widthOf(nm, px, 700) + px * 0.8;
+            const px = 48, w = widthOf(nm, px, 700) + px * 0.8;
             if (w > FW - 2 * PAD - 200) return false;
             o2 = { text: nm, size: U(px), weight: 700, color: INK, boxOn: true, boxColor: WHITE, boxOpacity: 0.94, boxRadius: 0.45, x: (PAD + w / 2) / FW, y: 1330 / FH, animIn: "fade", animInLen: 0.12 };
           } else if (F.names === "caption") {
@@ -407,8 +411,8 @@
             if (!Wr) return false;
             o2 = { text: Wr.lines.join("\n"), size: U(Wr.px), weight: 700, shadow: true, shOpacity: 0.6, shBlur: 0.4, strokeW: 0.04, lineH: 1.05, y: (940 + (Wr.lines.length - 1) * Wr.px * 0.52) / FH, animIn: "fade", animInLen: 0.2 };
           } else if (F.names === "corner") {
-            const px = 36, w = widthOf(nm, px, 600) + px * 0.7;
-            if (w > FW - 2 * PAD - 260) return false;
+            const px = 44, w = widthOf(nm, px, 600) + px * 0.7;
+            if (w > FW - 2 * PAD - 220) return false;
             o2 = { text: nm, size: U(px), weight: 600, boxOn: true, boxColor: "#000000", boxOpacity: 0.5, boxRadius: 0.45, x: (PAD + w / 2) / FW, y: 420 / FH, animIn: "fade", animInLen: 0.12 };
           }
           if (!o2) return false;

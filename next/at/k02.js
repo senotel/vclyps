@@ -33,7 +33,13 @@
   const isValue = (s) => VALUE.test(String(s).trim());
   // one typed line: { name, value } (value "" = held back), or { question } for a line asking something
   function readLine(l) {
-    const s = tidy(l, MAX_LINE);
+    // read the whole line first (a price at the end of a long line is never lost), then fit the name
+    const r = readWhole(tidy(l, 400));
+    if (r && r.name && r.name.length > MAX_LINE) r.name = tidy(r.name, MAX_LINE);
+    if (r && r.question && r.question.length > MAX_LINE) return null;   // a question too long for the screen: the fixed one shows
+    return r;
+  }
+  function readWhole(s) {
     if (!s) return null;
     if (isValue(s)) return { name: "", value: s };
     // "Name: $1,450", "Name - $1,450", "Name — 1450", "Name = £85", "Name | €40": the part after the LAST separator
@@ -151,7 +157,7 @@
     T.add({
       id: "quiz-guess-price", name: "Guess the price", lane: "quiz", look: "rank",
       input: "media", speech: false, ai: false, tokens: 0,
-      about: "Your finished piece with \"Guess the price\", a real moment to guess (or the making), then the price you typed lands on a cut. Leave the price out and it is held back, so the guesses go to the comments. Up to 5 items in a row.",
+      about: "Your finished piece with \"Guess the price\", a real moment to guess (or the making), then the price you typed lands on a cut. Leave the price out and it is held back, with the question asked again at the end. Up to 5 items in a row.",
       steps: ["Add the finished piece first, then any clips of you making it. Or one clip per item, up to 5", "Type each item and its price, like Ring set: $1,450. Leave the price out to hold it back", "It asks, waits, then shows the price you typed. You can change any of it after"],
       needs: [
         { id: "count", say: "1 to 7 photos or videos: the finished piece first, then the making (or one per item)", check: (m) => m.length >= 1 && m.length <= 7 },
@@ -194,7 +200,9 @@
         };
         const dOf = (m) => (m.type === "image" ? 1e9 : Math.max(0.3, +m.duration || 0));
         // the guess part from the start; the reveal part from the end of the clip (a jump cut) or, when the clip is short, a replay
-        const guessPart = (m, want) => put(m, 0, Math.min(want, dOf(m)));
+        // (a guess part that would stop just short of the clip's end runs to its very end: a replay after a stop in its
+        // last half second breaks the app's fast export, B15)
+        const guessPart = (m, want) => { const d = dOf(m); return put(m, 0, d - want < 0.55 ? Math.min(want + 0.55, d) : want); };
         const revealPart = (m, used, want) => {
           const d = dOf(m);
           if (m.type === "image") return put(m, 0, want, { zoom: 1, kf: { zoom: [[0, 1, "linear"], [want, 1.05, "linear"]] } });
@@ -339,8 +347,9 @@
           music: { query: "light playful", gain: 0.4 },
           summary: (many ? items.length + " items" : "One piece" + (media.length > 1 ? " and " + (media.length - 1) + " making clip" + (media.length === 2 ? "" : "s") : "")) +
             ", question \"" + ask + "\"" + (shown.length ? "; price" + (shown.length > 1 ? "s" : "") + " shown as you typed: " + shown.join(", ") : "") +
-            (held ? "; " + (held === items.length ? (many ? "all prices" : "the price") : held + " held back") + (held === items.length ? " held back for the comments" : "") + " (type it after the name to show it)" : "") +
-            (anyName || R.question ? "" : "; type the item's name and price, like Ring set: $1,450") + "."
+            (held ? "; " + (held === items.length ? (many ? "all prices" : "the price") : held + " held back") + (held === items.length ? " held back" : "") + " (type it after the name to show it)" : "") +
+            (anyName || R.question ? "" : "; type the item's name and price, like Ring set: $1,450") +
+            ((Array.isArray(opt.labels) ? opt.labels : []).some((x) => String(x == null ? "" : x).replace(/\s+/g, " ").trim().length > MAX_LINE + 12) ? "; a name longer than " + MAX_LINE + " letters lost its end: shorten it to show it whole" : "") + "."
         };
       }
     });

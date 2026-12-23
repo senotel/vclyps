@@ -96,7 +96,36 @@
     root.querySelector("[data-back]").addEventListener("click", () => (S.back ? S.back() : finish(false)));
     root.addEventListener("keydown", (e) => { if (e.key === "Escape") finish(false); });
   }
-  function finish(v) { root.classList.remove("open"); document.body.classList.remove("auth-open"); const r = resolve; resolve = null; if (r) r(v); }
+  function histOverlay() { return window.ethHist || (window.ethHist = (() => {   // a function: hoisted, so usable from any point of this file
+    /* An overlay's place in the history (shared by addsheet, Settings, account, sign in, sheets, Results, onboarding).
+       open(k) adds an entry, or takes over the one an overlay has just given back; close(k) gives it back: Back runs a
+       moment later, unless another overlay took the entry over first (an overlay that opens the next one at once).
+       close resolves once that Back has landed, for a page that must open after it with an entry of its own. */
+    const mark = (st) => Object.assign({}, st || {});
+    return {
+      open(k) { const st = mark(history.state), spent = st.spent; delete st.spent; st[k] = 1; try { if (spent) history.replaceState(st, ""); else history.pushState(st, ""); } catch (e) {} },
+      close(k) {
+        if (!(history.state && history.state[k])) return Promise.resolve();
+        const st = mark(history.state); delete st[k]; st.spent = 1;
+        try { history.replaceState(st, ""); } catch (e) {}
+        return new Promise((ok) => setTimeout(() => {
+          if (!(history.state && history.state.spent)) { ok(); return; }
+          const t = setTimeout(ok, 600); window.addEventListener("popstate", () => { clearTimeout(t); ok(); }, { once: true });
+          try { history.back(); } catch (e) { ok(); }
+        }, 0));
+      }
+    };
+  })()); }
+  function finish(v, fromPop) {
+    const was = root.classList.contains("open");
+    root.classList.remove("open"); document.body.classList.remove("auth-open"); const r = resolve; resolve = null; if (r) r(v);
+    if (was && fromPop !== true) histOverlay().close("auth");
+  }
+  // the phone's Back steps back inside sign in (S.back) and, from its first step, closes it
+  window.addEventListener("popstate", () => {
+    if (!root || !root.classList.contains("open") || (history.state && history.state.auth)) return;
+    if (S.back) { histOverlay().open("auth"); S.back(); } else finish(false, true);
+  });
 
   // one step: title, line, its content; the old step slides out, the new in
   function step(html, { progress = null, back = null, wire } = {}) {
@@ -359,6 +388,7 @@
     open(reason) {
       if (!root) mount();
       S = { reason: reason || "account", flow: null, email: S.email || "" };
+      if (!root.classList.contains("open") && !(history.state && history.state.auth)) histOverlay().open("auth");
       root.classList.add("open"); document.body.classList.add("auth-open");
       emailStep();
       return new Promise((r) => { resolve = r; });

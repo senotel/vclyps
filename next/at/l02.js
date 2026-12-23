@@ -370,7 +370,7 @@
             if (q0 != null && F.qtext && q0 > 0.9) e0 = Math.min(e0, Math.max(1.2, q0));
           }
           if (F.head === "low" || F.head === "lowheld") {
-            const Wr = wrapN(pShown, 40, 720, 30, 700, 2, FONT);
+            const Wr = wrapN(pShown, 46, 780, 32, 700, 2, FONT);
             texts.push(text({ text: Wr.lines.join("\n"), start: 0, dur: +e0.toFixed(3), size: U(Wr.px), weight: 700, lineH: 1.14, shOpacity: 0.75, shBlur: 0.4,
               y: (F.head === "lowheld" ? 1640 : LOWY) / FH }, F.head === "low" ? { animOut: "fade", animOutLen: 0.15 } : {}));
           } else if (F.head === "box") {
@@ -393,7 +393,7 @@
             }
             e0 = talkEnd;
           } else {
-            const Wr = wrapN(pShown, 42, 860, 30, 700, 2, FONT);
+            const Wr = wrapN(pShown, 50, 880, 34, 700, 2, FONT);
             texts.push(text({ text: Wr.lines.join("\n"), start: 0, dur: +e0.toFixed(3), size: U(Wr.px), weight: 700, lineH: 1.16, strokeW: 0.05, shOpacity: 0.85, shBlur: 0.45,
               y: (TOPY + (Wr.lines.length - 1) * Wr.px * 0.58) / FH }));
           }
@@ -416,8 +416,10 @@
             const aAt = at(p.x.a.s);
             const e0 = cap && aAt != null ? Math.min(p.e, aAt + 0.1) : p.e;
             if (e0 - s1 < 0.6) return;
+            // a question the premise on screen already says ("Rate the new guy" over "rate the new guy, one to ten") stays in the voice only
+            if (pShown && s1 < premEnd + 0.5 && (" " + norm(p.q.text) + " ").indexOf(" " + norm(pShown) + " ") >= 0) return;
             const q = p.q.text.charAt(0).toUpperCase() + p.q.text.slice(1);
-            const Wr = wrapN(q, cap ? 44 : 40, 800, 28, 700, 2, FONT);
+            const Wr = wrapN(q, cap ? 48 : 46, 840, 32, 700, 2, FONT);
             const y = F.head === "lowheld" ? 1520 : LOWY;
             texts.push(text({ text: Wr.lines.join("\n"), start: +s1.toFixed(3), dur: +(e0 - s1).toFixed(3), size: U(Wr.px), weight: 700, lineH: 1.14, shOpacity: 0.75, shBlur: 0.4,
               y: (y - (Wr.lines.length - 1) * Wr.px * 0.58) / FH, animIn: "fade", animInLen: 0.12 }));
@@ -455,7 +457,7 @@
             } else {
               const d = Math.min(2.6, p.e - p.s);
               if (d < 0.6) return;
-              const Wr = wrapN(tg, 38, 700, 28, 600, 2, FONT);
+              const Wr = wrapN(tg, 48, 760, 32, 600, 2, FONT);
               texts.push(text({ text: Wr.lines.join("\n"), start: +p.s.toFixed(3), dur: +d.toFixed(3), size: U(Wr.px), weight: 600, lineH: 1.16, shadow: false, boxOn: true, boxColor: "#000000",
                 boxOpacity: 0.7, boxRadius: 0.3, y: (1260 + (Wr.lines.length - 1) * Wr.px * 0.58) / FH, animIn: "fade", animInLen: 0.2, animOut: "fade", animOutLen: 0.2 }));
             }

@@ -75,7 +75,8 @@
     }
     const QUOTES = /["“”«»]/;
     const unquote = (s) => String(s).replace(/["“”«»]/g, "").replace(/\s+[-–—]\s*[^\s-–—][^-–—]{0,30}$/, "").trim();
-    const RATING = /\d\s*\/\s*\d|\bstars?\b|\bout of\b|[★⭐]/i;
+    // a typed score ("10/10", "5 stars", "ten out of ten", "★★★★★"); "Out of town bride" or "Stars & Co" are ordinary lines
+    const RATING = /\d\s*\/\s*\d|\b(?:\d+|one|two|three|four|five|six|seven|eight|nine|ten)(?:\.5)?\s*(?:stars?\b|out of\b)|[★⭐]/i;
     const NUMW = { one: 1, two: 2, three: 3, four: 4, five: 5, six: 6, seven: 7, eight: 8, nine: 9, ten: 10, hundred: 100 };
     const numOf = (t) => (/^\d{1,3}$/.test(t) ? +t : NUMW[t] != null ? NUMW[t] : null);
     const FILL = new Set(["um", "uh", "umm", "uhm", "erm", "er", "hmm", "mm"]);
@@ -193,6 +194,8 @@
         if (V) {
           const tk = talk.map((w) => norm(w.w));
           for (let k = 0; k < tk.length && !rating; k++) {
+            // a rating said with a "not" just before it ("I wouldn't say ten out of ten") is not their rating
+            if (tk.slice(Math.max(0, k - 3), k).some((x) => /^(not|never|no|wouldn ?t|isn ?t|wasn ?t|didn ?t|don ?t|can ?t|couldn ?t)$/.test(x))) continue;
             const raw = String(talk[k].w).replace(/[^\d/]/g, "");
             const m = /^(\d{1,3})\/(\d{1,3})$/.exec(raw);
             if (m && +m[1] <= +m[2] && +m[2] <= 100) { rating = { s: talk[k].s, e: talk[k].e, text: m[1] + "/" + m[2] }; break; }
@@ -270,6 +273,7 @@
         seq = seq.filter((p, i, s) => p && s.indexOf(p) === i);
         if (!seq.length) throw new Error(MSG_SHORT);
 
+        if (order === "wall") seq.forEach((p) => { if (p.role === "visit" && !p.img) { const D = +p.m.duration; if (D - p.out < 0.55 && D - p.out > 0.01) p.out = D; } });
         // ── the timeline ──
         const lenOf = (p) => (p.img ? p.dur : (p.out - p.in) / (p.fast ? 1.5 : 1));
         const clips = [];
@@ -326,7 +330,9 @@
 
         // ── the photo wall: every step together at the end ──
         if (order === "wall" && VL >= 2) {
-          const g = visit.slice(0, 9), n = g.length, cols = n <= 4 ? 2 : 3, rows = Math.ceil(n / cols), st0 = result.s;
+          // the steps together over the result (it shows through in the last cell, never a second copy of it); a step never stops in its last half
+          // second before it is used again here (a replay after such a stop breaks the app's fast export, B15)
+          const g = visit.slice(0, Math.min(VL - 1, 8)), n = g.length + 1, cols = n <= 4 ? 2 : 3, rows = Math.ceil(n / cols), st0 = result.s;
           g.forEach((m, i) => {
             const c = i % cols, r = Math.floor(i / cols), st = st0 + Math.min(i * 0.2, Math.max(0, len - st0 - 1));
             const p = seq.find((q) => q.m === m);
@@ -356,18 +362,18 @@
           if (qStart != null && qStart < e && qStart - 0.1 >= 1.5) e = qStart - 0.1;
           if (F.labels === "stack") {
             // up to three small white boxes, stacked, in the lower middle (the creator's lines, as typed)
-            const L = tops.slice(0, 3), px = 46, gap = 84;
+            const L = tops.slice(0, 3), px = 50, gap = 90;
             const y0 = 1160 - (L.length - 1) * gap / 2;
             L.forEach((ln, i) => {
               const Wr = wrap(ln, px, 860, 32, 600, 1);
               if (Wr && put({ text: Wr.lines[0], size: U(Wr.px), weight: 600, color: INK, boxOn: true, boxColor: WHITE, boxOpacity: 0.96, boxRadius: 0.2, y: (y0 + i * gap) / FH, animIn: "fade", animInLen: 0.25 }, 0, e)) shown.push(ln);
             });
           } else if (F.labels === "top") {
-            const Wr = wrap(tops[0], 44, 860, 32, 700, 2);
+            const Wr = wrap(tops[0], 54, 880, 36, 700, 2);
             const e2 = order === "voice-visit" && vp ? Math.min(len, vp.e) : e;
             if (Wr && put({ text: Wr.lines.join("\n"), size: U(Wr.px), weight: 700, strokeW: 0.06, shadow: true, shOpacity: 0.6, shBlur: 0.35, y: (260 + (Wr.lines.length - 1) * Wr.px * 0.57) / FH }, 0, e2)) shown.push(tops[0]);
           } else if (F.labels === "chip") {
-            const px = 40, w = widthOf(tops[0], px, 700) + px * 0.8;
+            const px = 48, w = widthOf(tops[0], px, 700) + px * 0.8;
             if (w <= FW - 2 * PAD - 80 && put({ text: tops[0], size: U(px), weight: 700, color: INK, boxOn: true, boxColor: WHITE, boxOpacity: 0.94, boxRadius: 0.45, y: 300 / FH }, 0, e)) shown.push(tops[0]);
           }
           if (shown.length) {
@@ -411,7 +417,7 @@
         let ctaShown = "";
         if (CTA) {
           const s = Math.max(labelsE, len - Math.min(2.8, len * 0.4));
-          const Wr = wrap(CTA, 44, 820, 32, 700, 2);
+          const Wr = wrap(CTA, 48, 840, 34, 700, 2);
           if (Wr && put({ text: Wr.lines.join("\n"), size: U(Wr.px), weight: 700, color: INK, boxOn: true, boxColor: WHITE, boxOpacity: 0.96, boxRadius: 0.35, y: (1470 - (Wr.lines.length - 1) * Wr.px * 0.57) / FH, animIn: "fade", animInLen: 0.25 }, s, len)) ctaShown = CTA;
         }
 

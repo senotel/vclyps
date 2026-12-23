@@ -44,9 +44,9 @@
     function tidy(s, n) {
       s = String(s == null ? "" : s).replace(/\s+/g, " ").trim().replace(/^[\s,;:\-–—]+|[\s,;:\-–—]+$/g, "");
       if (s.length > n) {
-        s = s.slice(0, n); const sp = s.lastIndexOf(" "); if (sp > n * 0.6) s = s.slice(0, sp);
-        // a line cut short doesn't end on a dangling "a" or "the"
-        s = s.replace(/\s+(?:a|an|the|to|of|and|or|but|so|in|on|at|for|with|is|it|if)$/i, "").replace(/[,;:\-–—]+$/, "");
+        // too long for the layout: cut at a word, never mid-word, and marked as cut (…) so it never reads as a different line
+        s = s.slice(0, n + 1); const sp = s.lastIndexOf(" "); s = sp > 0 ? s.slice(0, sp) : s.slice(0, n);
+        s = s.replace(/\s+(?:a|an|the|to|of|and|or|but|so|in|on|at|for|with|is|it|if)$/i, "").replace(/[\s,;:.\-–—]+$/, "") + "…";
       }
       return s.trim();
     }
@@ -308,6 +308,13 @@
         }
         if (len < 2 || !seq.some((p) => p.role === "test" || p.role === "stack" || p.role === "result")) throw new Error(MSG_SHORT);
 
+        // re-audit 2026-12-22: a clip read again later (the replay) never stops a read just short of its end first (the
+        // fast export aborts then, app-hunt B15): such a read runs to the end
+        seq.forEach((p, i) => {
+          if (isImg(p.m) || !seq.slice(i + 1).some((q) => q.m === p.m && q.in < p.out - 0.05)) return;
+          const gap = D(p.m) - p.out;
+          if (gap > 0.001 && gap < 0.6) { p.len += gap / (p.speed || 1); p.out = D(p.m); }
+        });
         // ── 5) clips ──
         const clips = [];
         let t = 0;
@@ -342,11 +349,11 @@
         let qUntil = 0;
         const pushQ = (o, dur) => { const d = Math.min(len, dur); qUntil = d; texts.push(text(Object.assign(o, { start: 0, dur: d }, out(d)))); };
         if (q === "mid" || q === "bold-mid") {
-          const bold = q === "bold-mid", W = wrapN(Q, bold ? 54 : 50, 800, 36, bold ? 700 : 600, 3);
+          const bold = q === "bold-mid", W = wrapN(Q, bold ? 62 : 58, 820, 40, bold ? 700 : 600, 3);
           pushQ({ text: W.lines.join("\n"), size: U(W.px), weight: bold ? 700 : 600, lineH: 1.16, y: (bold ? 640 : 690) / FH, shOpacity: 0.72 }, Math.min(qEnd(2.4), aStart));
         } else if (q === "card" || q === "big-card") {
           const big = q === "big-card";
-          const W = wrapN(Q, big ? 48 : 36, big ? 760 : 560, big ? 34 : 28, 700, 4);
+          const W = wrapN(Q, big ? 54 : 42, big ? 780 : 620, big ? 36 : 30, 700, 4);
           const lh = Math.round(W.px * 1.2), padX = big ? 44 : 34, padY = big ? 34 : 28;
           const bw = Math.max.apply(null, W.lines.map((l) => widthOf(l, W.px, 700)));
           const cw = Math.round(bw + 2 * padX), ch = Math.round(lh * W.lines.length + 2 * padY);
@@ -359,28 +366,28 @@
           texts.push(text(Object.assign({ text: W.lines.join("\n"), start: 0, dur: dur, size: U(W.px), weight: 700, color: INK, shadow: false, lineH: 1.2, align: big ? "center" : "left",
             x: (big ? FW / 2 : cx + padX + bw / 2) / FW, y: (cy + ch / 2) / FH }, out(dur))));
         } else if (q === "small-top") {
-          const W = wrapN(Q, 36, 640, 28, 500, 3);
+          const W = wrapN(Q, 44, 700, 32, 500, 3);
           pushQ({ text: W.lines.join("\n"), size: U(W.px), weight: 500, lineH: 1.18, y: (230 + (W.lines.length - 1) * W.px * 0.59) / FH, shOpacity: 0.72 }, ANS ? aStart : len);
         } else if (q === "low") {
-          const W = wrapN(Q, 38, 700, 30, 500, 3);
+          const W = wrapN(Q, 46, 760, 32, 500, 3);
           pushQ({ text: W.lines.join("\n"), size: U(W.px), weight: 500, lineH: 1.18, y: (1330 - (W.lines.length - 1) * W.px * 0.59) / FH, shOpacity: 0.72 }, ANS ? aStart : len);
         } else if (q === "pink") {
-          const W = wrapN(Q, 40, 600, 30, 800, 3, true);
+          const W = wrapN(Q, 48, 680, 34, 800, 3, true);
           pushQ({ text: W.lines.join("\n"), size: U(W.px), weight: 800, upper: true, lineH: 1.1, color: "#ff3d9a", strokeColor: "#ffffff", strokeW: 0.14, shadow: false,
             y: (400 + (W.lines.length - 1) * W.px * 0.55) / FH }, Math.min(Math.max(2.2, readS(Q)), aStart));
         } else if (q === "block") {
-          const W = wrapN(Q, 42, 780, 32, 600, 4);
+          const W = wrapN(Q, 50, 800, 34, 600, 4);
           pushQ({ text: W.lines.join("\n"), size: U(W.px), weight: 600, lineH: 1.16, y: (1340 - (W.lines.length - 1) * W.px * 0.58) / FH, shOpacity: 0.72 }, ANS ? aStart : len);
         } else if (q === "upper") {
-          const W = wrapN(Q, 40, 560, 30, 500, 4);
+          const W = wrapN(Q, 48, 640, 32, 500, 4);
           pushQ({ text: W.lines.join("\n"), size: U(W.px), weight: 500, lineH: 1.16, y: (280 + (W.lines.length - 1) * W.px * 0.58) / FH, shOpacity: 0.72 }, Math.min(Math.max(qEnd(2.4), stackP ? stackP.e : 0), resS));
         } else if (q === "dark") {
-          const W = wrapN(Q, 40, 740, 30, 500, 3);
+          const W = wrapN(Q, 48, 760, 34, 500, 3);
           pushQ({ text: W.lines.join("\n"), size: U(W.px), weight: 500, lineH: 1.15, shadow: false, boxOn: true, boxColor: "#1c1c1e", boxOpacity: 0.78, boxRadius: 0.3,
             y: (370 + (W.lines.length - 1) * W.px * 0.58) / FH }, Math.min(qEnd(2.6), aStart));
         } else {
           // top: small and plain at the top through the hold and the test
-          const W = wrapN(Q, 40, 760, 30, 600, 3);
+          const W = wrapN(Q, 48, 780, 34, 600, 3);
           pushQ({ text: W.lines.join("\n"), size: U(W.px), weight: 600, lineH: 1.16, y: (300 + (W.lines.length - 1) * W.px * 0.58) / FH, shOpacity: 0.72 }, Math.min(len, Math.max(qEnd(2.4), resS)));
         }
         // a question that has to stay longer than its hold (a short hold, a long line) runs on over the test: fine,
@@ -391,19 +398,19 @@
           const fadeIn = { animIn: "fade", animInLen: 0.2 };
           if (d >= 0.4) {
             if (a === "low" || a === "low-small") {
-              const W = wrapN(ANS, a === "low" ? 50 : 42, 700, 34, 600, 2);
+              const W = wrapN(ANS, a === "low" ? 58 : 50, 760, 36, 600, 2);
               texts.push(text(Object.assign({ text: W.lines.join("\n"), start: s0, dur: d, size: U(W.px), weight: 600, lineH: 1.15, y: (a === "low" ? 1270 : 1330) / FH, shOpacity: 0.72 }, fadeIn)));
             } else if (a === "card-low") {
-              const W = wrapN(ANS, 52, 700, 36, 600, 2);
+              const W = wrapN(ANS, 58, 760, 38, 600, 2);
               texts.push(text(Object.assign({ text: W.lines.join("\n"), start: s0, dur: d, size: U(W.px), weight: 600, lineH: 1.15, y: 1320 / FH, shOpacity: 0.72 }, fadeIn)));
             } else if (a === "small-top") {
-              const W = wrapN(ANS, 40, 640, 30, 500, 2);
+              const W = wrapN(ANS, 48, 700, 32, 500, 2);
               texts.push(text(Object.assign({ text: W.lines.join("\n"), start: s0, dur: d, size: U(W.px), weight: 500, lineH: 1.18, y: 230 / FH, shOpacity: 0.72 }, fadeIn)));
             } else if (a === "pink") {
               const W = wrapN(ANS, 52, 600, 34, 800, 2, true);
               texts.push(text(Object.assign({ text: W.lines.join("\n"), start: s0, dur: d, size: U(W.px), weight: 800, upper: true, lineH: 1.1, color: "#ff3d9a", strokeColor: "#ffffff", strokeW: 0.14, shadow: false, y: 400 / FH }, fadeIn)));
             } else if (a === "block") {
-              const W = wrapN(ANS, 48, 780, 34, 600, 2);
+              const W = wrapN(ANS, 54, 800, 36, 600, 2);
               texts.push(text(Object.assign({ text: W.lines.join("\n"), start: s0, dur: d, size: U(W.px), weight: 600, lineH: 1.15, y: 1340 / FH, shOpacity: 0.72 }, fadeIn)));
             } else if (a === "tag") {
               // small, left, like a before / after tag
@@ -414,7 +421,7 @@
               texts.push(text(Object.assign({ text: W.lines.join("\n"), start: s0, dur: d, size: U(W.px), weight: 700, lineH: 1.15, color: INK, shadow: false, boxOn: true, boxColor: "#ffffff", boxOpacity: 0.97, boxRadius: 0.35,
                 y: 640 / FH, animIn: "pop", animInLen: 0.25 })));
             } else if (a === "dark") {
-              const W = wrapN(ANS, 48, 740, 34, 500, 2);
+              const W = wrapN(ANS, 54, 760, 36, 500, 2);
               texts.push(text(Object.assign({ text: W.lines.join("\n"), start: s0, dur: d, size: U(W.px), weight: 500, lineH: 1.15, shadow: false, boxOn: true, boxColor: "#1c1c1e", boxOpacity: 0.78, boxRadius: 0.3, y: 370 / FH }, fadeIn)));
             } else {
               // big: the one word, large and calm, in the middle of the result

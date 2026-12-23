@@ -66,6 +66,26 @@
 
   /* ── one surface: a full page (plans, checkout, account, status) or a sheet (quick top-up) ── */
   let veil, resolveIt = null;
+  function histOverlay() { return window.ethHist || (window.ethHist = (() => {   // a function: hoisted, so usable from any point of this file
+    /* An overlay's place in the history (shared by addsheet, Settings, account, sign in, sheets, Results, onboarding).
+       open(k) adds an entry, or takes over the one an overlay has just given back; close(k) gives it back: Back runs a
+       moment later, unless another overlay took the entry over first (an overlay that opens the next one at once).
+       close resolves once that Back has landed, for a page that must open after it with an entry of its own. */
+    const mark = (st) => Object.assign({}, st || {});
+    return {
+      open(k) { const st = mark(history.state), spent = st.spent; delete st.spent; st[k] = 1; try { if (spent) history.replaceState(st, ""); else history.pushState(st, ""); } catch (e) {} },
+      close(k) {
+        if (!(history.state && history.state[k])) return Promise.resolve();
+        const st = mark(history.state); delete st[k]; st.spent = 1;
+        try { history.replaceState(st, ""); } catch (e) {}
+        return new Promise((ok) => setTimeout(() => {
+          if (!(history.state && history.state.spent)) { ok(); return; }
+          const t = setTimeout(ok, 600); window.addEventListener("popstate", () => { clearTimeout(t); ok(); }, { once: true });
+          try { history.back(); } catch (e) { ok(); }
+        }, 0));
+      }
+    };
+  })()); }
   function open(html, onMount, page) {
     if (!veil) {
       veil = document.createElement("div");
@@ -80,6 +100,8 @@
     box.innerHTML = (page ? `<header class="acc-head"><button type="button" class="flow-brand" data-brandclose aria-label="Close"><svg class="brand-mark" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="2" width="18" height="4.4" rx="1.4" fill="currentColor"/><rect class="bm-in" x="3" y="9.8" width="5" height="4.4" rx="1.4" fill="currentColor"/><rect class="bm-cut" x="9.5" y="9.8" width="7.5" height="4.4" rx="1.4" fill="#dc143c"/><rect x="3" y="17.6" width="18" height="4.4" rx="1.4" fill="currentColor"/></svg><span class="brand-word">Ethlenos</span></button><span class="flow-head-gap"></span><button type="button" class="acc-x" aria-label="Close">${X}</button></header><div class="acc-page-body">` : `<button type="button" class="acc-x" aria-label="Close">${X}</button>`) + html + (page ? "</div>" : "");
     box.querySelector(".acc-x").addEventListener("click", () => close(false));
     const bc = box.querySelector("[data-brandclose]"); if (bc) bc.addEventListener("click", () => close(false));
+    // one history entry while the page is up (a page that replaces another keeps it): Back closes it
+    if (!veil.classList.contains("open") && !(history.state && history.state.acc)) histOverlay().open("acc");
     veil.classList.add("open");
     box.scrollTop = 0;
     if (onMount) onMount(box);
@@ -87,7 +109,13 @@
     if (f) f.focus({ preventScroll: true });
     return new Promise((r) => { resolveIt = r; });
   }
-  function close(v) { if (!veil) return; veil.classList.remove("open"); const r = resolveIt; resolveIt = null; if (r) r(v); }
+  function close(v, fromPop) {
+    if (!veil) return;
+    const was = veil.classList.contains("open");
+    veil.classList.remove("open"); const r = resolveIt; resolveIt = null; if (r) r(v);
+    if (was && fromPop !== true) histOverlay().close("acc");
+  }
+  window.addEventListener("popstate", () => { if (veil && veil.classList.contains("open") && !(history.state && history.state.acc)) close(false, true); });
 
   /* ── sign in: next/auth.js; without it, a plain preview account ── */
   function openSignIn(reason) {
@@ -156,7 +184,7 @@
     let pick = ((subs.find((p) => p.id === o.pick && !mine(p)) || subs.find((p) => p.rec && !mine(p)) || subs.find((p) => !mine(p)) || subs[0]) || {}).id;
     const per = () => (yearly ? "a year" : "a month");
     const edits = (p) => "about " + Math.floor(p.tokens / STANDARD) + " edits";
-    const meta = (p) => (mine(p) ? "Your plan" : yearly ? p.tokens.toLocaleString() + " Tokens a month · save " + saveOf(p.id) + "%" : p.tokens.toLocaleString() + " Tokens · " + (p.seats ? p.seats + " people" : edits(p)));
+    const meta = (p) => (mine(p) ? "Your plan" : yearly ? p.tokens.toLocaleString() + " Tokens · save " + saveOf(p.id) + "%" : p.tokens.toLocaleString() + " Tokens · " + (p.seats ? p.seats + " people" : edits(p)));
     const row = (p) => `<button type="button" class="pl-row" role="radio" data-pick="${p.id}" aria-checked="${p.id === pick}" tabindex="${p.id === pick ? 0 : -1}"${mine(p) ? " disabled" : ""}>
         <span class="pl-dot" aria-hidden="true"></span>
         <span class="pl-what"><span class="pl-name">${esc(p.name)}${p.rec ? '<span class="pl-rec">Recommended</span>' : ""}</span>

@@ -249,6 +249,26 @@
 
   let veil = null, sheet = null, busy = null, notes = {}, asking = null, fine = null, closeFn = null, lastFocus = null;
 
+  function histOverlay() { return window.ethHist || (window.ethHist = (() => {   // a function: hoisted, so usable from any point of this file
+    /* An overlay's place in the history (shared by addsheet, Settings, account, sign in, sheets, Results, onboarding).
+       open(k) adds an entry, or takes over the one an overlay has just given back; close(k) gives it back: Back runs a
+       moment later, unless another overlay took the entry over first (an overlay that opens the next one at once).
+       close resolves once that Back has landed, for a page that must open after it with an entry of its own. */
+    const mark = (st) => Object.assign({}, st || {});
+    return {
+      open(k) { const st = mark(history.state), spent = st.spent; delete st.spent; st[k] = 1; try { if (spent) history.replaceState(st, ""); else history.pushState(st, ""); } catch (e) {} },
+      close(k) {
+        if (!(history.state && history.state[k])) return Promise.resolve();
+        const st = mark(history.state); delete st[k]; st.spent = 1;
+        try { history.replaceState(st, ""); } catch (e) {}
+        return new Promise((ok) => setTimeout(() => {
+          if (!(history.state && history.state.spent)) { ok(); return; }
+          const t = setTimeout(ok, 600); window.addEventListener("popstate", () => { clearTimeout(t); ok(); }, { once: true });
+          try { history.back(); } catch (e) { ok(); }
+        }, 0));
+      }
+    };
+  })()); }
   function open(opts) {
     opts = opts || {};
     style();
@@ -276,13 +296,18 @@
     fine = null; asking = null; busy = null;
     lastFocus = doc.activeElement;
     paint();
-    veil.classList.add("open");
+    // Back closes the sheet: it has its own history entry while it is up
+    if (!veil._up && !(history.state && history.state.es)) histOverlay().open("es");
+    veil.classList.add("open"); veil._up = true;
     requestAnimationFrame(() => requestAnimationFrame(() => { veil.classList.add("in"); sheet.focus({ preventScroll: true }); }));
     if (backend && !opts.results) status().then(paint, () => { fine = { bad: true, text: "Couldn't load your connections. Check your connection." }; paint(); });
     return new Promise((res) => { closeFn = res; });
   }
-  function close() {
-    if (!veil || !veil.classList.contains("open")) return;
+  window.addEventListener("popstate", () => { if (veil && veil._up && !(history.state && history.state.es)) close(true); });
+  function close(fromPop) {
+    if (!veil || !veil._up) return;
+    veil._up = false;
+    if (fromPop !== true) histOverlay().close("es");
     if (waiting) cancel();
     veil.classList.remove("in");
     setTimeout(() => { veil.classList.remove("open"); }, 260);

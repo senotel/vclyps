@@ -1199,7 +1199,7 @@
       <div class="ac-body at-body" id="atBody"></div>
       <div class="ac-foot at-foot" id="atFoot" hidden><p class="at-cost" id="atCost"></p><p class="at-free" id="atFree" hidden></p><button class="ac-go" type="button" id="atGo">Make my edit</button></div>`;
     document.body.appendChild(el);
-    el.querySelector("[data-at-back]").addEventListener("click", () => { if ((AT.view === "tpl" && !AT.direct) || (AT.view === "auto" && !AT.direct)) { apStop(); AT.view = "pick"; renderAT(true); } else closeAT(); });   // 0.115.0: a template opened from Work goes back to Work
+    el.querySelector("[data-at-back]").addEventListener("click", () => { if (AT.view === "tpl" && !AT.direct && history.state && history.state.atTpl) { history.back(); return; } if ((AT.view === "tpl" && !AT.direct) || (AT.view === "auto" && !AT.direct)) { apStop(); AT.view = "pick"; renderAT(true); } else closeAT(); });   // 0.115.0: a template opened from Work goes back to Work
     el.querySelector("[data-at-bal]").addEventListener("click", () => window.vcAccount && vcAccount.openPlans());
     $("atGo").addEventListener("click", () => { const go = () => (AT.view === "made" ? madeGo(closeAT) : AT.view === "auto" ? apGo() : runAT()); if (window.ethPress) window.ethPress($("atGo"), go); else go(); });
     AT.el = el;
@@ -1248,9 +1248,13 @@
     AT.el.hidden = true;
     document.documentElement.classList.remove("ac-on");
     Object.keys(AT_DEMO).forEach((k) => { const v = AT_DEMO[k].querySelector("video"); if (v) v.pause(); });   // the previews' video stops with the page
-    if (fromPop !== true && history.state && history.state.at) history.back();
+    if (fromPop !== true && history.state && history.state.at) history.go(history.state.atTpl ? -2 : -1);   // a template page opened from the list has its own entry too
   }
-  window.addEventListener("popstate", () => { if (AT.el && !AT.el.hidden && !(history.state && history.state.at)) closeAT(true); });
+  window.addEventListener("popstate", () => {
+    if (AT.el && !AT.el.hidden && !(history.state && history.state.at)) { closeAT(true); return; }
+    // Back from a template opened from the list: the list again
+    if (AT.el && !AT.el.hidden && AT.view === "tpl" && !AT.direct && !(history.state && history.state.atTpl)) { apStop(); AT.view = "pick"; renderAT(true); }
+  });
   // the footage this template has, and each of its needs: ok, not met, waiting for the length, or a tip
   /* 0.125.0 the one free Auto template. Only the server knows whether this account still has it (eth_free_state), so
      the page asks, keeps the answer for this account, and says "free" only when the answer was yes. Until it is
@@ -1341,7 +1345,7 @@
       const paint = () => {
         const list = atList().filter((t) => (AT.lane === "all" || t.lane === AT.lane) && hit(t, AT.q));
         grid.innerHTML = list.length ? list.map(card).join("") : `<p class="at-none">No templates match “${esc(AT.q)}”.${window.EthMake ? ` <button type="button" class="at-none-go" data-at-suggest>Suggest it</button>` : ""}</p>`;
-        grid.querySelectorAll("[data-tpl]").forEach((b) => b.addEventListener("click", () => { AT.tpl = EthAutoTemplates.get(b.dataset.tpl); AT.view = "tpl"; AT.direct = false; AT.cap = ""; AT.typed = ""; AT.typeOpen = false; AT.fmt = ""; renderAT(true); }));
+        grid.querySelectorAll("[data-tpl]").forEach((b) => b.addEventListener("click", () => { AT.tpl = EthAutoTemplates.get(b.dataset.tpl); AT.view = "tpl"; AT.direct = false; AT.cap = ""; AT.typed = ""; AT.typeOpen = false; AT.fmt = ""; try { history.pushState(Object.assign({}, history.state, { at: 1, atTpl: 1 }), ""); } catch (e) {} renderAT(true); }));   // the template page has its own entry: Back returns to the list
         const sg = grid.querySelector("[data-at-suggest]"); if (sg) sg.addEventListener("click", () => { closeAT(); setTimeout(() => EthMake.open("suggest"), 60); });
         atDemoFill(grid);
       };

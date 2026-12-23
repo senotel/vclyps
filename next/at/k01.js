@@ -46,15 +46,16 @@
   /* The typed lines: { question, answers (one per round, or null), extra }. The question is the first line that isn't an
      answer (or any line with a "?"); every answer line after it is one round's answer, in order. */
   function readLines(lines) {
-    const L = (lines || []).map((x) => tidy(x, 60)).filter(Boolean).slice(0, 12);
-    let question = "";
+    const L = (lines || []).map((x) => tidy(x, 400)).filter(Boolean).slice(0, 12);
+    let question = "", tooLong = "";
     const answers = [], extra = [];
     L.forEach((l) => {
       const a = answerOf(l);
       if (a && !(/\?/.test(l) && !question && l.length > 6)) { answers.push(a); return; }
-      if (!question) question = tidy(l, MAX_Q); else extra.push(l);
+      // a question longer than the screen holds is never cut mid-sentence: it is left out (the fixed heading shows)
+      if (!question && !tooLong) { if (l.length <= MAX_Q) question = l; else tooLong = l; } else extra.push(tidy(l, MAX_Q));
     });
-    return { question: question, answers: answers, extra: extra };
+    return { question: question, answers: answers, extra: extra, tooLong: tooLong };
   }
 
   const API = { answerOf: answerOf, readLines: readLines };
@@ -147,7 +148,7 @@
     T.add({
       id: "quiz-real-or-fake", name: "Real or fake?", lane: "quiz", look: "rank",
       input: "media", speech: false, ai: false, tokens: 0,
-      about: "Rounds of \"which one is real?\": the real thing next to the one you made, a 3-2-1, then the cut or the touch that gives it away. A tally of the answers builds in the corner. People play along, rewatch and comment their score. Type your question and one answer per round, or leave it empty.",
+      about: "Rounds of \"which one is real?\": the real thing next to the one you made, a 3-2-1, then the cut or the touch that gives it away. A tally of your answers builds in the corner. Type your question and one answer per round, or leave it empty.",
       steps: ["For each round add two clips: the tease (the real one next to yours), then the reveal (the cut or the touch)", "Type your question and one answer per round, like real, cake, left (or leave it empty)", "Each round counts down to its reveal and the tally builds. You can change any of it after"],
       needs: [
         { id: "count", say: "2 to 16 clips, two per round: the tease, then the reveal", check: (m) => m.length >= 2 && m.length <= MAX_ROUNDS * 2 && m.length % 2 === 0 },
@@ -293,7 +294,7 @@
           sfx: [],
           // the real ones are music-only: a light track under the rounds (the creator can swap it)
           music: { query: "playful upbeat", gain: 0.45 },
-          summary: rounds + " round" + (rounds === 1 ? "" : "s") + ", question \"" + question + "\"" + (R.question ? "" : " (type your own on the first line)") +
+          summary: rounds + " round" + (rounds === 1 ? "" : "s") + ", question \"" + question + "\"" + (R.question ? "" : R.tooLong ? " (your question is longer than " + MAX_Q + " letters, so it was left out: shorten it to show it)" : " (type your own on the first line)") +
             (marks ? (F.tally ? ", tally " + kinds : ", answers " + kinds + " (this look has no tally)") : ", no tally (type one answer per round to add one)") +
             (R.extra.length ? "; left out: \"" + R.extra.join("\", \"") + "\"" : "") + "."
         };

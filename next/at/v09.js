@@ -407,7 +407,11 @@
       let opener = null;
       if (F.order === "best" && vid && best && best !== items[0]) {
         const r0 = clamp(best.cs + 0.2, 0, Math.max(0, len - 1.6));
-        opener = { mediaId: vid.id, in: r0, out: Math.min(len, r0 + 1.6), muted: true, volume: 0 };
+        let o1 = Math.min(len, r0 + 1.6);
+        // re-audit 2026-12-22: the video is read again from its start after this, so this read must not stop just short
+        // of the file's end (the fast export aborts then, app-hunt B15): at the very end, or 0.6 s before it
+        if (len - o1 < 0.6) o1 = len;
+        opener = { mediaId: vid.id, in: Math.max(0, o1 - 1.6), out: o1, muted: true, volume: 0 };
         lead = opener.out - opener.in;
       }
       const editLen = lead + bodyLen;

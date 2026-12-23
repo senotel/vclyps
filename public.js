@@ -296,7 +296,11 @@
     var b = this, open = function (files) { closeNew(true); intoEditor(); if (window.vcStartWith) window.vcStartWith(files); else if (window.vcFlow) window.vcFlow.openEditor(); window.ethBackTo = function () { openNew(null); }; };
     return pickThen(b, open, null, "manual");
   });
-  window.addEventListener("popstate", function () { closeNew(true); });
+  // Back to New project's own entry (from Templates, Auto template or Auto clip opened here) shows New project again
+  window.addEventListener("popstate", function () {
+    if (history.state && history.state.pubNew) { if (el.hidden && document.body.dataset.screen !== "editor") openNew(null); }
+    else closeNew(true);
+  });
   document.addEventListener("keydown", function (e) { if (e.key === "Escape" && !el.hidden) closeNew(); });
 
   // the + squares ease in once

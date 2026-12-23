@@ -702,7 +702,8 @@
       }
       return { snap, files: out, row: row || {} };
     },
-    async onSignedIn(fn) { const c = await sb(); c.auth.onAuthStateChange((ev) => { if (ev === "SIGNED_IN") fn(); }); },
+    // offline the SDK never loads: listening is then simply skipped (callers fire and forget, so a rejection here was unhandled)
+    async onSignedIn(fn) { let c; try { c = await sb(); } catch (e) { return false; } c.auth.onAuthStateChange((ev) => { if (ev === "SIGNED_IN") fn(); }); return true; },
     /* 0.129.0 social connections (next/social.js): one call to the "social" Edge Function as the signed-in person.
        socialUp says whether that function exists at all (it answers 401 to a stranger; a missing one is 404). */
     async social(path, body) {

@@ -125,6 +125,8 @@
 
   btn.addEventListener("click", function () { open ? close() : openMenu(); });
   scrim.addEventListener("click", function () { close(); });
+  // a tap anywhere outside the menu closes it, also on what sits above the scrim (the computer's tab rail)
+  document.addEventListener("pointerdown", function (e) { if (open && !panel.contains(e.target) && !btn.contains(e.target) && e.target !== scrim) close(true); }, true);
   document.addEventListener("keydown", function (e) { if (open && e.key === "Escape") close(); });
   // phones resize while the address bar slides; only a real width change closes it
   var lastW = window.innerWidth;

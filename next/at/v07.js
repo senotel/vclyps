@@ -45,8 +45,9 @@
     function tidy(s, n) {
       s = String(s == null ? "" : s).replace(/\s+/g, " ").trim().replace(/^[\s,;:\-–—]+|[\s,;:\-–—]+$/g, "");
       if (s.length > n) {
-        s = s.slice(0, n); const sp = s.lastIndexOf(" "); if (sp > n * 0.6) s = s.slice(0, sp);
-        s = s.replace(/\s+(?:a|an|the|to|of|and|or|but|so|in|on|at|for|with|is|it|if)$/i, "").replace(/[,;:\-–—]+$/, "");
+        // too long for the layout: cut at a word, never mid-word, and marked as cut (…) so it never reads as a different line
+        s = s.slice(0, n + 1); const sp = s.lastIndexOf(" "); s = sp > 0 ? s.slice(0, sp) : s.slice(0, n);
+        s = s.replace(/\s+(?:a|an|the|to|of|and|or|but|so|in|on|at|for|with|is|it|if)$/i, "").replace(/[\s,;:.\-–—]+$/, "") + "…";
       }
       return s.trim();
     }
@@ -335,6 +336,13 @@
         }
         if (len < 2 || !seq.some((p) => p.m === R)) throw new Error(MSG_SHORT);
 
+        // re-audit 2026-12-22: a clip read again later (the item's start and end, the teases, the item between steps) never
+        // stops a read just short of its end first (the fast export aborts then, app-hunt B15): such a read runs to the end
+        seq.forEach((p, i) => {
+          if (isImg(p.m) || !seq.slice(i + 1).some((q) => q.m === p.m && (isImg(q.m) || q.in < p.out - 0.05))) return;
+          const gap = +p.m.duration - p.out;
+          if (gap > 0.001 && gap < 0.6) { p.len += gap / (p.speed || 1); p.out = +p.m.duration; }
+        });
         // ── 4) clips ──
         const clips = [];
         let t = 0;
@@ -370,7 +378,7 @@
           if (st === "top-small") {
             // small, near the top, over the opening (not over the creator's own talking in the said look)
             if (!(order === "said" && rTalks)) {
-              const W = wrapN(NAME, 42, 760, 30, 600, 2), d = Math.min(openEnd, Math.max(2.2, readS(NAME)), endS);
+              const W = wrapN(NAME, 50, 820, 34, 600, 2), d = Math.min(openEnd, Math.max(2.2, readS(NAME)), endS);
               if (d >= 0.8) { nameEnd = d; texts.push(text(Object.assign({ text: W.lines.join("\n"), start: 0, dur: d, size: U(W.px), weight: 600, lineH: 1.15, y: (300 + (W.lines.length - 1) * W.px * 0.58) / FH, shOpacity: 0.72 }, fade(d)))); }
             }
           } else if (st === "hook-bold") {
@@ -378,7 +386,7 @@
             nameEnd = d;
             texts.push(text(Object.assign({ text: W.lines.join("\n"), start: 0, dur: d, size: U(W.px), weight: 800, lineH: 1.08, y: (640 + (W.lines.length - 1) * W.px * 0.54) / FH, shOpacity: 0.72 }, fade(d))));
           } else if (st === "title") {
-            const W = wrapN(NAME, 44, 800, 32, 600, 2), d = Math.min(len - 1, Math.max(2.2, readS(NAME)), endS);
+            const W = wrapN(NAME, 52, 860, 36, 600, 2), d = Math.min(len - 1, Math.max(2.2, readS(NAME)), endS);
             nameEnd = d;
             if (d >= 0.8) texts.push(text(Object.assign({ text: W.lines.join("\n"), start: 0, dur: d, size: U(W.px), weight: 600, lineH: 1.15, y: (480 + (W.lines.length - 1) * W.px * 0.58) / FH, shOpacity: 0.72 }, fade(d))));
           } else if (st === "label-top") {
@@ -402,9 +410,9 @@
           broll.push({ mediaId: plan.id, start: rStart.s, dur: Math.max(0.6, rStart.len), x: 0.7, y: 0.62, scale: 0.36, cell: { w: 0.36, h: 0.36 }, shape: "square", name: "your plan" });
         }
         // the when line and the question, on the closing piece (never under the name in the same place)
-        const W0 = Math.max(endS, F.w === "label-top" ? nameEnd : 0);
+        const W0 = Math.max(endS, F.w === "label-top" || F.w === F.a ? nameEnd + (F.w === F.a ? 0.1 : 0) : 0);   // re-audit 2026-12-22: in the same place, after the name
         if (F.w === "end-pair" && (NAME || WHEN)) {
-          const s0 = endS, L1 = NAME ? wrapN(NAME, 46, 780, 34, 600, 2) : null, L2 = WHEN ? wrapN(WHEN, 38, 700, 28, 500, 2) : null;
+          const s0 = endS, L1 = NAME ? wrapN(NAME, 54, 840, 38, 600, 2) : null, L2 = WHEN ? wrapN(WHEN, 46, 760, 32, 500, 2) : null;
           if (L1) texts.push(text({ text: L1.lines.join("\n"), start: s0, dur: len - s0, size: U(L1.px), weight: 600, lineH: 1.12, y: (1230 - (L1.lines.length - 1) * L1.px * 0.56) / FH, shOpacity: 0.72, animIn: "fade", animInLen: 0.3 }));
           if (L2) texts.push(text({ text: L2.lines.join("\n"), start: s0 + 0.3, dur: len - s0 - 0.3, size: U(L2.px), weight: 500, lineH: 1.15, y: (1330 + (L2.lines.length - 1) * L2.px * 0.58) / FH, shOpacity: 0.72, animIn: "fade", animInLen: 0.3 }));
         } else if (WHEN) {
@@ -414,11 +422,11 @@
               const W = wrapN(WHEN, 54, 840, 36, 700, 2);
               texts.push(text({ text: W.lines.join("\n"), start: W0, dur: d, size: U(W.px), weight: 700, lineH: 1.1, y: (250 + (W.lines.length - 1) * W.px * 0.56) / FH, shOpacity: 0.72, animIn: "fade", animInLen: 0.2 }));
             } else if (st === "box") {
-              const W = wrapN(WHEN, 46, 760, 32, 800, 2, true);
+              const W = wrapN(WHEN, 54, 820, 36, 800, 2, true);
               texts.push(text({ text: W.lines.join("\n"), start: W0, dur: d, size: U(W.px), weight: 800, upper: true, lineH: 1.12, shadow: false, boxOn: true, boxColor: "#3e6fd6", boxOpacity: 0.86, boxRadius: 0.25,
                 y: (760 + (W.lines.length - 1) * W.px * 0.58) / FH, animIn: "pop", animInLen: 0.25 }));
             } else {
-              const W = wrapN(WHEN, 44, 760, 32, 600, 2);
+              const W = wrapN(WHEN, 52, 820, 36, 600, 2);
               texts.push(text({ text: W.lines.join("\n"), start: W0, dur: d, size: U(W.px), weight: 600, lineH: 1.15, y: (1390 - (W.lines.length - 1) * W.px * 0.58) / FH, shOpacity: 0.8, shBlur: 0.45, animIn: "fade", animInLen: 0.25 }));
             }
           }
@@ -430,19 +438,19 @@
               const W = wrapN(Q, 58, 820, 38, 700, 3);
               texts.push(text({ text: W.lines.join("\n"), start: s0, dur: d, size: U(W.px), weight: 700, lineH: 1.1, y: (820 + (W.lines.length - 1) * W.px * 0.55) / FH, shOpacity: 0.72, animIn: "fade", animInLen: 0.3 }));
             } else if (st === "mid-upper") {
-              const W = wrapN(Q, 46, 760, 32, 600, 3);
+              const W = wrapN(Q, 54, 820, 36, 600, 3);
               texts.push(text({ text: W.lines.join("\n"), start: s0, dur: d, size: U(W.px), weight: 600, lineH: 1.15, y: (560 + (W.lines.length - 1) * W.px * 0.58) / FH, shOpacity: 0.72, animIn: "fade", animInLen: 0.25 }));
             } else if (st === "chip") {
               // the one standout: a small red chip low in the middle
-              const W = wrapN(Q, 40, 760, 30, 700, 2);
+              const W = wrapN(Q, 48, 820, 34, 700, 2);
               texts.push(text({ text: W.lines.join("\n"), start: s0, dur: d, size: U(W.px), weight: 700, lineH: 1.12, shadow: false, boxOn: true, boxColor: "#e5304f", boxOpacity: 1, boxRadius: 0.45,
                 y: (1230 - (W.lines.length - 1) * W.px * 0.56) / FH, animIn: "pop", animInLen: 0.25 }));
             } else if (st === "small-box") {
-              const W = wrapN(Q, 34, 620, 26, 700, 3);
+              const W = wrapN(Q, 42, 680, 30, 700, 3);
               texts.push(text({ text: W.lines.join("\n"), start: s0, dur: d, size: U(W.px), weight: 700, lineH: 1.15, shadow: false, boxOn: true, boxColor: "#3e6fd6", boxOpacity: 0.86, boxRadius: 0.3,
                 y: (1100 + (W.lines.length - 1) * W.px * 0.58) / FH, animIn: "fade", animInLen: 0.25 }));
             } else {
-              const W = wrapN(Q, 46, 800, 32, 600, 3);
+              const W = wrapN(Q, 54, 860, 36, 600, 3);
               texts.push(text({ text: W.lines.join("\n"), start: s0, dur: d, size: U(W.px), weight: 600, lineH: 1.15, y: (440 + (W.lines.length - 1) * W.px * 0.58) / FH, shOpacity: 0.72, animIn: "fade", animInLen: 0.25 }));
             }
           }

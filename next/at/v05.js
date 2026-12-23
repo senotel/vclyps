@@ -73,7 +73,11 @@
     // typed text: one line, outer spaces and stray separators off; never longer than n letters (cut at a word)
     function tidy(s, n) {
       s = String(s == null ? "" : s).replace(/\s+/g, " ").trim().replace(/^[\s,;\-–—]+|[\s,;\-–—]+$/g, "");
-      if (s.length > n) { s = s.slice(0, n); const sp = s.lastIndexOf(" "); if (sp > n * 0.6) s = s.slice(0, sp); s = s.replace(/[\s,;:\-–—]+$/, ""); }
+      if (s.length > n) {
+        // too long for the layout: cut at a word, never mid-word, and marked as cut (…) so it never reads as a different line
+        s = s.slice(0, n + 1); const sp = s.lastIndexOf(" "); s = sp > 0 ? s.slice(0, sp) : s.slice(0, n);
+        s = s.replace(/\s+(?:a|an|the|to|of|and|or|but|so|in|on|at|for|with|is|it|if)$/i, "").replace(/[\s,;:.\-–—]+$/, "") + "…";
+      }
       return s.trim();
     }
 
@@ -250,6 +254,9 @@
         }
         if (sum < 2) throw new Error(MSG_SHORT);
         const finalP = pieces[pieces.length - 1];
+        // re-audit 2026-12-22: the looks that read a clip again (the split end, the final piece first) never stop a read
+        // just short of its clip's end (the fast export aborts then, app-hunt B15): such a read runs to the end
+        if (F.split || F.lead) pieces.forEach((p) => { if (p.img || p.talk) return; const gap = +p.m.duration - p.out; if (gap > 0.001 && gap < 0.6) p.out = +p.m.duration; });
 
         // ── 2) the timeline ──
         const clips = [];
@@ -335,7 +342,7 @@
           const forT = F.reqFor ? Math.min(textEnd - t0, F.reqFor) : textEnd - t0;
           let o2 = null, at = t0, d = forT;
           if (F.req === "box") {
-            const Wr = wrap(REQ, 46, 720, 32, 700, 4);
+            const Wr = wrap(REQ, 52, 760, 36, 700, 4);
             if (Wr) o2 = { text: Wr.lines.join("\n"), size: U(Wr.px), weight: 700, color: INK, boxOn: true, boxColor: WHITE, boxOpacity: 0.96, boxRadius: 0.22,
               y: (290 + (Wr.lines.length - 1) * Wr.px * 0.58) / FH, h: Wr.lines.length * Wr.px * 1.16 };
           } else if (F.req === "plain") {
@@ -344,11 +351,11 @@
               y: (300 + (Wr.lines.length - 1) * Wr.px * 0.58) / FH, h: Wr.lines.length * Wr.px * 1.16 };
           } else if (F.req === "bubble") {
             // the request as a message: on the customer's photo when there is one, else on the first try
-            const Wr = wrap(REQ, 46, 700, 34, 500, 4);
+            const Wr = wrap(REQ, 52, 740, 36, 500, 4);
             if (Wr) o2 = { text: Wr.lines.join("\n"), size: U(Wr.px), weight: 500, color: INK, boxOn: true, boxColor: WHITE, boxOpacity: 0.97, boxRadius: 0.42,
               y: 1180 / FH, animIn: "pop", animInLen: 0.3, h: Wr.lines.length * Wr.px * 1.16 };
           } else if (F.req === "low") {
-            const Wr = wrap(REQ, 40, 800, 30, 600, 3);
+            const Wr = wrap(REQ, 46, 820, 34, 600, 3);
             if (Wr) o2 = { text: Wr.lines.join("\n"), size: U(Wr.px), weight: 600, shadow: true, shOpacity: 0.65, shBlur: 0.35,
               y: (1320 + (Wr.lines.length - 1) * Wr.px * 0.58) / FH, h: Wr.lines.length * Wr.px * 1.16 };
           } else if (F.req === "read") {
@@ -388,14 +395,14 @@
             const s = p.s + 0.15, e = Math.min(p.e, textEnd) - 0.1;
             if (e - s < 0.8) return;
             if (F.tags === "chip") {
-              const px = 38, w = widthOf(tg, px, 700);
+              const px = 44, w = widthOf(tg, px, 700);
               if (w > 760) return;
               // under the request box when it is up the whole time, else in its place
               const y = reqShown && (F.req === "box" || F.req === "plain") && reqE > s ? (F._reqBottom || 360) + 60 : 300;
               texts.push(text({ text: tg, start: s, dur: e - s, size: U(px), weight: 700, color: INK, boxOn: true, boxColor: WHITE, boxOpacity: 0.9, boxRadius: 0.5,
                 y: y / FH, animIn: "fade", animInLen: 0.15 }));
             } else if (F.tags === "corner") {
-              const px = 32, w = widthOf(tg, px, 600) + px * 0.64;
+              const px = 46, w = widthOf(tg, px, 600) + px * 0.64;
               if (w > 700) return;
               // after the request has gone (top-left, where the request was)
               const s2 = Math.max(s, reqShown && F.req === "plain" ? reqE + 0.1 : s);

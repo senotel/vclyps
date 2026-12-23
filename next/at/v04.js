@@ -43,7 +43,11 @@
     }
     function tidy(s, n) {
       s = String(s == null ? "" : s).replace(/\s+/g, " ").trim().replace(/^[\s,;:\-–—]+|[\s,;:\-–—]+$/g, "");
-      if (s.length > n) { s = s.slice(0, n); const sp = s.lastIndexOf(" "); if (sp > n * 0.6) s = s.slice(0, sp); }
+      if (s.length > n) {
+        // too long for the layout: cut at a word, never mid-word, and marked as cut (…) so it never reads as a different line
+        s = s.slice(0, n + 1); const sp = s.lastIndexOf(" "); s = sp > 0 ? s.slice(0, sp) : s.slice(0, n);
+        s = s.replace(/\s+(?:a|an|the|to|of|and|or|but|so|in|on|at|for|with|is|it|if)$/i, "").replace(/[\s,;:.\-–—]+$/, "") + "…";
+      }
       return s.trim();
     }
     // wrapped into at most maxLines balanced lines no wider than maxW, shrinking to min; never drops a word
@@ -107,7 +111,7 @@
       id: "work-pov-order", name: "POV: you ordered from us", lane: "work", look: "rank",
       input: "media", speech: false, ai: false, tokens: 0,
       about: "Your customer's view of your parcel: the closed box, each layer as it opens, then your item in use. One line you type (\"pov: you ordered from a tiny candle shop\"). No talking needed.",
-      steps: ["Film opening one of your parcels as a customer would: the closed box, the card, each layer, the item in use", "Type your POV line, and your shop's name if you like", "Ethlenos cuts the layers into a countdown with a song. You can change any of it after"],
+      steps: ["Film opening one of your parcels as a customer would: the closed box, the card, each layer, the item in use", "Type your POV line, and your shop's name if you like", "Ethlenos cuts the layers into a countdown, with a song in most looks. You can change any of it after"],
       needs: [
         { id: "clips", say: "Your clips in order: the closed box, each layer as you open it, the item worn or in use (one clip filmed start to finish works too)", check: (m) => m.filter((x) => x.type === "video" || x.type === "image").length >= 1 },
         { id: "video", say: "At least one video of the unboxing", check: (m) => m.some((x) => x.type === "video") },
@@ -161,7 +165,10 @@
         // a piece of each layer: the box from its start, the item to its end, the others where the reveal is (middle-late)
         const pieces = layers.map((L, i) => {
           if (isImg(L.m)) return { m: L.m, dur: want[i], len: want[i], i: i };
-          const a = Math.max(L.a, i === 0 ? Math.min(0.1, (L.b - L.a) * 0.05) : L.a), b = Math.min(L.b, +L.m.duration - (i === nL - 1 ? 0.05 : 0));
+          // re-audit 2026-12-22: in the looks that read a clip again later (the item first, the grid end), no read may stop just
+          // short of the clip's end (the fast export aborts then, app-hunt B15): those keep 0.65 s clear of it
+          const tail = (F.lead || F.grid) && +L.m.duration > 2.5 ? 0.65 : i === nL - 1 ? 0.05 : 0;
+          const a = Math.max(L.a, i === 0 ? Math.min(0.1, (L.b - L.a) * 0.05) : L.a), b = Math.min(L.b, +L.m.duration - tail);
           const avail = b - a; if (avail < 0.2) return null;
           const len = Math.min(want[i], avail);
           let s;
@@ -171,6 +178,8 @@
           return { m: L.m, in: s, out: s + len, len: len, i: i };
         }).filter(Boolean);
         if (!pieces.length || pieces.reduce((s, p) => s + p.len, 0) < 2) throw new Error(MSG_SHORT);
+        // re-audit 2026-12-22: the same B15 rule for short clips: a read ending within 0.6 s of its clip's end runs to the end
+        if (F.lead || F.grid) pieces.forEach((p) => { if (isImg(p.m)) return; const gap = +p.m.duration - p.out; if (gap > 0.001 && gap < 0.6) { p.len += gap; p.out = +p.m.duration; } });
         const boxP = pieces[0].i === 0 ? pieces[0] : null;
         const lastP = pieces[pieces.length - 1].i === nL - 1 ? pieces[pieces.length - 1] : null;
 
@@ -201,7 +210,7 @@
         // ── 3) the grid end: the last four layers side by side, held ──
         const broll = [];
         let gridS = null;
-        if (F.grid && pieces.length >= 4 && lastP) {
+        if (F.grid && pieces.length >= 4 && lastP && new Set(pieces.slice(-4).map((p) => p.m.id)).size === 4) {   // four different clips (one clip four times is not "all of it")
           const four = pieces.slice(-4), lp = lastP;
           // never longer than the shortest clip in it (a short clip would run out mid-grid)
           let Z = 2.2;
@@ -226,26 +235,26 @@
           const st = F.text;
           let o = null;
           if (st === "top") {
-            const W = wrapN(L1, 46, 760, 34, 700, 3, FONT);
+            const W = wrapN(L1, 54, 820, 38, 700, 3, FONT);
             o = { text: W.lines.join("\n"), size: U(W.px), weight: 700, lineH: 1.15, y: (300 + (W.lines.length - 1) * W.px * 0.58) / FH };
           } else if (st === "block" || st === "typed") {
             const W = wrapN(L1, 40, st === "block" ? 640 : 760, 30, 500, 6, FONT);
             o = { text: W.lines.join("\n"), size: U(W.px), weight: st === "block" ? 500 : 600, lineH: 1.18, y: (250 + (W.lines.length - 1) * W.px * 0.59) / FH, shOpacity: 0.6 };
             if (st === "typed") Object.assign(o, { animIn: "type", animInLen: clamp(L1.length * 0.04, 0.6, 2) });
           } else if (st === "serif") {
-            const W = wrapN(L1, 46, 760, 34, 600, 3, SERIF);
+            const W = wrapN(L1, 54, 820, 38, 600, 3, SERIF);
             o = { text: W.lines.join("\n"), size: U(W.px), font: SERIF, weight: 600, lineH: 1.12, y: (260 + (W.lines.length - 1) * W.px * 0.56) / FH, shOpacity: 0.6 };
           } else if (st === "mid") {
             const W = wrapN(L1, 54, 800, 38, 700, 3, FONT);
             o = { text: W.lines.join("\n"), size: U(W.px), weight: 700, lineH: 1.12, y: (820 + (W.lines.length - 1) * W.px * 0.56) / FH, shOpacity: 0.6 };
           } else if (st === "low") {
-            const W = wrapN(L1, 38, 760, 30, 500, 3, FONT);
+            const W = wrapN(L1, 46, 820, 34, 500, 3, FONT);
             o = { text: W.lines.join("\n"), size: U(W.px), weight: 500, lineH: 1.15, y: (1340 + (W.lines.length - 1) * W.px * 0.58) / FH, shOpacity: 0.6 };
           } else if (st === "centre") {
             const W = wrapN(L1, 56, 800, 40, 600, 3, FONT);
             o = { text: W.lines.join("\n"), size: U(W.px), weight: 600, lineH: 1.12, y: 960 / FH, shOpacity: 0.55, animIn: "fade", animInLen: 0.4 };
           } else if (st === "pill") {
-            const W = wrapN(L1, 42, 760, 30, 600, 3, FONT);
+            const W = wrapN(L1, 50, 820, 34, 600, 3, FONT);
             o = { text: W.lines.join("\n"), size: U(W.px), weight: 600, lineH: 1.15, color: INK, shadow: false, boxOn: true, boxColor: "#ffffff", boxOpacity: 0.95, boxRadius: W.lines.length > 1 ? 0.3 : 0.5,
               y: (300 + (W.lines.length - 1) * W.px * 0.58) / FH };
           }
@@ -270,13 +279,13 @@
             const d = until - s0;
             if (F.l2 === "serif") {
               const W = wrapN(L2, 52, 700, 36, 600, 2, SERIF);
-              texts.push(text({ text: W.lines.join("\n"), start: s0, dur: d, size: U(W.px), font: SERIF, weight: 600, lineH: 1.1, y: (260 + (W.lines.length - 1) * W.px * 0.55) / FH, shOpacity: 0.6, animIn: "fade", animInLen: 0.35 }));
+              texts.push(text({ text: W.lines.join("\n"), start: s0, dur: d, size: U(W.px), font: SERIF, weight: 600, lineH: 1.1, y: (260 + (W.lines.length - 1) * W.px * 0.55) / FH, shOpacity: 0.7, strokeW: 0.05, animIn: "fade", animInLen: 0.35 }));
             } else if (F.l2 === "centre") {
               const W = wrapN(L2, 60, 760, 40, 700, 2, FONT);
               texts.push(text({ text: W.lines.join("\n"), start: s0, dur: d, size: U(W.px), weight: 700, lineH: 1.1, y: 960 / FH, shOpacity: 0.75, shBlur: 0.4, animIn: "fade", animInLen: 0.4 }));
             } else {
-              const W = wrapN(L2, 40, 700, 30, 600, 1, FONT);
-              texts.push(text({ text: W.lines.join("\n"), start: s0, dur: d, size: U(W.px), weight: 600, y: 1420 / FH, shOpacity: 0.75, shBlur: 0.4, animIn: "fade", animInLen: 0.3,
+              const W = wrapN(L2, 48, 760, 34, 600, 1, FONT);
+              texts.push(text({ text: W.lines.join("\n"), start: s0, dur: d, size: U(W.px), weight: 600, y: 1420 / FH, shOpacity: 0.75, shBlur: 0.4, strokeW: 0.05, animIn: "fade", animInLen: 0.3,
                 animOut: gridS != null ? "fade" : null, animOutLen: 0.25 }));
             }
           }
