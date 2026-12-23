@@ -1683,7 +1683,18 @@
       const at = document.body.dataset.screen;
       if (at !== "editor" && at !== "modes") return;
       e.stopImmediatePropagation();
-      if (at === "editor" && window.ethShell && window.ethShell.openTab) { window.ethBackTo = null; leave(); if (window.vcFlow) window.vcFlow.home(); window.ethShell.openTab("work"); }
+      if (at === "editor" && window.ethShell && window.ethShell.openTab) {
+        window.ethBackTo = null;
+        const land = () => { leave(); if (window.vcFlow) window.vcFlow.home(); window.ethShell.openTab("work"); };
+        /* 0.189.0 (button audit): Work was put on top of the editor's history entry, so the phone's Back after this
+           arrow landed on that entry and did nothing. The editor's entry is given back first; Work opens once that
+           Back has landed (after the shell has followed it), so Back from Work goes where the editor was opened from. */
+        if (history.state && history.state.ethEditor) {
+          let done = false; const run = () => { if (done) return; done = true; land(); };
+          window.addEventListener("popstate", () => setTimeout(run, 0), { once: true }); setTimeout(run, 600);
+          try { history.back(); } catch (e) { run(); }
+        } else land();
+      }
       else show("start");
     }, true);
     if (/[?&]flow=(start|library|agent)/.test(location.search)) show(location.search.match(/flow=(\w+)/)[1] === "agent" ? (openAgent(null), "agent") : location.search.match(/flow=(\w+)/)[1]);

@@ -88,6 +88,10 @@
      you were before"): every tab you go to is a step in the history, so Back (the phone's, the browser's, or a Back
      button in the app) goes to the page you were on before, never out of the app. */
   function openTab(id, fromPop) {
+    /* 0.189.0 (admin: "why do buttons not work, like the make your first video button"): "new" is not a page but the
+       Create action. Opening it as a tab hid every page and showed nothing; anything that asks for it now gets
+       New project, the same as the bar's Create. */
+    if (id === "new") { create(); return; }
     const prev = tab;
     if (fromPop !== true && id !== prev) { try { history.pushState({ tab: id }, ""); } catch (e) {} }
     if (fromPop !== true) flFrom = null;
@@ -1228,7 +1232,9 @@
     window.removeEventListener("scroll", wkMenuClose, true);
     if (m._from && m._from.isConnected) { m._from.setAttribute("aria-expanded", "false"); }
   }
-  function wkMenuOut(e) { if (wkMenuEl && !wkMenuEl.contains(e.target)) wkMenuClose(); }
+  /* 0.189.0: a tap on the ⋯ that opened the menu is not "outside"; that tap closes it (below) instead of the
+     menu shutting on touch-down and opening again on the click */
+  function wkMenuOut(e) { if (wkMenuEl && !wkMenuEl.contains(e.target) && !(wkMenuEl._from && wkMenuEl._from.contains(e.target))) wkMenuClose(); }
   function wkMenuKey(e) {
     if (!wkMenuEl) return;
     if (e.key === "Escape") { e.stopPropagation(); const f = wkMenuEl._from; wkMenuClose(); if (f && f.isConnected) f.focus(); return; }
@@ -1239,6 +1245,7 @@
     }
   }
   function wkMenu(from, items) {
+    if (wkMenuEl && wkMenuEl._from === from) { wkMenuClose(); return; }
     wkMenuClose();
     const m = document.createElement("div");
     m.className = "wk-menu"; m.setAttribute("role", "menu"); m._from = from;
@@ -1470,7 +1477,7 @@
     // the one dark card: the newest project, or the first one to make
     (function () {
       const box = p.querySelector("[data-w-hero]");
-      const first = () => { box.innerHTML = `<button type="button" class="wk-hero-in" data-w-first><span class="wk-hero-tx"><i>Start here</i><b>Make your first video</b><span>Auto clip, an Auto template or a manual edit</span></span><span class="wk-hero-go" aria-hidden="true">${IC.plus}</span></button>`; box.querySelector("[data-w-first]").addEventListener("click", () => openTab("new")); };
+      const first = () => { box.innerHTML = `<button type="button" class="wk-hero-in" data-w-first><span class="wk-hero-tx"><i>Start here</i><b>Make your first video</b><span>Auto clip, an Auto template or a manual edit</span></span><span class="wk-hero-go" aria-hidden="true">${IC.plus}</span></button>`; box.querySelector("[data-w-first]").addEventListener("click", () => create()); };
       if (!window.vcProjects) return first();
       vcProjects.list().then((l) => {
         if (!box.isConnected) return;

@@ -635,6 +635,17 @@
   function showModes() { if (PUBLIC) { enterEditor(); return; } showScreen("modes"); }
 
   function enterEditor() {
+    /* 0.189.0 (button audit): the editor always has a place in the history. Opened from the menu's Editor, it had
+       none, so the Back that closes Add media (Gallery, Camera, Files) took the person out of the editor to Home, and
+       the phone's Back left Ethlenos. A page it opens in place of (New project, a template, Auto clip) is taken over;
+       anywhere else it gets an entry of its own, and Back is where they came from. */
+    try {
+      const st = history.state || {};
+      if (!st.ethEditor) {
+        if (st.pubNew || st.at || st.ac || st.mk || st.spent) history.replaceState({ ethEditor: 1 }, "");
+        else history.pushState({ ethEditor: 1 }, "");
+      }
+    } catch (e) {}
     showScreen("editor");
     if (hasRestored) {
       hasRestored = false;
@@ -10968,7 +10979,9 @@
       const b = more.getBoundingClientRect();
       menu.style.left = Math.max(8, Math.min(window.innerWidth - menu.offsetWidth - 8, b.right - menu.offsetWidth)) + "px";
       menu.style.top = Math.max(8, b.top - menu.offsetHeight - 8) + "px";
-      const off = (ev) => { if (!menu.contains(ev.target) && ev.target !== more) { menu.remove(); more.setAttribute("aria-expanded", "false"); document.removeEventListener("pointerdown", off, true); } };
+      /* 0.189.0: a tap on the icon inside More counted as "outside", so the menu shut on touch-down and the click
+         opened it again: More could never close its own menu. The button and all inside it are not outside. */
+      const off = (ev) => { if (!menu.isConnected) { document.removeEventListener("pointerdown", off, true); return; } if (!menu.contains(ev.target) && !more.contains(ev.target)) { menu.remove(); more.setAttribute("aria-expanded", "false"); document.removeEventListener("pointerdown", off, true); } };
       setTimeout(() => document.addEventListener("pointerdown", off, true), 0);
       menu.addEventListener("keydown", (ev) => { if (ev.key === "Escape") { menu.remove(); more.setAttribute("aria-expanded", "false"); more.focus(); } });
       const first = menu.querySelector(".tr-item:not([disabled])");

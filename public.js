@@ -76,7 +76,9 @@
     document.removeEventListener("keydown", ppKey, true);
     if (m._from && m._from.isConnected) m._from.setAttribute("aria-expanded", "false");
   }
-  function ppOut(e) { if (ppMenu && !ppMenu.contains(e.target)) ppClose(); }
+  /* 0.189.0: a tap on the ⋯ that opened it is not "outside": the menu shut on touch-down and the ⋯'s click opened
+     it again, so ⋯ could never close its own menu */
+  function ppOut(e) { if (ppMenu && !ppMenu.contains(e.target) && !(ppMenu._from && ppMenu._from.contains(e.target))) ppClose(); }
   function ppKey(e) { if (e.key === "Escape" && ppMenu) { e.stopPropagation(); var f = ppMenu._from; ppClose(); if (f && f.isConnected) f.focus(); } }
   function ppOpenMenu(fromBtn, items) {
     ppClose();
@@ -220,7 +222,16 @@
     if (window.ethPress) window.ethPress(b, ask); else ask();
   }
   // the editor takes the place of New project / More in the history, so one Back goes home
-  function intoEditor() { try { history.replaceState({ ethEditor: 1 }, ""); } catch (e) {} }
+  /* 0.189.0: from Home's own cards there is no New project entry to take over; replacing Home's entry left nothing
+     behind the editor, so the phone's Back left Ethlenos. There the editor gets an entry of its own, and Back is Home. */
+  function intoEditor() {
+    try {
+      var st = history.state || {};
+      if (st.ethEditor) return;
+      if (st.pubNew || st.at || st.ac || st.mk) history.replaceState({ ethEditor: 1 }, "");
+      else history.pushState({ ethEditor: 1 }, "");
+    } catch (e) {}
+  }
   window.addEventListener("popstate", function () {
     if (document.body.dataset.screen === "editor" && !(history.state && history.state.ethEditor) && window.vcFlow) window.vcFlow.home();
   });

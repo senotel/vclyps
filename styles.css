@@ -4071,6 +4071,8 @@ body.hist-on #exportBtn { background: transparent !important; color: var(--t2, #
    not the editor, so it uses the app's white page and soft grey cards, not the editor's beige */
 body[data-screen="settings"]:not(.dark) { --bg0: #ffffff; --bg1: #f4f2ed; --bg2: #ebe8e1; --bar: rgba(255, 255, 255, 0.92); background: #ffffff; }
 body.dark[data-screen="settings"] { --bg0: #0e0d0c; --bg1: #1b1a17; --bg2: #24221e; --bar: rgba(14, 13, 12, 0.92); background: #0e0d0c; }
+/* 0.189.0 (admin: "make sure every button works"): on Settings itself the Settings gear had nothing to do; it steps aside */
+body[data-screen="settings"] #settingsBtn { display: none; }
 .hist-up { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 12px 0 4px; }
 .hist-up span { font-size: 14px; color: var(--t2); }
 .hist-up-btn { flex: none; min-height: 44px; padding: 0 18px; border: 0; border-radius: 12px; background: #dc143c; color: #fff; font: inherit; font-size: 15px; font-weight: 600; cursor: pointer; transition: scale 240ms cubic-bezier(0.2, 0, 0, 1); }
