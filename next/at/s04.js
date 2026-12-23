@@ -222,6 +222,9 @@
         let hookPiece = null;
         if (F.first && hook && hook.s > runs[0].a + 2.5) {
           hookPiece = { a: Math.max(0, hook.s - 0.12), b: Math.min(TD, hook.e + 0.3), hook: true };
+          // the story plays the same video again after it: a first use that stops just short of the file's end stops the
+          // app's fast export (B15 in audit/app-hunt/BUGS.md), so it ends 0.6 s before the end, or at the very end
+          if (TD - hookPiece.b > 0.001 && TD - hookPiece.b < 0.6) hookPiece.b = hook.e + 0.05 <= TD - 0.6 ? TD - 0.6 : TD;
           const out = [];
           runs.forEach((r) => {
             if (r.b <= hookPiece.a || r.a >= hookPiece.b) { out.push(r); return; }
@@ -320,7 +323,7 @@
         if (chip && F.chip) {
           const d = Math.min(3.2, len);
           const st = F.chip === "end" ? Math.max(0, len - d) : 0;
-          const Wr = wrapN(chip, 38, 700, 28, 700, 2, FONT);
+          const Wr = wrapN(chip, 44, 720, 30, 700, 2, FONT);
           texts.push(text({ text: Wr.lines.join("\n"), start: +st.toFixed(3), dur: +d.toFixed(3), size: U(Wr.px), weight: 700, lineH: 1.15, color: INK, shadow: false,
             boxOn: true, boxColor: "#ffffff", boxOpacity: 0.95, boxRadius: 0.4, y: (F.chip === "end" ? 330 : 250) / FH, animIn: "fade", animInLen: 0.25 }));
           chipShown = true;

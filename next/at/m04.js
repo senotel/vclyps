@@ -115,9 +115,9 @@
       { id: "reaction-first", name: "Reaction first", ref: "https://www.tiktok.com/@cakesbymarian/video/7623478222126173453",
         prem: "centre", premY: 920, premPx: 54, aside: "italic", asideY: 1180, open: true, make: [2.2, 9, 1], prankMax: 24, end: "cut" },
       { id: "countdown", name: "Countdown", ref: "https://www.tiktok.com/@celine_cakedesign45/video/7622394445945687318",
-        prem: "box", premY: 580, premPx: 46, aside: "box", asideY: 580, make: [2.4, 10, 1], prankMax: 24, countdown: true, end: "cut" },
+        prem: "box", premY: 580, premPx: 56, aside: "box", asideY: 580, make: [2.4, 10, 1], prankMax: 24, countdown: true, end: "cut" },
       { id: "boxed", name: "Boxed lines", ref: "https://www.tiktok.com/@celine_cakedesign45/video/7622394445945687318",
-        prem: "box", premY: 580, premPx: 46, aside: "box", asideY: 580, make: [2.4, 10, 1], prankMax: 24, end: "cut" },
+        prem: "box", premY: 580, premPx: 56, aside: "box", asideY: 580, make: [2.4, 10, 1], prankMax: 24, end: "cut" },
       { id: "freeze-face", name: "Freeze on the face", ref: "https://www.tiktok.com/@cakesbymarian/video/7623478222126173453",
         prem: "centre", premY: 920, premPx: 54, aside: "italic", asideY: 1180, make: [2.4, 10, 1], prankMax: 24, end: "freeze" },
       { id: "fast-make", name: "Making sped up", ref: "https://www.tiktok.com/@cakesbymarian/video/7623478222126173453",
@@ -221,7 +221,10 @@
         if (F.open) {
           const L = P[P.length - 1], D = +L.m.duration || 0;
           const pk = L.peak >= 0 ? L.peak : D * 0.7;
-          const a = clamp(pk - 0.6, 0, Math.max(0, D - 1.5));
+          let a = clamp(pk - 0.6, 0, Math.max(0, D - 1.5));
+          // (the same clip plays again later: a first use ending just short of the file's end stops the app's fast
+          // export, B15 in audit/app-hunt/BUGS.md, so a piece that nearly reaches the end runs to the very end)
+          if (D - (a + 1.5) < 0.6) a = Math.max(0, D - 1.5);
           put({ m: L.m, a: a, b: Math.min(D, a + 1.5) }, "open");
         }
         M.forEach((x) => put(x, "make"));
@@ -234,6 +237,9 @@
           if (x.m.type === "video") {
             const piece = Math.min(0.15, x.b - x.a), d = 1.4;
             if (piece > 0.04) {
+              // the held frame carries on from the clip before it (no jump back in the same file: B15)
+              const prev = clips[clips.length - 1], sp0 = +prev.speed || 1;
+              if (x.b - x.a > piece + 0.4) { prev.out = +(x.b - piece).toFixed(4); t -= piece / sp0; lastSeg.e -= piece / sp0; }
               clips.push({ mediaId: x.m.id, in: x.b - piece, out: x.b, speed: +(piece / d).toFixed(4), muted: true, volume: 0, zoom: 1, kf: { zoom: [[0, 1, "linear"], [d, 1.1, "smooth"]] } });
               hold = { s: t, e: t + d };
               t += d;
@@ -247,7 +253,7 @@
         const maxW = FW - 2 * 90;
         const premEnd = F.premAll ? LEN : Math.max(Math.min(LEN, 2.2), prankAt);
         if (F.prem === "box") {
-          const W2 = wrapN(R.premise, F.premPx || 46, 840, 30, 600, 3);
+          const W2 = wrapN(R.premise, F.premPx || 56, 860, 32, 600, 3);
           texts.push(text({ text: W2.lines.join("\n"), start: 0, dur: premEnd, size: U(W2.px), weight: 600, color: INK, shadow: false, boxOn: true, boxColor: "#ffffff",
             boxOpacity: 1, boxRadius: 0.24, y: F.premY / FH }));
         } else if (F.prem === "top") {
@@ -272,17 +278,28 @@
           const en = isLast && hold ? hold.e : Math.min(S.e, st + Math.max(2.5, Math.min(4.5, S.e - st)));
           const at = { start: st, dur: Math.max(0.5, en - st - 0.02), animIn: "fade", animInLen: 0.15 };
           if (F.aside === "box") {
-            const W2 = wrapN(a, 44, 820, 30, 600, 3);
+            const W2 = wrapN(a, 50, 840, 32, 600, 3);
             texts.push(text(Object.assign({ text: W2.lines.join("\n"), size: U(W2.px), weight: 600, color: INK, shadow: false, boxOn: true, boxColor: "#ffffff",
               boxOpacity: 1, boxRadius: 0.24, y: F.asideY / FH }, at)));
           } else if (F.aside === "small") {
-            const W2 = wrapN(a, 36, 760, 28, 600, 3);
+            const W2 = wrapN(a, 42, 780, 30, 600, 3);
             texts.push(text(Object.assign({ text: W2.lines.join("\n"), size: U(W2.px), weight: 600, italic: true, shOpacity: 0.75, shBlur: 0.35, y: F.asideY / FH }, at)));
           } else {
-            const W2 = wrapN(a, 42, 840, 30, 600, 3);
+            const W2 = wrapN(a, 52, 860, 34, 600, 3);
             texts.push(text(Object.assign({ text: W2.lines.join("\n"), size: U(W2.px), weight: 600, italic: true, shOpacity: 0.7, shBlur: 0.3, y: F.asideY / FH }, at)));
           }
         });
+        // 0.187.0 (fuzz): a very short making clip left the premise up over the first aside (same place in the box looks).
+        // One line at a time: the premise gives way when the first aside comes in, and an aside never starts under it.
+        if (!F.premAll && R.asides.length && texts.length > 1) {
+          const P = texts[0], A = texts[1], pe = P.start + P.dur;
+          if (pe > A.start) {
+            P.dur = Math.max(0.6, A.start - P.start - 0.05);
+            const ns = P.start + P.dur + 0.05;
+            if (ns > A.start) { const ae = A.start + A.dur; A.start = ns; A.dur = Math.max(0.5, ae - ns); }
+            P.animOut = "fade"; P.animOutLen = 0.15;
+          }
+        }
         if (F.countdown && prankAt > 0.9) {
           // 3, 2, 1 in a soft ring over the last seconds before the prank (as many as fit)
           const n = Math.min(3, Math.floor(prankAt));

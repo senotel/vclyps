@@ -120,7 +120,7 @@
       { id: "reaction", name: "Hold on the reaction", ref: "https://www.tiktok.com/@vicblends/video/7596062115115388190",
         lead: 0.8, gap: 3, cut: 2.0, work: 13, end: 4.2, quotes: "big", endSound: true, quiet: true, music: "lofi chill" },
       { id: "sign", name: "Sign first", ref: "https://www.tiktok.com/@1015aesthetics/video/7589035659252239638",
-        lead: 0.6, gap: 2.5, cut: 1.6, work: 12, end: 3.0, quotes: "big", sign: true, music: "upbeat acoustic" },
+        lead: 2.0, gap: 2.5, cut: 1.6, work: 12, end: 3.0, quotes: "big", sign: true, music: "upbeat acoustic" },
       { id: "split-open", name: "Before/after open", ref: "https://www.tiktok.com/@sbpressurewashing/video/7454743080961395998",
         lead: 0.6, gap: 2.5, cut: 1.6, work: 12, end: 2.6, quotes: "big", split: "open", music: "feel good acoustic" },
       { id: "silent", name: "No captions", ref: "https://www.tiktok.com/@sbpressurewashing/video/7636773061974363423",
@@ -259,6 +259,11 @@
         const seq = [];
         const firstLine = F.first ? (verdict && verdict.k === "verdict" && A.first === "verdict" ? verdict : A.first === "yes" && yes ? yes : A.first === "ask" && ask ? ask : verdict || yes || ask) : null;
         const resultShot = result || (vPiece ? { m: Tm, in: Math.max(vPiece.a, vPiece.b - 1.6), out: vPiece.b, len: Math.min(1.6, vPiece.b - vPiece.a) } : null);
+        // a piece shown again later in the edit (the opener, the split) must not stop just short of its file's end:
+        // the app's fast export then fails on the second use (B15 in audit/app-hunt/BUGS.md); it runs to the very end
+        if (resultShot && !isImg(resultShot.m) && +resultShot.m.duration - resultShot.out > 0.001 && +resultShot.m.duration - resultShot.out < 0.6) {
+          const d = +resultShot.m.duration - resultShot.out; resultShot.in += d; resultShot.out += d;
+        }
         let lead = null;
         if (F.first && resultShot && resultShot.len >= 0.8) {
           const L = Math.min(1.8, resultShot.len);
@@ -281,6 +286,14 @@
         }
         const real = seq.filter((p) => p.len > 0.05);
         if (!real.length || real.reduce((s, p) => s + p.len, 0) < 2) throw new Error(MSG_SHORT);
+        // a piece of a video that is used again later must not stop just short of the file's end: the app's fast
+        // export then fails on the next use (B15 in audit/app-hunt/BUGS.md); such a piece runs to the very end
+        real.forEach((p, k) => {
+          if (!p.m || p.m.type !== "video" || p.in == null) return;
+          const D = +p.m.duration, out = p.in + p.len;
+          if (!(D - out > 0.001 && D - out < 0.6) || !real.slice(k + 1).some((q) => q.m === p.m)) return;
+          p.len = D - p.in; p.out = D;
+        });
 
         const clips = [];
         let t = 0;
@@ -385,7 +398,8 @@
           const firstQ = texts.length ? Math.min.apply(null, texts.map((x) => x.start)) : len;
           if (F.sign) {
             const Wr = wrapN(L1, 64, 720, 44, 400, 3, MARKER);
-            const d = Math.min(2.4, len);
+            // the sign stands alone, as in the real one: it goes when the first said line comes up
+            const d = Math.min(2.4, len, Math.max(1.2, firstQ - 0.05));
             texts.push(text({ text: Wr.lines.join("\n"), start: 0, dur: d, size: U(Wr.px), font: MARKER, weight: 400, color: INK, shadow: false, lineH: 1.12,
               boxOn: true, boxColor: "#f6f3ec", boxOpacity: 1, boxRadius: 0.08, y: 980 / FH, animIn: "pop", animInLen: 0.2, animOut: "fade", animOutLen: 0.2 }));
           } else {

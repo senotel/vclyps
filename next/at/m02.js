@@ -107,6 +107,8 @@
     if (i < 0) return null;
     const k = findSaid(W, b, i + 1);
     if (k < 0) return null;
+    // a restart ("can you just, sorry, can you just check…"): the line starts at the last time its first words are said
+    for (let n = findSaid(W, a, i + 1); n >= 0 && n + 3 <= k; n = findSaid(W, a, n + 1)) i = n;
     const j = endOf(W, k, b);
     return j - i <= toks.length + 6 && j - i >= Math.floor(toks.length / 2) ? { i: i, j: j } : null;
   }
@@ -147,7 +149,7 @@
 
   T.add({
     id: "meme-customers-say", name: "Things customers say", lane: "meme", look: "talk",
-    about: "You say the odd things your customers say, one after another, to camera. Each line becomes its own quick cut, the one that lands hardest first, under your series title.",
+    about: "You say the odd things your customers say, one after another, to camera. Each line becomes its own quick cut (in most looks the one that lands hardest comes first), under your series title.",
     steps: ["Film yourself saying the things customers say, one line at a time with a short pause between (restarts are fine)", "Type your series title if you like (\"Things customers say… Pt. 3\")", "Ethlenos cuts out the pauses and restarts and lines them up. You can change any of it after"],
     needs: [
       { id: "one", say: "One video of you saying the lines (join your clips first if you filmed several)", check: (m) => m.length === 1 && m[0].type === "video" },
@@ -231,7 +233,7 @@
       const PAD = clamp(+F.pad || 0.12, 0, 0.4), GAP = 0.75;
       const clips = [], spans = [];
       let t = 0;
-      order.forEach((k) => {
+      order.forEach((k, oi) => {
         const L = lines[k], s0 = t;
         const parts = [];
         let p0 = L.i;
@@ -244,6 +246,9 @@
           const stare = last ? Math.max(0, +F.stare || 0) : 0;
           let b = Math.min(D, Math.max(W[pj].e, Math.min(nextS - 0.04, W[pj].e + PAD + stare)));
           if (b - a < 0.4) b = Math.min(D, a + 0.4);
+          // more of the video plays after this piece (the best line moved first): a piece that stops just short of
+          // the file's end stops the app's fast export (B15 in audit/app-hunt/BUGS.md), so it runs to the very end
+          if (!(last && oi === order.length - 1) && D - b > 0.001 && D - b < 0.6) b = D;
           if (!(b > a)) return;
           clips.push({ mediaId: vid.id, in: a, out: b });
           if (last) spans.push({ k: k, s: s0, e: t + (b - a), speak: t + (W[pj].e - a), text: L.text });
@@ -262,7 +267,7 @@
       const maxW = FW - 2 * 90;
       const firstE = spans[0].e;
       if (F.box === "start" || F.box === "held") {
-        const W2 = wrapN(title, 50, 780, 32, 600, 3), dur = F.box === "held" ? LEN : Math.min(LEN, Math.max(1.8, Math.min(2.6, firstE)));
+        const W2 = wrapN(title, 56, 820, 34, 600, 3), dur = F.box === "held" ? LEN : Math.min(LEN, Math.max(1.8, Math.min(2.6, firstE)));
         texts.push(text({ text: W2.lines.join("\n"), start: 0, dur: dur, size: U(W2.px), weight: 600, color: INK, shadow: false, boxOn: true, boxColor: "#ffffff",
           boxOpacity: 1, boxRadius: 0.24, y: (F.boxY + ((W2.lines.length - 1) * W2.px * 1.2) / 2) / FH, animOut: dur < LEN - 0.05 ? "fade" : null, animOutLen: 0.2 }));
       } else if (F.box === "tag") {
@@ -287,7 +292,7 @@
         let y = 0, onPage = [];
         const flush = (end) => { onPage.forEach((x) => { x.dur = Math.max(0.3, end - x.start - 0.02); }); onPage = []; y = 0; };
         spans.forEach((S) => {
-          const W2 = wrapN(S.text, 42, 700, 32, 600, 4), h = W2.lines.length * W2.px * 1.25 + 46;
+          const W2 = wrapN(S.text, 50, 780, 34, 600, 4), h = W2.lines.length * W2.px * 1.25 + 46;
           if (onPage.length >= 3 || TOP + y + h > BOTTOM) flush(S.s);
           const w = Math.max.apply(null, W2.lines.map((l) => widthOf(l, W2.px, 600))) + W2.px * 1.3;
           const tx = text({ text: W2.lines.join("\n"), start: S.s, dur: LEN - S.s, size: U(W2.px), weight: 600, color: INK, shadow: false, boxOn: true, boxColor: "#ffffff",

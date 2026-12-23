@@ -132,7 +132,7 @@
     T.add({
       id: "story-pov-moment", name: "POV: a real moment", lane: "story", look: "talk",
       input: "media", speech: true, tokens: 3,
-      about: "A real moment with a customer, then the job. Your POV line sits at the top, the lines actually said show in quotes as they're said, then the work and the result.",
+      about: "A real moment with a customer, then the job: your typed POV line, the lines actually said shown in quotes as they're said, then the work and the result.",
       steps: ["Film the moment with your customer (sound on), then the work, then the result", "Type your POV line, and a last line if you like", "Ethlenos shows the lines that were said and cuts the work to a song. You can change any of it after"],
       needs: [
         { id: "clips", say: "Your clips in order: the moment with your customer (talking) first, then the work, the result last. One long video works too", check: (m) => m.filter((x) => x.type === "video" || x.type === "image").length >= 1 },
@@ -279,6 +279,14 @@
         if (F.loop && live.length) seq.push({ m: Tm, in: live[0].a, out: Math.min(TD, live[0].a + 0.8), len: Math.min(0.8, TD - live[0].a), role: "loop" });
         const real = seq.filter((p) => p.len > 0.05);
         if (!real.length || real.reduce((s, p) => s + p.len, 0) < 2) throw new Error(MSG_SHORT);
+        // a piece of a video that is used again later must not stop just short of the file's end: the app's fast
+        // export then fails on the next use (B15 in audit/app-hunt/BUGS.md); such a piece runs to the very end
+        real.forEach((p, k) => {
+          if (!p.m || p.m.type !== "video" || p.in == null) return;
+          const D = +p.m.duration, out = p.in + p.len;
+          if (!(D - out > 0.001 && D - out < 0.6) || !real.slice(k + 1).some((q) => q.m === p.m)) return;
+          p.len = D - p.in; p.out = D;
+        });
 
         const clips = [];
         let t = 0;
@@ -310,24 +318,24 @@
           d = Math.max(0.8, Math.min(d, len - s0));
           let o = null;
           if (st === "caps") {
-            const Wr = wrapN(caps(P), 40, 860, 30, 700, 4, FONT);
+            const Wr = wrapN(caps(P), 50, 880, 32, 700, 4, FONT);
             o = { text: Wr.lines.join("\n"), size: U(Wr.px), weight: 700, lineH: 1.35, strokeW: 0.05, shBlur: 0.45, y: (150 + (Wr.lines.length - 1) * Wr.px * 0.68) / FH, shOpacity: 0.85 };
             premBox = { top: 150 - Wr.px, bottom: 150 + (Wr.lines.length) * Wr.px * 1.36 };
           } else if (st === "stack") {
             // a header: the line broken where the creator put commas (or " - " / "|"), one part to a line
             const parts = P.split(/\s*(?:,|\||\s[-–—]\s)\s*/).map((x) => x.trim()).filter(Boolean);
             const lines = [];
-            let px = 42;
-            parts.forEach((x) => { const Wr = wrapN(caps(x), 42, 880, 30, 700, 2, FONT); px = Math.min(px, Wr.px); Wr.lines.forEach((l) => lines.push(l)); });
+            let px = 48;
+            parts.forEach((x) => { const Wr = wrapN(caps(x), 48, 880, 30, 700, 2, FONT); px = Math.min(px, Wr.px); Wr.lines.forEach((l) => lines.push(l)); });
             const shownL = lines.slice(0, 6);
             if (shownL.length < lines.length) { const Wr = wrapN(caps(P), 40, 880, 28, 700, 5, FONT); shownL.length = 0; Wr.lines.forEach((l) => shownL.push(l)); px = Wr.px; }
             o = { text: shownL.join("\n"), size: U(px), weight: 700, lineH: 1.4, strokeW: 0.05, shBlur: 0.45, y: (170 + (shownL.length - 1) * px * 0.7) / FH, shOpacity: 0.85 };
           } else if (st === "pill") {
-            const Wr = wrapN(P, 36, 720, 28, 600, 3, FONT);
+            const Wr = wrapN(P, 44, 760, 30, 600, 3, FONT);
             o = { text: Wr.lines.join("\n"), size: U(Wr.px), weight: 600, lineH: 1.18, color: INK, shadow: false, boxOn: true, boxColor: "#ffffff", boxOpacity: 0.95,
               boxRadius: Wr.lines.length > 1 ? 0.3 : 0.5, y: (210 + (Wr.lines.length - 1) * Wr.px * 0.59) / FH };
           } else if (st === "low") {
-            const Wr = wrapN(caps(P), 40, 860, 30, 700, 4, FONT);
+            const Wr = wrapN(caps(P), 50, 880, 32, 700, 4, FONT);
             o = { text: Wr.lines.join("\n"), size: U(Wr.px), weight: 700, lineH: 1.35, strokeW: 0.05, shBlur: 0.45, y: (1270 + (Wr.lines.length - 1) * Wr.px * 0.68) / FH, shOpacity: 0.85 };
           }
           if (o) texts.push(text(Object.assign({ start: +s0.toFixed(3), dur: +d.toFixed(3) }, s0 + d < len - 0.05 ? { animOut: "fade", animOutLen: 0.3 } : {}, o)));
@@ -344,9 +352,9 @@
 
         // the said lines, as they are said
         const QSTY = {
-          quote: { px: 48, min: 32, w: 820, y: 1180, weight: 600 },
-          top: { px: 48, min: 32, w: 820, y: 330, weight: 600 },
-          box: { px: 36, min: 28, w: 760, y: 1060, weight: 600, box: true },
+          quote: { px: 56, min: 34, w: 860, y: 1180, weight: 600 },
+          top: { px: 56, min: 34, w: 860, y: 330, weight: 600 },
+          box: { px: 44, min: 30, w: 800, y: 1060, weight: 600, box: true },
           big: { px: 44, min: 32, w: 820, y: 1180, weight: 600 }
         };
         let skipCaps = [];
@@ -412,7 +420,7 @@
               texts.push(text({ text: Wr.lines.join("\n"), start: +s0.toFixed(3), dur: +(e0 - s0).toFixed(3), size: U(Wr.px), font: SERIF, weight: 400, lineH: 1.1, shOpacity: 0.8, shBlur: 0.5,
                 y: 900 / FH, animIn: "fade", animInLen: 0.5 }));
             } else {
-              const Wr = wrapN(E, 40, 760, 30, 600, 3, FONT);
+              const Wr = wrapN(E, 48, 800, 32, 600, 3, FONT);
               texts.push(text({ text: Wr.lines.join("\n"), start: +s0.toFixed(3), dur: +(e0 - s0).toFixed(3), size: U(Wr.px), weight: 600, lineH: 1.18, shadow: false,
                 boxOn: true, boxColor: "#000000", boxOpacity: 0.72, boxRadius: 0.2, y: (1300 + (Wr.lines.length - 1) * Wr.px * 0.59) / FH, animIn: "fade", animInLen: 0.3 }));
             }

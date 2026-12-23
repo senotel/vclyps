@@ -124,6 +124,8 @@
     if (i < 0) return null;
     const k = findSaid(W, b, i + 1);
     if (k < 0) return null;
+    // a restart ("can you just, sorry, can you just check…"): the line starts at the last time its first words are said
+    for (let n = findSaid(W, a, i + 1); n >= 0 && n + 3 <= k; n = findSaid(W, a, n + 1)) i = n;
     const j = endOf(W, k, b);
     return j - i <= toks.length + 6 && j - i >= Math.floor(toks.length / 2) ? { i: i, j: j } : null;
   }
@@ -252,7 +254,11 @@
       let cold = 0;
       const last = lines[punchK];
       if (F.prem === "open") {
-        const a = W[last.j].e + 0.05, b = Math.min(D, nextHeard(last.j) - 0.05, a + 1.5);
+        const a = W[last.j].e + 0.05;
+        let b = Math.min(D, nextHeard(last.j) - 0.05, a + 1.5);
+        // the skit plays this video again after it: a first use that stops just short of the file's end stops the app's
+        // fast export (B15 in audit/app-hunt/BUGS.md), so it ends 0.6 s before the end, or at the very end
+        if (D - b > 0.001 && D - b < 0.6) b = D - 0.6 - a >= 0.6 ? D - 0.6 : D;
         // (a short beat is slowed to 1.8 s, silent, so the premise over it can be read)
         if (b - a >= 0.6) {
           const sp2 = Math.min(1, (b - a) / 1.8);
@@ -295,6 +301,11 @@
         const d = F.end === "freeze" ? 1.3 : 2.8, piece = Math.min(0.2, endSrc);
         if (piece > 0.05) {
           const speed = +(piece / d).toFixed(4);
+          // the held frame carries on from the last clip (no jump back in the same file, which can stop the fast export)
+          const prev = clips[clips.length - 1];
+          if (prev && prev.mediaId === vid.id && Math.abs(prev.out - endSrc) < 0.001 && prev.out - prev.in > piece + 0.4) {
+            prev.out = endSrc - piece; t -= piece; spans[spans.length - 1].e -= piece;
+          }
           hold = { s: t, e: t + d };
           clips.push(Object.assign({ mediaId: vid.id, in: endSrc - piece, out: endSrc, speed: speed, muted: true, volume: 0 },
             F.end === "freeze" ? { zoom: 1, kf: { zoom: [[0, 1, "linear"], [d, 1.08, "smooth"]] } } : {}));

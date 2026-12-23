@@ -251,6 +251,9 @@
         let hookPiece = null;
         if (F.first && hookFromAI && hook.s > runs[0].a + 2.5) {
           hookPiece = { a: Math.max(0, hook.s - 0.12), b: Math.min(TD, hook.e + 0.3), hook: true };
+          // the story plays the same video again after it: a first use that stops just short of the file's end stops the
+          // app's fast export (B15 in audit/app-hunt/BUGS.md), so it ends 0.6 s before the end, or at the very end
+          if (TD - hookPiece.b > 0.001 && TD - hookPiece.b < 0.6) hookPiece.b = hook.e + 0.05 <= TD - 0.6 ? TD - 0.6 : TD;
           const out = [];
           runs.forEach((r) => {
             if (r.b <= hookPiece.a || r.a >= hookPiece.b) { out.push(r); return; }
@@ -372,7 +375,7 @@
         // the said label, small at the top
         if (label && F.label) {
           const to = F.label === "all" ? storyLen : Math.max(2.6, hookEnd);
-          const R = wrapN(label, 40, 760, 30, 700, 1);
+          const R = wrapN(label, 52, 820, 32, 700, 1);
           if (R) {
             texts.push(text({ text: R.lines.join("\n"), start: 0, dur: +Math.min(len, to).toFixed(3), size: U(R.px), weight: 700, shOpacity: 0.6, shBlur: 0.4, y: 250 / FH, animIn: null }));
             // the same words are not shown twice: the captions step aside while they are said, if the label is up then
@@ -409,7 +412,7 @@
         // the typed chip, as typed, over the end
         let chipShown = false;
         if (chip && F.chip) {
-          const R = wrapN(chip, 38, 700, 28, 700, 2);
+          const R = wrapN(chip, 44, 720, 30, 700, 2);
           if (R) {
             const d = Math.min(3.2, len);
             texts.push(text({ text: R.lines.join("\n"), start: +(len - d).toFixed(3), dur: +d.toFixed(3), size: U(R.px), weight: 700, lineH: 1.15, color: INK, shadow: false,

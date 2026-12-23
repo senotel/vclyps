@@ -282,6 +282,9 @@
         }
         const real = pieces.filter((p) => p.b - p.a >= 0.3);
         if (!real.length || real.reduce((s, p) => s + p.b - p.a, 0) < 1.5) throw new Error(MSG_SHORT);
+        // a piece that stops just short of the video's end, with more of the video after it in the edit, stops the
+        // app's fast export (B15 in audit/app-hunt/BUGS.md): it runs to the very end instead
+        real.forEach((p, k) => { if ((k < real.length - 1 || F.grid) && TD - p.b > 0.001 && TD - p.b < 0.6) p.b = TD; });
 
         // ── 4) the timeline ──
         const clips = [];
@@ -314,7 +317,7 @@
         if (gridFaces.length >= 2) {
           const G = 2.6;
           const lastP = real[real.length - 1];
-          const a = Math.max(lastP.a, lastP.b - G);
+          const a = Math.max(lastP.a, Math.min(lastP.b, TD - 0.6) - G);   // (the grid reads this video five times at once: no piece near its end, B15)
           clips.push({ mediaId: Tm.id, in: +a.toFixed(3), out: +(a + Math.min(G, lastP.b - a)).toFixed(3), speed: 1, muted: true, volume: 0 });
           const gl = Math.min(G, lastP.b - a);
           gridS = { s: t, e: t + gl, faces: gridFaces };
@@ -322,7 +325,7 @@
           gridFaces.forEach((p, k) => {
             const cell = four ? { w: 0.5, h: 0.5 } : { w: 1, h: 0.5 };
             const x = four ? (k % 2 ? 0.75 : 0.25) : 0.5, y = four ? (k < 2 ? 0.25 : 0.75) : (k ? 0.75 : 0.25);
-            const inn = clamp(p.x.a.s, 0, Math.max(0, TD - gl - 0.05));
+            const inn = clamp(p.x.a.s, 0, Math.max(0, TD - gl - 0.6));
             p.cell = { x: x, y: y, w: cell.w, h: cell.h };
             broll.push({ mediaId: Tm.id, start: +gridS.s.toFixed(3), dur: +gl.toFixed(3), in: +inn.toFixed(3), x: x, y: y, scale: cell.w, cell: cell, shape: "square", name: "face " + (k + 1) });
           });
@@ -408,7 +411,7 @@
             if (!tg) return;
             const d = Math.min(2.6, p.e - p.s);
             if (d < 0.6) return;
-            const Wr = wrapN(tg, 38, 700, 28, 600, 2, FONT);
+            const Wr = wrapN(tg, 48, 720, 30, 600, 2, FONT);
             texts.push(text({ text: Wr.lines.join("\n"), start: +p.s.toFixed(3), dur: +d.toFixed(3), size: U(Wr.px), weight: 600, lineH: 1.16, shadow: false, boxOn: true, boxColor: "#000000",
               boxOpacity: 0.7, boxRadius: 0.3, y: (1330 + (Wr.lines.length - 1) * Wr.px * 0.58) / FH, animIn: "fade", animInLen: 0.2, animOut: "fade", animOutLen: 0.2 }));
             tagsShown++;

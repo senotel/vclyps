@@ -89,13 +89,13 @@
          corner = a small left-aligned line at the top left (a ticker through the van's drawers)
          big    = a big heavy outlined word in the middle (the tattoo shop's last thing) */
     const STYLE = {
-      mid: { px: 46, min: 32, maxW: 520, weight: 600, lines: 3, y: 860 },
+      mid: { px: 58, min: 36, maxW: 780, weight: 600, lines: 3, y: 860 },
       item: { px: 54, min: 36, maxW: 640, weight: 600, lines: 2, y: 1130 },
-      low: { px: 46, min: 32, maxW: 640, weight: 600, lines: 3, y: 1330 },
-      top: { px: 42, min: 30, maxW: 620, weight: 600, lines: 3, y: 300 },
+      low: { px: 54, min: 34, maxW: 760, weight: 600, lines: 3, y: 1330 },
+      top: { px: 50, min: 32, maxW: 760, weight: 600, lines: 3, y: 300 },
       box: { px: 64, min: 40, maxW: 820, weight: 800, lines: 3, y: 470, box: true },
-      card: { px: 40, min: 30, maxW: 520, weight: 600, lines: 4, y: 330, card: true },
-      corner: { px: 40, min: 28, maxW: 600, weight: 600, lines: 2, y: 300, left: true },
+      card: { px: 46, min: 32, maxW: 600, weight: 600, lines: 4, y: 330, card: true },
+      corner: { px: 50, min: 32, maxW: 680, weight: 600, lines: 2, y: 300, left: true },
       big: { px: 150, min: 70, maxW: 860, weight: 400, lines: 2, y: 1000, font: HEAVY, strokeW: 0.06 }
     };
 
@@ -143,7 +143,7 @@
         { id: "up", say: "Upright clips fill the screen best", soft: true, check: (m) => m.length > 0 && m.every((x) => !x.w || x.h >= x.w) }
       ],
       labels: { say: "Your title and names", what: "lines", placeholder: "things in our salon that just make sense\nhair vacuum\nback massage chairs\niced coffee", min: 0, max: MAX_CLIPS, maxLen: MAX_TITLE, open: true,
-        note: "Line 1 is your title (empty: no title). Then one short name per clip after the first, in order: line 2 names your second clip, line 3 your third. Only your words go on screen." },
+        note: "Line 1 is your title. Then one short name per clip after the first, in order: line 2 names your second clip, line 3 your third. A line with just - leaves that clip (or the title) without words. Only your words go on screen." },
       formats: FORMATS,
       preview: "next/at/l05.mp4?v=w3",
       poster: "next/at/l05.jpg?v=w3",

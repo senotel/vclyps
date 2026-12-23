@@ -219,14 +219,19 @@
       fault = null;
       drained = false;
       flushed = false;
-      dec = new VideoDecoder({
+      /* 0.187.0: a decoder closed by a restart (a seek back, or the same file
+         used again later on the timeline) still rejects its pending flush with
+         "Aborted due to close()": it must not set the fault of the new one. */
+      const d = new VideoDecoder({
         output: (frame) => {
+          if (d !== dec) { frame.close(); return; }
           ready.push({ t: frame.timestamp / 1e6, frame: frame });
           prune();
           if (waiting) { const w = waiting; waiting = null; w(); }
         },
-        error: (e) => { fault = e; if (waiting) { const w = waiting; waiting = null; w(); } }
+        error: (e) => { if (d !== dec) return; fault = e; if (waiting) { const w = waiting; waiting = null; w(); } }
       });
+      dec = d;
       dec.configure(cfg);
       next = fromIndex;
     }
@@ -248,7 +253,9 @@
       if (next >= samples.length) {
         if (!drained) {
           drained = true;
-          dec.flush().catch((e) => { fault = fault || e; }).then(() => {
+          const d = dec;
+          d.flush().catch((e) => { if (d === dec) fault = fault || e; }).then(() => {
+            if (d !== dec) return;
             flushed = true;
             if (waiting) { const w = waiting; waiting = null; w(); }
           });

@@ -169,11 +169,11 @@
       { id: "label-only", name: "Label only", ref: "https://www.tiktok.com/@tod.hollow/video/7686111828136512790",
         prem: "box", premY: 300, premPx: 48, premFor: "all", label: "chest", labY: 1230, labPx: 104, cap: "", pace: [12, 12], pad: 0.2 },
       { id: "sticker", name: "Label sticker", ref: "https://www.tiktok.com/@tod.hollow/video/7668666847859887382",
-        prem: "box", premY: 300, premPx: 48, premFor: "all", label: "sticker", labY: 580, labPx: 58, cap: "classic", capY: 0.8, pace: [12, 12], pad: 0.25 },
+        prem: "box", premY: 300, premPx: 48, premFor: "all", label: "sticker", labY: 580, labPx: 66, cap: "classic", capY: 0.8, pace: [12, 12], pad: 0.25 },
       { id: "under-chin", name: "Under the chin", ref: "https://www.tiktok.com/@mistieunderhill/video/7057552697867865390",
         prem: "box", premY: 260, premPx: 42, premFor: "all", label: "chin", labY: 920, labPx: 60, cap: "", pace: [12, 12], pad: 0.3 },
       { id: "name-call", name: "Name called", ref: "https://www.tiktok.com/@cheekygrincoffee/video/7660000181873675541",
-        prem: "small", premY: 900, premPx: 40, premFor: "first", label: "serif", labY: 1540, labPx: 130, cap: "", pace: [8, 8], pad: 0.2 },
+        prem: "small", premY: 880, premPx: 54, premFor: "first", label: "serif", labY: 1540, labPx: 130, cap: "", pace: [8, 8], pad: 0.2 },
       { id: "countdown", name: "Countdown", ref: "https://www.tiktok.com/@tod.hollow/video/7682053696967970070",
         prem: "plain", premY: 380, premPx: 60, premFor: "all", label: "chest", labY: 1250, labPx: 100, count: true, cap: "classic", capY: 0.8, pace: [12, 12], pad: 0.25 },
       { id: "premise-once", name: "Premise first", ref: "https://www.tiktok.com/@cheekygrincoffee/video/7660000181873675541",
@@ -286,7 +286,7 @@
           texts.push(text({ text: W2.lines.join("\n"), start: 0, dur: premEnd, size: U(W2.px), weight: 600, color: INK, shadow: false, boxOn: true, boxColor: "#ffffff",
             boxOpacity: 0.97, boxRadius: 0.22, y: (F.premY + ((W2.lines.length - 1) * W2.px * 1.2) / 2) / FH }));
         } else if (F.prem === "small") {
-          const W2 = wrapN(R.premise, F.premPx, maxW - 120, 30, 600, 2);
+          const W2 = wrapN(R.premise, F.premPx, 700, 34, 600, 3);
           texts.push(text({ text: W2.lines.join("\n"), start: 0, dur: premEnd, size: U(W2.px), weight: 600, shOpacity: 0.75, shBlur: 0.35, y: F.premY / FH,
             animOut: premEnd < LEN - 0.05 ? "fade" : null, animOutLen: 0.25 }));
         } else {
