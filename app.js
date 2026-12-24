@@ -7412,6 +7412,28 @@
     });
     return b;
   }
+  /* B11 (owner: a panel never changes height or jumps while it is used): a row that only applies in another
+     state is drawn all the same, so the panel keeps one height whatever is picked in it.
+       stillRow(el)        a row under a setting that is off: shown dimmed, and it cannot be used until it is on
+       stillRow(el, true)  the room of a row another choice would show: kept, with nothing shown in it
+       swapNotes(box, [a, b], i)  notes that take turns in one place: the place is as tall as the longest */
+  function stillRow(el, ghost) {
+    el.classList.add(ghost ? "ins-ghost" : "ins-off");
+    [el].concat(Array.from(el.querySelectorAll("*"))).forEach((x) => { if (x.matches("input, button, select, textarea")) x.disabled = true; });
+    if (ghost) { el.inert = true; el.setAttribute("aria-hidden", "true"); }
+    return el;
+  }
+  function swapNotes(box, texts, show) {
+    const slot = mk("div", "ins-swap");
+    texts.forEach((t, i) => {
+      const n = mk("p", "panel-note", "");
+      n.textContent = t;
+      if (i !== show) { n.classList.add("ins-hush"); n.setAttribute("aria-hidden", "true"); }
+      slot.appendChild(n);
+    });
+    box.appendChild(slot);
+    return slot;
+  }
 
   /* The tools for whatever is selected, CapCut's order: the most used first
      (Split, Speed, Volume, Animation), Delete last. */
@@ -7443,9 +7465,13 @@
       if (isVid) {
         list.push(tool("speed", "Speed", ICON.speed, (box) => speedPanel(box, c)));
         list.push(tool("volume", "Volume", ICON.volume, (box) => {
-          box.appendChild(group("Volume", slider(0, 2, 0.05, c.volume == null ? 1 : c.volume, (v) => { c.volume = v; kfLive(c, "volume"); }, () => { commit(); if (c.kf) renderInspector(); }, pct)));
+          // B11: the note on going above 100% has its place from the start and shows as the slider passes 100%
+          const loud = mk("p", "panel-note", "Above 100% makes quiet sound louder. Loud sound can distort, so listen before you export.");
+          const hush = (v) => { loud.classList.toggle("ins-hush", !(v > 1)); loud.setAttribute("aria-hidden", v > 1 ? "false" : "true"); };
+          hush(c.volume);
+          box.appendChild(group("Volume", slider(0, 2, 0.05, c.volume == null ? 1 : c.volume, (v) => { c.volume = v; kfLive(c, "volume"); hush(v); }, () => { commit(); if (c.kf) renderInspector(); }, pct)));
           kfChip(box, c);
-          if (c.volume > 1) box.appendChild(mk("p", "panel-note", "Above 100% makes quiet sound louder. Loud sound can distort, so listen before you export."));
+          box.appendChild(loud);
           box.appendChild(group("Sound", chipsRow([[false, "On"], [true, "Muted"]], !!c.muted, (v) => { c.muted = v; })));
         }));
         list.push(tool("denoise", "Reduce noise", ICON.denoise, (box) => denoisePanel(box, c, true)));
@@ -7478,14 +7504,17 @@
       list.push(tool("crop", "Crop", ICON.crop, (box) => cropPanel(box, c), { onDone: () => endCrop(true), onClose: () => { if (cropEdit) endCrop(false); } }));
       list.push(tool("canvas", "Canvas", ICON.canvas, (box) => {
         box.appendChild(group("Frame", chipsRow([["fill", "Fill the frame"], ["fit", "Whole picture"]], c.fit === "fit" ? "fit" : "fill", (v) => { if (v === "fit") c.fit = "fit"; else delete c.fit; })));
-        if (c.fit === "fit") {
-          const bg = chipsRow(FIT_BACKGROUNDS, c.bg || "blur", (v) => { if (v === "blur") delete c.bg; else c.bg = v; });
-          if (c.bg === "color") { const ci = colorPick(c.bgColor || "#111210", (v) => { c.bgColor = v; }); bg.appendChild(ci); }
-          box.appendChild(group("Background", bg));
-          const all = mk("button", "fchip", "Use on every clip");
-          all.addEventListener("click", () => { S.clips.forEach((x) => { x.fit = "fit"; if (c.bg) x.bg = c.bg; else delete x.bg; if (c.bgColor) x.bgColor = c.bgColor; }); redrawPanel(); });
-          box.appendChild(all);
-        }
+        /* B11: Background is drawn with Fill the frame too (dimmed: it is what shows round the whole picture), and
+           the colour dots keep their room, so picking Whole picture or Colour never makes the panel taller */
+        const fit = c.fit === "fit";
+        const bg = chipsRow(FIT_BACKGROUNDS, c.bg || "blur", (v) => { if (v === "blur") delete c.bg; else c.bg = v; });
+        const ci = colorPick(c.bgColor || "#111210", (v) => { c.bgColor = v; });
+        bg.appendChild(c.bg === "color" ? ci : stillRow(ci, true));
+        const bgRow = group("Background", bg);
+        box.appendChild(fit ? bgRow : stillRow(bgRow));
+        const all = mk("button", "fchip", "Use on every clip");
+        all.addEventListener("click", () => { S.clips.forEach((x) => { x.fit = "fit"; if (c.bg) x.bg = c.bg; else delete x.bg; if (c.bgColor) x.bgColor = c.bgColor; }); redrawPanel(); });
+        box.appendChild(fit ? all : stillRow(all));
       }));
       // round 2: the clip's own place and size, keyframable (the diamond marks all four)
       list.push(tool("position", "Position", ICON.place, (box) => clipPlacePanel(box, c)));
@@ -7509,8 +7538,11 @@
             else if (!lay || lay.type !== k) c.layout = k === "split" ? { type: "split", a: 0.27, b: 0.73 } : { type: "screen", fx: 0.85, fy: 0.2, fs: 0.32, sx: 0.5 };
           })));
           const laySlider = (label, key, min, max) => box.appendChild(group(label, slider(min, max, 0.01, lay[key], (v) => { lay[key] = v; syncNow(); }, () => commit(), pct)));
-          if (lay && lay.type === "split") { laySlider("First person, across", "a", 0, 1); laySlider("Second person, across", "b", 0, 1); }
-          else if (lay && lay.type === "screen") { laySlider("Face, across", "fx", 0, 1); laySlider("Face, down", "fy", 0, 1); laySlider("Face size", "fs", 0.1, 1); laySlider("Screen, across", "sx", 0, 1); }
+          let rows = 0;
+          if (lay && lay.type === "split") { laySlider("First person, across", "a", 0, 1); laySlider("Second person, across", "b", 0, 1); rows = 2; }
+          else if (lay && lay.type === "screen") { laySlider("Face, across", "fx", 0, 1); laySlider("Face, down", "fy", 0, 1); laySlider("Face size", "fs", 0.1, 1); laySlider("Screen, across", "sx", 0, 1); rows = 4; }
+          // B11: the room of the most sliders a layout has (four), so switching layouts never resizes the panel
+          for (; rows < 4; rows++) box.appendChild(stillRow(group("\u00a0", slider(0, 1, 0.01, 0.5, () => {}, null, pct)), true));
         }));
       }
       list.push(act("replace", "Replace", ICON.replace, () => replaceClip(c)));
@@ -7905,6 +7937,8 @@
     const ins = $("inspector");
     // the same tool drawn again keeps its place in the panel
     const keepScroll = ins.dataset.tool === String(activeTool) ? ins.scrollTop : 0;
+    // B11: the height the same tool had a moment ago, so any change left is a glide, never a jump
+    const h0 = ins.dataset.tool === String(activeTool) && !ins.classList.contains("hidden") ? ins.getBoundingClientRect().height : 0;
     ins.dataset.tool = String(activeTool);
     ins.innerHTML = "";
     if (keepScroll) requestAnimationFrame(() => { ins.scrollTop = keepScroll; });
@@ -7945,6 +7979,15 @@
     if (l0 && l0.textContent.trim() === t.label && !g0.querySelector(".ins-slide, .ins-switch")) l0.classList.add("visually-hidden");
     // 0.108.3: another tool starts at its top (it opened part way down, where the last one was left)
     if (!keepScroll) ins.scrollTop = 0;
+    if (h0) glidePanel(ins, h0);
+  }
+  /* B11: on a phone or tablet (the panel is a sheet over the timeline) a panel whose content still changes height
+     slides to the new height with the sheet's own curve; the panels themselves keep one height (stillRow). */
+  function glidePanel(ins, h0) {
+    if (!ins.animate || ins.classList.contains("min") || getComputedStyle(ins).position !== "fixed" || matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+    const h1 = ins.getBoundingClientRect().height;
+    if (Math.abs(h1 - h0) < 2) return;
+    ins.animate([{ height: h0 + "px" }, { height: h1 + "px" }], { duration: 340, easing: "cubic-bezier(0.32, 0.72, 0, 1)" });
   }
 
   /* The text and sticker panels: one tool each (Edit, Font, Style,
@@ -9257,7 +9300,13 @@
     });
     box.appendChild(strip);
     requestAnimationFrame(() => { const sel = strip.querySelector(".selected"); if (sel) strip.scrollLeft = Math.max(0, sel.offsetLeft - strip.clientWidth / 2 + sel.clientWidth / 2); });
-    if (cur === "none") return;
+    if (cur === "none") {
+      // B11: with no shape the sliders are still there, dimmed (as Invert and Reset are), so a shape never resizes the panel
+      const pc0 = (v) => Math.round(v * 100) + "%";
+      [["Feather", 0, 1, 0, pc0], ["Size", 0.05, 1.5, 0.5, pc0], ["Rotate", -180, 180, 0, (v) => v + "°"], ["Across", 0, 1, 0.5, pc0], ["Down", 0, 1, 0.5, pc0]]
+        .forEach(([l, lo, hi, v, f]) => box.appendChild(stillRow(group(l, slider(lo, hi, 0.01, v, () => {}, null, f)))));
+      return;
+    }
     const live = (k) => (v) => { m[k] = v; syncOverlays(); };
     const pc = (v) => Math.round(v * 100) + "%";
     box.appendChild(group("Feather", slider(0, 1, 0.01, m.feather || 0, live("feather"), () => commit(), pc)));
@@ -9659,26 +9708,37 @@
   function ttsPanel(box, t) {
     if (!ttsState.error) ttsW();
     if (!ttsState.ready) {
-      box.appendChild(mk("p", "panel-note", ttsState.error ? "The voices could not be downloaded: " + plainWhy(ttsState.error) + "."
-        : "Natural voices, made on your device. Downloading them, once (about 90 MB): " + Math.round(ttsState.p * 100) + "%"));
-      if (ttsState.error) {
-        // 0.174.2: a small button and no empty progress line (it was a wide grey block over a bar at nothing)
-        const retry = mk("button", "fchip", "Try again");
-        retry.type = "button";
-        retry.addEventListener("click", () => {
-          ttsState.error = null; ttsState.p = 0;
-          if (ttsWorker) ttsWorker.postMessage({ type: "load" }); else ttsW();
-          renderInspector();
+      /* 0.190.0 (no layout jumps): the download note and the "could not be downloaded" note, the bar and Try again
+         share one place each, the hidden one keeping its room, so the panel keeps its height when the download fails */
+      const err = !!ttsState.error;
+      const stack = (a, b, showA) => {
+        const cell = mk("div", "");
+        cell.style.display = "grid";
+        [a, b].forEach((el, i) => {
+          el.style.gridArea = "1 / 1";
+          if ((i === 0) !== showA) { el.style.visibility = "hidden"; el.setAttribute("aria-hidden", "true"); el.inert = true; }
+          cell.appendChild(el);
         });
-        const row = mk("div", "filter-chips");
-        row.appendChild(retry);
-        box.appendChild(row);
-        return;
-      }
+        return cell;
+      };
+      const wait = mk("p", "panel-note", "Natural voices, made on your device. Downloading them, once (about 90 MB): " + Math.round(ttsState.p * 100) + "%");
+      const fail = mk("p", "panel-note", "The voices could not be downloaded" + (err ? ": " + plainWhy(ttsState.error) : "") + ".");
+      box.appendChild(stack(wait, fail, !err));
       const bar = mk("div", "mask-bar");
       bar.appendChild(mk("i", ""));
       bar.firstChild.style.width = Math.round(ttsState.p * 100) + "%";
-      box.appendChild(bar);
+      bar.style.alignSelf = "center";
+      // 0.174.2: a small button and no empty progress line (it was a wide grey block over a bar at nothing)
+      const retry = mk("button", "fchip", "Try again");
+      retry.type = "button";
+      retry.addEventListener("click", () => {
+        ttsState.error = null; ttsState.p = 0;
+        if (ttsWorker) ttsWorker.postMessage({ type: "load" }); else ttsW();
+        renderInspector();
+      });
+      const row = mk("div", "filter-chips");
+      row.appendChild(retry);
+      box.appendChild(stack(bar, row, !err));
       return;
     }
     const grid = mk("div", "voice-grid");
@@ -9782,13 +9842,13 @@
       commit(); syncOverlays();
       recordEdit("cutout", { on: v });
     })));
-    if (!on) {
-      box.appendChild(mk("p", "panel-note", "Finds the person and removes everything behind them, no green screen needed. Runs on your device; the first time it downloads its model (about 16 MB)."));
-      return;
-    }
-    box.appendChild(group("Edge", slider(0, 1, 0.05, item.cutout.soft == null ? 0.3 : item.cutout.soft, (v) => { item.cutout.soft = v; syncOverlays(); }, () => commit(), (v) => Math.round(v * 100) + "%")));
-    box.appendChild(mk("p", "panel-note", C.failed() ? "The cutout model could not be loaded. Check the connection and try again."
-      : C.ready() ? "Only the person is kept. Put this on an overlay to stand them in front of another video." : "Getting the cutout ready (first time only)…"));
+    // B11: Edge is drawn when it is off too (dimmed), and the notes share one place, so On never resizes the panel
+    const edge = group("Edge", slider(0, 1, 0.05, on && item.cutout.soft != null ? item.cutout.soft : 0.3, (v) => { item.cutout.soft = v; syncOverlays(); }, () => commit(), (v) => Math.round(v * 100) + "%"));
+    box.appendChild(on ? edge : stillRow(edge));
+    const about = "Finds the person and removes everything behind them, no green screen needed. Runs on your device; the first time it downloads its model (about 16 MB).";
+    const now = C.failed() ? "The cutout model could not be loaded. Check the connection and try again."
+      : C.ready() ? "Only the person is kept. Put this on an overlay to stand them in front of another video." : "Getting the cutout ready (first time only)…";
+    swapNotes(box, [about, now], on ? 1 : 0);
   }
 
   let chooseTap = 0;
@@ -10340,15 +10400,15 @@
       commit();
       recordEdit("denoise", { on: v, clip: isClip });
     })));
-    if (!on) {
-      box.appendChild(mk("p", "panel-note", "Takes wind, traffic, fans and hum out from under the voice. Worked out on your device: the first time, it downloads its sound model (about 5 MB)."));
-      return;
-    }
-    box.appendChild(group("Strength", slider(0.2, 1, 0.1, item.denoise, (v) => { item.denoise = v; }, () => { commit(); cleanedFor(m, item.denoise); renderInspector(); }, (v) => Math.round(v * 100) + "%")));
+    // B11: Strength is drawn when it is off too (dimmed), and the two notes share one place, so On never resizes the panel
+    const str = group("Strength", slider(0.2, 1, 0.1, on ? item.denoise : 1, (v) => { item.denoise = v; }, () => { commit(); cleanedFor(m, item.denoise); renderInspector(); }, (v) => Math.round(v * 100) + "%"));
+    box.appendChild(on ? str : stillRow(str));
+    const about = "Takes wind, traffic, fans and hum out from under the voice. Worked out on your device: the first time, it downloads its sound model (about 5 MB).";
+    if (!on) { swapNotes(box, [about, "Release Strength to clean the sound."], 0); return; }
     const e = cleanedFor(m, item.denoise, false) || { state: "idle" };
     const msg = e.state === "ready" ? "Cleaned. Play to hear it." : e.state === "failed" ? "The sound could not be cleaned: " + e.why
       : e.state === "idle" ? "Release Strength to clean the sound." : "Cleaning the sound… " + Math.round(e.p * 100) + "%";
-    box.appendChild(mk("p", "panel-note", msg));
+    swapNotes(box, [about, msg], 1);
   }
 
   /* ═══════════ SPEED: NORMAL AND CURVE (ccl12, 0.43.0) ═══════════
@@ -10555,18 +10615,20 @@
       row.appendChild(off);
     }
     box.appendChild(row);
-    if (k && k.color) {
-      const live = (key) => (v) => { k[key] = v; syncOverlays(); };
-      const pc = (v) => Math.round(v * 100) + "%";
-      box.appendChild(group("Strength", slider(0, 1, 0.01, k.strength == null ? 0.5 : k.strength, live("strength"), () => commit(), pc)));
-      box.appendChild(group("Edge", slider(0, 1, 0.01, k.soft == null ? 0.3 : k.soft, live("soft"), () => commit(), pc)));
-      box.appendChild(group("Spill", slider(0, 1, 0.01, k.spill == null ? 0.5 : k.spill, live("spill"), () => commit(), pc)));
-    } else {
-      const el = overlayStill(b);
-      const found = el ? C.detect(el) : null;
-      box.appendChild(mk("p", "panel-note", found ? "This " + (S.clips.indexOf(b) >= 0 ? "clip" : "overlay") + " has a " + (C.hex(found)[1] >= C.hex(found)[2] ? "green" : "blue") + " screen: tap Auto to remove it."
-        : "Tap Pick colour, then tap the colour to remove on the picture."));
-    }
+    // B11: the sliders are drawn before a colour is picked too (dimmed), and the hint keeps its place, so picking a colour never resizes the panel
+    const has = !!(k && k.color), kk = k || {};
+    const live = (key) => (v) => { k[key] = v; syncOverlays(); };
+    const pc = (v) => Math.round(v * 100) + "%";
+    [["Strength", "strength", 0.5], ["Edge", "soft", 0.3], ["Spill", "spill", 0.5]].forEach(([label, key, d]) => {
+      const g = group(label, slider(0, 1, 0.01, kk[key] == null ? d : kk[key], has ? live(key) : () => {}, has ? () => commit() : null, pc));
+      box.appendChild(has ? g : stillRow(g));
+    });
+    const what = S.clips.indexOf(b) >= 0 ? "clip" : "overlay";
+    let found = null;
+    if (!has) { const el = overlayStill(b); found = el ? C.detect(el) : null; }
+    // the second note holds its place with the longest wording when no screen was found
+    swapNotes(box, ["Tap Pick colour, then tap the colour to remove on the picture.",
+      "This " + what + " has a " + (found && C.hex(found)[1] < C.hex(found)[2] ? "blue" : "green") + " screen: tap Auto to remove it."], has ? -1 : found ? 1 : 0);
   }
   // Read the overlay before opacity, blending, masks and effects are applied.
   function overlayPixel(b, clientX, clientY) {
@@ -10662,7 +10724,9 @@
       if (v) item.enhance = item.enhance > 0 ? item.enhance : 0.6; else delete item.enhance;
       recordEdit("enhance", { on: v });
     })));
-    if (on) box.appendChild(group("Strength", slider(0.1, 1, 0.05, item.enhance, (v) => { item.enhance = v; }, () => commit(), (v) => Math.round(v * 100) + "%")));
+    // B11: Strength is drawn when it is off too (dimmed), so switching it on never makes the panel taller
+    const str = group("Strength", slider(0.1, 1, 0.05, on ? item.enhance : 0.6, (v) => { item.enhance = v; }, () => commit(), (v) => Math.round(v * 100) + "%"));
+    box.appendChild(on ? str : stillRow(str));
     box.appendChild(mk("p", "panel-note", "Makes speech clearer and fuller: takes out rumble and boxiness, brings the words forward and evens out loud and quiet."));
     /* 0.75.0: fix one thing you hear, by its range (Rumble, Muddy, Thin,
        Boxy, Nasal, Harsh, Muffled, Add air); several can be on at once. */
@@ -11840,19 +11904,21 @@
       grid.appendChild(b);
     });
     ins.appendChild(grid);
-    if (c.tIn) {
+    {
+      // B11: with None picked these are still drawn, dimmed, so picking a transition never resizes the panel
+      const has = !!c.tIn, off = (el) => (has ? el : stillRow(el));
       const max = Math.max(0.2, Math.min(3, 2 * Math.min(dispDur(prev), dispDur(c))));
-      ins.appendChild(group("Length", slider(0.1, max, 0.05, Math.min(transDur(c), max),
+      ins.appendChild(off(group("Length", slider(0.1, max, 0.05, Math.min(transDur(c), max),
         (v) => { c.tDur = v; syncOverlays(); },
-        () => { commit(); previewSpan(clipStartOf(c) - transDur(c) / 2 - 0.4, transDur(c) + 0.8); }, (v) => v.toFixed(2) + "s")));
+        () => { commit(); previewSpan(clipStartOf(c) - transDur(c) / 2 - 0.4, transDur(c) + 0.8); }, (v) => v.toFixed(2) + "s"))));
       // ccl1: the sound blends across the transition too, unless switched off
-      ins.appendChild(group("Blend sound", switchIn(c.tAudio !== false, (v) => { if (v) delete c.tAudio; else c.tAudio = false; }, redo)));
+      ins.appendChild(off(group("Blend sound", switchIn(c.tAudio !== false, (v) => { if (v) delete c.tAudio; else c.tAudio = false; }, redo))));
       const all = mk("button", "fchip", "Use on every cut");
       all.addEventListener("click", () => {
         S.clips.forEach((x, i) => { if (i > 0) { x.tIn = c.tIn; if (c.tDur != null) x.tDur = c.tDur; else delete x.tDur; if (c.tAudio === false) x.tAudio = false; else delete x.tAudio; } });
         commit(); renderTimeline();
       });
-      ins.appendChild(group("", all));
+      ins.appendChild(off(group("", all)));
     }
     runTiles("#inspector canvas[data-trans]", (cv, ctx, w, h, ph) => {
       const A = FX.scratch("tileA", w, h), B = FX.scratch("tileB", w, h);
@@ -12049,7 +12115,12 @@
     FX.EFFECTS.forEach(([cat]) => {
       const b = mk("button", "fchip" + (fxCat === cat ? " active" : ""), cat);
       b.type = "button";
-      b.addEventListener("click", () => { fxCat = cat; renderEffectSheet(); });
+      b.addEventListener("click", () => {
+        if (fxCat === cat) return;
+        fxCat = cat; renderEffectSheet();
+        // B12: the grid keeps its height (empty places below); the new group's tiles come up into it
+        if (grid.animate && !matchMedia("(prefers-reduced-motion: reduce)").matches) grid.animate([{ opacity: 0, transform: "translateY(8px)" }, { opacity: 1, transform: "none" }], { duration: 280, easing: "cubic-bezier(0.32, 0.72, 0, 1)" });
+      });
       cats.appendChild(b);
     });
     const grp = FX.EFFECTS.find((g) => g[0] === fxCat) || FX.EFFECTS[0];
@@ -12078,6 +12149,15 @@
       });
       grid.appendChild(b);
     });
+    // B12: empty places up to the biggest group's count, so switching groups never resizes the sheet
+    const most = Math.max.apply(null, FX.EFFECTS.map((g) => g[1].length));
+    for (let i = grp[1].length; i < most; i++) {
+      const g = mk("span", "anim-tile fx-ghost");
+      g.setAttribute("aria-hidden", "true");
+      g.appendChild(document.createElement("canvas"));
+      g.appendChild(mk("span", "anim-name", "\u00a0"));
+      grid.appendChild(g);
+    }
     // each tile plays its effect on the picture under the playhead
     runTiles("#fxGrid canvas[data-fx]", (cv, ctx, w, h, ph) => {
       const now = clipAt(Math.min(S.time, Math.max(total() - 0.001, 0)));

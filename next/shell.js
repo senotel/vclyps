@@ -230,13 +230,24 @@
         <div class="fl-toast" role="status" aria-live="polite"></div>`;
       p.querySelectorAll("[data-fl-feed]").forEach((b) => b.addEventListener("click", () => setFeed(b.dataset.flFeed)));
       /* 0.142.0 (admin: "work stands out more than just watching"): every flick says how it was made and starts
-         the same kind of edit in one tap. Home first, so the feed stops and Back from the edit lands somewhere calm. */
+         the same kind of edit in one tap. FL-MAKE-01: the Add videos sheet opens over Flicks (it used to switch to
+         Home first, so Back from the sheet left you on Home). The feed waits under the sheet and plays on if the
+         sheet closes with nothing picked; once clips are picked the editor opens over the tab as it does from any
+         tab, and closing the editor comes back to Flicks. */
       p.querySelector(".fl-feed").addEventListener("click", (e) => {
         const b = e.target.closest("[data-fl-make]"); if (!b) return;
         e.stopPropagation();
         const go = document.querySelector(b.dataset.flMake === "manual" ? "[data-manual]" : '[data-live="auto"]');
         if (!go) return;
-        openTab("home");
+        pauseFlicks();
+        const playOn = () => setTimeout(() => {
+          const st = history.state || {};
+          if (st.ea) { window.addEventListener("popstate", playOn, { once: true }); return; }   // another step of the sheet
+          if (tab !== "flicks" || p.hidden || document.body.dataset.screen === "editor" || document.body.dataset.flow) return;
+          const cur = [...p.querySelectorAll(".fl-item")].find((it) => { const r = it.getBoundingClientRect(); return r.top > -r.height / 2 && r.top < r.height / 2; });
+          if (cur && !cur.classList.contains("is-paused")) cur.querySelector("video").play().catch(() => {});
+        }, 0);
+        window.addEventListener("popstate", playOn, { once: true });
         go.click();
       });
       p.querySelector("[data-fl-search]").addEventListener("click", () => openSearch(""));

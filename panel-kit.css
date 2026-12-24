@@ -573,6 +573,21 @@ body.dark #inspector .bub-tile canvas { filter: invert(1); }
 .sheet .stk-tile.stk-pic img { display: block; width: 100%; height: 100%; object-fit: contain; border-radius: 6px; pointer-events: none; }
 /* the sheet keeps one height whichever tab is open: a tab with a few tiles leaves room, it does not shrink the sheet */
 #stickerSheet .stk-grid { height: 52vh; align-content: start; }
+/* B12: the Effects sheet too: a short group is filled out with empty places (app.js renderEffectSheet) to the
+   biggest group's count, so the grid, and the sheet, keep one height whichever group is open */
+#effectSheet .fx-grid { align-content: start; }
+#effectSheet .fx-ghost { visibility: hidden; pointer-events: none; }
+
+/* B11: rows a panel keeps in every state (app.js stillRow / swapNotes), so it never changes height while it is used */
+#inspector .ins-off { opacity: 0.38; transition: opacity 240ms var(--k-out); }
+#inspector .ins-ghost { visibility: hidden; }
+#inspector .ins-swap { display: grid; }
+#inspector .ins-swap > * { grid-area: 1 / 1; margin: 0; }
+#inspector .panel-note { transition: opacity 240ms var(--k-out); }
+/* Remove background's Tap to choose is as tall as the sheet goes; Auto keeps that height too */
+@media (max-width: 760px) { #inspector.inspector[data-tool="cutout"]:not(.min) { min-height: 48vh; } }
+@media (min-width: 761px) and (max-width: 1199px) { #inspector.inspector[data-tool="cutout"]:not(.min) { min-height: 46vh; } }
+#inspector .panel-note.ins-hush { opacity: 0; visibility: hidden; transition: opacity 160ms var(--k-out), visibility 0s 160ms; }
 
 /* 0.174.0 Cover: the frame strip with its picker, your pictures, the title and its looks.
    The pane under the tabs has one height, so From the video and Your picture never move the panel. */

@@ -28,6 +28,14 @@
 
   const MUXER_URL = "https://cdn.jsdelivr.net/npm/mp4-muxer@5.2.1/build/mp4-muxer.mjs";
   const MP4BOX_URL = "https://cdn.jsdelivr.net/npm/mp4box@2.4.1/dist/mp4box.all.mjs";
+  /* B09: the same mp4box, from the app's own origin (vendor/mp4box-2.4.1, byte for byte the CDN's files), so a
+     sound-only export still reads a silent clip with no network. The CDN copy stays as the second try. */
+  const MP4BOX_LOCAL = new URL("vendor/mp4box-2.4.1/mp4box.all.mjs", (document.currentScript && document.currentScript.src) || location.href).href;
+  let mp4boxLib = null;
+  function loadMp4Box() {
+    if (!mp4boxLib) mp4boxLib = import(MP4BOX_LOCAL).catch(() => import(MP4BOX_URL)).catch((e) => { mp4boxLib = null; throw e; });
+    return mp4boxLib;
+  }
   const AUDIO_RATE = 48000;
   // a whole-file audio decode holds the sound as 48 kHz stereo floats: past
   // this length MP4/MOV is decoded only where the edit uses it (audioRange)
@@ -118,7 +126,7 @@
     const job = (async () => {
       const moov = await findBox(blob, "moov");
       if (!moov || moov.size > 256 * 1024 * 1024) return null;
-      const MP4Box = await import(MP4BOX_URL);
+      const MP4Box = await loadMp4Box();
       const file = MP4Box.createFile();
       let info = null;
       file.onReady = (i) => { info = i; };

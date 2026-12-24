@@ -43,6 +43,14 @@
   }
 
   const MP4BOX_URL = "https://cdn.jsdelivr.net/npm/mp4box@2.4.1/dist/mp4box.all.mjs";
+  /* B09: the app's own copy first (vendor/mp4box-2.4.1, the CDN's files unchanged), so reading a clip's sound
+     works offline; the CDN is the second try. */
+  const MP4BOX_LOCAL = new URL("vendor/mp4box-2.4.1/mp4box.all.mjs", (document.currentScript && document.currentScript.src) || location.href).href;
+  let mp4boxLib = null;
+  function loadMp4Box() {
+    if (!mp4boxLib) mp4boxLib = import(MP4BOX_LOCAL).catch(() => import(MP4BOX_URL)).catch((e) => { mp4boxLib = null; throw e; });
+    return mp4boxLib;
+  }
   const AUDIO_TASKS = "https://cdn.jsdelivr.net/npm/@mediapipe/tasks-audio@1.0.1";
   const VISION_TASKS = "https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@1.0.1";
   const YAMNET = "https://storage.googleapis.com/mediapipe-models/audio_classifier/yamnet/float32/1/yamnet.tflite";
@@ -139,7 +147,7 @@
     if (typeof AudioDecoder === "undefined" || typeof EncodedAudioChunk === "undefined") return null;
     const moov = await findBox(blob, "moov");
     if (!moov || moov.size > 256 * 1024 * 1024) return null;
-    const MP4Box = await import(MP4BOX_URL);
+    const MP4Box = await loadMp4Box();
     const file = MP4Box.createFile();
     let info = null;
     file.onReady = (i) => { info = i; };
